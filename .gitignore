@@ -1,0 +1,24 @@
+# Binaries and test artifacts
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# Go workspace files
+go.work
+go.work.sum
+
+# Environment files
+.env
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
+
+# Build output
+/bin/
+/dist/
