@@ -1,7 +1,4 @@
 name: '[renovate] dependency updates 🔄'
-# Self-hosted Renovate for this repository only; the config is .github/renovate.json5.
-# The renovatebot environment (GitHub App ID + key) is managed in Unique-AG/infrastructure
-# (providers/github/unique-ag/repos/envoy-gateway-extensions.yaml, renovatebot_installation); the token is scoped to this repo.
 
 on:
   schedule:

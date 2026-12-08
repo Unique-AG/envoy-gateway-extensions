@@ -1,6 +1,4 @@
 {
-  // Renovate for envoy-gateway-extensions, run by .github/workflows/renovate.yaml in this repository.
-  // Scope: Go modules and GitHub Actions. Commit conventions follow the Unique-AG Renovate base config.
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
   extends: ["config:recommended", ":preserveSemverRanges", "mergeConfidence:all-badges"],
   addLabels: [

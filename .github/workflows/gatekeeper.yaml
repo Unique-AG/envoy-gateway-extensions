@@ -22,7 +22,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          # See https://github.com/amannn/action-semantic-pull-request#configuration for all configuration options
           requireScope: true
 
   gatekeeper:
