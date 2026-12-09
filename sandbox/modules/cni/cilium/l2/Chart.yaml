@@ -1,0 +1,5 @@
+apiVersion: v2
+name: cilium-l2
+description: LB IP pool and L2 announcement policy for the gateway sandbox (cilium-l2 ingress mode)
+type: application
+version: 0.1.0

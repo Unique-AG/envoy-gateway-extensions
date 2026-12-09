@@ -1,0 +1,64 @@
+# sandboxserver
+
+One Go binary, `sandbox-server`, that stands in for the backends of the gateway sandbox.
+The role is chosen by `SANDBOX_ROLE`; the image is built from `Dockerfile` with this
+directory as the build context.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SANDBOX_ROLE` | none, required | `backend`, `idp` or `apprepo` |
+| `SANDBOX_PORT` | 8080 (backend, idp), 8088 (apprepo) | listen port |
+| `SANDBOX_INSTANCE` | hostname | name reported by the backend in its answers (use the pod name) |
+| `SANDBOX_UPLOAD_LIMIT` | 536870912 | largest `PUT /upload` body in bytes (backend) |
+| `SANDBOX_IDP_ISSUER` | `https://id.127.0.0.1.nip.io` | `iss` claim and discovery base (idp) |
+| `SANDBOX_IDP_PROJECT_ID` | `000000000000000001` | project of the roles claim (idp) |
+
+Every role also answers `GET /healthz`. After SIGTERM the server keeps answering for 3 s before it closes its listener, so a gateway that has not yet dropped the pod from its targets does not hit a refused connection when a drain or a deploy stops it; it then exits only after the requests in flight finished (at most 5 s more).
+
+## backend
+
+All endpoints answer the same under `/`, `/public/`, `/scoped/` and `/sandbox-web/`.
+Header names are Go's canonical form (`X-User-Id`), `Host` included.
+
+| Endpoint | Behaviour |
+|---|---|
+| any method `/echo/*` | JSON `method`, `path`, `rawQuery`, `headers` (name to values), `remoteAddr`, `instance`, `body` (up to 1 MiB). `?status=` (200 to 599) sets the status, each `?set-header=Name:Value` adds a response header |
+| `POST /graphql` | `{ me { userId companyId roles } }` answered from `x-user-id`, `x-company-id`, `x-user-roles` (split on commas, `[]` when absent) |
+| `GET /graphql` with Upgrade | graphql-transport-ws (subprotocol required, else close 4406). `connection_ack` carries `{headers, rawQuery, instance, remoteAddr}` of the upgrade request. `subscribe` streams one `next` per second with `{data: {me: {...}, seq: N}}`, then `complete`; `variables.count` sets the number of events (default 5, 0 = until the client completes). `ping` is answered with `pong` |
+| `GET /ws/echo` | WebSocket echo; the first message is JSON `{headers, rawQuery, path, remoteAddr, instance}` of the upgrade request |
+| `GET /sse?events=&gap=` | `events` events (1 to 100000, default 5) with `gap` seconds (default 1) between them, `data: {"seq":n,"instance":"...","remoteAddr":"..."}`, each flushed, with `X-Accel-Buffering: no` as streaming services behind an nginx-based gateway send it (nginx-based gateways buffer an event stream otherwise); `remoteAddr` is the peer address, which names the gateway pod carrying the stream |
+| `GET /slow?seconds=` | 200 after the given time (up to 3600) |
+| `PUT /upload` | 200 `{"bytes":N}`; 413 above `SANDBOX_UPLOAD_LIMIT` (the body is read to the end either way) |
+| `GET /metrics` | 200 `sandbox-backend-metrics-reached`: reaching it means the gateway's block route failed |
+| `GET /probe` | 200 |
+
+## idp
+
+Run a single replica: the signing key is generated at start, so tokens do not survive a restart.
+
+| Endpoint | Behaviour |
+|---|---|
+| `GET /oauth/v2/keys` | JWKS with one RS256 key (`kid`, `n`, `e`) |
+| `GET /.well-known/openid-configuration` | `issuer`, `jwks_uri` |
+| `POST /sandbox/token` | body `{variant, sub, companyId, companyName, companyDomain, roles, exp}`, all optional; answer `{"token": "<jwt>"}` |
+
+Variants: `valid` (default), `expired`, `not-yet-valid`, `hs256-public-key` (HS256, the PEM
+public key as secret), `unknown-key` (RS256 by an unpublished key), `unknown-issuer`
+(correct signature, other `iss`). `exp` is an absolute unix time replacing the one-hour
+lifetime; `expired` and `not-yet-valid` ignore it. Claims: `iss`, `sub`, `aud`, `iat`,
+`nbf`, `exp`, `jti`, `urn:zitadel:iam:user:resourceowner:id|name|primary_domain` and, when
+`roles` is not empty, `urn:zitadel:iam:org:project:<project>:roles` as
+`{"<role>": {"<companyId>": "<companyDomain>"}}`.
+
+## apprepo
+
+`GET /api-keys/validate?company-id=&app-id=[&user-id=]&api-key=` answers 200 `{"roles": [...]}`
+or 401. The keys are the committed fixture `internal/apprepo/keys.json`:
+
+| Key | Company | Result |
+|---|---|---|
+| `sandbox-valid-key` | `sandbox-company` | 200, roles `api.read`, `api.write` |
+| `sandbox-revoked-key` | `sandbox-company` | 401 |
+| `sandbox-other-company-key` | `sandbox-other-company` | 401 for any other company |
+
+Any other key gives 401; a missing parameter gives 400.

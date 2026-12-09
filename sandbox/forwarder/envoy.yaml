@@ -1,0 +1,47 @@
+# cilium-l2 ingress mode: one Envoy as a plain TCP forwarder on the sandbox Docker network.
+# Host ports (FORWARDER_HTTP_PORT, FORWARDER_HTTPS_PORT) reach 8080 and 8443 here, which forward to the
+# announced LB IP, because Docker Desktop's VM network is not routable from the host.
+# The address below must equal LB_IP in sandbox/settings.env; the Tiltfile checks it at load.
+admin:
+  address: { socket_address: { address: 127.0.0.1, port_value: 9901 } }
+static_resources:
+  listeners:
+    - name: http
+      address: { socket_address: { address: 0.0.0.0, port_value: 8080 } }
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.tcp_proxy
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy
+                stat_prefix: gateway_http
+                cluster: gateway_http
+    - name: https
+      address: { socket_address: { address: 0.0.0.0, port_value: 8443 } }
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.tcp_proxy
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy
+                stat_prefix: gateway_https
+                cluster: gateway_https
+  clusters:
+    - name: gateway_http
+      type: STATIC
+      connect_timeout: 1s
+      health_checks:
+        - { timeout: 1s, interval: 1s, unhealthy_threshold: 2, healthy_threshold: 1, tcp_health_check: {} }
+      load_assignment:
+        cluster_name: gateway_http
+        endpoints:
+          - lb_endpoints:
+              - endpoint: { address: { socket_address: { address: 172.30.255.200, port_value: 80 } } }
+    - name: gateway_https
+      type: STATIC
+      connect_timeout: 1s
+      health_checks:
+        - { timeout: 1s, interval: 1s, unhealthy_threshold: 2, healthy_threshold: 1, tcp_health_check: {} }
+      load_assignment:
+        cluster_name: gateway_https
+        endpoints:
+          - lb_endpoints:
+              - endpoint: { address: { socket_address: { address: 172.30.255.200, port_value: 443 } } }

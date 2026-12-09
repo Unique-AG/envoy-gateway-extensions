@@ -1,0 +1,22 @@
+# Sandbox only. A managed control plane reaches the controller's admission webhook (port 8080) through the konnectivity
+# agent, which the base policy kong-controller admits. On kind the API server calls the pod directly, the call is dropped and every
+# create or update of a Service, Gateway, HTTPRoute or Kong plugin waits for the 10 s webhook timeout.
+# Additive: it admits the API server on that one port and changes nothing else.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: kong-controller-webhook-kind
+  namespace: system
+spec:
+  description: "Admission webhook calls of the API server to the Kong controller on kind"
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/instance: kong
+      app.kubernetes.io/name: controller
+  ingress:
+    - fromEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP

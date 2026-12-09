@@ -1,0 +1,83 @@
+# Plugins of the sandbox Kong configuration that routes attach by name, and the global header clean-up.
+---
+apiVersion: configuration.konghq.com/v1
+kind: KongClusterPlugin
+metadata:
+  name: unique-global-drop-headers
+  annotations:
+    kubernetes.io/ingress.class: kong
+  labels:
+    global: "true"
+plugin: request-transformer
+config:
+  remove:
+    headers:
+      - x-service-id
+---
+# pre-function, not request-transformer: KIC generates a route-level request-transformer for every
+# URLRewrite filter, which shadows unique-global-drop-headers above.
+apiVersion: configuration.konghq.com/v1
+kind: KongClusterPlugin
+metadata:
+  name: unique-global-clear-service-id
+  annotations:
+    kubernetes.io/ingress.class: kong
+  labels:
+    global: "true"
+plugin: pre-function
+config:
+  access:
+    - |
+      kong.service.request.clear_header("x-service-id")
+---
+apiVersion: configuration.konghq.com/v1
+kind: KongClusterPlugin
+metadata:
+  name: unique-app-repo-auth
+  annotations:
+    kubernetes.io/ingress.class: kong
+plugin: unique-app-repo-auth
+config:
+  app_repository_url: http://node-app-repository.apps.svc:8088
+---
+apiVersion: configuration.konghq.com/v1
+kind: KongClusterPlugin
+metadata:
+  name: unique-block-route
+  annotations:
+    kubernetes.io/ingress.class: kong
+plugin: request-termination
+config:
+  status_code: 403
+  message: This route is blocked.
+---
+apiVersion: configuration.konghq.com/v1
+kind: KongClusterPlugin
+metadata:
+  name: unique-route-metrics
+  annotations:
+    kubernetes.io/ingress.class: kong
+plugin: prometheus
+config:
+  status_code_metrics: true
+  latency_metrics: true
+  bandwidth_metrics: true
+  upstream_health_metrics: false
+---
+# Strips Upgrade and Connection on the Next.js frontend routes, which take no WebSocket upgrades.
+apiVersion: configuration.konghq.com/v1
+kind: KongClusterPlugin
+metadata:
+  name: unique-strip-upgrade
+  annotations:
+    kubernetes.io/ingress.class: kong
+plugin: request-transformer
+config:
+  remove:
+    headers:
+      # Must include x-service-id: Kong runs one request-transformer instance per
+      # request (route-level shadows global), so this set must be a superset of
+      # unique-global-drop-headers above on every route it's attached to.
+      - x-service-id
+      - upgrade
+      - connection

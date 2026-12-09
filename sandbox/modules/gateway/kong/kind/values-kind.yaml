@@ -1,0 +1,26 @@
+# kind changes applied after base/1-kong/values.yaml, in both ingress modes (see README.md for the reasons).
+gateway:
+  autoscaling:
+    enabled: false
+  serviceMonitor:
+    enabled: false
+  # One replica per worker; no room for a surge pod, so a rollout replaces one pod at a time.
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: sandbox.unique.test/pool
+                operator: Exists
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - topologyKey: kubernetes.io/hostname
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: gateway
+              app.kubernetes.io/instance: kong

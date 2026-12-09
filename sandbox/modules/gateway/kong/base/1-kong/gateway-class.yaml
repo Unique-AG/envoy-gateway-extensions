@@ -1,0 +1,10 @@
+# GatewayClass of the sandbox Kong configuration, served by the Kong Ingress Controller in unmanaged mode.
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: kong
+  annotations:
+    konghq.com/gatewayclass-unmanaged: "true"
+spec:
+  controllerName: konghq.com/kic-gateway-controller

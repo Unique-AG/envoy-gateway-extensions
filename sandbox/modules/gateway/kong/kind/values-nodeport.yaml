@@ -1,0 +1,8 @@
+# nodeport mode: the host port reaches worker 1 only, so the policy is Cluster: worker 1 forwards to any
+# Ready gateway pod and restarting one pod does not cut the host path.
+gateway:
+  proxy:
+    type: NodePort
+    externalTrafficPolicy: Cluster
+    tls:
+      nodePort: 30443

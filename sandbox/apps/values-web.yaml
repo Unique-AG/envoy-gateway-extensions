@@ -1,0 +1,37 @@
+# sandbox-web: a web-app release on the web host, no auth. The Upgrade header is stripped as on the
+# Next.js frontend routes of the Kong configuration, and the root redirects to the app.
+env:
+  SANDBOX_ROLE: backend
+  SANDBOX_PORT: "3000"
+
+service:
+  port: 3000
+
+routes:
+  gateway:
+    name: sandbox-gateway
+    namespace: system
+  paths:
+    default:
+      enabled: true
+      blockList:
+        - /metrics
+      extraAnnotations:
+        konghq.com/plugins: unique-route-metrics,unique-strip-upgrade
+    root:
+      enabled: true
+      redirectPath: /sandbox-web
+
+probes:
+  readiness:
+    httpGet:
+      path: /healthz
+      port: http
+    initialDelaySeconds: 1
+    periodSeconds: 2
+  liveness:
+    httpGet:
+      path: /healthz
+      port: http
+    initialDelaySeconds: 5
+    periodSeconds: 5

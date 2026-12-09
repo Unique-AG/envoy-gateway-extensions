@@ -1,0 +1,22 @@
+{
+  "keys": [
+    {
+      "apiKey": "sandbox-valid-key",
+      "companyId": "sandbox-company",
+      "roles": ["api.read", "api.write"],
+      "revoked": false
+    },
+    {
+      "apiKey": "sandbox-revoked-key",
+      "companyId": "sandbox-company",
+      "roles": ["api.read"],
+      "revoked": true
+    },
+    {
+      "apiKey": "sandbox-other-company-key",
+      "companyId": "sandbox-other-company",
+      "roles": ["api.read"],
+      "revoked": false
+    }
+  ]
+}

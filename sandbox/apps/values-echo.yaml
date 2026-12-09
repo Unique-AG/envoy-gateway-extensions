@@ -1,0 +1,39 @@
+# sandbox-echo: the app most tests use. Every route kind of the backend-service chart is on:
+# default (JWT plugin, block list /metrics), versioned (API-key plugin, /public kept by the rewrite),
+# scoped (no auth, exact allow list) and the probe route.
+routes:
+  paths:
+    default:
+      enabled: true
+      blockList:
+        - /metrics
+    versioned:
+      enabled: true
+    scoped:
+      enabled: true
+      allowList:
+        - path: /upload
+          type: Exact
+          methods: [PUT]
+        - path: /echo
+          type: Exact
+          methods: [GET, POST]
+    probe:
+      enabled: true
+
+# Backends admit only the gateway: a pod without the gateway label is refused (T-26). The label contract is the
+# one every gateway module keeps: pods named app.kubernetes.io/name=gateway in system. No egress section, so egress
+# stays open. The chart's default egress is a Kubernetes-flavor rule, which a Cilium policy rejects: null removes it.
+networkPolicy:
+  enabled: true
+  flavor: cilium
+  egress: null
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: system
+            k8s:app.kubernetes.io/name: gateway
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP

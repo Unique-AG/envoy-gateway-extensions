@@ -1,0 +1,95 @@
+# Values of the kong/ingress chart for the sandbox Kong configuration, modelled on a typical production setup.
+# kind changes live in ../../kind/values-*.yaml, passed after this file.
+controller:
+  replicaCount: 2
+  podDisruptionBudget:
+    enabled: true
+    maxUnavailable: 1
+  terminationGracePeriodSeconds: 30
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: ScheduleAnyway
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/name: controller
+          app.kubernetes.io/component: app
+    - maxSkew: 1
+      topologyKey: topology.kubernetes.io/zone
+      whenUnsatisfiable: ScheduleAnyway
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/name: controller
+          app.kubernetes.io/component: app
+  deploymentAnnotations:
+    configmap.reloader.stakater.com/reload: kong-controller-environment
+  ingressController:
+    admissionWebhook:
+      filterSecrets: true
+    envFrom:
+      - configMapRef:
+          name: kong-controller-environment
+    # Public upstream images, pinned to the multi-arch index digest (runs natively on amd64 and arm64).
+    image:
+      repository: docker.io/kong/kubernetes-ingress-controller
+      tag: 3.5.15@sha256:81def7a5302c738560b84577440a4065ce70d427784d470d5f41f6324d3c685c
+    resources:
+      limits:
+        memory: 500Mi
+      requests:
+        cpu: 30m
+        memory: 192Mi
+  priorityClassName: system-cluster-critical
+
+gateway:
+  autoscaling:
+    enabled: true
+  deploymentAnnotations:
+    configmap.reloader.stakater.com/reload: kong-gateway-environment,kong-plugin-unique-jwt-auth,kong-plugin-unique-app-repo-auth
+    secret.reloader.stakater.com/reload: redis-replication-auth,ws-ticket-record-secret
+  customEnv:
+    ws_ticket_redis_password:
+      valueFrom:
+        secretKeyRef:
+          name: redis-replication-auth
+          key: password
+    ws_ticket_record_secret:
+      valueFrom:
+        secretKeyRef:
+          name: ws-ticket-record-secret
+          key: secret
+  envFrom:
+    - configMapRef:
+        name: kong-gateway-environment
+  image:
+    repository: docker.io/kong/kong
+    tag: 3.9.5@sha256:4bbd3148c708da48a8495bc75d86b4863e62ca056b9f22d6ff52e982a2446da1
+  plugins:
+    configMaps:
+      - name: kong-plugin-unique-jwt-auth
+        pluginName: unique-jwt-auth
+      - name: kong-plugin-unique-app-repo-auth
+        pluginName: unique-app-repo-auth
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+  priorityClassName: system-cluster-critical
+  proxy:
+    externalTrafficPolicy: Local
+    http:
+      enabled: false
+    ingress:
+      enabled: false
+    tls:
+      appProtocol: https
+      enabled: true
+    type: LoadBalancer
+  resources:
+    limits:
+      cpu: 1
+      memory: 2Gi
+    requests:
+      cpu: 40m
+      memory: 896Mi
+  serviceMonitor:
+    enabled: true

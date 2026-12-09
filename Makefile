@@ -1,0 +1,278 @@
+# Plain kind creates the cluster; Tilt installs everything inside it (see sandbox/README.md).
+# Every key of sandbox/settings.env can be overridden: make up INGRESS_MODE=cilium-l2.
+.DEFAULT_GOAL := up
+.PHONY: cluster up ci test restore down doctor network modules fwd-up fwd-run fwd-down
+.PHONY: build lint lint-fix fmt vet unit cover vuln tidy-check fuzz
+
+SETTINGS := sandbox/settings.env
+comma := ,
+
+# A Make variable or an environment variable wins over the default in settings.env.
+define set_default
+$(eval _k := $(word 1,$(subst =, ,$(1))))$(eval $(_k) ?= $(patsubst $(_k)=%,%,$(1)))
+endef
+$(foreach kv,$(shell grep -E '^[A-Z][A-Z0-9_]*=' $(SETTINGS)),$(call set_default,$(kv)))
+export $(shell sed -n 's/^\([A-Z][A-Z0-9_]*\)=.*/\1/p' $(SETTINGS))
+
+# Isolation: the developer's kube config and Helm repositories are never read or written.
+export KUBECONFIG := $(CURDIR)/.tools/kubeconfig
+export HELM_REPOSITORY_CONFIG := $(CURDIR)/.tools/helm/repositories.yaml
+export HELM_REPOSITORY_CACHE := $(CURDIR)/.tools/helm/cache
+export HELM_REGISTRY_CONFIG := $(CURDIR)/.tools/helm/registry.json
+# kind reuses an existing Docker network of this name instead of using the shared network kind.
+export KIND_EXPERIMENTAL_DOCKER_NETWORK := $(DOCKER_NETWORK)
+
+CONTEXT := kind-$(SANDBOX_CLUSTER)
+KIND_NETWORKING := $(wildcard sandbox/modules/cni/$(CNI)/kind-networking.yaml)
+TILT_ARGS := --port $(SANDBOX_TILT_PORT) --context $(CONTEXT) -- --cni=$(CNI) --gateway=$(GATEWAY) --suite=$(SUITE)
+
+# Environment of the suite, the same values the Tiltfile hands to the suite stage.
+# Module suite.env files add to it; comma lists are joined, other keys: the gateway module wins.
+export GATEWAY_DOMAIN := $(NIP_DOMAIN)
+# cilium-l2 with FORWARDER=off (Linux): the suite dials LB_IP:443 on the sandbox network, no forwarder runs.
+L2_DIRECT := $(and $(filter cilium-l2,$(INGRESS_MODE)),$(filter off,$(FORWARDER)))
+L2_FORWARDER := $(if $(L2_DIRECT),,$(filter cilium-l2,$(INGRESS_MODE)))
+export GATEWAY_PORT := $(if $(L2_DIRECT),443,$(if $(L2_FORWARDER),$(FORWARDER_HTTPS_PORT),$(SANDBOX_HOST_PORT)))
+export GATEWAY_FALLBACK_ADDR := $(if $(L2_DIRECT),$(LB_IP),127.0.0.1):$(GATEWAY_PORT)
+ifneq ($(L2_DIRECT),)
+export GATEWAY_ADDR := $(LB_IP):$(GATEWAY_PORT)
+endif
+export SUITE_INGRESS_MODE := $(INGRESS_MODE)
+export SUITE_KUBE_CONTEXT := $(CONTEXT)
+export GATEWAY_CA_SECRET := cert-manager/sandbox-ca
+define suite_set
+$(eval _k := $(word 1,$(subst =, ,$(1))))$(eval _v := $(patsubst $(_k)=%,%,$(1)))$(eval suite_keys += $(_k))$(eval $(_k) := $(if $(filter $(_k),SUITE_CAPABILITIES SUITE_KNOWN_FINDINGS),$(if $(_suite_$(_k)),$(_suite_$(_k))$(comma))$(_v),$(_v)))$(eval _suite_$(_k) := $($(_k)))
+endef
+$(foreach f,$(wildcard sandbox/modules/cni/$(CNI)/suite.env sandbox/modules/gateway/$(GATEWAY)/suite.env),$(foreach kv,$(shell grep -E '^[A-Z][A-Z0-9_]*=' $(f)),$(call suite_set,$(kv))))
+export $(suite_keys)
+ifneq ($(GATEWAY_METRICS_PATH),)
+export GATEWAY_METRICS_URL := http://127.0.0.1:$(SANDBOX_METRICS_HOST_PORT)$(GATEWAY_METRICS_PATH)
+endif
+
+require_module = $(if $(wildcard sandbox/modules/$(1)/$(2)/Tiltfile),,$(error unknown $(1) module '$(2)'; available: $(notdir $(patsubst %/,%,$(dir $(wildcard sandbox/modules/$(1)/*/Tiltfile))))))
+
+# Fails before anything is created when a module name is wrong or NIP_DOMAIN differs from the domain that
+# sandbox/certs and the Kong configuration name.
+modules:
+	$(call require_module,cni,$(CNI))
+	$(call require_module,gateway,$(GATEWAY))
+	$(if $(filter-out 127.0.0.1.nip.io,$(NIP_DOMAIN)),$(error NIP_DOMAIN must be 127.0.0.1.nip.io: sandbox/certs and the Kong configuration name it))
+
+network:
+	docker network inspect $(DOCKER_NETWORK) >/dev/null 2>&1 || docker network create --subnet $(DOCKER_SUBNET) $(DOCKER_NETWORK)
+	test "$$(docker network inspect $(DOCKER_NETWORK) -f '{{(index .IPAM.Config 0).Subnet}}')" = "$(DOCKER_SUBNET)" || { echo "Docker network $(DOCKER_NETWORK) does not have subnet $(DOCKER_SUBNET); run make down or change DOCKER_SUBNET"; exit 1; }
+
+# The kind config is rendered when the cluster is created; Tilt checks the shape against the node labels.
+# No --wait: the nodes stay NotReady until the CNI is installed by Tilt.
+cluster: modules network
+	@mkdir -p .tools/helm
+	kind get clusters | grep -qx $(SANDBOX_CLUSTER) || { helm template sandbox-kind sandbox/kind --set clusterName=$(SANDBOX_CLUSTER) --set cni=$(CNI) --set workers=$(WORKER_NODES) --set hostPort=$(SANDBOX_HOST_PORT) --set metricsHostPort=$(SANDBOX_METRICS_HOST_PORT) $(addprefix -f ,$(KIND_NETWORKING)) > .tools/kind-config.yaml && kind create cluster --name $(SANDBOX_CLUSTER) --image $(KIND_NODE_IMAGE) --config .tools/kind-config.yaml --kubeconfig $(KUBECONFIG); }
+	kind export kubeconfig --name $(SANDBOX_CLUSTER) --kubeconfig $(KUBECONFIG)
+
+up: cluster
+	tilt up $(TILT_ARGS)
+
+# Everything is printed (about 1000 lines): --log-source build is shorter (about 300) but drops the error
+# text of a failing local resource, and --log-level warn drops the output of a failing release.
+TILT_CI_FLAGS ?=
+# The whole chain: about 10 minutes before the suite, then the short suite (a few minutes) or the full one (up to 20).
+CI_TIMEOUT ?= $(if $(filter full,$(SUITE)),50m,20m)
+
+ci: cluster
+	tilt ci --timeout $(CI_TIMEOUT) $(TILT_CI_FLAGS) $(TILT_ARGS)
+
+# Standalone full run against the running sandbox (make test GO_TEST_FLAGS=-short for the short run).
+# The node-level tests restart, kill and drain pods, so they run separately and last.
+# The forwarder of cilium-l2 mode is started here because the one Tilt runs ends with Tilt.
+test: modules $(if $(L2_FORWARDER),fwd-up)
+	cd testsuite && go test -count=1 -timeout 60m $(GO_TEST_FLAGS) -skip '^TestT3[4-8]' ./...
+	cd testsuite && go test -count=1 -timeout 60m $(GO_TEST_FLAGS) ./nodelevel/
+
+# The node-level tests restore the cluster themselves; this repairs it after a killed run.
+restore:
+	kubectl --context $(CONTEXT) uncordon -l sandbox.unique.test/pool
+	kubectl --context $(CONTEXT) wait --for=condition=Available deployment --all --all-namespaces --timeout=5m
+
+# Reuses a running forwarder, also the one a running Tilt owns, when it publishes the requested ports; bound to
+# 127.0.0.1 like the kind port mappings.
+FWD_PORTS := 127.0.0.1:$(FORWARDER_HTTP_PORT) 127.0.0.1:$(FORWARDER_HTTPS_PORT)
+fwd-up:
+	@if [ "$$(docker inspect -f '{{.State.Running}}' gateway-sandbox-fwd 2>/dev/null)" = true ]; then got="$$(docker port gateway-sandbox-fwd 8080/tcp) $$(docker port gateway-sandbox-fwd 8443/tcp)"; test "$$got" = "$(FWD_PORTS)" || { echo "gateway-sandbox-fwd publishes $$got, not $(FWD_PORTS): run make fwd-down (or stop the Tilt that runs it) or use its ports"; exit 1; }; else $(MAKE) --no-print-directory fwd-down fwd-run; fi
+
+fwd-run:
+	docker run -d --name gateway-sandbox-fwd --network $(DOCKER_NETWORK) --restart unless-stopped -p 127.0.0.1:$(FORWARDER_HTTP_PORT):8080 -p 127.0.0.1:$(FORWARDER_HTTPS_PORT):8443 -v $(CURDIR)/sandbox/forwarder/envoy.yaml:/etc/envoy/envoy.yaml:ro $(FORWARDER_IMAGE) -c /etc/envoy/envoy.yaml --concurrency 1
+
+fwd-down:
+	-docker rm --force gateway-sandbox-fwd
+
+down:
+	-tilt down --context $(CONTEXT) -- --cni=$(CNI) --gateway=$(GATEWAY) --suite=$(SUITE)
+	$(MAKE) fwd-down
+	kind delete cluster --name $(SANDBOX_CLUSTER) --kubeconfig $(KUBECONFIG)
+	-docker network rm $(DOCKER_NETWORK)
+	@rm -f .tools/kind-config.yaml
+
+doctor:
+	@missing=; for t in docker tilt helm kubectl kind python3 go curl git shasum; do command -v $$t >/dev/null 2>&1 || missing="$$missing $$t"; done; test -z "$$missing" || { echo "missing tools:$$missing"; exit 1; }
+	@test -z "$(L2_FORWARDER)" || { busy=; for p in $(FORWARDER_HTTP_PORT) $(FORWARDER_HTTPS_PORT); do if [ -z "$$(docker ps -q --filter name=^gateway-sandbox-fwd$$ --filter publish=$$p)" ]; then curl -s -o /dev/null --max-time 2 http://127.0.0.1:$$p; [ $$? -eq 7 ] || busy="$$busy $$p"; fi; done; test -z "$$busy" || { echo "cilium-l2 mode: host port(s)$$busy in use; export FORWARDER_HTTP_PORT=19480 FORWARDER_HTTPS_PORT=19443"; exit 1; }; }
+	@echo "doctor: all tools found"
+
+# Go checks of the two modules: one target per module (lint/sandboxserver) and one for all (lint); the CI matrix
+# runs them with GO_MODULES=<module>. golangci-lint, gotestsum and govulncheck are pinned in tools/go.mod and run
+# with go tool, so nothing is installed globally; GOWORK=off because go tool -modfile refuses workspace mode.
+GO_MODULES ?= sandboxserver testsuite
+GO_TOOL := GOWORK=off go tool -modfile=$(CURDIR)/tools/go.mod
+# The same tools for checks that run outside a Go module (file arguments absolute, no cgo as above).
+TOOLS_RUN := cd tools && CGO_ENABLED=0 GOWORK=off go tool
+# golangci-lint needs no cgo; without it a mismatched local C toolchain cannot break its link.
+GOLANGCI_LINT := CGO_ENABLED=0 $(GO_TOOL) golangci-lint
+REPORTS := $(CURDIR)/.tools/reports
+# Unit tests only: the other testsuite packages are the black-box suite and need the sandbox (make test).
+UNIT_PKGS_sandboxserver := ./...
+UNIT_PKGS_testsuite := ./internal/... ./kindconfig/
+UNIT_FLAGS := -race -shuffle=on -count=1 -timeout=5m
+# Coverage floors in percent, a few points below the measured value (see README.md).
+COVER_FLOOR_sandboxserver := 80
+COVER_FLOOR_testsuite := 55
+# package:function of the sandboxserver fuzz targets; make fuzz runs each for FUZZTIME.
+FUZZ_TARGETS := internal/idp:FuzzTokenEndpoint internal/backend:FuzzEchoSetHeader internal/backend:FuzzIdentityRoles
+FUZZTIME ?= 30s
+
+build: $(addprefix build/,$(GO_MODULES))
+lint: $(addprefix lint/,$(GO_MODULES))
+lint-fix: $(addprefix lint-fix/,$(GO_MODULES))
+fmt: $(addprefix fmt/,$(GO_MODULES))
+vet: $(addprefix vet/,$(GO_MODULES))
+unit: $(addprefix unit/,$(GO_MODULES))
+cover: $(addprefix cover/,$(GO_MODULES))
+vuln: $(addprefix vuln/,$(GO_MODULES))
+tidy-check: $(addprefix tidy-check/,$(GO_MODULES) tools)
+
+# Compiles the test binaries too, so the black-box packages are checked without a cluster.
+build/%:
+	cd $* && go build ./... && go test -count=1 -run '^$$' ./... >/dev/null
+
+lint/%:
+	@cd $* && test -z "$$(gofmt -s -l .)" || { gofmt -s -l .; echo "$*: not gofmt -s clean, run make fmt"; exit 1; }
+	cd $* && $(GOLANGCI_LINT) run ./...
+
+lint-fix/%:
+	cd $* && $(GOLANGCI_LINT) run --fix ./...
+
+fmt/%:
+	cd $* && gofmt -s -w . && $(GOLANGCI_LINT) fmt ./...
+
+vet/%:
+	cd $* && go vet ./...
+
+# JUnit report and one rerun of failed unit tests; the rerun list lands in .tools/reports/<module>-reruns.txt.
+unit/%:
+	@mkdir -p $(REPORTS)
+	cd $* && $(GO_TOOL) gotestsum --format pkgname-and-test-fails --junitfile $(REPORTS)/$*-junit.xml --rerun-fails=1 --rerun-fails-report $(REPORTS)/$*-reruns.txt --packages "$(UNIT_PKGS_$*)" -- $(UNIT_FLAGS)
+
+cover/%:
+	@mkdir -p $(REPORTS)
+	cd $* && go test $(UNIT_FLAGS) -covermode=atomic -coverprofile=$(REPORTS)/$*-cover.out $(UNIT_PKGS_$*) >/dev/null
+	cd $* && go tool cover -html=$(REPORTS)/$*-cover.out -o $(REPORTS)/$*-cover.html
+	@cd $* && go tool cover -func=$(REPORTS)/$*-cover.out | awk -v floor=$(COVER_FLOOR_$*) '/^total:/ { sub("%", "", $$3); printf "$*: coverage %s%%, floor %s%%\n", $$3, floor; if ($$3 + 0 < floor) { print "$*: coverage below the floor"; exit 1 } }'
+
+vuln/%:
+	cd $* && $(GO_TOOL) govulncheck ./...
+
+tidy-check/%:
+	cd $* && GOWORK=off go mod tidy -diff && GOWORK=off go mod verify
+
+fuzz:
+	cd sandboxserver && $(foreach t,$(FUZZ_TARGETS),go test -run '^$$' -fuzz '^$(lastword $(subst :, ,$(t)))$$' -fuzztime $(FUZZTIME) ./$(firstword $(subst :, ,$(t)))/ &&) true
+
+# Image and static checks. Linters without a Go module run from images pinned by digest or from a Python venv in
+# .tools/py-*, so the workflows and a developer run the same versions (Renovate updates the annotated lines).
+# renovate: datasource=docker depName=hadolint/hadolint
+HADOLINT_IMAGE := hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d
+# renovate: datasource=docker depName=aquasec/trivy
+TRIVY_IMAGE := aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+# renovate: datasource=docker depName=rhysd/actionlint
+ACTIONLINT_IMAGE := rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+# renovate: datasource=pypi depName=yamllint
+YAMLLINT_VERSION := 1.38.0
+# renovate: datasource=pypi depName=zizmor
+ZIZMOR_VERSION := 1.33.1
+# JSON schemas of the CRDs (cert-manager, Cilium, Gateway API, Kong), pinned by commit.
+# renovate: datasource=git-refs depName=https://github.com/datreeio/CRDs-catalog currentValue=main
+CRDS_CATALOG_REF := b47880ea17febcd167ee477066b2dee882a5c37a
+IMAGE ?= $(SANDBOX_SERVER_IMAGE):local
+STATIC := .tools/static
+# One environment per version pair, so an environment never holds other versions than its name says.
+PY := .tools/py-yamllint-$(YAMLLINT_VERSION)-zizmor-$(ZIZMOR_VERSION)
+PY_TOOLS := $(PY)/installed
+ZIZMOR := $(PY)/bin/zizmor --config .github/zizmor.yml .github/workflows .github/actions
+# Plain manifests applied by the Tiltfiles; the values files and the Envoy config are not Kubernetes objects.
+MANIFESTS := sandbox/namespaces.yaml sandbox/fixtures/dummy-secrets.yaml sandbox/certs/issuers.yaml sandbox/certs/certificates.yaml \
+	sandbox/modules/gateway/kong/kind/metrics-nodeport.yaml \
+	$(wildcard sandbox/modules/gateway/kong/kind/networkpolicy-*.yaml) \
+	$(filter-out %/values.yaml,$(wildcard sandbox/modules/gateway/kong/base/1-kong/*.yaml sandbox/modules/gateway/kong/base/2-config/*.yaml))
+# Skipped by group, version and kind: the kind config is read by kind, not the API server, and the Kubernetes
+# schema catalog publishes no CustomResourceDefinition schema for 1.37 (the cert-manager chart ships its CRDs).
+KUBECONFORM_SKIP := kind.x-k8s.io/v1alpha4/Cluster,apiextensions.k8s.io/v1/CustomResourceDefinition
+# Patterns of internal identifiers that must not appear in the public repository (one regex per line, # comments).
+IDENTIFIER_DENYLIST := .github/identifier-denylist.txt
+.PHONY: image image-lint image-scan static helm-lint render kubeconform kube-linter yamllint workflow-lint scan-identifiers
+
+image:
+	docker build -t $(IMAGE) sandboxserver
+
+image-lint:
+	docker run --rm -i -v $(CURDIR)/.hadolint.yaml:/hadolint.yaml:ro $(HADOLINT_IMAGE) hadolint --config /hadolint.yaml - < sandboxserver/Dockerfile
+
+# HIGH and CRITICAL findings with a fix available fail; the Trivy database is cached in .tools/trivy.
+image-scan:
+	docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v $(CURDIR)/.tools/trivy:/root/.cache/trivy $(TRIVY_IMAGE) image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --no-progress $(IMAGE)
+
+static: scan-identifiers helm-lint kubeconform kube-linter yamllint workflow-lint
+
+# Fails when a tracked or untracked (not ignored) file matches a pattern of the deny-list; the deny-list itself is
+# skipped. git grep exits 0 on a match, 1 on none and above 1 on an error.
+scan-identifiers:
+	@grep -v -e '^#' -e '^[[:space:]]*$$' $(IDENTIFIER_DENYLIST) | git grep --untracked -n -I -E -f - -- ':!$(IDENTIFIER_DENYLIST)'; \
+	status=$$?; \
+	if [ $$status -eq 0 ]; then echo "scan-identifiers: internal identifiers found, see the patterns in $(IDENTIFIER_DENYLIST)"; exit 1; fi; \
+	if [ $$status -ne 1 ]; then echo "scan-identifiers: git grep failed ($$status)"; exit $$status; fi; \
+	echo "scan-identifiers: no internal identifiers found"
+
+# Lints the local charts and renders them, plus cert-manager with the sandbox values, for the manifest checks.
+# sandbox/kind is linted without --strict: the kind config is not a Kubernetes object and has no metadata.name.
+helm-lint:
+	helm lint sandbox/kind -f sandbox/modules/cni/cilium/kind-networking.yaml
+	helm lint --strict sandbox/modules/cni/cilium/l2 --set lbIP=$(LB_IP)
+
+# Renders what the Tiltfiles apply: the local charts, cert-manager with the sandbox values, and the apps manifests
+# with SANDBOX_DOMAIN replaced as sandbox/apps/Tiltfile does.
+render:
+	@mkdir -p $(STATIC)
+	helm template sandbox-kind sandbox/kind --set workers=$(WORKER_NODES) -f sandbox/modules/cni/cilium/kind-networking.yaml > $(STATIC)/kind-config.yaml
+	helm template cilium-l2 sandbox/modules/cni/cilium/l2 --namespace kube-system --set lbIP=$(LB_IP) > $(STATIC)/cilium-l2.yaml
+	helm template cert-manager oci://quay.io/jetstack/charts/cert-manager --version $(CERT_MANAGER_CHART_VERSION) --namespace cert-manager -f sandbox/certs/values.yaml > $(STATIC)/cert-manager.yaml
+	sed 's/SANDBOX_DOMAIN/$(NIP_DOMAIN)/g' sandbox/apps/doubles.yaml > $(STATIC)/apps-doubles.yaml
+	sed 's/SANDBOX_DOMAIN/$(NIP_DOMAIN)/g' sandbox/apps/idp-route.yaml > $(STATIC)/apps-idp-route.yaml
+
+# The Kubernetes schemas are those of the kind node image's version.
+kubeconform: render
+	$(TOOLS_RUN) kubeconform -strict -summary -kubernetes-version $(patsubst v%,%,$(word 2,$(subst :, ,$(word 1,$(subst @, ,$(KIND_NODE_IMAGE)))))) \
+		-schema-location default -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/$(CRDS_CATALOG_REF)/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+		-skip $(KUBECONFORM_SKIP) $(abspath $(wildcard $(STATIC)/*.yaml) $(MANIFESTS))
+
+# The sandbox's own manifests; the upstream cert-manager chart is schema-checked by kubeconform only.
+kube-linter: render
+	$(TOOLS_RUN) kube-linter lint --config $(CURDIR)/.kube-linter.yaml $(abspath $(STATIC)/cilium-l2.yaml $(STATIC)/apps-doubles.yaml $(STATIC)/apps-idp-route.yaml $(MANIFESTS))
+
+$(PY_TOOLS):
+	python3 -m venv $(PY) && $(PY)/bin/pip install --quiet --disable-pip-version-check yamllint==$(YAMLLINT_VERSION) zizmor==$(ZIZMOR_VERSION) && touch $@
+
+yamllint: $(PY_TOOLS)
+	$(PY)/bin/yamllint --strict -c .yamllint.yaml .
+
+# zizmor's online audits (impostor commits, ref and version mismatches) need a token as in CI: GH_TOKEN, else the
+# gh CLI login. Without either, zizmor runs offline and says so.
+workflow-lint: $(PY_TOOLS)
+	docker run --rm -v $(CURDIR):/repo:ro -w /repo $(ACTIONLINT_IMAGE) -color
+	@token="$${GH_TOKEN:-$$(gh auth token 2>/dev/null)}"; if [ -n "$$token" ]; then GH_TOKEN="$$token" $(ZIZMOR); else echo "workflow-lint: no GH_TOKEN or gh login, zizmor skips the online audits that CI runs"; $(ZIZMOR) --offline; fi

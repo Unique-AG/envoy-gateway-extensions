@@ -1,0 +1,21 @@
+# Sandbox only: the Kong status port 8100 as NodePort 30100 (host port SANDBOX_METRICS_HOST_PORT on worker 1)
+# so the suite can read the Prometheus plugin metrics.
+apiVersion: v1
+kind: Service
+metadata:
+  name: kong-gateway-metrics
+  namespace: system
+  annotations:
+    ignore-check.kube-linter.io/dangling-service: "Selects the gateway pods of the Kong Helm release, which is not a plain manifest"
+spec:
+  type: NodePort
+  externalTrafficPolicy: Cluster
+  selector:
+    app.kubernetes.io/name: gateway
+    app.kubernetes.io/instance: kong
+  ports:
+    - name: status
+      port: 8100
+      targetPort: 8100
+      nodePort: 30100
+      protocol: TCP

@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"roles\":null,\"sub\":\"\\u00e4\\u0000\"}")

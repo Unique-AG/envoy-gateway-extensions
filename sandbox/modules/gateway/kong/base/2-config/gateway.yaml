@@ -1,0 +1,191 @@
+# Gateway of the sandbox Kong configuration: one HTTPS listener per hostname, each with its own listener Secret
+# (issued by the sandbox CA, see sandbox/certs/certificates.yaml).
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: sandbox-gateway
+spec:
+  gatewayClassName: kong
+  listeners:
+    - name: https-web
+      hostname: next.127.0.0.1.nip.io
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - group: ""
+            kind: Secret
+            name: web-gateway-tls
+    - name: https-services
+      hostname: gateway.127.0.0.1.nip.io
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - group: ""
+            kind: Secret
+            name: services-gateway-tls
+    - name: https-api
+      hostname: api.sandbox.127.0.0.1.nip.io
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - group: ""
+            kind: Secret
+            name: api-gateway-tls
+    - name: https-api-extra
+      hostname: api.127.0.0.1.nip.io
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - group: ""
+            kind: Secret
+            name: api-extra-gateway-tls
+    - name: https-zitadel
+      hostname: id.127.0.0.1.nip.io
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - group: ""
+            kind: Secret
+            name: zitadel-gateway-tls
+    - name: https-api-shorturl
+      hostname: s.127.0.0.1.nip.io
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - group: ""
+            kind: Secret
+            name: shorturl-gateway-tls
+    - name: https-www
+      hostname: www.sandbox.127.0.0.1.nip.io
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - group: ""
+            kind: Secret
+            name: www-gateway-tls
+    - name: https-root
+      hostname: sandbox.127.0.0.1.nip.io
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - group: ""
+            kind: Secret
+            name: root-gateway-tls
+    - name: https-www-extra
+      hostname: www.127.0.0.1.nip.io
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - group: ""
+            kind: Secret
+            name: www-extra-gateway-tls
+    - name: https-root-extra
+      hostname: 127.0.0.1.nip.io
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - group: ""
+            kind: Secret
+            name: root-extra-gateway-tls
+    - name: https-sidebar-backend
+      hostname: sidebar-backend.127.0.0.1.nip.io
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - group: ""
+            kind: Secret
+            name: sidebar-backend-gateway-tls
+    - name: https-sidebar
+      hostname: sidebar.127.0.0.1.nip.io
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - group: ""
+            kind: Secret
+            name: sidebar-gateway-tls
+    - name: https-docs
+      hostname: docs.127.0.0.1.nip.io
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - group: ""
+            kind: Secret
+            name: docs-gateway-tls
+    - name: https-mcp
+      hostname: "*.mcp.127.0.0.1.nip.io"
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - group: ""
+            kind: Secret
+            name: wildcard-mcp-gateway-tls
