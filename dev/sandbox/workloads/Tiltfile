@@ -15,16 +15,17 @@ def setup(cfg, deps):
     web = 'next.' + domain
 
     source = cfg.repo + '/test/mock-services'
-    docker_build('mock-services', source, dockerfile=source + '/Dockerfile')
+    image = cfg.pin('MOCK_SERVICES_IMAGE')
+    docker_build(image, source, dockerfile=source + '/Dockerfile')
     mocks = ['mock-services']
 
     backend = cfg.pin('BACKEND_SERVICE_CHART_VERSION')
     return stage(cfg, 'apps', [
-        release('mock-services', 'mock-services', 'apps', set={'domain': domain}, image='mock-services'),
-        backend_service('sandbox-echo', ['values-backend.yaml', 'values-echo.yaml'], services, backend, mocks),
-        backend_service('sandbox-echo-v2', ['values-backend.yaml', 'values-echo-v2.yaml'], services, backend, mocks),
-        backend_service('sandbox-stream', ['values-backend.yaml', 'values-stream.yaml'], services, backend, mocks),
-        backend_service('sandbox-web', ['values-web.yaml'], web, cfg.pin('WEB_APP_CHART_VERSION'), mocks, chart='web-app'),
+        release('mock-services', 'mock-services', 'apps', set={'domain': domain}, image=image),
+        backend_service('sandbox-echo', ['values-backend.yaml', 'values-echo.yaml'], services, backend, mocks, image),
+        backend_service('sandbox-echo-v2', ['values-backend.yaml', 'values-echo-v2.yaml'], services, backend, mocks, image),
+        backend_service('sandbox-stream', ['values-backend.yaml', 'values-stream.yaml'], services, backend, mocks, image),
+        backend_service('sandbox-web', ['values-web.yaml'], web, cfg.pin('WEB_APP_CHART_VERSION'), mocks, image, chart='web-app'),
         # The probe routes need no token; the key set of the identity provider and the web app go through their own hosts.
         ready_http('apps-ready', [
             'https://%s:%d/sandbox-echo/probe' % (services, port),

@@ -189,9 +189,9 @@ def _spread(release_name):
         },
     })
 
-def backend_service(name, values, host, version, after, chart='backend-service'):
-    """A release of an application chart of CHART_REGISTRY in apps: the mock-services image, its routes on host,
+def backend_service(name, values, host, version, after, image, chart='backend-service'):
+    """A release of an application chart of CHART_REGISTRY in apps: the Tilt image, its routes on host,
     its replicas spread over the workers."""
     return release(name, CHART_REGISTRY + chart, 'apps', version=version, values=values,
                    set={'routes.hostname': host}, extra=['--set-json=affinity=' + _spread(name)],
-                   image='mock-services', after=after)
+                   image=image, after=after)
