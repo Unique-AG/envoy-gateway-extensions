@@ -1,0 +1,66 @@
+# Set by dev/sandbox/workloads/Tiltfile: the sandbox domain, and the image Tilt builds from test/mock-services/ (Tilt
+# replaces the untagged name with the image it just built).
+domain: 127.0.0.1.nip.io
+image:
+  repository: mock-services
+  tag: ""
+
+# The Gateway the route of an entry attaches to.
+gateway:
+  name: sandbox-gateway
+  namespace: system
+
+# One Deployment and Service per entry, both named name in namespace:
+#   role                 SANDBOX_ROLE of the mock-services image (idp, apprepo), or none for the upstream image of upstream:
+#   port                 container and Service port (named http, or upstream.name)
+#   replicas, strategy   as in a Deployment
+#   pinned               runs on worker 1 (sandbox.unique.test/ingress), which the node-level tests never disrupt
+#   spread               one replica per worker: a required topology spread on the hostname
+#   podDisruptionBudget  a drain evicts one replica at a time, as the backend charts' budgets do for the backends
+#   route                an HTTPRoute on <route>.<domain> to the Service, without plugins
+#   env                  extra container env; the values are templates, so they can name {{ .Values.domain }}
+#   annotations          on the Deployment and the Service (kube-linter ignores with their reason)
+roles:
+  # The identity provider on the Service name the JWT plugin calls. Exactly one replica: its signing key is generated at
+  # start, so a second replica or a restart would invalidate every token.
+  - name: zitadel
+    namespace: system
+    role: idp
+    port: 8080
+    replicas: 1
+    strategy: Recreate
+    pinned: true
+    route: id
+    env:
+      - name: SANDBOX_IDP_ISSUER
+        value: "https://id.{{ .Values.domain }}"
+  # The app repository (API keys).
+  - name: node-app-repository
+    namespace: apps
+    role: apprepo
+    port: 8088
+    replicas: 2
+    spread: true
+    podDisruptionBudget: true
+  # Redis 8 of the WebSocket tickets, pinned so a restart never drops tickets; the password comes from the dummy Secret
+  # that the gateway also reads.
+  - name: redis-replication-master
+    namespace: cache
+    role: none
+    port: 6379
+    replicas: 1
+    strategy: Recreate
+    pinned: true
+    upstream:
+      name: redis
+      image: redis:8.0-alpine@sha256:5f61955be8ab2ccee9372b84ae4d4da2e2b156f87281e3f218544055e7ee04d4
+      command: ["sh", "-c", 'exec redis-server --save "" --appendonly no --requirepass "$REDIS_PASSWORD"']
+    env:
+      - name: REDIS_PASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: redis-replication-auth
+            key: password
+    annotations:
+      ignore-check.kube-linter.io/run-as-non-root: "Ticket store mock service with the upstream image defaults; sandbox only"
+      ignore-check.kube-linter.io/no-read-only-root-fs: "Ticket store mock service with the upstream image defaults; sandbox only"

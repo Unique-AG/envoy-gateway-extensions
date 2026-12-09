@@ -19,7 +19,7 @@ Judgment rules:
   a failed release fails the chain.
 - Each stage gates the next on a readiness check that proves the behaviour (Programmed and answering HTTPS), not on
   pods merely running.
-- Dummy credentials go into `dev/sandbox/platform/dummy-secrets.yaml`, and the value says it is not real.
+- Dummy credentials go into `dummySecrets` of `dev/sandbox/platform/base/values.yaml`, and the value says it is not real.
 - Cluster-shape keys take effect only at `make sandbox/cluster`; say so when you change one (`make sandbox/down` first).
 - Isolation: the kube config and Helm repositories stay under `.tools/`; never write the global ones.
 

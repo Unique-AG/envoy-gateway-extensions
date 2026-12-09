@@ -8,8 +8,8 @@ description = "Local state of make targets (pinned tools, kube config, caches) a
 paths = ['''(^|/)\.tools/''', '''(^|/)\.git/''']
 
 [[allowlists]]
-description = "Dummy values of the kind sandbox; each value says it is not real (dev/sandbox/platform/dummy-secrets.yaml)"
-paths = ['''(^|/)dev/sandbox/platform/dummy-secrets\.yaml$''']
+description = "Dummy values of the kind sandbox; each value says it is not real (dummySecrets of dev/sandbox/platform/base/values.yaml)"
+paths = ['''(^|/)dev/sandbox/platform/base/values\.yaml$''']
 
 [[allowlists]]
 description = "sha256 checksums of pinned downloads (KEY_SHA256=<hex>), not keys"

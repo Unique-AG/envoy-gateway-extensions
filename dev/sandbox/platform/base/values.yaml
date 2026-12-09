@@ -1,0 +1,49 @@
+# The parts a release renders. lib/platform.star installs the chart twice: sandbox-namespaces (namespaces) before
+# cert-manager, sandbox-certs (certificates) after it, because the issuers and Certificates need cert-manager's CRDs.
+parts: [namespaces, certificates]
+
+# Set by lib/platform.star from NIP_DOMAIN.
+domain: 127.0.0.1.nip.io
+
+# ops holds the docs redirect of the Kong configuration.
+namespaces: [system, apps, cache, cert-manager, ops]
+
+# DUMMY VALUES for the local kind sandbox, not secrets. Names, namespaces and keys are the ones the Kong configuration
+# reads (a deployment would create them with External Secrets); the values only say what they are.
+dummySecrets:
+  - name: ws-ticket-record-secret
+    namespace: system
+    stringData:
+      secret: dummy-ws-ticket-secret-not-real
+  - name: redis-replication-auth
+    namespace: system
+    stringData:
+      username: default
+      password: dummy-redis-password-not-real
+  # The sandbox Redis reads its password from this copy; the gateway reads the one in system.
+  - name: redis-replication-auth
+    namespace: cache
+    stringData:
+      username: default
+      password: dummy-redis-password-not-real
+
+# One Certificate per Gateway listener of the Kong configuration (dev/sandbox/gateways/kong/base/routing/gateway.yaml),
+# in listenerNamespace, issued by the sandbox CA under the Secret name the Gateway references. A deployment would get the
+# same Secrets from cert-manager's Gateway API support and the ACME issuer, which cannot run on kind. dnsNames are
+# relative to domain; an empty name is the domain itself.
+listenerNamespace: system
+listeners:
+  - {secretName: web-gateway-tls, dnsNames: [next, "*.next"]}
+  - {secretName: services-gateway-tls, dnsNames: [gateway, "*.gateway"]}
+  - {secretName: api-gateway-tls, dnsNames: [api.sandbox, "*.api.sandbox"]}
+  - {secretName: api-extra-gateway-tls, dnsNames: [api, "*.api"]}
+  - {secretName: zitadel-gateway-tls, dnsNames: [id, "*.id"]}
+  - {secretName: shorturl-gateway-tls, dnsNames: [s, "*.s"]}
+  - {secretName: www-gateway-tls, dnsNames: [www.sandbox, "*.www.sandbox"]}
+  - {secretName: root-gateway-tls, dnsNames: [sandbox, "*.sandbox"]}
+  - {secretName: www-extra-gateway-tls, dnsNames: [www, "*.www"]}
+  - {secretName: root-extra-gateway-tls, dnsNames: ["", "*"]}
+  - {secretName: sidebar-backend-gateway-tls, dnsNames: [sidebar-backend, "*.sidebar-backend"]}
+  - {secretName: sidebar-gateway-tls, dnsNames: [sidebar, "*.sidebar"]}
+  - {secretName: docs-gateway-tls, dnsNames: [docs, "*.docs"]}
+  - {secretName: wildcard-mcp-gateway-tls, dnsNames: ["*.mcp", mcp]}

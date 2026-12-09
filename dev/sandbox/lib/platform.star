@@ -1,6 +1,6 @@
 # Platform stage: what every gateway needs, whatever the CNI and the gateway module (platform/README.md).
 load('config.star', 'with_dir')
-load('sandbox.star', 'manifests', 'release', 'stage')
+load('sandbox.star', 'release', 'stage')
 
 def gateway_api_crds(cfg, deps):
     """The Gateway API CRDs, shared by every gateway module. k8s_yaml cannot take a URL, and Tilt does not track CRD
@@ -18,9 +18,14 @@ def gateway_api_crds(cfg, deps):
     )
     return 'gateway-api-crds'
 
+# The base chart is installed twice, its namespaces part before cert-manager and its certificates part after it (the
+# issuers need cert-manager's CRDs). Release namespace default: the chart creates the others itself.
+def _base(cfg, name, part):
+    return release(name, 'base', 'default', set={'parts': '{%s}' % part, 'domain': cfg.domain}, wait='none')
+
 def namespaces(cfg, deps):
     """The namespaces and the dummy Secrets."""
-    return stage(cfg, 'crds', [manifests('sandbox-namespaces', ['namespaces.yaml', 'dummy-secrets.yaml'])], deps)
+    return stage(cfg, 'crds', [_base(cfg, 'sandbox-namespaces', 'namespaces')], deps)
 
 def certificates(cfg, deps):
     """cert-manager, the sandbox CA and one Certificate per listener Secret; returns certs-ready."""
@@ -28,7 +33,7 @@ def certificates(cfg, deps):
         # The chart's startup check only succeeds once the webhook answers, so the issuers below are not rejected.
         release('cert-manager', 'oci://quay.io/jetstack/charts/cert-manager', 'cert-manager',
                 version=cfg.pin('CERT_MANAGER_CHART_VERSION'), values=['certs/values.yaml']),
-        manifests('sandbox-certs', ['certs/issuers.yaml', 'certs/certificates.yaml']),
+        _base(cfg, 'sandbox-certs', 'certificates'),
     ], deps)
     local_resource(
         'certs-ready',

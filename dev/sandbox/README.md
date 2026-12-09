@@ -20,10 +20,10 @@ Every stage starts only after the previous gate holds, so a green `make sandbox/
 | `Tiltfile` | reads the settings and composes the stages; nothing else |
 | `lib/` | the [function library](#function-library) of the stages and modules, the settings, guards, platform, forwarder and e2e stage |
 | `config/` | `settings.env` (every switch and version) and `tools.env` (the pinned CLIs) |
-| `platform/` | what every gateway needs: the kind config chart, namespaces, dummy Secrets, certificates, the forwarder ([README](platform/README.md)) |
+| `platform/` | what every gateway needs: the kind config chart, the base chart (namespaces, dummy Secrets, certificates), the forwarder ([README](platform/README.md)) |
 | `cni/<name>/` | a CNI module, selected by `CNI` ([cilium](cni/cilium/README.md)) |
 | `gateways/<name>/` | a gateway module, selected by `GATEWAY` ([kong](gateways/kong/README.md)) |
-| `workloads/` | the mock services and the backend releases every gateway is tested with ([README](workloads/README.md)) |
+| `workloads/` | the mock services chart and the backend releases every gateway is tested with ([README](workloads/README.md)) |
 
 ## Running it
 
@@ -71,8 +71,8 @@ passes it to every stage as `cfg`. No module hard-codes a version, cluster name 
 Cluster-shape keys (`CNI`, `SANDBOX_CLUSTER`, `KIND_NODE_IMAGE`, `WORKER_NODES`, `DOCKER_NETWORK`, `DOCKER_SUBNET`, the
 host ports) take effect at `make sandbox/cluster` only; changing them needs `make sandbox/down` first. The `Tiltfile`
 reads the shape from the node labels and fails with "cluster has N workers and CNI X, run make sandbox/down first" when
-they differ. The domain is fixed: `platform/certs/certificates.yaml` and the Kong configuration name `127.0.0.1.nip.io`,
-so `make` and the `Tiltfile` refuse another `NIP_DOMAIN`.
+they differ. The domain is fixed: the Kong configuration names `127.0.0.1.nip.io`, so `make` and the `Tiltfile` refuse
+another `NIP_DOMAIN` (the local charts take it as their `domain` value).
 
 ## Topology
 
@@ -125,7 +125,7 @@ The `Tiltfile` expects nothing else by name: the ready resource a module returns
 waits for. Module resources carry the label `cni` or `gateway` and must not reuse the names of the platform
 (`gateway-api-crds`, `sandbox-namespaces`, `cert-manager`, `sandbox-certs`, `certs-ready`, `forwarder`), the workloads
 or `e2e`. `setup` fails for an ingress mode the module does not support. A gateway module uses the Gateway API CRDs of
-the platform (never its own) and the listener Secrets of `platform/certs/` in `system`; per mode it serves `nodeport` as
+the platform (never its own) and the listener Secrets of `platform/base/` in `system`; per mode it serves `nodeport` as
 NodePort 30443 with `externalTrafficPolicy: Cluster` and `cilium-l2` as `type: LoadBalancer` pinned to `cfg.lb_ip`
 (annotation `lbipam.cilium.io/ips`) with `externalTrafficPolicy: Local`, optionally metrics on NodePort 30100, and runs
 `gateway_replicas` proxy pods on workers only, one per worker. Every module gets `cfg`, a struct built once by

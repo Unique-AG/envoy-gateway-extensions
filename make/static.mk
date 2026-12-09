@@ -23,8 +23,7 @@ STATIC := .tools/static
 PY := .tools/py-yamllint-$(YAMLLINT_VERSION)
 PY_TOOLS := $(PY)/installed
 # Plain manifests applied by the Tiltfiles; the values files and the Envoy config are not Kubernetes objects.
-MANIFESTS := dev/sandbox/platform/namespaces.yaml dev/sandbox/platform/dummy-secrets.yaml dev/sandbox/platform/certs/issuers.yaml dev/sandbox/platform/certs/certificates.yaml \
-	dev/sandbox/gateways/kong/overlays/kind/metrics-nodeport.yaml \
+MANIFESTS := dev/sandbox/gateways/kong/overlays/kind/metrics-nodeport.yaml \
 	$(wildcard dev/sandbox/gateways/kong/overlays/kind/networkpolicy-*.yaml) \
 	$(filter-out %/values.yaml,$(wildcard dev/sandbox/gateways/kong/base/kong/*.yaml dev/sandbox/gateways/kong/base/routing/*.yaml))
 # Skipped by group, version and kind: the kind config is read by kind, not the API server, and the Kubernetes
@@ -58,16 +57,19 @@ image/multiarch: ## Check that every image pinned by digest is a multi-platform 
 static/helm: tools/install ## helm lint of the local charts
 	$(HELM) lint dev/sandbox/platform/kind -f dev/sandbox/cni/cilium/kind-networking.yaml
 	$(HELM) lint --strict dev/sandbox/cni/cilium/l2 --set lbIP=$(LB_IP)
+	$(HELM) lint --strict dev/sandbox/platform/base --set domain=$(NIP_DOMAIN)
+	$(HELM) lint --strict dev/sandbox/workloads/mock-services --set domain=$(NIP_DOMAIN)
 
-# Renders what the Tiltfiles apply: the local charts, cert-manager with the sandbox values, and the workloads manifests
-# with SANDBOX_DOMAIN replaced as dev/sandbox/workloads/Tiltfile does.
+# Renders what the Tiltfiles install: the local charts with the values the Tiltfiles set (both parts of the base chart
+# in one file, the untagged mock-services image) and cert-manager with the sandbox values.
 static/render: tools/install ## Render the charts and manifests the Tiltfiles apply into .tools/static
 	@mkdir -p $(STATIC)
 	$(HELM) template sandbox-kind dev/sandbox/platform/kind --set workers=$(WORKER_NODES) -f dev/sandbox/cni/cilium/kind-networking.yaml > $(STATIC)/kind-config.yaml
 	$(HELM) template cilium-l2 dev/sandbox/cni/cilium/l2 --namespace kube-system --set lbIP=$(LB_IP) > $(STATIC)/cilium-l2.yaml
 	$(HELM) template cert-manager oci://quay.io/jetstack/charts/cert-manager --version $(CERT_MANAGER_CHART_VERSION) --namespace cert-manager -f dev/sandbox/platform/certs/values.yaml > $(STATIC)/cert-manager.yaml
-	sed 's/SANDBOX_DOMAIN/$(NIP_DOMAIN)/g' dev/sandbox/workloads/mock-services.yaml > $(STATIC)/workloads-mock-services.yaml
-	sed 's/SANDBOX_DOMAIN/$(NIP_DOMAIN)/g' dev/sandbox/workloads/idp-route.yaml > $(STATIC)/workloads-idp-route.yaml
+	$(HELM) template sandbox-base dev/sandbox/platform/base --namespace default --set domain=$(NIP_DOMAIN) > $(STATIC)/platform-base.yaml
+	$(HELM) template mock-services dev/sandbox/workloads/mock-services --namespace apps --set domain=$(NIP_DOMAIN) \
+		--set image.repository=$(MOCK_SERVICES_IMAGE) > $(STATIC)/workloads-mock-services.yaml
 
 # The Kubernetes schemas are those of the kind node image's version.
 static/kubeconform: static/render ## Schema check of the rendered and plain manifests
@@ -77,7 +79,7 @@ static/kubeconform: static/render ## Schema check of the rendered and plain mani
 
 # The sandbox's own manifests; the upstream cert-manager chart is schema-checked by kubeconform only.
 static/kube-linter: static/render ## kube-linter of the sandbox's own manifests
-	$(TOOLS_RUN) kube-linter lint --config $(CURDIR)/.kube-linter.yaml $(abspath $(STATIC)/cilium-l2.yaml $(STATIC)/workloads-mock-services.yaml $(STATIC)/workloads-idp-route.yaml $(MANIFESTS))
+	$(TOOLS_RUN) kube-linter lint --config $(CURDIR)/.kube-linter.yaml $(abspath $(STATIC)/cilium-l2.yaml $(STATIC)/platform-base.yaml $(STATIC)/workloads-mock-services.yaml $(MANIFESTS))
 
 $(PY_TOOLS):
 	python3 -m venv $(PY) && $(PY)/bin/pip install --quiet --disable-pip-version-check yamllint==$(YAMLLINT_VERSION) && touch $@

@@ -9,7 +9,7 @@ def check_settings(settings):
     if settings['FORWARDER'] not in ['on', 'off']:
         fail("FORWARDER must be on or off, got '%s'" % settings['FORWARDER'])
     if settings['NIP_DOMAIN'] != '127.0.0.1.nip.io':
-        fail('NIP_DOMAIN must be 127.0.0.1.nip.io: platform/certs and the Kong configuration name it, got %s' % settings['NIP_DOMAIN'])
+        fail('NIP_DOMAIN must be 127.0.0.1.nip.io: the Kong configuration names it, got %s' % settings['NIP_DOMAIN'])
 
 def check_cluster(cfg):
     """Tilt only ever touches the sandbox cluster, with the sandbox's own kube config, in the shape of the settings."""

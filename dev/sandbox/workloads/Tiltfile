@@ -1,12 +1,12 @@
 # Workloads stage: setup(cfg, deps) returns the name of the resource whose readiness means the apps answer through
 # system/sandbox-gateway. Everything attaches to that Gateway, so the stage never depends on the gateway choice.
 #
-#   mock-services  image built from test/mock-services/ and loaded into kind by Tilt
-#   zitadel, node-app-repository, redis-replication-master   mock services on the Service names the plugins call (mock-services.yaml)
+#   mock-services   the image built from test/mock-services/ and loaded into kind by Tilt, and the release of the
+#                   chart mock-services/: the mock services on the Service names the plugins call, the IdP route
 #   sandbox-echo, sandbox-echo-v2, sandbox-stream            releases of the real backend-service chart
 #   sandbox-web                                              release of the real web-app chart
 #   apps-ready      every route the suite depends on answers through the gateway
-load('../lib/sandbox.star', 'backend_service', 'ready_http', 'stage')
+load('../lib/sandbox.star', 'backend_service', 'ready_http', 'release', 'stage')
 
 def setup(cfg, deps):
     domain = cfg.domain
@@ -16,18 +16,11 @@ def setup(cfg, deps):
 
     source = cfg.repo + '/test/mock-services'
     docker_build('mock-services', source, dockerfile=source + '/Dockerfile')
-
-    # Mock services and the identity provider route: resources named after their workloads, not manifests().
-    files = [cfg.module_dir + '/mock-services.yaml', cfg.module_dir + '/idp-route.yaml']
-    k8s_yaml(encode_yaml_stream([doc for f in files for doc in decode_yaml_stream(str(read_file(f)).replace('SANDBOX_DOMAIN', domain))]))
-    k8s_resource('zitadel', objects=['zitadel:httproute:system'], resource_deps=deps, pod_readiness='wait', labels=['apps'])
-    k8s_resource('node-app-repository', objects=['node-app-repository:poddisruptionbudget:apps'], resource_deps=deps,
-                 pod_readiness='wait', labels=['apps'])
-    k8s_resource('redis-replication-master', resource_deps=deps, pod_readiness='wait', labels=['apps'])
-    mocks = ['zitadel', 'node-app-repository', 'redis-replication-master']
+    mocks = ['mock-services']
 
     backend = cfg.pin('BACKEND_SERVICE_CHART_VERSION')
     return stage(cfg, 'apps', [
+        release('mock-services', 'mock-services', 'apps', set={'domain': domain}, image='mock-services'),
         backend_service('sandbox-echo', ['values-backend.yaml', 'values-echo.yaml'], services, backend, mocks),
         backend_service('sandbox-echo-v2', ['values-backend.yaml', 'values-echo-v2.yaml'], services, backend, mocks),
         backend_service('sandbox-stream', ['values-backend.yaml', 'values-stream.yaml'], services, backend, mocks),

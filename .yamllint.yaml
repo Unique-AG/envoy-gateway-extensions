@@ -7,6 +7,8 @@ ignore: |
   # Helm templates are Go templates, not YAML.
   dev/sandbox/platform/kind/templates/
   dev/sandbox/cni/cilium/l2/templates/
+  dev/sandbox/platform/base/templates/
+  dev/sandbox/workloads/mock-services/templates/
 
 rules:
   document-start: disable

@@ -19,12 +19,12 @@ L2_FORWARDER := $(if $(L2_DIRECT),,$(filter cilium-l2,$(INGRESS_MODE)))
 # A module is the folder of its name: dev/sandbox/cni/$(CNI) and dev/sandbox/gateways/$(GATEWAY).
 require_module = $(if $(wildcard dev/sandbox/$(2)/$(3)/Tiltfile),,$(error unknown $(1) module '$(3)' (no dev/sandbox/$(2)/$(3)/Tiltfile); available: $(notdir $(patsubst %/,%,$(dir $(wildcard dev/sandbox/$(2)/*/Tiltfile))))))
 
-# Fails before anything is created when a module name is wrong or NIP_DOMAIN differs from the domain that
-# dev/sandbox/platform/certs and the Kong configuration name.
+# Fails before anything is created when a module name is wrong or NIP_DOMAIN differs from the domain that the Kong
+# configuration names.
 sandbox/modules: ## Check the module names and the domain before anything is created
 	$(call require_module,cni,cni,$(CNI))
 	$(call require_module,gateway,gateways,$(GATEWAY))
-	$(if $(filter-out 127.0.0.1.nip.io,$(NIP_DOMAIN)),$(error NIP_DOMAIN must be 127.0.0.1.nip.io: dev/sandbox/platform/certs and the Kong configuration name it))
+	$(if $(filter-out 127.0.0.1.nip.io,$(NIP_DOMAIN)),$(error NIP_DOMAIN must be 127.0.0.1.nip.io: the Kong configuration names it))
 
 sandbox/network: ## Create the Docker network of the sandbox
 	docker network inspect $(DOCKER_NETWORK) >/dev/null 2>&1 || docker network create --subnet $(DOCKER_SUBNET) $(DOCKER_NETWORK)

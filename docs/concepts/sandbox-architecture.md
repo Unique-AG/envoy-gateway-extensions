@@ -113,7 +113,7 @@ A gateway module has the same obligations whatever it installs. The Kong module 
 | Gateway class and data plane | `GatewayClass` `kong`; Kong's chart creates the proxy Service | its own `GatewayClass` and the Envoy Gateway chart; the Service shape per mode is set through the controller's proxy configuration, because the controller creates the Service |
 | Service per mode | `nodeport`: NodePort 30443, policy `Cluster`; `cilium-l2`: `LoadBalancer` on `cfg.lb_ip`, policy `Local` | the same result |
 | Replicas | `gateway_replicas` pods, one per worker | the same |
-| Listener Secrets | issued by `dev/sandbox/platform/certs/` in `system` | the same; another Secret name means another Certificate there |
+| Listener Secrets | issued in `system` by the `listeners` of `dev/sandbox/platform/base/values.yaml` | the same; another Secret name means another entry there |
 | Behaviour under test | implemented by the `kong-plugins` chart against the mock services | implemented with Envoy Gateway's resources and this repository's external authorization service |
 | `e2e.env` | `E2E_KNOWN_FINDINGS`, `E2E_CAPABILITIES`, `GATEWAY_WORKLOAD`, `GATEWAY_POD_SELECTOR`, `GATEWAY_METRICS_PATH` | the same keys, with its own gaps listed and explained |
 | `README.md` | module resources, deviations from a production setup, known gaps | the same |

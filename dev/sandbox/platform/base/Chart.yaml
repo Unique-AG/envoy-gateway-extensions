@@ -1,0 +1,5 @@
+apiVersion: v2
+name: sandbox-base
+description: Namespaces, dummy Secrets, the sandbox CA and the listener Certificates of the gateway sandbox
+type: application
+version: 0.1.0

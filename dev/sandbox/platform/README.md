@@ -9,17 +9,16 @@ resources below and returns `certs-ready`. The cluster guards are in `lib/guards
 | Path | Content |
 | --- | --- |
 | `kind/` | Helm chart that renders the kind config from `WORKER_NODES`, the ports and the CNI's networking block |
-| `namespaces.yaml` | `system`, `apps`, `cache`, `cert-manager`, `ops` |
-| `dummy-secrets.yaml` | dummy values under the names, namespaces and keys the Kong configuration and Redis read, not secrets |
-| `certs/` | cert-manager values, the CA issuers and one Certificate per listener Secret of the Kong configuration |
+| `base/` | Helm chart of the namespaces (`system`, `apps`, `cache`, `cert-manager`, `ops`), the dummy Secrets (dummy values under the names, namespaces and keys the Kong configuration and Redis read, not secrets), the CA issuers and one Certificate per entry of `listeners` |
+| `certs/` | values of the cert-manager chart |
 | `forwarder/` | `envoy.yaml` of the `cilium-l2` ingress mode |
 
 | Tilt resource | Ready means |
 | --- | --- |
 | `gateway-api-crds` | the bundle of `GATEWAY_API_VERSION` matches `GATEWAY_API_CRDS_SHA256` and every CRD is Established |
-| `sandbox-namespaces` | the namespaces and the dummy Secrets are applied |
+| `sandbox-namespaces` | release of `base/` with `parts={namespaces}`: the namespaces and the dummy Secrets exist |
 | `cert-manager` | the release is installed and its webhook answers |
-| `sandbox-certs`, `certs-ready` | the CA issuer and every Certificate in `system` are Ready |
+| `sandbox-certs`, `certs-ready` | release of `base/` with `parts={certificates}`, installed after cert-manager because it needs its CRDs; the CA issuer and every Certificate in `system` are Ready |
 | `forwarder` | `cilium-l2` mode with `FORWARDER=on` only: the docs route answers through the forwarder |
 
 ## Cluster
@@ -47,7 +46,7 @@ signs one Certificate per Gateway listener in `system`, under the Secret name th
 read the `sandbox-ca` Secret (the API returns every key of a Secret) and use only its `ca.crt`. `certs-ready` waits for
 the CA issuer and all Certificates and names the stuck object on failure. A deployment would create the same Secrets
 through cert-manager's Gateway API support and ACME, which cannot run on kind. A gateway module that needs other Secret
-names adds its Certificates to `certs/certificates.yaml`.
+names adds entries to `listeners` in `base/values.yaml` (DNS names relative to the `domain` value).
 
 ## Forwarder
 

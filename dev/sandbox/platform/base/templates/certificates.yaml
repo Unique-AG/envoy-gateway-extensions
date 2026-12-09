@@ -1,0 +1,52 @@
+{{- if has "certificates" .Values.parts }}
+# Sandbox CA: a self-signed issuer creates the CA certificate, a CA issuer signs the listener Certificates. The suite
+# trusts the public ca.crt of the Secret sandbox-ca only.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: sandbox-selfsigned
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: sandbox-ca
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: sandbox-ca
+  secretName: sandbox-ca
+  duration: 87600h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: sandbox-selfsigned
+    kind: ClusterIssuer
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: sandbox-ca
+spec:
+  ca:
+    secretName: sandbox-ca
+{{- range .Values.listeners }}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ .secretName }}
+  namespace: {{ $.Values.listenerNamespace }}
+spec:
+  secretName: {{ .secretName }}
+  issuerRef:
+    name: sandbox-ca
+    kind: ClusterIssuer
+  dnsNames:
+    {{- range .dnsNames }}
+    - {{ printf "%s%s" (ternary (printf "%s." .) "" (ne . "")) $.Values.domain | quote }}
+    {{- end }}
+{{- end }}
+{{- end }}
