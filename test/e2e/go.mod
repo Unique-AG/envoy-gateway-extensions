@@ -6,6 +6,7 @@ toolchain go1.27.5
 
 require (
 	github.com/coder/websocket v1.8.16
+	go.uber.org/goleak v1.3.0
 	k8s.io/api v0.37.3
 	k8s.io/apimachinery v0.37.3
 	k8s.io/client-go v0.37.3
