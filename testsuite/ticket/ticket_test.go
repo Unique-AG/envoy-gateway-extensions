@@ -65,9 +65,6 @@ func TestT07TicketMint(t *testing.T) {
 			Header: http.Header{"Origin": {allowedOrigin(env)}},
 		})
 		sandbox.ExpectRejected(r, "mint without a JWT", resp, "")
-		if resp.Status != http.StatusUnauthorized {
-			r.Errorf("mint without a JWT: want 401, got %d", resp.Status)
-		}
 
 		token := env.ValidToken(r)
 		resp = env.MustDo(r, sandbox.Request{
@@ -169,8 +166,8 @@ func TestT09GraphQLSubscription(t *testing.T) {
 				r.Errorf("event %d: roles %v, want [viewer]", i, me.Roles)
 			}
 		}
-		if _, err := sub.Next(10 * time.Second); !errors.Is(err, sandbox.ErrStreamEnded) {
-			r.Errorf("after %d events: want complete, got %v", events, err)
+		if _, err := sub.Next(10 * time.Second); !errors.Is(err, sandbox.ErrStreamCompleted) {
+			r.Errorf("after %d events: want the server's complete message, got %v", events, err)
 		}
 	})
 }

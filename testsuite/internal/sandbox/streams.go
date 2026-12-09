@@ -16,8 +16,12 @@ import (
 // GraphQLWSProtocol is the subprotocol of the backend's /graphql upgrade.
 const GraphQLWSProtocol = "graphql-transport-ws"
 
-// ErrStreamEnded is returned by Next once the server closed or completed the stream.
+// ErrStreamEnded is returned by Next once the stream ended: the server completed it, closed it, or the read failed.
 var ErrStreamEnded = errors.New("stream ended")
+
+// ErrStreamCompleted is the ErrStreamEnded of a subscription the server completed by protocol (graphql-transport-ws
+// "complete"); a closed connection or a read failure ends the stream without it.
+var ErrStreamCompleted = fmt.Errorf("%w: completed by the server", ErrStreamEnded)
 
 // ErrNoEvent is returned by Next when no event arrived within its timeout; the stream may still be open.
 var ErrNoEvent = errors.New("no event")
@@ -140,7 +144,7 @@ func (s *Subscription) read(ctx context.Context) {
 			}
 			send(subscriptionItem{event: ev})
 		case "complete":
-			send(subscriptionItem{err: fmt.Errorf("%w: complete", ErrStreamEnded)})
+			send(subscriptionItem{err: ErrStreamCompleted})
 			return
 		case "ping":
 			_ = writeJSON(ctx, s.conn, wsMessage{Type: "pong"})

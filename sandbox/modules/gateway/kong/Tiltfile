@@ -52,9 +52,16 @@ def setup(ctx, deps):
     )
 
     # The environment ConfigMaps must exist before the Kong pods start, or helm --wait never finishes.
-    env_yaml, env_objects = _manifests(['%s/base/1-kong/config-maps.yaml' % d], 'system')
+    env_file = '%s/base/1-kong/config-maps.yaml' % d
+    env_yaml, env_objects = _manifests([env_file], 'system')
     k8s_yaml(env_yaml)
     k8s_resource(new_name='kong-env', objects=env_objects, resource_deps=['kong-plugins'], labels=['gateway'])
+
+    # The pods read the environment ConfigMaps and the plugin ConfigMaps only at start, and kind runs no Reloader
+    # for the base values' reload annotations: a pod-template checksum of their sources rolls the pods on a change.
+    plugins_values = '%s/base/0-plugins/values.yaml' % d
+    sums = str(local(['shasum', '-a', '256', env_file, plugins_values], quiet=True, echo_off=True)).strip().split('\n')
+    checksum = '-'.join([line.split(' ')[0][:16] for line in sums] + [s['KONG_PLUGINS_CHART_VERSION']])
 
     helm_repo('kong', 'https://charts.konghq.com', resource_name='helm-repo-kong', labels=['gateway'])
     kong_flags = [
@@ -63,6 +70,8 @@ def setup(ctx, deps):
         '--values=%s/kind/values-kind.yaml' % d,
         '--values=%s/kind/values-%s.yaml' % (d, mode),
         '--set=gateway.replicaCount=%d' % replicas,
+        '--set-string=gateway.podAnnotations.checksum/sources=' + checksum,
+        '--set-string=controller.podAnnotations.checksum/sources=' + checksum,
     ]
     if replicas == 1:
         # The chart refuses a PodDisruptionBudget on a single replica.
@@ -79,6 +88,8 @@ def setup(ctx, deps):
             '%s/base/1-kong/values.yaml' % d,
             '%s/kind/values-kind.yaml' % d,
             '%s/kind/values-%s.yaml' % (d, mode),
+            env_file,
+            plugins_values,
         ],
         resource_deps=['helm-repo-kong', 'kong-env'],
         pod_readiness='wait',

@@ -81,6 +81,7 @@ metadata:
   namespace: apps
   annotations:
     ignore-check.kube-linter.io/latest-tag: "Tilt replaces the untagged sandbox-server with the image it just built"
+    ignore-check.kube-linter.io/no-anti-affinity: "a required topology spread on the hostname places one replica per worker"
 spec:
   replicas: 2
   selector:
@@ -91,15 +92,16 @@ spec:
       labels:
         app.kubernetes.io/name: node-app-repository
     spec:
-      affinity:
-        podAntiAffinity:
-          preferredDuringSchedulingIgnoredDuringExecution:
-            - weight: 100
-              podAffinityTerm:
-                topologyKey: kubernetes.io/hostname
-                labelSelector:
-                  matchLabels:
-                    app.kubernetes.io/name: node-app-repository
+      # One replica per worker; cordoned nodes are left out, so a drain still finds room on the other worker.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: node-app-repository
+          matchLabelKeys: [pod-template-hash]
       securityContext:
         runAsNonRoot: true
         seccompProfile:
@@ -144,6 +146,19 @@ spec:
     - name: http
       port: 8088
       targetPort: http
+---
+# A drain evicts one app repository at a time, as the backend charts' budgets do for the backends.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: node-app-repository
+  namespace: apps
+spec:
+  maxUnavailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: node-app-repository
 ---
 # Redis 8; the password comes from the dummy Secret that the gateway also reads.
 apiVersion: apps/v1

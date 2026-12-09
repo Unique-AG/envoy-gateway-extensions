@@ -27,6 +27,9 @@ the chart refuses a budget on a single replica.
 
 Gateway pods: required node affinity to workers (nodes with a pool label), required pod anti-affinity on
 `kubernetes.io/hostname`, rolling update `maxSurge: 0` / `maxUnavailable: 1`, so there is exactly one replica per worker.
+Controller pods: required node affinity to worker 1 (`sandbox.unique.test/ingress=true`), which the node-level tests
+never disrupt. A drain that evicts the leader together with a backend pod leaves Kong on the gone pod's address until a
+new leader syncs (see BASELINE.md, Notes), and T-38 would measure that hand-over instead of the drain.
 
 ## Delta table (base configuration to kind)
 
@@ -34,7 +37,7 @@ Gateway pods: required node affinity to workers (nodes with a pool label), requi
 | --- | --- | --- |
 | `base/0-plugins/values.yaml` (chart `kong-plugins`, version in `settings.env`) | `prometheus.enabled: false` | The chart's PrometheusRule needs the Prometheus Operator CRDs, which kind does not have. Plugin Lua code comes from the chart's ConfigMaps (no custom Kong image). |
 | chart `kong/ingress` 0.24.0 from `charts.konghq.com` (version in `settings.env`) | release `kong` in `system` | none; the Kong CRDs come with the chart. |
-| `base/1-kong/values.yaml` | public images `docker.io/kong/kong` and `docker.io/kong/kubernetes-ingress-controller`, each pinned to its upstream multi-arch index digest; no pull secret; `serviceMonitor`, gateway autoscaling, `LoadBalancer` Service with `externalTrafficPolicy: Local` | Overlay `kind/values-kind.yaml`: `serviceMonitor.enabled: false`; `gateway.autoscaling.enabled: false` with `gateway.replicaCount` from `GATEWAY_REPLICAS` (no metrics-server on kind); required node affinity to workers, required anti-affinity on hostname, `maxSurge: 0` / `maxUnavailable: 1`. Overlay `kind/values-nodeport.yaml`: `proxy.type: NodePort`, TLS node port 30443, `externalTrafficPolicy: Cluster` (the host port reaches worker 1 only and kind has no load balancer health check that would steer around a restarting local pod). Overlay `kind/values-cilium-l2.yaml`: `proxy.type: LoadBalancer` and `externalTrafficPolicy: Local` as in the base values, the address is pinned by `--set-string` of the annotation `lbipam.cilium.io/ips` from `LB_IP`. Everything else unchanged (controller spread, PDBs, grace period, priority class). |
+| `base/1-kong/values.yaml` | public images `docker.io/kong/kong` and `docker.io/kong/kubernetes-ingress-controller`, each pinned to its upstream multi-arch index digest; no pull secret; `serviceMonitor`, gateway autoscaling, `LoadBalancer` Service with `externalTrafficPolicy: Local` | Overlay `kind/values-kind.yaml`: `serviceMonitor.enabled: false`; `gateway.autoscaling.enabled: false` with `gateway.replicaCount` from `GATEWAY_REPLICAS` (no metrics-server on kind); required node affinity to workers, required anti-affinity on hostname, `maxSurge: 0` / `maxUnavailable: 1`; controller pods pinned to worker 1 by a required node affinity. Overlay `kind/values-nodeport.yaml`: `proxy.type: NodePort`, TLS node port 30443, `externalTrafficPolicy: Cluster` (the host port reaches worker 1 only and kind has no load balancer health check that would steer around a restarting local pod). Overlay `kind/values-cilium-l2.yaml`: `proxy.type: LoadBalancer` and `externalTrafficPolicy: Local` as in the base values, the address is pinned by `--set-string` of the annotation `lbipam.cilium.io/ips` from `LB_IP`. Everything else unchanged (controller spread constraints, PDBs, grace period, priority class). |
 | `base/1-kong/config-maps.yaml`, `base/1-kong/gateway-class.yaml` | environment ConfigMaps without a namespace, GatewayClass `kong` | none (the ConfigMaps get the namespace `system` when Tilt applies them) |
 | Secret `ws-ticket-record-secret` | read by the gateway pods (`customEnv`) | From `sandbox/fixtures/dummy-secrets.yaml`: namespace `system`, key `secret`, dummy value. A deployment would create it with a password generator such as External Secrets, which kind does not run. |
 | Secret `redis-replication-auth` | read by the gateway pods (`customEnv`) | From `sandbox/fixtures/dummy-secrets.yaml`: keys `username` and `password`, in `system` and in `cache`; the sandbox Redis reads its password from the same Secret. |
@@ -66,6 +69,9 @@ Listeners (hostname with the sandbox suffix, Secret name): `next` `web-gateway-t
   waits for the 10 s webhook timeout (failure policy `Ignore`), which made a repeated `helm upgrade` of Kong take 50 s.
   `kind/networkpolicy-webhook.yaml` is an additive sandbox-only policy that admits the API server on port 8080 and nothing else.
 - Kong answers 503 for a few seconds after the Gateway is Programmed; `kong-ready` and the suite's readiness wait retry.
+- The CORS origins and `ticket_allowed_origins` are port-less, as a deployment on port 443 has them. The suite sends
+  that origin (T-08, T-20), so the checks do not depend on the host port. A browser on the `nodeport` URL
+  (`:8443`) sends `Origin: https://next.127.0.0.1.nip.io:8443`, which both refuse; the sandbox has no browser client.
 - A variant behind an external load balancer (`KONG_REAL_IP_*`, `KONG_TRUSTED_IPS`, ClusterIP Service) is
   not part of this module; a separate gateway module would carry it.
 

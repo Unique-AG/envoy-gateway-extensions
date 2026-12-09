@@ -106,7 +106,8 @@ so `go test` runs identically inside and outside Tilt.
 ### Adding a module
 
 Create the folder with the files above, add its version lines to `settings.env`, then run
-`make down && make cluster CNI=<name> && make ci GATEWAY=<name>`. The root Tiltfile and the Makefile do not change. A gateway
+`make down && make ci GATEWAY=<name>` for a gateway or `make down && make ci CNI=<name>` for a CNI (`ci` creates the
+cluster first, with the same selection). The root Tiltfile and the Makefile do not change. A gateway
 lists its known gaps in `suite.env`, each with a one-line reason in its README.
 
 ## Certificates
@@ -159,7 +160,9 @@ forwarder of `make test` (`--restart unless-stopped`) comes back on its own.
    that is `Exited` with `docker start`.
 2. `kubectl --kubeconfig .tools/kubeconfig get nodes` shows all nodes Ready within a few minutes.
 3. `make ci` finishes green without recreating the cluster; if not, `make down && make cluster && make ci`.
-4. In `cilium-l2` mode the curl to `https://docs.<NIP_DOMAIN>/` answers 301 again.
+4. In `cilium-l2` mode with `FORWARDER=on`, the forwarder Tilt ran during `make ci` ended with it: start the persistent
+   one with `make fwd-up` (same `INGRESS_MODE` and forwarder ports). Then the curl to `https://docs.<NIP_DOMAIN>/`
+   answers 301 again.
 
 ## Apps
 
@@ -181,10 +184,14 @@ this order: the test doubles (`doubles.yaml`, `idp-route.yaml`), then four relea
 
 Placement. The identity provider and Redis are pinned to worker 1 (the node the node-level tests never touch): a
 restarted identity provider would invalidate every token, and a restarted Redis would drop tickets. Every other
-Deployment has two replicas (except `sandbox-echo-v2`), spread over the workers by a preferred anti-affinity on the
-hostname, so a request through a gateway pod on one worker can reach a backend on another (T-34) and a drained worker
-can evict one replica at a time under the charts' PodDisruptionBudgets (T-38). With `WORKER_NODES=1` all replicas share
-the worker.
+Deployment has two replicas (except `sandbox-echo-v2`), spread over the workers, so a request through a gateway pod on
+one worker can reach a backend on another (T-34) and a drained worker holds one replica of each backend (T-38). The
+app repository double has a required topology spread on the hostname (`DoNotSchedule`, cordoned nodes left out) and a
+PodDisruptionBudget. The backend charts take only an affinity: a preferred anti-affinity on the hostname that counts
+the pods of the current revision only (`matchLabelKeys: [pod-template-hash]`); counting the old pods let a rollout put
+both replicas on one worker, and a drain of that worker then took every replica. Nothing moves pods back after a drain:
+the node-level tests check the spread before the drain (T-38) and restart a backend whose Ready pods sit on one worker
+when they restore the cluster (and on their first run). With `WORKER_NODES=1` all replicas share the worker.
 
 ## Hostnames: nip.io
 
@@ -220,15 +227,34 @@ checksum its project publishes (`.github/actions/sandbox-tools`).
 
 | Workflow | When | Runs |
 | --- | --- | --- |
-| `Sandbox · E2E` | pull requests touching the sandbox, the server or the suite | `nodeport`, 2 workers: `make doctor cluster`, `make ci SUITE=off`, `make test GO_TEST_FLAGS=-short` |
-| `Sandbox · E2E · Full` | nightly and on demand | `nodeport` and `cilium-l2` (`FORWARDER=off`) with 1 and 2 workers, the full `make test`; a final job fails when one variant fails |
+| `Sandbox · E2E` | pull requests (see the labels below), the merge queue, nightly and on demand | per leg: `make doctor cluster`, `make ci SUITE=off`, `make test` (with `GO_TEST_FLAGS=-short` for the short suite); the aggregate job `Sandbox e2e` reports the result |
 | `Sandbox · Static checks` | pull requests touching manifests, charts or workflows | `make helm-lint kubeconform kube-linter yamllint workflow-lint` |
 | `Repository · Identifier scan` | every pull request and push to `main` | `make scan-identifiers` |
 
+`Sandbox · E2E` has two independent axes. The suite is `short` (everything except the node-level tests) or `full` (also
+the node-level tests, which restart, kill and drain pods and take about 3 minutes on their own). The setups are `default`
+(`nodeport`, 2 workers) or `all` (`nodeport` and `cilium-l2` with `FORWARDER=off`, each with 1 and 2 workers). A leg is named
+`Sandbox e2e · <ingress mode> · workers <n>`; the suite is not part of the name.
+
+| Run | Suite | Setups |
+| --- | --- | --- |
+| pull request, no label | short | default |
+| pull request with label `e2e/tests-full` | full | default |
+| pull request with label `e2e/setups-all` | short | all |
+| pull request with both labels | full | all |
+| merge queue, nightly (02:00 UTC) | full | all |
+| manual run (`gh workflow run sandbox-e2e.yaml -f tests=full -f setups=all`) | input `tests` (`full` or `short`) | input `setups` (`all` or `default`) |
+
+A pull request or merge group starts clusters only when a path that the sandbox depends on changed (`E2E_PATHS` in the
+`Makefile`; `make e2e-changed BASE=origin/main` prints `true` or `false`) or, on a pull request, when one of the labels is
+set. Otherwise the plan job reports that no cluster was needed. The `Sandbox e2e` check is green in both cases, so a
+required check never stays pending. The labels survive pushes: every push to a labelled pull request runs what its labels
+ask for, and a label change replaces the running check. The workflow reads no secrets and must keep it that way, because a
+merge group runs in the context of the base repository.
+
 A failed end-to-end run uploads the Tilt and suite logs plus nodes, pods, events and the logs of every pod that is not
-ready (`.github/actions/sandbox-diagnostics`); `make down` always runs. The short suite on pull requests skips the
-node-level tests, which restart and drain workers and take about 3 minutes on their own; the full run took about 6 minutes
-locally (macOS, 2 workers) and runs nightly.
+ready (`.github/actions/sandbox-diagnostics`); `make down` always runs. The full suite took about 6 minutes locally
+(macOS, 2 workers).
 
 `make static` runs the static checks locally: `make scan-identifiers` (the deny-list `.github/identifier-denylist.txt` over every file that is not ignored), `helm lint` on the charts, `kubeconform` (strict, schemas of the
 `KIND_NODE_IMAGE` Kubernetes version plus the CRD catalog pinned by `CRDS_CATALOG_REF`) on the rendered manifests,

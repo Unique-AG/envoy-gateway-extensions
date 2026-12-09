@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	policyv1 "k8s.io/api/policy/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -131,10 +133,7 @@ func WaitRollout(ctx context.Context, cs kubernetes.Interface, namespace, name s
 		if err != nil {
 			return false, "", fmt.Errorf("reading deployment %s/%s: %w", namespace, name, err)
 		}
-		want := int32(1)
-		if d.Spec.Replicas != nil {
-			want = *d.Spec.Replicas
-		}
+		want := replicas(*d)
 		s := d.Status
 		done := s.ObservedGeneration >= d.Generation && s.UpdatedReplicas == want && s.ReadyReplicas == want &&
 			s.AvailableReplicas == want && s.Replicas == want && s.UnavailableReplicas == 0
@@ -163,6 +162,115 @@ func Restore(ctx context.Context, cs kubernetes.Interface, node string, deployme
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// WaitSpread waits until every Deployment in namespace with at least two desired replicas has Ready pods on at least
+// two workers, so that draining one worker leaves each a serving replica; with fewer than two workers there is
+// nothing to wait for. On timeout the error names each Deployment that is not spread, with its Ready pods per node.
+func WaitSpread(ctx context.Context, cs kubernetes.Interface, namespace string, timeout time.Duration) error {
+	return poll(ctx, timeout, "Ready replicas of the Deployments in "+namespace+" on two workers",
+		func(ctx context.Context) (bool, string, error) {
+			unspread, err := unspreadDeployments(ctx, cs, namespace)
+			return len(unspread) == 0, describeSpread(unspread), err
+		})
+}
+
+// Rebalance waits for the rollout of every Deployment in namespace with at least two desired replicas, restarts each
+// one whose Ready pods sit on a single worker, and waits until all are spread (WaitSpread). The restart spreads the
+// replicas only when their pod spec asks for it (a topology spread constraint, or an anti-affinity that counts the
+// new revision's pods only); nothing moves pods back after a drain. It returns the restarted Deployments as
+// namespace/name.
+func Rebalance(ctx context.Context, cs kubernetes.Interface, namespace string, timeout time.Duration) ([]string, error) {
+	deployments, err := cs.AppsV1().Deployments(namespace).List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("listing deployments in %s: %w", namespace, err)
+	}
+	for _, d := range deployments.Items {
+		if replicas(d) >= 2 {
+			if err := WaitRollout(ctx, cs, d.Namespace, d.Name, timeout); err != nil {
+				return nil, err
+			}
+		}
+	}
+	unspread, err := unspreadDeployments(ctx, cs, namespace)
+	if err != nil {
+		return nil, err
+	}
+	var restarted []string
+	for name := range unspread {
+		if err := RestartDeployment(ctx, cs, namespace, name); err != nil {
+			return restarted, err
+		}
+		restarted = append(restarted, namespace+"/"+name)
+		if err := WaitRollout(ctx, cs, namespace, name, timeout); err != nil {
+			return restarted, err
+		}
+	}
+	slices.Sort(restarted)
+	return restarted, WaitSpread(ctx, cs, namespace, timeout)
+}
+
+// unspreadDeployments maps each Deployment in namespace with at least two desired replicas whose Ready pods are on
+// fewer than two workers to its Ready pods per node; it is empty with fewer than two workers.
+func unspreadDeployments(ctx context.Context, cs kubernetes.Interface, namespace string) (map[string]map[string]int, error) {
+	nodes, err := cs.CoreV1().Nodes().List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("listing nodes: %w", err)
+	}
+	workers := map[string]bool{}
+	for _, n := range nodes.Items {
+		if _, cp := n.Labels[controlPlaneRole]; !cp {
+			workers[n.Name] = true
+		}
+	}
+	if len(workers) < 2 {
+		return nil, nil
+	}
+	deployments, err := cs.AppsV1().Deployments(namespace).List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("listing deployments in %s: %w", namespace, err)
+	}
+	out := map[string]map[string]int{}
+	for _, d := range deployments.Items {
+		if replicas(d) < 2 || d.Spec.Selector == nil {
+			continue
+		}
+		pods, err := cs.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{LabelSelector: metav1.FormatLabelSelector(d.Spec.Selector)})
+		if err != nil {
+			return nil, fmt.Errorf("listing pods of deployment %s/%s: %w", namespace, d.Name, err)
+		}
+		perNode := map[string]int{}
+		onWorkers := 0
+		for _, p := range pods.Items {
+			if !PodReady(p) {
+				continue
+			}
+			if perNode[p.Spec.NodeName] == 0 && workers[p.Spec.NodeName] {
+				onWorkers++
+			}
+			perNode[p.Spec.NodeName]++
+		}
+		if onWorkers < 2 {
+			out[d.Name] = perNode
+		}
+	}
+	return out, nil
+}
+
+func describeSpread(unspread map[string]map[string]int) string {
+	parts := make([]string, 0, len(unspread))
+	for name, perNode := range unspread {
+		parts = append(parts, fmt.Sprintf("%s has Ready pods per node %v", name, perNode))
+	}
+	slices.Sort(parts)
+	return strings.Join(parts, "; ")
+}
+
+func replicas(d appsv1.Deployment) int32 {
+	if d.Spec.Replicas == nil {
+		return 1
+	}
+	return *d.Spec.Replicas
 }
 
 // OwningDeployment returns namespace/name of the Deployment that owns pod

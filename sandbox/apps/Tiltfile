@@ -11,7 +11,11 @@ load('ext://helm_resource', 'helm_resource')
 CHART_REGISTRY = 'oci://ghcr.io/unique-ag/helm-charts/'
 
 def _anti_affinity(release):
-    """Spreads the replicas of a release over the workers, with a mild preference for the apps pool."""
+    """Spreads the replicas of a release over the workers, with a mild preference for the apps pool. Only the pods of
+    the current revision count (pod-template-hash): when the old pods counted, a rollout found them on both workers
+    and put both new replicas on the apps worker, and a drain of that worker took every replica. The chart's schema
+    takes no topology spread constraints, and a required anti-affinity would leave a drained replica Pending with two
+    workers; the node-level tests check the spread before a drain and restore it after one (cluster.Rebalance)."""
     return encode_json({
         'nodeAffinity': {
             'preferredDuringSchedulingIgnoredDuringExecution': [{
@@ -25,6 +29,7 @@ def _anti_affinity(release):
                 'podAffinityTerm': {
                     'topologyKey': 'kubernetes.io/hostname',
                     'labelSelector': {'matchLabels': {'app.kubernetes.io/instance': release}},
+                    'matchLabelKeys': ['pod-template-hash'],
                 },
             }],
         },
@@ -75,7 +80,8 @@ def setup(ctx, deps):
     idp_route = decode_yaml_stream(str(read_file(d + '/idp-route.yaml')).replace('SANDBOX_DOMAIN', domain))
     k8s_yaml(encode_yaml_stream(doubles + idp_route))
     k8s_resource('zitadel', objects=['zitadel:httproute:system'], resource_deps=deps, pod_readiness='wait', labels=['apps'])
-    k8s_resource('node-app-repository', resource_deps=deps, pod_readiness='wait', labels=['apps'])
+    k8s_resource('node-app-repository', objects=['node-app-repository:poddisruptionbudget:apps'], resource_deps=deps,
+                 pod_readiness='wait', labels=['apps'])
     k8s_resource('redis-replication-master', resource_deps=deps, pod_readiness='wait', labels=['apps'])
 
     backend_chart = 'backend-service'

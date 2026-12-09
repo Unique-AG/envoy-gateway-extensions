@@ -36,9 +36,9 @@ gateway must keep; a known finding is a measured gap, listed in `suite.env` with
 | T-35 replica spread | pass | one gateway pod per worker; 50 new connections split 26 and 24 |
 | T-36 rolling restart | pass | about 66 to 78 s for two replicas; about 1500 requests, 0 failed |
 | T-37 pod kill, open streams | pass | affected streams end within 30 s, reconnect succeeds, streams on the other replica keep receiving |
-| T-38 node drain | pass | 0 failed new requests while worker 2 is drained; the gateway replica stays Pending until uncordon (one replica per worker, no free worker) |
+| T-38 node drain | pass | 0 failed new requests while worker 2 is drained (about 250 requests, one replica of each backend evicted); the gateway replica stays Pending until uncordon (one replica per worker, no free worker) |
 
-`go test ./nodelevel/ -count=3` passed three times in a row.
+The node-level tests (T-34 to T-38) passed five runs in a row, each restoring the cluster and the backend spread for the next.
 
 ## Notes
 
@@ -46,6 +46,18 @@ gateway must keep; a known finding is a measured gap, listed in `suite.env` with
   `X-Accel-Buffering: no` (without it T-15 fails and T-37 hangs while Kong holds the response headers), and the server keeps
   answering for 3 s after SIGTERM (without it a drain dropped 4 of about 290 requests once).
 - The `konghq.com/read-timeout` annotation on an HTTPRoute had no effect here (measured with `sandbox-stream`: Kong timed out
-  at 60 s); on the Service it works (see T-16). `write-timeout` and `connect-timeout` were not tested. A service
-  that sets the timeouts only on its route may therefore keep the 60 s default; check the live Kong service before
-  relying on it.
+  at 60 s); on the Service it works (see T-16), and so does `connect-timeout` (see the controller hand-over below).
+  `write-timeout` was not tested. A service that sets the timeouts only on its route may therefore keep the 60 s
+  default; check the live Kong service before relying on it.
+- Controller hand-over. Kong's upstream targets are pod addresses, and only the leading controller updates them. When
+  the leader stops together with a backend pod (a drain of their node), Kong keeps the gone pod's address until a new
+  leader syncs: the stopping leader does not hand over its lease, so the other replica takes over after the 15 s lease,
+  and the update reached Kong about 21 s after the stop. Connects to the gone address get no answer, and Kong's 60 s
+  connect timeout outlasts the client: with 10 requests/s on `sandbox-echo` (two replicas, one stopped), about 45 % of
+  the requests in those 21 s timed out at 15 s (93, 95 and 100 failed requests in three runs: both controllers
+  stopped, the leader stopped with a follower running on the other worker, and with `CONTROLLER_TERM_DELAY=10s`, which
+  only sets the shutdown grace period: the controller stops syncing at the signal). Stopping the backend pod alone
+  dropped nothing. `konghq.com/connect-timeout: "2000"` on the backend Service let Kong
+  retry the other target: 3 of 500 requests failed (504 after six attempts at the gone address), many took 2 to 10 s.
+  The sandbox keeps the controllers on worker 1, so T-38 measures the drain; a cluster that drains the leader's
+  node with backend pods on it sees this window.

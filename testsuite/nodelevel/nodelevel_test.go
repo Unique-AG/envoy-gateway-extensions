@@ -405,6 +405,11 @@ func TestT38NodeDrain(t *testing.T) {
 		}
 		n := setup(env, r, true)
 		ctx := r.Context()
+		// A backend with every replica on the drained worker has none left to serve; its pod spec spreads the
+		// replicas, so a short wait covers pods still starting after an earlier test.
+		if err := cluster.WaitSpread(ctx, n.cs, n.backends, 2*time.Minute); err != nil {
+			r.Fatalf("before the drain every backend needs Ready replicas on two workers: %v", err)
+		}
 		_, backends, err := cluster.ServicePods(ctx, n.cs, sandbox.EchoApp)
 		if err != nil {
 			r.Fatalf("%v", err)

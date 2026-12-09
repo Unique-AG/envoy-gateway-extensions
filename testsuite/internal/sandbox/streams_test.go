@@ -50,6 +50,9 @@ func streamServer(t *testing.T) *Env {
 			payload, _ := json.Marshal(map[string]any{"data": map[string]any{"me": Me{UserID: r.Header.Get("X-User-Id")}, "seq": i}})
 			_ = writeJSON(ctx, conn, wsMessage{ID: msg.ID, Type: "next", Payload: payload})
 		}
+		if r.URL.Query().Has("drop") {
+			return // the connection drops without the protocol's complete
+		}
 		_ = writeJSON(ctx, conn, wsMessage{ID: msg.ID, Type: "complete"})
 		_, _, _ = conn.Read(ctx)
 	})
@@ -102,8 +105,27 @@ func TestSubscribeRunsTheProtocol(t *testing.T) {
 			t.Fatalf("event %d: %+v %v", i, ev, err)
 		}
 	}
-	if _, err := sub.Next(5 * time.Second); !errors.Is(err, ErrStreamEnded) {
+	if _, err := sub.Next(5 * time.Second); !errors.Is(err, ErrStreamCompleted) || !errors.Is(err, ErrStreamEnded) {
 		t.Fatalf("after complete: %v", err)
+	}
+}
+
+func TestSubscribeDroppedConnectionIsNotCompleted(t *testing.T) {
+	t.Parallel()
+	env := streamServer(t)
+	sub, err := env.Subscribe(context.Background(), env.Cfg.Hosts.Services, "/graphql?drop=1", nil, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sub.Close()
+	for i := 1; i <= 2; i++ {
+		if _, err := sub.Next(5 * time.Second); err != nil {
+			t.Fatalf("event %d: %v", i, err)
+		}
+	}
+	_, err = sub.Next(5 * time.Second)
+	if !errors.Is(err, ErrStreamEnded) || errors.Is(err, ErrStreamCompleted) {
+		t.Fatalf("after the dropped connection: want an end without completion, got %v", err)
 	}
 }
 

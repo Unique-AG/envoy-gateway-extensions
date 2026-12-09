@@ -57,6 +57,7 @@ type nodeEnv struct {
 	namespace string // of the gateway workload
 	workload  string // name of the gateway Deployment
 	replicas  int32  // the gateway Deployment's desired replicas
+	backends  string // namespace of the backend apps (that of sandbox-echo)
 }
 
 var repair struct {
@@ -65,13 +66,18 @@ var repair struct {
 }
 
 // setup skips when a node-level precondition is missing and fails a disruptive test outside the kind sandbox; the
-// first call repairs what a killed run left behind (cordoned workers, unfinished rollouts).
+// first call repairs what a killed run left behind (cordoned workers, unfinished rollouts, backends on one worker).
 func setup(env *sandbox.Env, r *sandbox.Recorder, disruptive bool) nodeEnv {
 	r.Helper()
 	cs := env.Kube(r)
 	if env.Cfg.Workload == "" || env.Cfg.PodSelector == "" {
 		r.Skipf("GATEWAY_WORKLOAD and GATEWAY_POD_SELECTOR are not set: the gateway module's suite.env names them")
 	}
+	echo, _, err := cluster.ServicePods(r.Context(), cs, sandbox.EchoApp)
+	if err != nil {
+		r.Fatalf("%v", err)
+	}
+	backends := echo.Namespace
 	repair.Do(func() {
 		if repair.err = cluster.VerifySandbox(r.Context(), cs, env.Cfg.KubeContext); repair.err != nil {
 			return
@@ -82,6 +88,14 @@ func setup(env *sandbox.Env, r *sandbox.Recorder, disruptive bool) nodeEnv {
 		}
 		if err != nil {
 			repair.err = fmt.Errorf("repairing the cluster left by an earlier run (make restore): %w", err)
+			return
+		}
+		restarted, err := cluster.Rebalance(r.Context(), cs, backends, restoreTimeout)
+		if len(restarted) > 0 {
+			r.Logf("restarted %v, left on one worker by an earlier run", restarted)
+		}
+		if err != nil {
+			repair.err = fmt.Errorf("spreading the backends over the workers: %w", err)
 		}
 	})
 	if repair.err != nil {
@@ -106,19 +120,24 @@ func setup(env *sandbox.Env, r *sandbox.Recorder, disruptive bool) nodeEnv {
 	if ready := len(topo.GatewayPods); ready < 2 {
 		r.Fatalf("%d of the %d gateway replicas of %s are Ready, the node-level tests need at least 2", ready, replicas, env.Cfg.Workload)
 	}
-	return nodeEnv{env: env, cs: cs, topo: topo, namespace: ns, workload: name, replicas: replicas}
+	return nodeEnv{env: env, cs: cs, topo: topo, namespace: ns, workload: name, replicas: replicas, backends: backends}
 }
 
 func (n nodeEnv) workloadRef() string { return n.namespace + "/" + n.workload }
 
-// restoreOnCleanup uncordons node (when set) and waits for the rollouts once the test ends, whatever its result,
-// or when the binary is interrupted.
+// restoreOnCleanup uncordons node (when set), waits for the rollouts and spreads the backends over the workers again
+// (a drain leaves them all on the other worker) once the test ends, whatever its result, or when the binary is
+// interrupted.
 func (n nodeEnv) restoreOnCleanup(r *sandbox.Recorder, node string, deployments ...string) {
 	all := unique(append([]string{n.workloadRef()}, deployments...))
 	restore := func() error {
-		ctx, cancel := context.WithTimeout(context.Background(), restoreTimeout+time.Minute)
+		ctx, cancel := context.WithTimeout(context.Background(), 2*restoreTimeout+time.Minute)
 		defer cancel()
-		return cluster.Restore(ctx, n.cs, node, all, restoreTimeout)
+		if err := cluster.Restore(ctx, n.cs, node, all, restoreTimeout); err != nil {
+			return err
+		}
+		_, err := cluster.Rebalance(ctx, n.cs, n.backends, restoreTimeout)
+		return err
 	}
 	pendingRestores.Lock()
 	id := pendingRestores.next

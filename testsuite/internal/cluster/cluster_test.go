@@ -369,3 +369,92 @@ func TestDrainTimeoutBoundsTheWholeDrain(t *testing.T) {
 		t.Fatal("node not cordoned")
 	}
 }
+
+// backendDeployment is a rolled-out Deployment of two replicas in apps selecting app.kubernetes.io/instance=name,
+// with its Ready pods on the given nodes.
+func backendDeployment(name string, nodes ...string) []runtime.Object {
+	labels := map[string]string{"app.kubernetes.io/instance": name}
+	d := deployment("apps", name, 2)
+	d.Spec.Selector = &metav1.LabelSelector{MatchLabels: labels}
+	objs := make([]runtime.Object, 0, 1+len(nodes))
+	objs = append(objs, d)
+	for i, n := range nodes {
+		objs = append(objs, pod("apps", fmt.Sprintf("%s-%d", name, i), n, fmt.Sprintf("10.244.9.%d", i+1), labels))
+	}
+	return objs
+}
+
+func TestWaitSpreadNamesTheDeploymentOnOneWorker(t *testing.T) {
+	t.Parallel()
+	objs := sandboxCluster(2, 0)
+	objs = append(objs, backendDeployment("sandbox-echo", "gateway-sandbox-worker", "gateway-sandbox-worker")...)
+	objs = append(objs, backendDeployment("sandbox-stream", "gateway-sandbox-worker", "gateway-sandbox-worker2")...)
+	err := WaitSpread(context.Background(), fake.NewClientset(objs...), "apps", 1500*time.Millisecond)
+	want := "sandbox-echo has Ready pods per node map[gateway-sandbox-worker:2]"
+	if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "sandbox-stream") {
+		t.Fatalf("got %v, want an error naming only %q", err, want)
+	}
+}
+
+func TestWaitSpreadCountsOnlyReadyPodsOnWorkers(t *testing.T) {
+	t.Parallel()
+	objs := sandboxCluster(2, 0)
+	objs = append(objs, backendDeployment("sandbox-echo", "gateway-sandbox-worker", "gateway-sandbox-control-plane")...)
+	objs = append(objs, backendDeployment("sandbox-web", "gateway-sandbox-worker", "gateway-sandbox-worker2")...)
+	notReady, ok := objs[len(objs)-1].(*corev1.Pod)
+	if !ok {
+		t.Fatal("the last object is not the second sandbox-web pod")
+	}
+	notReady.Status.Conditions[0].Status = corev1.ConditionFalse
+	err := WaitSpread(context.Background(), fake.NewClientset(objs...), "apps", 1500*time.Millisecond)
+	if err == nil || !strings.Contains(err.Error(), "sandbox-echo has") || !strings.Contains(err.Error(), "sandbox-web has") {
+		t.Fatalf("got %v, want both Deployments named (control-plane pod, unready pod)", err)
+	}
+}
+
+func TestWaitSpreadNeedsTwoWorkers(t *testing.T) {
+	t.Parallel()
+	objs := append(sandboxCluster(1, 0), backendDeployment("sandbox-echo", "gateway-sandbox-worker", "gateway-sandbox-worker")...)
+	if err := WaitSpread(context.Background(), fake.NewClientset(objs...), "apps", time.Second); err != nil {
+		t.Fatalf("one worker: got %v, want no wait", err)
+	}
+}
+
+func TestRebalanceRestartsOnlyTheDeploymentOnOneWorker(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	objs := sandboxCluster(2, 0)
+	objs = append(objs, backendDeployment("sandbox-echo", "gateway-sandbox-worker", "gateway-sandbox-worker")...)
+	objs = append(objs, backendDeployment("sandbox-stream", "gateway-sandbox-worker", "gateway-sandbox-worker2")...)
+	cs := fake.NewClientset(objs...)
+	// The fake has no scheduler: once the restart lands, one pod of the restarted Deployment moves to worker 2.
+	restarts := make(chan string, 4)
+	cs.PrependReactor("patch", "deployments", func(action k8stesting.Action) (bool, runtime.Object, error) {
+		if patch, ok := action.(k8stesting.PatchAction); ok {
+			restarts <- patch.GetName()
+		}
+		return false, nil, nil
+	})
+	go func() {
+		name := <-restarts
+		p, err := cs.CoreV1().Pods("apps").Get(ctx, name+"-1", metav1.GetOptions{})
+		if err != nil {
+			return
+		}
+		p.Spec.NodeName = "gateway-sandbox-worker2"
+		_, _ = cs.CoreV1().Pods("apps").Update(ctx, p, metav1.UpdateOptions{})
+	}()
+	restarted, err := Rebalance(ctx, cs, "apps", 10*time.Second)
+	if err != nil || len(restarted) != 1 || restarted[0] != "apps/sandbox-echo" {
+		t.Fatalf("restarted %v, err %v; want only apps/sandbox-echo", restarted, err)
+	}
+}
+
+func TestRebalanceReportsAReplicaThatStaysOnOneWorker(t *testing.T) {
+	t.Parallel()
+	objs := append(sandboxCluster(2, 0), backendDeployment("sandbox-echo", "gateway-sandbox-worker", "gateway-sandbox-worker")...)
+	restarted, err := Rebalance(context.Background(), fake.NewClientset(objs...), "apps", 1500*time.Millisecond)
+	if len(restarted) != 1 || err == nil || !strings.Contains(err.Error(), "sandbox-echo has Ready pods per node") {
+		t.Fatalf("restarted %v, err %v; want the restart and an error naming sandbox-echo", restarted, err)
+	}
+}
