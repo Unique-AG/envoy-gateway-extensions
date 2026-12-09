@@ -7,5 +7,5 @@ rules:
   ref-version-mismatch:
     # These org-internal actions track their main branch on purpose ("# main"); Renovate moves the pin when it moves.
     ignore:
-      - github.policies.verify.pinned-actions.yaml:30
+      - github.policies.verify.pinned-actions.yaml:34
       - renovate.yaml:29

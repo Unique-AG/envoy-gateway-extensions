@@ -17,13 +17,17 @@ on:
       - .kube-linter.yaml
       - tools/**
       - Makefile
+  merge_group:
+    types: [checks_requested]
+    branches:
+      - main
 
 permissions:
   contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:

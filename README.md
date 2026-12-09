@@ -63,14 +63,14 @@ Raise a floor when coverage grows; lower it only with a reason in the pull reque
 | Workflow | Runs |
 | --- | --- |
 | `Go · CI` | per module: build, vet, lint, tidy check, unit tests, coverage, govulncheck; the fuzz targets for 30 s each |
-| `Sandbox · E2E` | the sandbox in `nodeport` mode and the short suite on every pull request that touches it |
-| `Sandbox · E2E · Full` | nightly: both ingress modes with 1 and 2 workers and the full suite |
+| `Sandbox · E2E` | one kind sandbox per leg, then the suite. A pull request that touches the sandbox gets one leg (`nodeport`, 2 workers) with the short suite; the labels `e2e/tests-full` and `e2e/setups-all` add the full suite and all four setups. The merge queue and the nightly run always do both. Its aggregate check is `Sandbox e2e` |
 | `Sandbox · Static checks` | Helm, Kubernetes manifest, YAML and workflow checks |
 | `Sandbox server · Image` | hadolint, image build and Trivy scan; on `main` it can publish the image (below) |
 
 Every action is pinned to a commit SHA with its version as a comment, workflows grant
-more than reading the repository only to the job that needs it, and checkouts do not keep credentials. Details of the sandbox runs are in
-[sandbox/README.md](./sandbox/README.md#ci).
+more than reading the repository only to the job that needs it, and checkouts do not keep credentials. Every pull
+request workflow also runs on `merge_group`, so a merge queue can test the combined commit. Details of the sandbox runs
+are in [sandbox/README.md](./sandbox/README.md#ci).
 
 Publishing the sandbox server image to `ghcr.io/unique-ag/sandbox-server` is off. It runs on pushes to `main` only when the
 repository variable `PUBLISH_SANDBOX_IMAGE` is `true`, tags the image with a timestamp and the commit, and attaches

@@ -13,6 +13,10 @@ on:
       - .hadolint.yaml
       - Makefile
       - .github/workflows/image-build.yaml
+  merge_group:
+    types: [checks_requested]
+    branches:
+      - main
   push:
     branches:
       - main

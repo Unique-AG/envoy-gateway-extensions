@@ -1,8 +1,8 @@
 name: "🚧 Gatekeeper"
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions: {}
 
@@ -11,11 +11,17 @@ on:
     types: [opened, synchronize, reopened, edited]
     branches:
       - main
+  merge_group:
+    types: [checks_requested]
+    branches:
+      - main
 
 jobs:
   conventional-pr-title:
     runs-on: ubuntu-latest
     name: Validate PR title against conventional commit format
+    # A merge group has no pull request title to validate.
+    if: ${{ github.event_name == 'pull_request' }}
     permissions:
       pull-requests: read
     steps:
@@ -34,7 +40,16 @@ jobs:
     steps:
       - name: Run Merge Gatekeeper
         uses: upsidr/merge-gatekeeper@09af7a82c1666d0e64d2bd8c01797a0bcfd3bb5d # v1.2.1
-        timeout-minutes: 15
+        timeout-minutes: 25
         with:
           self: gatekeeper
           token: ${{ secrets.GITHUB_TOKEN }}
+          # The action reads the pull request head by default, which a merge group does not have.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          timeout: 1200
+          # Sandbox · E2E reports its own required check (Sandbox e2e), and a label change cancels its legs on the
+          # same commit, which this action would count as failed. Keep this list equal to the job names of
+          # sandbox-e2e.yaml.
+          ignored: "Sandbox e2e plan,Sandbox e2e,\
+            Sandbox e2e · nodeport · workers 1,Sandbox e2e · nodeport · workers 2,\
+            Sandbox e2e · cilium-l2 · workers 1,Sandbox e2e · cilium-l2 · workers 2"

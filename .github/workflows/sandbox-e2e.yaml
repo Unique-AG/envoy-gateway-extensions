@@ -1,40 +1,116 @@
 name: "Sandbox · E2E"
 
-# Fresh kind sandbox on a Linux runner (nodeport mode, default topology), the whole Tilt chain, then the short suite.
-# The disruptive node-level tests and the other topologies run nightly in sandbox-e2e-full.yaml.
+# Fresh kind sandbox on a Linux runner: the whole Tilt chain, then the suite. Two independent axes pick what runs:
+#   suite:  short (default on pull requests) or full, which adds the node-level tests (label e2e/tests-full)
+#   setups: default (nodeport, 2 workers) or all four (nodeport and cilium-l2, 1 and 2 workers; label e2e/setups-all)
+# The merge queue and the nightly schedule always run both axes in full. A manual run takes both as inputs.
+# cilium-l2 runs without the forwarder (FORWARDER=off): on Linux the host reaches LB_IP on the sandbox network directly.
+#
+# The workflow has no path filter: a required workflow that a path filter skips leaves its check pending and blocks
+# the merge. The plan job decides instead, and the aggregate job "Sandbox e2e" always reports; it is the only e2e
+# check that a ruleset needs to require. This workflow must never read secrets: merge groups run in the context of
+# the base repository.
 
 on:
   pull_request:
     branches:
       - main
-    paths:
-      - sandbox/**
-      - sandboxserver/**
-      - testsuite/**
-      - Makefile
-      - Tiltfile
-      - .github/actions/sandbox-tools/**
-      - .github/actions/sandbox-diagnostics/**
-      - .github/workflows/sandbox-e2e.yaml
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+  merge_group:
+    types: [checks_requested]
+    branches:
+      - main
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: "short: the short suite; full: the full suite with the node-level tests"
+        type: choice
+        options:
+          - full
+          - short
+        default: full
+      setups:
+        description: "default: nodeport, 2 workers; all: nodeport and cilium-l2, 1 and 2 workers"
+        type: choice
+        options:
+          - all
+          - default
+        default: all
 
 permissions:
   contents: read
 
+# Pull requests: a newer event (push, label change) replaces the running check. Merge groups have their own ref and
+# are never cancelled.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
     shell: bash
 
 jobs:
-  e2e:
-    name: Sandbox e2e (nodeport)
+  plan:
+    name: Sandbox e2e plan
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 5
+    # Merge queue and schedule: both axes. Dispatch: the inputs. Pull requests: one label per axis.
+    outputs:
+      run: >-
+        ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        || steps.changes.outputs.relevant == 'true'
+        || contains(github.event.pull_request.labels.*.name, 'e2e/tests-full')
+        || contains(github.event.pull_request.labels.*.name, 'e2e/setups-all') }}
+      tests: >-
+        ${{ (github.event_name == 'schedule' || github.event_name == 'merge_group') && 'full'
+        || github.event_name == 'workflow_dispatch' && inputs.tests
+        || contains(github.event.pull_request.labels.*.name, 'e2e/tests-full') && 'full'
+        || 'short' }}
+      setups: >-
+        ${{ (github.event_name == 'schedule' || github.event_name == 'merge_group') && 'all'
+        || github.event_name == 'workflow_dispatch' && inputs.setups
+        || contains(github.event.pull_request.labels.*.name, 'e2e/setups-all') && 'all'
+        || 'default' }}
+    steps:
+      - name: Checkout repository
+        if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # Pull requests check out the test merge commit, whose first parent is the base.
+      - name: Sandbox paths changed
+        id: changes
+        if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
+        env:
+          BASE: ${{ github.event.merge_group.base_sha || 'HEAD^1' }}
+        run: echo "relevant=$(make -s --no-print-directory e2e-changed BASE="$BASE")" >> "$GITHUB_OUTPUT"
+
+  # The setups axis picks the legs, the tests axis the suite of every leg. Leg names leave out the suite, so a label
+  # change keeps the same check names, and contain no commas (the ignored input of gatekeeper is a comma list).
+  # FORWARDER=off only affects cilium-l2. GO_TEST_FLAGS goes through env, never into a script.
+  e2e:
+    name: Sandbox e2e · ${{ matrix.ingress-mode }} · workers ${{ matrix.workers }}
+    needs: plan
+    if: ${{ needs.plan.outputs.run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ needs.plan.outputs.tests == 'full' && 60 || 30 }}
+    strategy:
+      fail-fast: false
+      matrix: >-
+        ${{ fromJSON(needs.plan.outputs.setups == 'all'
+        && '{"include":[{"ingress-mode":"nodeport","workers":1},{"ingress-mode":"nodeport","workers":2},
+        {"ingress-mode":"cilium-l2","workers":1},{"ingress-mode":"cilium-l2","workers":2}]}'
+        || '{"include":[{"ingress-mode":"nodeport","workers":2}]}') }}
     env:
-      INGRESS_MODE: nodeport
+      INGRESS_MODE: ${{ matrix.ingress-mode }}
+      WORKER_NODES: ${{ matrix.workers }}
+      FORWARDER: "off"
+      GO_TEST_FLAGS: ${{ needs.plan.outputs.tests == 'short' && '-short' || '' }}
       TILT_CI_FLAGS: --output-snapshot-on-exit .tools/ci/tilt-snapshot.json
     steps:
       - name: Checkout repository
@@ -69,8 +145,10 @@ jobs:
           mkdir -p .tools/ci
           make ci SUITE=off 2>&1 | tee .tools/ci/tilt.log
 
-      - name: Short suite
-        run: make test GO_TEST_FLAGS=-short 2>&1 | tee .tools/ci/suite.log
+      # Short: everything except the node-level tests. Full: also the node-level tests, on their own and last. The
+      # suite itself skips what a topology cannot run (node-level tests need 2 workers and 2 gateway replicas).
+      - name: Suite
+        run: make test 2>&1 | tee .tools/ci/suite.log
 
       - name: Collect diagnostics
         if: ${{ failure() }}
@@ -80,7 +158,7 @@ jobs:
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: sandbox-e2e-logs
+          name: sandbox-e2e-logs-${{ matrix.ingress-mode }}-${{ matrix.workers }}
           path: .tools/ci/
           retention-days: 14
           if-no-files-found: warn
@@ -88,3 +166,33 @@ jobs:
       - name: Delete the sandbox
         if: ${{ always() }}
         run: make down
+
+  # The only e2e check a ruleset requires: its name is stable while the legs change with the setups axis. It never
+  # sits behind a condition, because a job skipped by a condition reports success.
+  result:
+    name: Sandbox e2e
+    needs:
+      - plan
+      - e2e
+    if: ${{ always() }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - name: Requested axes and result
+        env:
+          RUN: ${{ needs.plan.outputs.run }}
+          PLAN_RESULT: ${{ needs.plan.result }}
+          E2E_RESULT: ${{ needs.e2e.result }}
+          NOTE: >-
+            ${{ needs.plan.outputs.run != 'true'
+            && 'No sandbox, server, suite or e2e workflow file changed and no e2e label set: no cluster was started.'
+            || format('Requested: {0} suite on {1} ({2}). The merge queue always runs the full suite on all four setups
+            before merging; the labels e2e/tests-full and e2e/setups-all request each axis here.',
+            needs.plan.outputs.tests,
+            needs.plan.outputs.setups == 'all' && 'all four setups' || 'the default setup (nodeport, 2 workers)',
+            github.event_name) }}
+        run: |
+          echo "::notice title=Sandbox e2e::$NOTE"
+          printf '### Sandbox e2e\n\n%s\n\nLegs: %s\n' "$NOTE" "$E2E_RESULT" >> "$GITHUB_STEP_SUMMARY"
+          test "$PLAN_RESULT" = success
+          test "$RUN" != true || test "$E2E_RESULT" = success

@@ -2,7 +2,7 @@
 # Every key of sandbox/settings.env can be overridden: make up INGRESS_MODE=cilium-l2.
 .DEFAULT_GOAL := up
 .PHONY: cluster up ci test restore down doctor network modules fwd-up fwd-run fwd-down
-.PHONY: build lint lint-fix fmt vet unit cover vuln tidy-check fuzz
+.PHONY: build lint lint-fix fmt vet unit cover vuln tidy-check fuzz e2e-changed
 
 SETTINGS := sandbox/settings.env
 comma := ,
@@ -87,6 +87,14 @@ ci: cluster
 test: modules $(if $(L2_FORWARDER),fwd-up)
 	cd testsuite && go test -count=1 -timeout 60m $(GO_TEST_FLAGS) -skip '^TestT3[4-8]' ./...
 	cd testsuite && go test -count=1 -timeout 60m $(GO_TEST_FLAGS) ./nodelevel/
+
+# Paths whose change needs a sandbox end-to-end run. The plan job of sandbox-e2e.yaml asks with BASE=<commit>;
+# a developer: make e2e-changed BASE=origin/main. Prints true or false. An unusable BASE prints true, so the run is
+# never skipped by mistake.
+E2E_PATHS := sandbox sandboxserver testsuite Makefile Tiltfile go.work .github/actions/sandbox-tools \
+	.github/actions/sandbox-diagnostics .github/workflows/sandbox-e2e.yaml
+e2e-changed:
+	@git diff --quiet $(BASE) HEAD -- $(E2E_PATHS) && echo false || echo true
 
 # The node-level tests restore the cluster themselves; this repairs it after a killed run.
 restore:

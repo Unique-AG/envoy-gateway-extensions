@@ -15,6 +15,10 @@ on:
       - .golangci.yml
       - Makefile
       - .github/workflows/go-ci.yaml
+  merge_group:
+    types: [checks_requested]
+    branches:
+      - main
   push:
     branches:
       - main
