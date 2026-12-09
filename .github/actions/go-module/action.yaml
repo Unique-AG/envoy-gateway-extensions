@@ -1,0 +1,80 @@
+name: Go module checks
+description: >-
+  Runs the Go checks of one module through the make targets a developer runs (build, vet, lint, module hygiene, unit
+  tests, coverage, vulnerabilities), writes the job summary and uploads the reports. The caller checks out the
+  repository; each go-<module>.yaml workflow calls this action once.
+
+inputs:
+  module:
+    description: The Go module directory, one of GO_MODULES in the Makefile (sandboxserver, testsuite, tools).
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: ${{ inputs.module }}/go.mod
+        cache-dependency-path: |
+          ${{ inputs.module }}/go.sum
+          tools/go.sum
+
+    # One step per make target, so a failure names its check. The module goes through env, never into a script.
+    - name: Build
+      shell: bash
+      env:
+        GO_MODULES: ${{ inputs.module }}
+      run: make build
+
+    - name: Vet
+      shell: bash
+      env:
+        GO_MODULES: ${{ inputs.module }}
+      run: make vet
+
+    - name: Lint
+      shell: bash
+      env:
+        GO_MODULES: ${{ inputs.module }}
+      run: make lint
+
+    - name: Module hygiene
+      shell: bash
+      env:
+        GO_MODULES: ${{ inputs.module }}
+      run: make tidy-check
+
+    - name: Unit tests
+      shell: bash
+      env:
+        GO_MODULES: ${{ inputs.module }}
+      run: make unit
+
+    - name: Coverage
+      shell: bash
+      env:
+        GO_MODULES: ${{ inputs.module }}
+      run: make cover
+
+    - name: Vulnerabilities
+      shell: bash
+      env:
+        GO_MODULES: ${{ inputs.module }}
+      run: make vuln
+
+    - name: Summary
+      if: ${{ !cancelled() }}
+      shell: bash
+      env:
+        GO_MODULES: ${{ inputs.module }}
+      run: make -s summary >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Upload reports
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: go-reports-${{ inputs.module }}
+        path: .tools/reports/
+        retention-days: 14
+        if-no-files-found: warn

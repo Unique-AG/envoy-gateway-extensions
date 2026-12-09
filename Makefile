@@ -2,7 +2,7 @@
 # Every key of sandbox/settings.env can be overridden: make up INGRESS_MODE=cilium-l2.
 .DEFAULT_GOAL := up
 .PHONY: cluster up ci test restore down doctor tools tools-env network modules fwd-up fwd-run fwd-down
-.PHONY: build lint lint-fix fmt vet unit cover vuln tidy-check fuzz e2e-changed
+.PHONY: build lint lint-fix fmt vet unit cover summary vuln tidy-check fuzz e2e-changed
 .PHONY: check repo-check docs secret-scan editorconfig-check markdown-lint renovate-check
 
 SETTINGS := sandbox/settings.env
@@ -151,8 +151,8 @@ doctor:
 	@test -z "$(L2_FORWARDER)" || { busy=; for p in $(FORWARDER_HTTP_PORT) $(FORWARDER_HTTPS_PORT); do if [ -z "$$(docker ps -q --filter name=^gateway-sandbox-fwd$$ --filter publish=$$p)" ]; then curl -s -o /dev/null --max-time 2 http://127.0.0.1:$$p; [ $$? -eq 7 ] || busy="$$busy $$p"; fi; done; test -z "$$busy" || { echo "cilium-l2 mode: host port(s)$$busy in use; export FORWARDER_HTTP_PORT=19480 FORWARDER_HTTPS_PORT=19443"; exit 1; }; }
 	@echo "doctor: all tools found"
 
-# Go checks of the three modules: one target per module (lint/sandboxserver) and one for all (lint); the CI matrix
-# runs them with GO_MODULES=<module>. golangci-lint, gotestsum and govulncheck are pinned in tools/go.mod and run
+# Go checks of the three modules: one target per module (lint/sandboxserver) and one for all (lint); each module's
+# workflow (go-<module>.yaml) runs them with GO_MODULES=<module>. golangci-lint, gotestsum and govulncheck are pinned in tools/go.mod and run
 # with go tool, so nothing is installed globally; GOWORK=off because go tool -modfile refuses workspace mode.
 GO_MODULES ?= sandboxserver testsuite tools
 GO_TOOL := GOWORK=off go tool -modfile=$(CURDIR)/tools/go.mod
@@ -181,6 +181,7 @@ fmt: $(addprefix fmt/,$(GO_MODULES))
 vet: $(addprefix vet/,$(GO_MODULES))
 unit: $(addprefix unit/,$(GO_MODULES))
 cover: $(addprefix cover/,$(GO_MODULES))
+summary: $(addprefix summary/,$(GO_MODULES))
 vuln: $(addprefix vuln/,$(GO_MODULES))
 tidy-check: $(addprefix tidy-check/,$(sort $(GO_MODULES) tools))
 
@@ -213,7 +214,16 @@ cover/%:
 	@mkdir -p $(REPORTS)
 	cd $* && go test $(UNIT_FLAGS) -covermode=atomic -coverprofile=$(REPORTS)/$*-cover.out $(UNIT_PKGS_$*) >/dev/null
 	cd $* && go tool cover -html=$(REPORTS)/$*-cover.out -o $(REPORTS)/$*-cover.html
-	@cd $* && go tool cover -func=$(REPORTS)/$*-cover.out | awk -v floor=$(COVER_FLOOR_$*) '/^total:/ { sub("%", "", $$3); printf "$*: coverage %s%%, floor %s%%\n", $$3, floor; if ($$3 + 0 < floor) { print "$*: coverage below the floor"; exit 1 } }'
+	cd $* && go tool cover -func=$(REPORTS)/$*-cover.out >$(REPORTS)/$*-cover.txt
+	@awk -v floor=$(COVER_FLOOR_$*) '/^total:/ { sub("%", "", $$3); printf "$*: coverage %s%%, floor %s%%\n", $$3, floor; if ($$3 + 0 < floor) { print "$*: coverage below the floor"; exit 1 } }' $(REPORTS)/$*-cover.txt
+
+# Markdown job summary from the reports of unit/% and cover/% (CI appends it to $GITHUB_STEP_SUMMARY). It runs no go
+# command, so it needs no workspace setting: in tools/, go tool cover fails while go.work is active.
+summary/%:
+	@reruns=0; test -s $(REPORTS)/$*-reruns.txt && reruns=$$(awk 'END { print NR }' $(REPORTS)/$*-reruns.txt); \
+	coverage=$$(awk '/^total:/ { print $$3 }' $(REPORTS)/$*-cover.txt 2>/dev/null); \
+	printf '### %s\n\n| Check | Result |\n| --- | --- |\n| Coverage | %s |\n| Unit tests rerun after a failure | %s |\n' '$*' "$${coverage:-n/a}" "$$reruns"; \
+	test "$$reruns" = 0 || { printf '\n```\n'; awk 1 $(REPORTS)/$*-reruns.txt; printf '```\n'; }
 
 vuln/%:
 	cd $* && $(GO_TOOL) govulncheck ./...

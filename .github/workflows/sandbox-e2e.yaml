@@ -3,7 +3,7 @@ name: "Sandbox · E2E"
 # Fresh kind sandbox on a Linux runner: the whole Tilt chain, then the suite. Two independent axes pick what runs:
 #   suite:  short (default on pull requests) or full, which adds the node-level tests (label e2e/tests-full)
 #   setups: default (nodeport, 2 workers) or all four (nodeport and cilium-l2, 1 and 2 workers; label e2e/setups-all)
-# The merge queue and the nightly schedule always run both axes in full. A manual run takes both as inputs.
+# The merge queue always runs both axes in full. A manual run takes both as inputs.
 # cilium-l2 runs without the forwarder (FORWARDER=off): on Linux the host reaches LB_IP on the sandbox network directly.
 #
 # The workflow has no path filter: a required workflow that a path filter skips leaves its check pending and blocks
@@ -20,8 +20,6 @@ on:
     types: [checks_requested]
     branches:
       - main
-  schedule:
-    - cron: "0 2 * * *"
   workflow_dispatch:
     inputs:
       tests:
@@ -57,20 +55,20 @@ jobs:
     name: Sandbox e2e plan
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # Merge queue and schedule: both axes. Dispatch: the inputs. Pull requests: one label per axis.
+    # Merge queue: both axes. Dispatch: the inputs. Pull requests: one label per axis.
     outputs:
       run: >-
-        ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        ${{ github.event_name == 'workflow_dispatch'
         || steps.changes.outputs.relevant == 'true'
         || contains(github.event.pull_request.labels.*.name, 'e2e/tests-full')
         || contains(github.event.pull_request.labels.*.name, 'e2e/setups-all') }}
       tests: >-
-        ${{ (github.event_name == 'schedule' || github.event_name == 'merge_group') && 'full'
+        ${{ github.event_name == 'merge_group' && 'full'
         || github.event_name == 'workflow_dispatch' && inputs.tests
         || contains(github.event.pull_request.labels.*.name, 'e2e/tests-full') && 'full'
         || 'short' }}
       setups: >-
-        ${{ (github.event_name == 'schedule' || github.event_name == 'merge_group') && 'all'
+        ${{ github.event_name == 'merge_group' && 'all'
         || github.event_name == 'workflow_dispatch' && inputs.setups
         || contains(github.event.pull_request.labels.*.name, 'e2e/setups-all') && 'all'
         || 'default' }}

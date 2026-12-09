@@ -46,8 +46,8 @@ func validRepo() map[string]string {
 			"# 0001 Record decisions", "", "## Status", "", "Accepted", "", "## Context", "", "## Decision", "",
 			"## Consequences", "",
 		}, "\n"),
-		".github/workflows/go-ci.yaml": "name: \"Go · CI\"\non:\n  pull_request:\njobs: {}\n",
-		"tools/run":                    "#!/usr/bin/env python3\n",
+		".github/workflows/go-tools.yaml": "name: \"Go · tools\"\non:\n  pull_request:\njobs: {}\n",
+		"tools/run":                       "#!/usr/bin/env python3\n",
 	}
 }
 
@@ -237,8 +237,8 @@ func TestEveryRuleFails(t *testing.T) {
 		},
 		{
 			"workflow file name",
-			map[string]string{".github/workflows/go.yaml": "name: \"Go · CI\"\non: push\njobs: {}\n"},
-			".github/workflows/go.yaml", "R10", "asks for the file name go-ci.yaml",
+			map[string]string{".github/workflows/go.yaml": "name: \"Go · tools\"\non: push\njobs: {}\n"},
+			".github/workflows/go.yaml", "R10", "asks for the file name go-tools.yaml",
 		},
 		{
 			"workflow without name",
@@ -274,7 +274,7 @@ func TestEveryRuleFails(t *testing.T) {
 func TestSlug(t *testing.T) {
 	t.Parallel()
 	tests := map[string]string{
-		"Go · CI":                             "go--ci",
+		"Go · tools":                          "go--tools",
 		"Running the `sandbox`":               "running-the-sandbox",
 		"See [the docs](x.md) now!":           "see-the-docs-now",
 		"Where the catalogue and T-02 differ": "where-the-catalogue-and-t-02-differ",

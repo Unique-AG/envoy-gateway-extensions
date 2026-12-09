@@ -150,7 +150,7 @@ not. If `172.30.0.0/16` clashes with a VPN, change `DOCKER_SUBNET`, `LB_IP` and 
 
 `FORWARDER=off` (Linux only) skips the forwarder: the host routes the sandbox subnet through its Docker bridge, so it dials
 `LB_IP:443` directly. Tilt's readiness checks connect to `LB_IP`, and `make test` exports `GATEWAY_ADDR=<LB_IP>:443`, so the
-suite resolves nothing. The nightly workflow runs `cilium-l2` this way; it has not been run on a developer machine. On macOS
+suite resolves nothing. The end-to-end workflow runs `cilium-l2` this way; it has not been run on a developer machine. On macOS
 keep the default `FORWARDER=on`, because Docker Desktop's network is not reachable from the host.
 
 ### After a Docker Desktop restart
@@ -237,7 +237,7 @@ more; the image publishing job uses none.
 
 | Workflow | When | Runs |
 | --- | --- | --- |
-| `Sandbox · E2E` | pull requests (see the labels below), the merge queue, nightly and on demand | per leg: `make doctor cluster`, `make ci SUITE=off`, `make test` (with `GO_TEST_FLAGS=-short` for the short suite); the aggregate job `Sandbox e2e` reports the result |
+| `Sandbox · E2E` | pull requests (see the labels below), the merge queue and on demand | per leg: `make doctor cluster`, `make ci SUITE=off`, `make test` (with `GO_TEST_FLAGS=-short` for the short suite); the aggregate job `Sandbox e2e` reports the result |
 | `Sandbox · Static checks` | pull requests touching manifests, charts, workflows or `tools/` | `make images-multiarch helm-lint kubeconform kube-linter yamllint workflow-lint renovate-check` |
 
 The other workflows (Go, image, repository policy, pinned actions, title check) and the target behind every quality bar are
@@ -254,7 +254,7 @@ the node-level tests, which restart, kill and drain pods and take about 3 minute
 | pull request with label `e2e/tests-full` | full | default |
 | pull request with label `e2e/setups-all` | short | all |
 | pull request with both labels | full | all |
-| merge queue, nightly (02:00 UTC) | full | all |
+| merge queue | full | all |
 | manual run (`gh workflow run sandbox-e2e.yaml -f tests=full -f setups=all`) | input `tests` (`full` or `short`) | input `setups` (`all` or `default`) |
 
 A pull request or merge group starts clusters only when a path that the sandbox depends on changed (`E2E_PATHS` in the

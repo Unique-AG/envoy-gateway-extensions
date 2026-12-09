@@ -8,11 +8,11 @@ follows are in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 | Quality bar | Make target | Workflow |
 | --- | --- | --- |
-| Go builds, vet, formatting (`gofmt -s`, gofumpt, goimports) and lint rules | `make build`, `make vet`, `make lint` | `Go · CI` |
-| Unit tests with one rerun on failure, coverage floors | `make unit`, `make cover` | `Go · CI` |
-| Known vulnerabilities in Go dependencies | `make vuln` | `Go · CI` |
-| `go.mod` and `go.sum` are tidy and verified | `make tidy-check` | `Go · CI` |
-| Fuzz targets of the sandbox server | `make fuzz` | `Go · CI` (30 s per target) |
+| Go builds, vet, formatting (`gofmt -s`, gofumpt, goimports) and lint rules | `make build`, `make vet`, `make lint` | `Go · <module>` |
+| Unit tests with one rerun on failure, coverage floors | `make unit`, `make cover` | `Go · <module>` |
+| Known vulnerabilities in Go dependencies | `make vuln` | `Go · <module>` |
+| `go.mod` and `go.sum` are tidy and verified | `make tidy-check` | `Go · <module>` |
+| Fuzz targets of the sandbox server | `make fuzz` | `Go · sandboxserver` (30 s per target) |
 | Every image pinned by digest is a multi-platform index | `make images-multiarch` | `Sandbox · Static checks` |
 | Helm charts lint and render | `make helm-lint` | `Sandbox · Static checks` |
 | Kubernetes manifests match their schemas | `make kubeconform` | `Sandbox · Static checks` |
@@ -56,12 +56,16 @@ follows are in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 | --- | --- | --- |
 | `Repository · Policy` | every pull request, the merge queue, pushes to `main` (no path filter) | check `Repository policy` |
 | `Gatekeeper` | every pull request and the merge queue | check `gatekeeper`, which waits for every other check that reports |
-| `Sandbox · E2E` | pull requests (depth by label), the merge queue, nightly, on demand | check `Sandbox e2e` |
-| `Go · CI` | changes to Go code, `tools/`, `Makefile` and the workflow | through `gatekeeper` |
+| `Sandbox · E2E` | pull requests (depth by label), the merge queue, on demand | check `Sandbox e2e` |
+| `Go · sandboxserver`, `Go · testsuite`, `Go · tools` | changes to the module, `tools/`, `go.work`, `.golangci.yml`, `Makefile`, the workflow and `.github/actions/go-module/`; every merge group | through `gatekeeper` (jobs `Go (<module>)`, `Fuzz (sandboxserver)`) |
 | `Sandbox · Static checks` | changes to the sandbox, `tools/`, workflows, YAML and `Makefile` | through `gatekeeper` |
 | `Sandbox server · Image` | changes to `sandboxserver/`; on `main` it can publish the image | through `gatekeeper` |
 | `GitHub · Policies · Verify · Pinned Actions` | changes to workflows and actions | through `gatekeeper` |
 | `Renovate` | weekly, on demand and on a push to `main` that changes its configuration | not a pull request check |
+
+Each Go module has its own workflow, `go-<module>.yaml`, and the steps they share are the composite action
+`.github/actions/go-module`. A workflow that a path filter skips reports no check, and `gatekeeper` waits only for the
+checks that report, so none of them is required on its own.
 
 The end-to-end depth, the labels `e2e/tests-full` and `e2e/setups-all`, and what each run starts are described in
 [CI in sandbox/README.md](../../sandbox/README.md#ci). The repository settings that make a check required are listed

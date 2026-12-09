@@ -1,0 +1,60 @@
+name: "Go · testsuite"
+
+# Build, vet, lint, unit tests with coverage floor, module hygiene and govulncheck of the testsuite module, through the
+# make targets a developer runs (steps in .github/actions/go-module). tools/** is in the paths because tools/go.mod pins
+# the linters every module runs.
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - testsuite/**
+      - tools/**
+      - go.work
+      - .golangci.yml
+      - Makefile
+      - .github/workflows/go-testsuite.yaml
+      - .github/actions/go-module/**
+  merge_group:
+    types: [checks_requested]
+    branches:
+      - main
+  push:
+    branches:
+      - main
+    paths:
+      - testsuite/**
+      - tools/**
+      - go.work
+      - .golangci.yml
+      - Makefile
+      - .github/workflows/go-testsuite.yaml
+      - .github/actions/go-module/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  go:
+    name: Go (testsuite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Go checks
+        uses: ./.github/actions/go-module
+        with:
+          module: testsuite

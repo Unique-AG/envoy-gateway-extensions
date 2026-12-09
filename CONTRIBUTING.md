@@ -13,6 +13,8 @@ Run `make check` before you push: it runs every check that needs no cluster, the
 - Markdown, secrets, editor settings and the Claude Code files: `make repo-check secret-scan editorconfig-check markdown-lint`.
 - Whether a change starts the end-to-end run: `make e2e-changed BASE=origin/main`.
 
+A new Go module needs a workflow copied from `.github/workflows/go-tools.yaml` (name `Go · <module>`, file `go-<module>.yaml`, its own paths) and, in the `Makefile`, an entry in `GO_MODULES` with a `UNIT_PKGS_<module>` and `COVER_FLOOR_<module>` pair; the steps come from the shared action `.github/actions/go-module`.
+
 Do not lower a coverage floor or add a linter exclusion without a reason. A linter exclusion carries its reason in a comment next to it (`.golangci.yml`, `.kube-linter.yaml` annotations, `.yamllint.yaml`, `.gitleaks.toml`, `.markdownlint-cli2.yaml`).
 
 Change the documentation in the same pull request as the behaviour it describes. `make repo-check` fails on a make target, path, link or anchor in any Markdown file that no longer exists, and on a stale [pins reference](./docs/reference/pins.md): run `make docs` after you change a pin. The documentation is indexed in [docs/README.md](./docs/README.md). A choice that is costly to reverse gets a [decision record](./docs/decisions/README.md).
@@ -29,7 +31,7 @@ The sandbox needs Docker, `python3`, `go`, `curl`, `git` and `shasum`; `make doc
 
 Every quality bar has a make target, and the workflows call those targets, so `make check` predicts the result. [docs/reference/checks.md](./docs/reference/checks.md) lists each bar with its target and workflow. In short, a pull request runs:
 
-- the Go checks of the three modules (`Go · CI`),
+- the Go checks of each module (`Go · sandboxserver`, `Go · testsuite`, `Go · tools`),
 - the static checks of the sandbox, the charts, the workflows and the Renovate configuration (`Sandbox · Static checks`),
 - the image checks when the sandbox server changes (`Sandbox server · Image`),
 - the repository policy: references in the Markdown, the Claude Code files, secrets, editor settings and Markdown structure (`Repository · Policy`),
@@ -93,7 +95,7 @@ For maintainers with admin access. The merge queue, the required checks and the 
 - In the ruleset of `main`: require a pull request with a review from a code owner (`.github/CODEOWNERS`).
 - In the same ruleset: turn on "Require merge queue" with merge method squash, build concurrency 2, group size 1 to 5, "Only merge non-failing pull requests", a minimum of 1 pull request and a status check timeout of 90 minutes.
 - In the same ruleset, require the checks `Sandbox e2e`, `gatekeeper` and `Repository policy`, each from GitHub Actions. The job `Repository policy` is the one of the `Repository · Policy` workflow, which runs on every pull request. `gatekeeper` waits for every other check that reports, so the path-filtered checks need not be required one by one. Do not require the leg names (`Sandbox e2e · <mode> · workers <n>`): they change with the labels.
-- Without the queue the two labels still work on pull requests, but nothing runs the full suite on every merge; the nightly run on `main` is then the only full run.
+- Without the queue the two labels still work on pull requests, but nothing runs the full suite on every merge; a manual run (`workflow_dispatch`) is then the only full run without labels.
 
 ## Claude Code
 
