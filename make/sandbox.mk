@@ -1,6 +1,6 @@
 # The kind sandbox: plain kind creates the cluster, Tilt installs everything inside it (see dev/sandbox/README.md).
 .PHONY: sandbox/modules sandbox/network sandbox/cluster sandbox/up sandbox/e2e sandbox/e2e-changed sandbox/restore
-.PHONY: sandbox/forwarder/up sandbox/forwarder/run sandbox/forwarder/down sandbox/down sandbox/doctor
+.PHONY: sandbox/forwarder/up sandbox/forwarder/run sandbox/forwarder/down sandbox/down sandbox/doctor sandbox/diagnostics
 
 # kind reuses an existing Docker network of this name instead of using the shared network kind.
 export KIND_EXPERIMENTAL_DOCKER_NETWORK := $(DOCKER_NETWORK)
@@ -62,6 +62,18 @@ sandbox/e2e-changed: ## Print whether the change since BASE needs a sandbox end-
 sandbox/restore: tools/install ## Uncordon the workers after a killed node-level run
 	$(KUBECTL) --context $(CONTEXT) uncordon -l sandbox.unique.test/pool
 	$(KUBECTL) --context $(CONTEXT) wait --for=condition=Available deployment --all --all-namespaces --timeout=5m
+
+# The state of a failed run for the CI artifact: every command may fail (no cluster, a pod already gone) without
+# ending the collection, so the target always succeeds. The pods that are not Ready also get their description and
+# last log lines.
+DIAG := .tools/ci
+sandbox/diagnostics: ## Write the cluster state of a failed run to .tools/ci/
+	@mkdir -p $(DIAG)
+	-docker ps -a > $(DIAG)/docker-ps.txt 2>&1
+	-$(KUBECTL) get nodes -o wide > $(DIAG)/nodes.txt 2>&1
+	-$(KUBECTL) get pods -A -o wide > $(DIAG)/pods.txt 2>&1
+	-$(KUBECTL) get events -A --sort-by=.lastTimestamp > $(DIAG)/events.txt 2>&1
+	-$(KUBECTL) get pods -A -o json 2>/dev/null | jq -r '.items[] | select(.status.phase != "Succeeded") | select(any(.status.conditions[]?; .type == "Ready" and .status != "True")) | .metadata.namespace + " " + .metadata.name' | while read -r ns name; do echo "=== $$ns/$$name"; $(KUBECTL) describe pod -n "$$ns" "$$name"; $(KUBECTL) logs -n "$$ns" "$$name" --all-containers --prefix --tail=200; done > $(DIAG)/not-ready-pods.txt 2>&1
 
 # Reuses a running forwarder, also the one a running Tilt owns, when it publishes the requested ports; bound to
 # 127.0.0.1 like the kind port mappings.

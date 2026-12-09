@@ -3,6 +3,7 @@ package kindconfig
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -12,6 +13,7 @@ import (
 
 const (
 	chartDir       = "../../../dev/sandbox/platform/kind"
+	pinnedHelm     = "../../../.tools/bin/helm"
 	ciliumNetworks = "../../../dev/sandbox/cni/cilium/kind-networking.yaml"
 
 	labelCNI     = "sandbox.unique.test/cni"
@@ -43,11 +45,12 @@ type kindConfig struct {
 // helmTemplate renders the chart with the given extra helm arguments and returns the raw output.
 func helmTemplate(t *testing.T, args ...string) (string, error) {
 	t.Helper()
-	if _, err := exec.LookPath("helm"); err != nil {
-		t.Skip("helm is not installed; the kind config chart cannot be rendered")
+	// The pinned Helm only, never one from PATH: make test/unit installs it first.
+	if _, err := os.Stat(pinnedHelm); err != nil {
+		t.Fatalf("the pinned helm is missing (%v); run make tools/install", err)
 	}
 	full := append([]string{"template", "sandbox-kind", chartDir}, args...)
-	out, err := exec.Command("helm", full...).CombinedOutput()
+	out, err := exec.Command(pinnedHelm, full...).CombinedOutput()
 	return string(out), err
 }
 

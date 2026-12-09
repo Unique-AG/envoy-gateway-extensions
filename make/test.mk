@@ -9,6 +9,9 @@ test/unit: $(addprefix test/unit/,$(GO_MODULES)) ## Unit tests of every module, 
 test/cover: $(addprefix test/cover/,$(GO_MODULES)) ## Coverage of every module against its floor
 test/fuzz: $(addprefix test/fuzz/,$(foreach m,$(GO_MODULES),$(if $(FUZZ_TARGETS_$(m)),$(m)))) ## Run the fuzz targets for FUZZTIME each
 
+# The kind config tests of test/e2e render with the pinned Helm of .tools/bin and fail without it.
+test/unit/test/e2e test/cover/test/e2e: tools/install
+
 # A module outside go.work runs its plain go commands without the workspace.
 $(foreach t,test/cover test/fuzz,$(addprefix $(t)/,$(filter-out $(GO_WORK_MODULES),$(GO_MODULES_ALL)))): export GOWORK := off
 
@@ -29,7 +32,7 @@ test/cover/%:
 test/fuzz/%:
 	cd $* && $(foreach t,$(FUZZ_TARGETS_$*),go test -run '^$$' -fuzz '^$(lastword $(subst :, ,$(t)))$$' -fuzztime $(FUZZTIME) ./$(firstword $(subst :, ,$(t)))/ &&) true
 
-# Environment of the e2e tests, the same values the Tiltfile hands to its e2e stage.
+# Environment of the e2e tests; the Tiltfile's e2e resource runs make test/e2e, so this is the only definition.
 # Module e2e.env files add to it; comma lists are joined, other keys: the gateway module wins.
 export GATEWAY_DOMAIN := $(NIP_DOMAIN)
 export GATEWAY_PORT := $(if $(L2_DIRECT),443,$(if $(L2_FORWARDER),$(FORWARDER_HTTPS_PORT),$(SANDBOX_HOST_PORT)))
@@ -50,8 +53,9 @@ export GATEWAY_METRICS_URL := http://127.0.0.1:$(SANDBOX_METRICS_HOST_PORT)$(GAT
 endif
 
 # The full run against the running sandbox (make test/e2e GO_TEST_FLAGS=-short for the short run).
-# The node-level tests restart, kill and drain pods, so they run separately and last.
-# The forwarder of cilium-l2 mode is started here because the one Tilt runs ends with Tilt.
+# The node-level package restarts, kills and drains pods, so it runs on its own and last; the other packages come from
+# go list, so a test added to nodelevel never runs twice.
+# The forwarder of cilium-l2 mode is started here; one that Tilt runs with the same ports is reused.
 test/e2e: tools/install sandbox/modules $(if $(L2_FORWARDER),sandbox/forwarder/up) ## Run the e2e tests against a running sandbox, node-level tests last
-	cd test/e2e && go test -count=1 -timeout 60m $(GO_TEST_FLAGS) -skip '^TestT3[4-8]' ./...
+	cd test/e2e && go test -count=1 -timeout 60m $(GO_TEST_FLAGS) $$(go list ./... | grep -v '/nodelevel$$')
 	cd test/e2e && go test -count=1 -timeout 60m $(GO_TEST_FLAGS) ./nodelevel/

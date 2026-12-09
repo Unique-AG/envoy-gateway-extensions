@@ -40,7 +40,7 @@ on your own `PATH`. macOS and Linux on amd64 and arm64 only.
 | `make sandbox/cluster` | Docker network, kind cluster (a no-op when it exists), kube config in `.tools/` (restored when deleted) |
 | `make sandbox/up` | `sandbox/cluster`, then `tilt up` on `SANDBOX_TILT_PORT` |
 | `make sandbox/e2e` | `sandbox/cluster`, then `tilt ci` with `CI_TIMEOUT` (20m, 50m for `E2E_DEPTH=full`); exits non-zero on the first failed resource |
-| `make test/e2e` | the full suite as plain `go test` against the running sandbox, the node-level tests last and on their own; `GO_TEST_FLAGS=-short` for the short run |
+| `make test/e2e` | the suite as plain `go test` against the running sandbox, the node-level package last and on its own (what Tilt's `e2e` resource runs); `GO_TEST_FLAGS=-short` for the short run |
 | `make sandbox/restore` | after a killed node-level run: uncordons every worker and waits until every Deployment is Available |
 | `make sandbox/down` | `tilt down`, the forwarder, the cluster and the Docker network |
 
@@ -62,7 +62,7 @@ passes it to every stage as `cfg`. No module hard-codes a version, cluster name 
 | Knob | Default | Takes effect |
 | --- | --- | --- |
 | `CNI`, `GATEWAY` | `cilium`, `kong` | the module folders `cni/$CNI` and `gateways/$GATEWAY`; `CNI` at `make sandbox/cluster` only |
-| `E2E_DEPTH` | `short` | `short` skips the long tests, `full` adds the node-level tests, `off` stops after the workloads |
+| `E2E_DEPTH` | `short` | `short` skips the long tests (T-10, T-16 to T-18, T-36 to T-38), `full` adds them, among them the disruptive node-level tests, `off` stops after the workloads |
 | `WORKER_NODES` | `2` (1 to 4) | at `make sandbox/cluster` only |
 | `GATEWAY_REPLICAS` | `2`, capped at `WORKER_NODES` | on the next `make sandbox/up` |
 | `INGRESS_MODE` | `nodeport` | on the next `make sandbox/up`, see [Ingress modes](#ingress-modes) |
@@ -146,7 +146,9 @@ NodePort 30443 with `externalTrafficPolicy: Cluster` and `cilium-l2` as `type: L
 
 The e2e tests get `GATEWAY_DOMAIN`, `GATEWAY_PORT`, `GATEWAY_FALLBACK_ADDR`, `E2E_INGRESS_MODE`, `GATEWAY_CA_SECRET`,
 `E2E_KUBE_CONTEXT` and `GATEWAY_METRICS_URL`, merged with both modules' `e2e.env` (comma lists are joined, other keys:
-the gateway wins). `make test/e2e` computes the same values, so `go test` runs identically inside and outside Tilt.
+the gateway wins). `make/test.mk` computes them once: Tilt's `e2e` resource runs `make test/e2e`, so the tests run
+identically inside and outside Tilt, the node-level package on its own after the others. The resource fails when a
+module has no `e2e.env`.
 
 ### Adding a module
 
@@ -173,7 +175,7 @@ it, the first for `deps`, so a list reads as the install order.
 | `cni_module(cfg, modes, releases)` | a CNI module's `setup`: fails for an unsupported ingress mode, returns the last release |
 | `gateway_module(cfg, modes, releases, ready_url, deps)` | a gateway module's `setup`: the releases after `deps`, then `<module>-ready` through `cfg.host_path`, which it returns |
 | `capped_replicas(cfg)`, `sources_checksum(cfg, files, extra=)` | the gateway replicas capped at the workers; a pod-template checksum that rolls pods when their ConfigMaps change |
-| `backend_service(name, values, host, version, after, chart=)` | an application chart release of the workloads, spread over the workers |
+| `backend_service(name, values, host, version, after, image, chart=)` | an application chart release of the workloads, spread over the workers |
 
 The other files of `lib/` hold the composition steps of the `Tiltfile`: `config.star` (settings, `cfg`), `guards.star`,
 `modules.star`, `platform.star`, `forwarder.star` and `e2e.star`. A module that does not fit the library may call
@@ -194,8 +196,8 @@ repository and nothing more; the image publishing job uses none.
 
 The other workflows and the target behind every quality bar are in [docs/reference/checks.md](../../docs/reference/checks.md).
 
-`Sandbox · E2E` has two independent axes. The suite is `short` (everything except the node-level tests) or `full` (also
-the node-level tests, which restart, kill and drain pods). The setups are `default` (`nodeport`, 2 workers) or `all`
+`Sandbox · E2E` has two independent axes. The suite is `short` (skips the long tests T-10, T-16 to T-18 and T-36 to T-38) or
+`full` (adds them, among them the node-level tests that restart, kill and drain pods). The setups are `default` (`nodeport`, 2 workers) or `all`
 (`nodeport` and `cilium-l2` with `FORWARDER=off`, each with 1 and 2 workers). A leg is named
 `Sandbox e2e · <ingress mode> · workers <n>`; the suite is not part of the name.
 

@@ -2,7 +2,8 @@ name: "Go · e2e"
 
 # Build, vet, lint, unit tests with coverage floor, module hygiene and govulncheck of the test/e2e module, through the
 # make targets a developer runs (steps in .github/actions/go-module). dev/tools/** is in the paths because
-# dev/tools/go.mod pins the linters every module runs.
+# dev/tools/go.mod pins the linters every module runs; the kind chart and the CNI networking files are there because
+# the kindconfig tests render them.
 
 on:
   pull_request:
@@ -10,6 +11,8 @@ on:
       - main
     paths:
       - test/e2e/**
+      - dev/sandbox/platform/kind/**
+      - dev/sandbox/cni/*/kind-networking.yaml
       - dev/tools/**
       - go.work
       - .golangci.yml
@@ -26,6 +29,8 @@ on:
       - main
     paths:
       - test/e2e/**
+      - dev/sandbox/platform/kind/**
+      - dev/sandbox/cni/*/kind-networking.yaml
       - dev/tools/**
       - go.work
       - .golangci.yml

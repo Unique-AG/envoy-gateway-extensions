@@ -1,7 +1,8 @@
 name: "Sandbox · E2E"
 
 # Fresh kind sandbox on a Linux runner: the whole Tilt chain, then the suite. Two independent axes pick what runs:
-#   suite:  short (default on pull requests) or full, which adds the node-level tests (label e2e/tests-full)
+#   suite:  short (default on pull requests) skips the long tests; full adds them, among them the disruptive node-level
+#           tests (label e2e/tests-full)
 #   setups: default (nodeport, 2 workers) or all four (nodeport and cilium-l2, 1 and 2 workers; label e2e/setups-all)
 # The merge queue always runs both axes in full. A manual run takes both as inputs.
 # cilium-l2 runs without the forwarder (FORWARDER=off): on Linux the host reaches LB_IP on the sandbox network directly.
@@ -144,8 +145,9 @@ jobs:
           mkdir -p .tools/ci
           make sandbox/e2e E2E_DEPTH=off 2>&1 | tee .tools/ci/tilt.log
 
-      # Short: everything except the node-level tests. Full: also the node-level tests, on their own and last. The
-      # suite itself skips what a topology cannot run (node-level tests need 2 workers and 2 gateway replicas).
+      # Short skips the long tests (T-10, T-16 to T-18, T-36 to T-38). Full adds them, among them the disruptive
+      # node-level tests. The node-level package always runs on its own and last. The suite itself skips what a topology
+      # cannot run (node-level tests need 2 workers and 2 gateway replicas).
       - name: Suite
         run: make test/e2e 2>&1 | tee .tools/ci/e2e.log
 
@@ -184,7 +186,7 @@ jobs:
           E2E_RESULT: ${{ needs.e2e.result }}
           NOTE: >-
             ${{ needs.plan.outputs.run != 'true'
-            && 'No sandbox, server, suite or e2e workflow file changed and no e2e label set: no cluster was started.'
+            && 'No sandbox, mock services, suite or e2e workflow file changed and no e2e label set: no cluster was started.'
             || format('Requested: {0} suite on {1} ({2}). The merge queue always runs the full suite on all four setups
             before merging; the labels e2e/tests-full and e2e/setups-all request each axis here.',
             needs.plan.outputs.tests,

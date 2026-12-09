@@ -35,9 +35,11 @@ the identities and API keys of the mock services and the JSON the dummy backend
 
 ## Running
 
-In the sandbox, `make test/e2e` sets every variable from the gateway module's
-`e2e.env` and runs the full suite; Tilt runs it with `-short` for
-`E2E_DEPTH=short` (the default) and in full for `E2E_DEPTH=full`.
+In the sandbox, `make test/e2e` sets every variable from the modules'
+`e2e.env` and runs the black-box packages, then `nodelevel` on its own
+(`GO_TEST_FLAGS=-short` skips the long tests). Tilt's `e2e` resource runs that
+target, with `-short` for `E2E_DEPTH=short` (the default) and without it for
+`E2E_DEPTH=full`.
 
 Standalone:
 
@@ -46,10 +48,11 @@ cd test/e2e
 export GATEWAY_DOMAIN=127.0.0.1.nip.io GATEWAY_PORT=8443 \
   GATEWAY_FALLBACK_ADDR=127.0.0.1:8443 GATEWAY_CA_SECRET=cert-manager/sandbox-ca \
   E2E_KUBE_CONTEXT=kind-gateway-sandbox KUBECONFIG=$PWD/../../.tools/kubeconfig
-go test -short ./...                                    # quick run, long tests skipped
-go test -timeout 60m -skip '^TestT3[4-8]' ./...         # everything except node-level
-go test -timeout 60m -count=1 ./nodelevel/              # node-level last, on its own
+go test -timeout 60m -short $(go list ./... | grep -v '/nodelevel$')   # quick run, long tests skipped
+go test -timeout 60m -short ./nodelevel/                               # node-level last, on its own
 ```
+
+Drop `-short` from both commands for the full run.
 
 The node-level tests restart, kill and drain gateway and backend pods, so run
 them after the other packages and never in parallel with them (`go test ./...`
@@ -85,8 +88,6 @@ provider and the node-level disruptions.
 | `GATEWAY_WORKLOAD` | no | `namespace/name` of the gateway Deployment (T-35 to T-38) |
 | `GATEWAY_POD_SELECTOR` | no | label selector of the gateway pods (T-34 to T-38) |
 | `E2E_READY_TIMEOUT` | no | readiness wait and reconnect limit, default 90 s |
-
-The `E2E_` variables were called `SUITE_` before; the old names are no longer read.
 
 Without `GATEWAY_CA_SECRET` or `GATEWAY_CA_FILE` the system roots verify the
 gateway. There is no option to skip TLS verification.
