@@ -1,5 +1,5 @@
 # Gateway of the sandbox Kong configuration: one HTTPS listener per hostname, each with its own listener Secret
-# (issued by the sandbox CA, see dev/sandbox/certs/certificates.yaml).
+# (issued by the sandbox CA, see dev/sandbox/platform/certs/certificates.yaml).
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:

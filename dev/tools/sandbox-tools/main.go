@@ -1,5 +1,5 @@
 // Command sandbox-tools installs kind, Tilt, Helm and kubectl at the versions pinned in a KEY=VALUE file
-// (dev/sandbox/tools.env) into one directory (.tools/bin), each download checked against the sha256 its project
+// (dev/sandbox/config/tools.env) into one directory (.tools/bin), each download checked against the sha256 its project
 // publishes.
 // A version stamp next to every binary makes a re-run with unchanged pins a no-op; a changed pin replaces the binary.
 // Usage: go run ./sandbox-tools -pins <tools.env> -dir <bin directory>

@@ -1,6 +1,8 @@
 # Gateway module contract: setup(ctx, deps) registers the resources and returns the name of the resource
 # whose readiness means that Gateway system/sandbox-gateway is Programmed and answers HTTPS on the host port
 # of the ingress mode. deps are the resources that must be ready first (the listener Certificates).
+# Install order, by resource_deps: kong-plugins (base/plugins) -> kong-env -> kong (base/kong and overlays/kind)
+# -> kong-config (base/routing and the kind policies) -> kong-ready. The folder names carry no order.
 load('ext://helm_resource', 'helm_resource', 'helm_repo')
 
 # Objects of the base files that carry no namespace; they are applied into the namespace setup() passes.
@@ -23,11 +25,12 @@ def _manifests(paths, namespace):
     return encode_yaml_stream(docs), selectors
 
 def setup(ctx, deps):
-    d = ctx['module_dir']
     s = ctx['settings']
     mode = ctx['ingress_mode']
     if mode not in ['nodeport', 'cilium-l2']:
-        fail("gateway/kong supports INGRESS_MODE nodeport and cilium-l2, got '%s'" % mode)
+        fail("gateways/kong supports INGRESS_MODE nodeport and cilium-l2, got '%s'" % mode)
+    base = ctx['module_dir'] + '/base'
+    kind = ctx['module_dir'] + '/overlays/kind'
 
     # Required anti-affinity leaves a Pending pod (and a timed-out helm --wait) when replicas exceed workers.
     replicas = ctx['gateway_replicas']
@@ -35,16 +38,14 @@ def setup(ctx, deps):
         print('kong: gateway replicas capped from %d to %d (WORKER_NODES=%d, one pod per worker)' % (replicas, ctx['worker_nodes'], ctx['worker_nodes']))
         replicas = ctx['worker_nodes']
 
+    plugins_values = base + '/plugins/values.yaml'
     helm_resource(
         'kong-plugins',
         'oci://ghcr.io/unique-ag/helm-charts/kong-plugins',
         namespace='system',
         release_name='kong-plugins',
-        flags=[
-            '--version=' + s['KONG_PLUGINS_CHART_VERSION'],
-            '--values=%s/base/0-plugins/values.yaml' % d,
-        ] + ctx['helm_flags'],
-        deps=['%s/base/0-plugins/values.yaml' % d],
+        flags=['--version=' + s['KONG_PLUGINS_CHART_VERSION'], '--values=' + plugins_values] + ctx['helm_flags'],
+        deps=[plugins_values],
         resource_deps=deps,
         # The chart only creates ConfigMaps; Tilt would wait forever for pods.
         pod_readiness='ignore',
@@ -52,23 +53,20 @@ def setup(ctx, deps):
     )
 
     # The environment ConfigMaps must exist before the Kong pods start, or helm --wait never finishes.
-    env_file = '%s/base/1-kong/config-maps.yaml' % d
+    env_file = base + '/kong/config-maps.yaml'
     env_yaml, env_objects = _manifests([env_file], 'system')
     k8s_yaml(env_yaml)
     k8s_resource(new_name='kong-env', objects=env_objects, resource_deps=['kong-plugins'], labels=['gateway'])
 
     # The pods read the environment ConfigMaps and the plugin ConfigMaps only at start, and kind runs no Reloader
     # for the base values' reload annotations: a pod-template checksum of their sources rolls the pods on a change.
-    plugins_values = '%s/base/0-plugins/values.yaml' % d
     sums = str(local(['shasum', '-a', '256', env_file, plugins_values], quiet=True, echo_off=True)).strip().split('\n')
     checksum = '-'.join([line.split(' ')[0][:16] for line in sums] + [s['KONG_PLUGINS_CHART_VERSION']])
 
     helm_repo('kong', 'https://charts.konghq.com', resource_name='helm-repo-kong', labels=['gateway'])
-    kong_flags = [
-        '--version=' + s['KONG_CHART_VERSION'],
-        '--values=%s/base/1-kong/values.yaml' % d,
-        '--values=%s/kind/values-kind.yaml' % d,
-        '--values=%s/kind/values-%s.yaml' % (d, mode),
+    # The overlays come after the base values: the kind changes of both modes, then the ingress mode's own.
+    values = [base + '/kong/values.yaml', kind + '/values-kind.yaml', '%s/values-%s.yaml' % (kind, mode)]
+    kong_flags = ['--version=' + s['KONG_CHART_VERSION']] + ['--values=' + v for v in values] + [
         '--set=gateway.replicaCount=%d' % replicas,
         '--set-string=gateway.podAnnotations.checksum/sources=' + checksum,
         '--set-string=controller.podAnnotations.checksum/sources=' + checksum,
@@ -84,29 +82,23 @@ def setup(ctx, deps):
         namespace='system',
         release_name='kong',
         flags=kong_flags + ctx['helm_flags'],
-        deps=[
-            '%s/base/1-kong/values.yaml' % d,
-            '%s/kind/values-kind.yaml' % d,
-            '%s/kind/values-%s.yaml' % (d, mode),
-            env_file,
-            plugins_values,
-        ],
+        deps=values + [env_file, plugins_values],
         resource_deps=['helm-repo-kong', 'kong-env'],
         pod_readiness='wait',
         labels=['gateway'],
     )
 
-    # Gateway, routes, plugins and the network policy; the Kong CRDs come with the chart.
+    # Gateway, routes, plugins and the network policies; the Kong CRDs come with the chart.
     config_yaml, config_objects = _manifests([
-        '%s/base/1-kong/gateway-class.yaml' % d,
-        '%s/base/1-kong/kong-extras-networkpolicy.yaml' % d,
-        '%s/base/2-config/gateway.yaml' % d,
-        '%s/base/2-config/routes.yaml' % d,
-        '%s/base/2-config/global-plugins.yaml' % d,
-        '%s/base/2-config/cluster-plugins.yaml' % d,
-        '%s/kind/networkpolicy-webhook.yaml' % d,
-        '%s/kind/networkpolicy-metrics.yaml' % d,
-        '%s/kind/metrics-nodeport.yaml' % d,
+        base + '/kong/gateway-class.yaml',
+        base + '/kong/kong-extras-networkpolicy.yaml',
+        base + '/routing/gateway.yaml',
+        base + '/routing/routes.yaml',
+        base + '/routing/global-plugins.yaml',
+        base + '/routing/cluster-plugins.yaml',
+        kind + '/networkpolicy-webhook.yaml',
+        kind + '/networkpolicy-metrics.yaml',
+        kind + '/metrics-nodeport.yaml',
     ], 'system')
     k8s_yaml(config_yaml)
     k8s_resource(new_name='kong-config', objects=config_objects, resource_deps=['kong'], labels=['gateway'])

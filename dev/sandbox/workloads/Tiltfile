@@ -1,5 +1,5 @@
-# Apps stage contract: setup(ctx, deps) returns the name of the resource whose readiness means the apps answer
-# through system/sandbox-gateway. Everything attaches to that Gateway, so the stage never depends on the gateway choice.
+# Workloads stage: setup(ctx, deps) returns the name of the resource whose readiness means the apps answer through
+# system/sandbox-gateway. Everything attaches to that Gateway, so the stage never depends on the gateway choice.
 #
 #   mock-services  image built from test/mock-services/ and loaded into kind by Tilt
 #   zitadel, node-app-repository, redis-replication-master   mock services on the Service names the plugins call (mock-services.yaml)
@@ -73,8 +73,8 @@ def setup(ctx, deps):
     services = 'gateway.' + domain
     web = 'next.' + domain
 
-    # Relative to dev/sandbox/ like module_dir: setup() runs from the sandbox Tiltfile.
-    docker_build('mock-services', '../../test/mock-services', dockerfile='../../test/mock-services/Dockerfile')
+    source = ctx['repo'] + '/test/mock-services'
+    docker_build('mock-services', source, dockerfile=source + '/Dockerfile')
 
     # Mock services and the identity provider route.
     mock_services = decode_yaml_stream(str(read_file(d + '/mock-services.yaml')).replace('SANDBOX_DOMAIN', domain))

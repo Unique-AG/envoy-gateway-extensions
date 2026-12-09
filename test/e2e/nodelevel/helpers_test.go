@@ -71,7 +71,7 @@ func setup(env *sandbox.Env, r *sandbox.Recorder, disruptive bool) nodeEnv {
 	r.Helper()
 	cs := env.Kube(r)
 	if env.Cfg.Workload == "" || env.Cfg.PodSelector == "" {
-		r.Skipf("GATEWAY_WORKLOAD and GATEWAY_POD_SELECTOR are not set: the gateway module's suite.env names them")
+		r.Skipf("GATEWAY_WORKLOAD and GATEWAY_POD_SELECTOR are not set: the gateway module's e2e.env names them")
 	}
 	echo, _, err := cluster.ServicePods(r.Context(), cs, sandbox.EchoApp)
 	if err != nil {

@@ -23,7 +23,7 @@
     {
       description: "Pins annotated with a renovate comment in settings.env and tools.env (KEY=value) and the Makefile and make/*.mk (KEY := value)",
       customType: "regex",
-      managerFilePatterns: ["/^dev/sandbox/settings\\.env$/", "/^dev/sandbox/tools\\.env$/", "/^Makefile$/", "/^make/[^/]+\\.mk$/"],
+      managerFilePatterns: ["/^dev/sandbox/config/settings\\.env$/", "/^dev/sandbox/config/tools\\.env$/", "/^Makefile$/", "/^make/[^/]+\\.mk$/"],
       matchStrings: [
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: registryUrl=(?<registryUrl>\\S+))?\\n[A-Z0-9_]+ ?:?= ?(?:[^:\\s]+:)?(?<currentValue>[^@\\s:]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?",
       ],
@@ -31,7 +31,7 @@
     {
       description: "Commits of a tracked branch (git-refs): the comment names the branch, the line holds the commit",
       customType: "regex",
-      managerFilePatterns: ["/^dev/sandbox/settings\\.env$/", "/^Makefile$/", "/^make/[^/]+\\.mk$/"],
+      managerFilePatterns: ["/^dev/sandbox/config/settings\\.env$/", "/^Makefile$/", "/^make/[^/]+\\.mk$/"],
       matchStrings: [
         "# renovate: datasource=(?<datasource>git-refs) depName=(?<depName>\\S+) currentValue=(?<currentValue>\\S+)\\n[A-Z0-9_]+ ?:?= ?(?<currentDigest>[a-f0-9]{40})",
       ],
@@ -65,7 +65,7 @@
       datasourceTemplate: "docker",
     },
     {
-      description: "Images of Helm values pinned as repository, then tag@digest (the Kong images of base/1-kong/values.yaml)",
+      description: "Images of Helm values pinned as repository, then tag@digest (the Kong images of base/kong/values.yaml)",
       customType: "regex",
       managerFilePatterns: ["/^dev/sandbox/.+\\.ya?ml$/"],
       matchStrings: [
@@ -135,7 +135,7 @@
     },
     {
       description: "Group the CLI tools that make tools/install installs (kind, Tilt, Helm, kubectl)",
-      matchFileNames: ["dev/sandbox/tools.env"],
+      matchFileNames: ["dev/sandbox/config/tools.env"],
       matchDepNames: ["kubernetes-sigs/kind", "tilt-dev/tilt", "helm/helm", "kubernetes/kubernetes"],
       groupName: "sandbox cli tools",
     },
@@ -148,7 +148,7 @@
       description: "The Gateway API CRD bundle is applied only when its checksum matches",
       matchDepNames: ["kubernetes-sigs/gateway-api"],
       prBodyNotes: [
-        "Update `GATEWAY_API_CRDS_SHA256` in `dev/sandbox/settings.env` to the sha256 of the new `standard-install.yaml` in this PR, or the sandbox refuses the bundle.",
+        "Update `GATEWAY_API_CRDS_SHA256` in `dev/sandbox/config/settings.env` to the sha256 of the new `standard-install.yaml` in this PR, or the sandbox refuses the bundle.",
       ],
     },
   ],

@@ -35,8 +35,10 @@ any Markdown file.
 | Component | Content |
 | --- | --- |
 | [dev/sandbox/README.md](../dev/sandbox/README.md) | module contract, settings, ingress modes, CI runs |
-| [CNI module: Cilium](../dev/sandbox/modules/cni/cilium/README.md) | what the module installs and its two ingress modes |
-| [Gateway module: Kong](../dev/sandbox/modules/gateway/kong/README.md) | the Kong configuration, the changes kind needs, known behaviour |
+| [Sandbox platform](../dev/sandbox/platform/README.md) | kind config, isolation, certificates, the forwarder, nip.io |
+| [Sandbox workloads](../dev/sandbox/workloads/README.md) | the mock services and backend releases, their placement |
+| [CNI module: Cilium](../dev/sandbox/cni/cilium/README.md) | what the module installs and its two ingress modes |
+| [Gateway module: Kong](../dev/sandbox/gateways/kong/README.md) | the Kong configuration, the changes kind needs, known behaviour |
 | [test/e2e/README.md](../test/e2e/README.md) | test IDs, environment, known findings, node-level tests |
 | [test/mock-services/README.md](../test/mock-services/README.md) | the mock services and their endpoints |
 

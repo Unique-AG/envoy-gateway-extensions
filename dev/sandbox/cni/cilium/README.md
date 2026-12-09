@@ -9,7 +9,7 @@ default CNI and without kube-proxy (`kind-networking.yaml`), so they stay NotRea
 | `values.yaml` | kube-proxy replacement, native routing, L2 announcements, one operator replica, Gateway API off |
 | `kind-networking.yaml` | `networking:` block the kind config chart copies |
 | `l2/` | chart with the LB IP pool `sandbox-pool` (`LB_IP`/32) and the L2 policy `sandbox-l2` |
-| `suite.env` | `E2E_CAPABILITIES=cilium-network-policy` |
+| `e2e.env` | `E2E_CAPABILITIES=cilium-network-policy` |
 
 Both ingress modes are supported. `l2announcements.enabled` is on in both, so switching `INGRESS_MODE` needs no Cilium change.
 

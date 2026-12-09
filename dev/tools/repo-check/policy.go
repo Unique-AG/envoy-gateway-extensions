@@ -57,7 +57,7 @@ const pinsDoc = "docs/reference/pins.md"
 // pinFiles returns the files whose KEY=value pins Renovate finds through a "# renovate:" comment (see renovate.json5):
 // the sandbox settings and tools, the Makefile and make/*.mk.
 func pinFiles(r *repo) []string {
-	return append([]string{"dev/sandbox/settings.env", "dev/sandbox/tools.env"}, r.makeFiles()...)
+	return append([]string{"dev/sandbox/config/settings.env", "dev/sandbox/config/tools.env"}, r.makeFiles()...)
 }
 
 var (

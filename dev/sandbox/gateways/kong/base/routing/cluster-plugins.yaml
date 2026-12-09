@@ -1,5 +1,5 @@
 # Cluster-wide plugins of the sandbox Kong configuration: CORS and the JWT plugin with WebSocket tickets.
-# The JWKS and Redis endpoints are the mock services of dev/sandbox/apps/mock-services.yaml.
+# The JWKS and Redis endpoints are the mock services of dev/sandbox/workloads/mock-services.yaml.
 ---
 apiVersion: configuration.konghq.com/v1
 kind: KongClusterPlugin

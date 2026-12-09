@@ -1,7 +1,7 @@
 # cilium-l2 ingress mode: one Envoy as a plain TCP forwarder on the sandbox Docker network.
 # Host ports (FORWARDER_HTTP_PORT, FORWARDER_HTTPS_PORT) reach 8080 and 8443 here, which forward to the
 # announced LB IP, because Docker Desktop's VM network is not routable from the host.
-# The address below must equal LB_IP in dev/sandbox/settings.env; the Tiltfile checks it at load.
+# The address below must equal LB_IP in dev/sandbox/config/settings.env; the Tiltfile checks it at load.
 admin:
   address: { socket_address: { address: 127.0.0.1, port_value: 9901 } }
 static_resources:

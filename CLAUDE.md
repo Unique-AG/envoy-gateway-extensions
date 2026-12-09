@@ -1,7 +1,7 @@
 # envoy-gateway-extensions
 
 Extensions for Envoy Gateway, starting with an external authorization service in Go (no service code yet). Today the
-repository holds a kind sandbox with pluggable CNI and gateway modules (`dev/sandbox/modules/`), the mock services
+repository holds a kind sandbox with pluggable CNI and gateway modules (`dev/sandbox/cni/`, `dev/sandbox/gateways/`), the mock services
 (`test/mock-services/`) and the e2e suite, black-box tests of the gateway's behaviour (`test/e2e/`).
 
 ## Layout
@@ -19,11 +19,11 @@ tools from `dev/tools/go.mod` through `go tool`, the other linters from images p
 
 Tools:
 
-- `make tools/install`: install the CLI versions pinned in `dev/sandbox/tools.env` into `.tools/bin`.
+- `make tools/install`: install the CLI versions pinned in `dev/sandbox/config/tools.env` into `.tools/bin`.
 - `make tools/env`: print the line that puts them first on `PATH` (`eval "$(make -s tools/env)"`).
 - `make sandbox/doctor`: check the required tools and show the pinned versions.
 
-Sandbox (Docker; the defaults are in `dev/sandbox/settings.env`, override as `make sandbox/up KEY=value`):
+Sandbox (Docker; the defaults are in `dev/sandbox/config/settings.env`, override as `make sandbox/up KEY=value`):
 
 - `make sandbox/cluster`: Docker network and kind cluster.
 - `make sandbox/up`: Tilt with its UI; `make sandbox/e2e`: the same chain without UI, fails on the first error.

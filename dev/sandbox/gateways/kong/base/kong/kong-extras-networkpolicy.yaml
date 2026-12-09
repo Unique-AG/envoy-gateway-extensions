@@ -1,5 +1,5 @@
 # Cilium network policies of the Kong gateway and controller pods (sandbox Kong configuration). The sandbox-only
-# additions for kind are separate policies in ../../kind/.
+# additions for kind are separate policies in ../../overlays/kind/.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

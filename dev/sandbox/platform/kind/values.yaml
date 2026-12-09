@@ -1,4 +1,4 @@
-# Set by make sandbox/cluster from dev/sandbox/settings.env; defaults only keep helm template usable on its own.
+# Set by make sandbox/cluster from dev/sandbox/config/settings.env; defaults only keep helm template usable on its own.
 clusterName: gateway-sandbox
 cni: cilium
 workers: 2
@@ -6,5 +6,5 @@ hostPort: 8443
 metricsHostPort: 18100
 
 # A CNI module supplies its kind networking block (for example disableDefaultCNI) through
-# dev/sandbox/modules/cni/<name>/kind-networking.yaml; the block is copied as is.
+# dev/sandbox/cni/<name>/kind-networking.yaml; the block is copied as is.
 networking: {}

@@ -49,7 +49,7 @@ func validRepo() map[string]string {
 		".claude/rules/go.md":   "---\npaths:\n  - \"dev/tools/**/*.{go,mod}\"\n---\n\n# Go\n\nRun `make check`.\n",
 		".claude/settings.json": `{"$schema": "https://json.schemastore.org/claude-code-settings.json", "permissions": {"deny": ["Bash(git push --force *)"]}}`,
 		"dev/tools/main.go":     "package main\n",
-		"dev/sandbox/settings.env": strings.Join([]string{
+		"dev/sandbox/config/settings.env": strings.Join([]string{
 			"# renovate: datasource=docker depName=kindest/node",
 			"KIND_NODE_IMAGE=kindest/node:v1.37.0",
 			"",
@@ -230,7 +230,7 @@ func TestEveryRuleFails(t *testing.T) {
 		{"env shebang", map[string]string{"dev/tools/y": "#!/usr/bin/env -S bash -e\n"}, "dev/tools/y", "R6", "shell shebang"},
 		{
 			"stale pins page",
-			map[string]string{"dev/sandbox/settings.env": "# renovate: datasource=docker depName=kindest/node\nKIND_IMAGE=x\n"},
+			map[string]string{"dev/sandbox/config/settings.env": "# renovate: datasource=docker depName=kindest/node\nKIND_IMAGE=x\n"},
 			pinsDoc, "R7", "stale: run make policy/pins",
 		},
 		{"missing pins page", map[string]string{pinsDoc: deleted, "docs/README.md": "# Index\n"}, pinsDoc, "R7", "missing"},
@@ -407,19 +407,19 @@ func TestGoModules(t *testing.T) {
 func TestGlobs(t *testing.T) {
 	t.Parallel()
 	files := []string{
-		"dev/sandbox/modules/gateway/kong/suite.env", "dev/tools/go.mod", "dev/sandbox/Tiltfile", "test/e2e/jwt/jwt_test.go",
+		"dev/sandbox/gateways/kong/e2e.env", "dev/tools/go.mod", "dev/sandbox/Tiltfile", "test/e2e/jwt/jwt_test.go",
 	}
 	tests := map[string]bool{
-		"dev/sandbox/modules/**/suite.env": true,
-		"**/go.mod":                        true,
-		"dev/sandbox/Tiltfile":             true,
-		"/dev/sandbox/Tiltfile":            true,
-		"test/e2e/**":                      true,
-		"dev/{sandbox,tools}/*.mod":        true,
-		"dev/{sandbox,tools}/*.sum":        false,
-		"dev/{sandbox,tools}/go.{mod,sum}": true,
-		"*.go":                             false,
-		"test/e2e/*/*_test.go":             true,
+		"dev/sandbox/{cni,gateways}/*/e2e.env": true,
+		"**/go.mod":                            true,
+		"dev/sandbox/Tiltfile":                 true,
+		"/dev/sandbox/Tiltfile":                true,
+		"test/e2e/**":                          true,
+		"dev/{sandbox,tools}/*.mod":            true,
+		"dev/{sandbox,tools}/*.sum":            false,
+		"dev/{sandbox,tools}/go.{mod,sum}":     true,
+		"*.go":                                 false,
+		"test/e2e/*/*_test.go":                 true,
 	}
 	for glob, want := range tests {
 		if got := globMatchesAny(glob, files); got != want {
@@ -438,7 +438,7 @@ func TestWritePins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), "| `KIND_NODE_IMAGE` | docker | `kindest/node` | `dev/sandbox/settings.env` |") {
+	if !strings.Contains(string(data), "| `KIND_NODE_IMAGE` | docker | `kindest/node` | `dev/sandbox/config/settings.env` |") {
 		t.Fatalf("pins page lacks the pin:\n%s", data)
 	}
 }

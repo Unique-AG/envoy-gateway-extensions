@@ -168,7 +168,7 @@ jobs:
       - name: Image name and tags
         id: meta
         run: |
-          name=$(sed -n 's/^MOCK_SERVICES_IMAGE=//p' dev/sandbox/settings.env)
+          name=$(sed -n 's/^MOCK_SERVICES_IMAGE=//p' dev/sandbox/config/settings.env)
           image="ghcr.io/unique-ag/${name}"
           version="$(date -u +%Y%m%d.%H%M%S)-${GITHUB_SHA::12}"
           {

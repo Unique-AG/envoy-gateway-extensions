@@ -1,0 +1,149 @@
+# Platform stage: what every gateway needs, whatever the CNI and the gateway module. context() checks the cluster and
+# returns the ctx every stage gets; setup() installs the Gateway API CRDs, the namespaces and dummy Secrets,
+# cert-manager, the sandbox CA and one Certificate per listener Secret. Like a module, every path below is relative to
+# dev/sandbox/: the functions run from the sandbox Tiltfile.
+load('ext://helm_resource', 'helm_resource')
+
+def context(settings, repo):
+    """Refuses any cluster but the sandbox's own and returns the ctx of the module contract (README.md)."""
+    ingress_mode = settings['INGRESS_MODE']
+    if ingress_mode not in ['nodeport', 'cilium-l2']:
+        fail("INGRESS_MODE must be nodeport or cilium-l2, got '%s'" % ingress_mode)
+    if settings['FORWARDER'] not in ['on', 'off']:
+        fail("FORWARDER must be on or off, got '%s'" % settings['FORWARDER'])
+    domain = settings['NIP_DOMAIN']
+    if domain != '127.0.0.1.nip.io':
+        fail('NIP_DOMAIN must be 127.0.0.1.nip.io: platform/certs and the Kong configuration name it, got %s' % domain)
+
+    # Guards: Tilt only ever touches the sandbox cluster, with the sandbox's own kube config.
+    cluster = settings['SANDBOX_CLUSTER']
+    context = 'kind-' + cluster
+    kubeconfig = os.path.abspath(repo + '/.tools/kubeconfig')
+    if os.getenv('KUBECONFIG', '') != kubeconfig:
+        fail('KUBECONFIG must be %s (run through make, which sets it), got "%s"' % (kubeconfig, os.getenv('KUBECONFIG', '')))
+    if k8s_context() != context:
+        fail('Kubernetes context must be %s, got %s' % (context, k8s_context()))
+    _check_shape(context, int(settings['WORKER_NODES']), settings['CNI'])
+
+    # Helm: repositories and cache stay in .tools, never in the developer's global Helm config.
+    os.putenv('HELM_REPOSITORY_CONFIG', os.path.abspath(repo + '/.tools/helm/repositories.yaml'))
+    os.putenv('HELM_REPOSITORY_CACHE', os.path.abspath(repo + '/.tools/helm/cache'))
+    os.putenv('HELM_REGISTRY_CONFIG', os.path.abspath(repo + '/.tools/helm/registry.json'))
+    # helm --wait runs inside Tilt's apply command; the 30 s default kills a slow install and leaves a pending release.
+    update_settings(k8s_upsert_timeout_secs=600)
+
+    lb_ip = settings['LB_IP']
+    # cilium-l2 without the forwarder: the host dials the LB IP on the sandbox network directly (Linux only).
+    l2_direct = ingress_mode == 'cilium-l2' and settings['FORWARDER'] == 'off'
+    if l2_direct:
+        host_port = 443
+    elif ingress_mode == 'cilium-l2':
+        host_port = int(settings['FORWARDER_HTTPS_PORT'])
+    else:
+        host_port = int(settings['SANDBOX_HOST_PORT'])
+
+    def host_path(deps):
+        """Returns the resources a gateway's readiness check waits for: the deps, plus the forwarder in cilium-l2 mode."""
+        if ingress_mode != 'cilium-l2' or l2_direct:
+            return deps
+        return [_forwarder(settings, domain, host_port, deps)]
+
+    return {
+        'settings': settings,
+        'repo': repo,
+        'cluster': cluster,
+        'context': context,
+        'domain': domain,
+        'ingress_mode': ingress_mode,
+        'lb_ip': lb_ip,
+        'host_ip': lb_ip if l2_direct else '127.0.0.1',
+        'host_port': host_port,
+        'worker_nodes': int(settings['WORKER_NODES']),
+        'gateway_replicas': int(settings['GATEWAY_REPLICAS']),
+        # Every helm_resource of every stage uses these: --wait orders the chain, --create-namespace is safe.
+        'helm_flags': ['--wait', '--timeout=5m', '--create-namespace'],
+        'host_path': host_path,
+    }
+
+def _check_shape(context, workers, cni):
+    """The cluster shape is fixed when the cluster is created; the node labels of the kind config record it."""
+    nodes = decode_json(local('kubectl --context %s get nodes -o json' % context, quiet=True))['items']
+    cluster_workers = len([n for n in nodes if 'sandbox.unique.test/pool' in n['metadata'].get('labels', {})])
+    cluster_cni = nodes[0]['metadata'].get('labels', {}).get('sandbox.unique.test/cni', 'unknown') if nodes else 'unknown'
+    if cluster_workers != workers or cluster_cni != cni:
+        fail('cluster has %d workers and CNI %s, run make sandbox/down first (wanted %d workers and CNI %s)' % (
+            cluster_workers, cluster_cni, workers, cni))
+
+def _forwarder(settings, domain, host_port, deps):
+    """Docker Desktop's VM network is not routable from the host, so one Envoy container on the sandbox network
+    forwards the host ports to the announced LB IP. Tilt owns it while it runs."""
+    config_file = 'platform/forwarder/envoy.yaml'
+    if settings['LB_IP'] not in str(read_file(config_file)):
+        fail('LB_IP %s is not in %s: change both together' % (settings['LB_IP'], config_file))
+    local_resource(
+        'forwarder',
+        serve_cmd='docker rm --force gateway-sandbox-fwd >/dev/null 2>&1; exec docker run --rm --name gateway-sandbox-fwd --network %s -p 127.0.0.1:%s:8080 -p 127.0.0.1:%s:8443 -v %s:/etc/envoy/envoy.yaml:ro %s -c /etc/envoy/envoy.yaml --concurrency 1' % (
+            settings['DOCKER_NETWORK'], settings['FORWARDER_HTTP_PORT'], settings['FORWARDER_HTTPS_PORT'], os.path.abspath(config_file), settings['FORWARDER_IMAGE']),
+        readiness_probe=probe(period_secs=2, exec=exec_action([
+            'curl', '--fail', '--silent', '--insecure', '--output', '/dev/null', '--max-time', '3',
+            '--connect-to', '::127.0.0.1:%d' % host_port, 'https://docs.%s:%d/' % (domain, host_port),
+        ])),
+        deps=[config_file],
+        resource_deps=deps,
+        labels=['gateway'],
+    )
+    return 'forwarder'
+
+def _apply(name, paths, deps, label):
+    """Applies the manifests of the given files as one resource, selected by name:kind[:namespace]."""
+    docs = []
+    for path in paths:
+        docs.extend(decode_yaml_stream(read_file(path)))
+    k8s_yaml(encode_yaml_stream(docs))
+    objects = []
+    for doc in docs:
+        selector = '%s:%s' % (doc['metadata']['name'], doc['kind'].lower())
+        if doc['metadata'].get('namespace'):
+            selector += ':' + doc['metadata']['namespace']
+        objects.append(selector)
+    k8s_resource(new_name=name, objects=objects, resource_deps=deps, labels=[label])
+
+def setup(ctx, deps):
+    """Returns certs-ready: the sandbox CA and every listener Certificate are Ready."""
+    s = ctx['settings']
+    context = ctx['context']
+
+    # Gateway API CRDs, shared by every gateway module. k8s_yaml cannot take a URL, and Tilt does not track CRD
+    # conditions: this and certs-ready are the only places that call the Kubernetes client directly.
+    # The bundle is applied only when its sha256 is GATEWAY_API_CRDS_SHA256.
+    crds_url = 'https://github.com/kubernetes-sigs/gateway-api/releases/download/%s/standard-install.yaml' % s['GATEWAY_API_VERSION']
+    crds_file = '%s/.tools/gateway-api-%s.yaml' % (ctx['repo'], s['GATEWAY_API_VERSION'])
+    local_resource(
+        'gateway-api-crds',
+        cmd='curl --fail --silent --show-error --location --output %s %s && echo "%s  %s" | shasum -a 256 --check - && kubectl --context %s apply --server-side -f %s && kubectl --context %s wait --for=condition=Established --timeout=60s crd --all' % (
+            crds_file, crds_url, s['GATEWAY_API_CRDS_SHA256'], crds_file, context, crds_file, context),
+        resource_deps=deps,
+        labels=['crds'],
+    )
+    _apply('sandbox-namespaces', ['platform/namespaces.yaml', 'platform/dummy-secrets.yaml'], ['gateway-api-crds'], 'crds')
+
+    # The chart's startup check only succeeds once the webhook answers, so the issuers below are not rejected.
+    helm_resource(
+        'cert-manager',
+        'oci://quay.io/jetstack/charts/cert-manager',
+        namespace='cert-manager',
+        release_name='cert-manager',
+        flags=['--version=' + s['CERT_MANAGER_CHART_VERSION'], '--values=platform/certs/values.yaml'] + ctx['helm_flags'],
+        deps=['platform/certs/values.yaml'],
+        resource_deps=['sandbox-namespaces'],
+        pod_readiness='wait',
+        labels=['certs'],
+    )
+    _apply('sandbox-certs', ['platform/certs/issuers.yaml', 'platform/certs/certificates.yaml'], ['cert-manager'], 'certs')
+    local_resource(
+        'certs-ready',
+        cmd='kubectl --context %s wait --for=condition=Ready --timeout=2m clusterissuer/sandbox-ca && kubectl --context %s wait --for=condition=Ready --timeout=2m certificate --all -n system' % (context, context),
+        resource_deps=['sandbox-certs'],
+        labels=['certs'],
+    )
+    return 'certs-ready'

@@ -1,7 +1,7 @@
 ---
 paths:
   - "test/e2e/**"
-  - "dev/sandbox/modules/**/suite.env"
+  - "dev/sandbox/{cni,gateways}/*/e2e.env"
 ---
 
 # E2E tests
@@ -15,7 +15,7 @@ Judgment rules:
 - Every black-box test carries a test ID (`TestT27...`) and a row in the README's catalogue; IDs are never reused.
 - `Findingf` is only for a documented insecure outcome of that test. Everything else (transport errors, wrong
   status, panics) is a plain failure, which a known finding never hides.
-- A gateway module lists its known gaps in its `suite.env` (`E2E_KNOWN_FINDINGS`) with a one-line reason in its
+- A gateway module lists its known gaps in its `e2e.env` (`E2E_KNOWN_FINDINGS`) with a one-line reason in its
   README. Only the IDs the README allows may be listed.
 - Never sleep to wait for a state: poll with a deadline (the readiness wait, `poll` in `internal/cluster`). A sleep is
   only for a test that measures idle time itself.

@@ -1,4 +1,4 @@
-# One Certificate per Gateway listener of the Kong configuration (dev/sandbox/modules/gateway/kong/base/2-config/gateway.yaml),
+# One Certificate per Gateway listener of the Kong configuration (dev/sandbox/gateways/kong/base/routing/gateway.yaml),
 # issued by the sandbox CA under the same Secret names the Gateway references. A deployment would get the same
 # Secrets from cert-manager's Gateway API support and the ACME issuer, which cannot run on kind.
 ---

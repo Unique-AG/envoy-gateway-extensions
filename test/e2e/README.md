@@ -36,7 +36,7 @@ the identities and API keys of the mock services and the JSON the dummy backend
 ## Running
 
 In the sandbox, `make test/e2e` sets every variable from the gateway module's
-`suite.env` and runs the full suite; Tilt runs it with `-short` for
+`e2e.env` and runs the full suite; Tilt runs it with `-short` for
 `E2E_DEPTH=short` (the default) and in full for `E2E_DEPTH=full`.
 
 Standalone:
@@ -131,7 +131,7 @@ an unexpected status and a panic record a plain failure. When
 | T-24 | the leftmost `X-Forwarded-For` at the backend is the spoofed value (never `X-Real-IP`) |
 
 Only these IDs may be listed; any other ID is rejected at start.
-A gateway module lists its gaps in its `suite.env` with a one-line reason in
+A gateway module lists its gaps in its `e2e.env` with a one-line reason in
 its README. Tests skip on their own only when an optional input is missing,
 and the skip message names it.
 

@@ -1,0 +1,87 @@
+# Sandbox platform
+
+What every gateway module needs, whatever the CNI and the gateway: the kind cluster, the Gateway API CRDs, the
+namespaces, the dummy Secrets, the sandbox CA with the listener certificates and, in `cilium-l2` mode, the forwarder.
+`Tiltfile` holds the stage: `context()` checks the cluster and returns the `ctx` of the
+[module contract](../README.md#module-contract), `setup(ctx, deps)` installs the rest and returns `certs-ready`.
+
+| Path | Content |
+| --- | --- |
+| `Tiltfile` | the cluster guards, the ingress values of `ctx`, the forwarder and the platform resources |
+| `kind/` | Helm chart that renders the kind config from `WORKER_NODES`, the ports and the CNI's networking block |
+| `namespaces.yaml` | `system`, `apps`, `cache`, `cert-manager`, `ops` |
+| `dummy-secrets.yaml` | dummy values under the names, namespaces and keys the Kong configuration and Redis read, not secrets |
+| `certs/` | cert-manager values, the CA issuers and one Certificate per listener Secret of the Kong configuration |
+| `forwarder/` | `envoy.yaml` of the `cilium-l2` ingress mode |
+
+| Tilt resource | Ready means |
+| --- | --- |
+| `gateway-api-crds` | the bundle of `GATEWAY_API_VERSION` matches `GATEWAY_API_CRDS_SHA256` and every CRD is Established |
+| `sandbox-namespaces` | the namespaces and the dummy Secrets are applied |
+| `cert-manager` | the release is installed and its webhook answers |
+| `sandbox-certs`, `certs-ready` | the CA issuer and every Certificate in `system` are Ready |
+| `forwarder` | `cilium-l2` mode with `FORWARDER=on` only: the docs route answers through the forwarder |
+
+## Cluster
+
+`make sandbox/cluster` renders `kind/` into `.tools/kind-config.yaml` and creates the cluster. The node labels record
+the shape (`sandbox.unique.test/cni`, `sandbox.unique.test/pool`), and `context()` fails with "cluster has N workers
+and CNI X, run make sandbox/down first" when they differ from the settings, so a deleted `.tools/` needs only
+`make sandbox/cluster` again.
+
+## Isolation
+
+The sandbox never reads or writes your kube config or Helm configuration. `make` sets `KUBECONFIG=.tools/kubeconfig` and
+passes `--kubeconfig` to every kind call; Helm repositories, cache and registry credentials live in `.tools/helm`.
+`context()` refuses any other kube config or context. Tilt extensions are pinned by commit (`TILT_EXTENSIONS_REF`), the
+Gateway API CRD bundle by its sha256 (`GATEWAY_API_CRDS_SHA256`, update it with `GATEWAY_API_VERSION`). Renovate
+updates the annotated pins of `config/settings.env` and `make/*.mk`, the image digests of the manifests, Helm values and
+the e2e tests, the Dockerfile and the Go lines of `go.work`; its pull request for `GATEWAY_API_VERSION` carries a note to
+update the checksum. Every image pinned by digest must be a multi-platform index with linux/amd64 and linux/arm64
+(`make image/multiarch`, part of `make static`).
+
+## Certificates
+
+A self-signed ClusterIssuer creates the sandbox CA (Secret `sandbox-ca` in `cert-manager`, ten years), a CA ClusterIssuer
+signs one Certificate per Gateway listener in `system`, under the Secret name the Gateway references. The e2e tests
+read the `sandbox-ca` Secret (the API returns every key of a Secret) and use only its `ca.crt`. `certs-ready` waits for
+the CA issuer and all Certificates and names the stuck object on failure. A deployment would create the same Secrets
+through cert-manager's Gateway API support and ACME, which cannot run on kind. A gateway module that needs other Secret
+names adds its Certificates to `certs/certificates.yaml`.
+
+## Forwarder
+
+In `cilium-l2` mode Cilium announces `LB_IP` on the sandbox network and one Envoy container, `gateway-sandbox-fwd`,
+forwards the host ports `FORWARDER_HTTP_PORT` and `FORWARDER_HTTPS_PORT` (80 and 443, bound to 127.0.0.1 only, like the
+kind port mappings) to it, because Docker Desktop's VM network is not routable from the Mac. The forwarder is a Tilt
+resource while Tilt runs; `make test/e2e` reuses a running forwarder or starts the same container itself with
+`--restart unless-stopped` (`make sandbox/forwarder/up`, `make sandbox/forwarder/down`). `make sandbox/doctor` checks
+that ports 80 and 443 are free or held by the forwarder; otherwise it prints `FORWARDER_HTTP_PORT=19480
+FORWARDER_HTTPS_PORT=19443` to export. `LB_IP` must lie inside `DOCKER_SUBNET`, outside the node addresses, and appear
+in `forwarder/envoy.yaml`; the `Tiltfile` fails at load when it does not. If `172.30.0.0/16` clashes with a VPN, change
+`DOCKER_SUBNET`, `LB_IP` and `envoy.yaml` together.
+
+`FORWARDER=off` (Linux only) skips the forwarder: the host routes the sandbox subnet through its Docker bridge, so it
+dials `LB_IP:443` directly. Tilt's readiness checks connect to `LB_IP`, and `make test/e2e` exports
+`GATEWAY_ADDR=<LB_IP>:443`, so the e2e tests resolve nothing. The end-to-end workflow runs `cilium-l2` this way; it has
+not been run on a developer machine. On macOS keep the default `FORWARDER=on`.
+
+### After a Docker Desktop restart
+
+A Docker Desktop restart stops every container. kind nodes have restart policy `on-failure`, so they may stay down; the
+forwarder of `make test/e2e` (`--restart unless-stopped`) comes back on its own.
+
+1. `docker ps -a --filter name=gateway-sandbox` lists the three nodes (and the forwarder in `cilium-l2` mode); start any
+   that is `Exited` with `docker start`.
+2. `kubectl --kubeconfig .tools/kubeconfig get nodes` shows all nodes Ready within a few minutes.
+3. `make sandbox/e2e` finishes green without recreating the cluster; if not, `make sandbox/down && make sandbox/cluster && make sandbox/e2e`.
+4. In `cilium-l2` mode with `FORWARDER=on`, the forwarder Tilt ran during `make sandbox/e2e` ended with it: start the
+   persistent one with `make sandbox/forwarder/up` (same `INGRESS_MODE` and forwarder ports). Then the curl to
+   `https://docs.<NIP_DOMAIN>/` answers 301 again.
+
+## Hostnames: nip.io
+
+`<name>.127.0.0.1.nip.io` resolves to loopback without root or `/etc/hosts` lines. nip.io is external DNS: it needs
+internet DNS, and corporate DNS or router DNS-rebind protection can block answers that point at 127.0.0.1. The e2e tests
+then dial `GATEWAY_FALLBACK_ADDR` (127.0.0.1 and the mode's port) with the requested Host header and TLS server name and
+log the path they used. A browser needs `/etc/hosts` lines (root) or another resolver in that case.

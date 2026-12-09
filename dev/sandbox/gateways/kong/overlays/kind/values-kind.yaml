@@ -1,4 +1,4 @@
-# kind changes applied after base/1-kong/values.yaml, in both ingress modes (see README.md for the reasons).
+# kind changes applied after base/kong/values.yaml, in both ingress modes (see README.md for the reasons).
 # The controllers stay on worker 1, which the node-level tests never disrupt. A drain that evicts the leader with a
 # backend pod leaves Kong on the gone pod's address until a new leader syncs (about 20 s, see BASELINE.md), so the
 # drain test would measure the controller hand-over instead of the drain.

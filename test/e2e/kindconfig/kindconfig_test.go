@@ -1,4 +1,4 @@
-// Package kindconfig checks the kind config that dev/sandbox/kind renders for each worker count.
+// Package kindconfig checks the kind config that dev/sandbox/platform/kind renders for each worker count.
 package kindconfig
 
 import (
@@ -11,8 +11,8 @@ import (
 )
 
 const (
-	chartDir       = "../../../dev/sandbox/kind"
-	ciliumNetworks = "../../../dev/sandbox/modules/cni/cilium/kind-networking.yaml"
+	chartDir       = "../../../dev/sandbox/platform/kind"
+	ciliumNetworks = "../../../dev/sandbox/cni/cilium/kind-networking.yaml"
 
 	labelCNI     = "sandbox.unique.test/cni"
 	labelPool    = "sandbox.unique.test/pool"

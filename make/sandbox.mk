@@ -6,7 +6,7 @@
 export KIND_EXPERIMENTAL_DOCKER_NETWORK := $(DOCKER_NETWORK)
 
 CONTEXT := kind-$(SANDBOX_CLUSTER)
-KIND_NETWORKING := $(wildcard dev/sandbox/modules/cni/$(CNI)/kind-networking.yaml)
+KIND_NETWORKING := $(wildcard dev/sandbox/cni/$(CNI)/kind-networking.yaml)
 # Tilt resolves every path of the Tiltfiles against the directory of this file.
 TILTFILE := dev/sandbox/Tiltfile
 TILT_FLAGS := -- --cni=$(CNI) --gateway=$(GATEWAY) --depth=$(E2E_DEPTH)
@@ -16,14 +16,15 @@ TILT_ARGS := --file $(TILTFILE) --port $(SANDBOX_TILT_PORT) --context $(CONTEXT)
 L2_DIRECT := $(and $(filter cilium-l2,$(INGRESS_MODE)),$(filter off,$(FORWARDER)))
 L2_FORWARDER := $(if $(L2_DIRECT),,$(filter cilium-l2,$(INGRESS_MODE)))
 
-require_module = $(if $(wildcard dev/sandbox/modules/$(1)/$(2)/Tiltfile),,$(error unknown $(1) module '$(2)'; available: $(notdir $(patsubst %/,%,$(dir $(wildcard dev/sandbox/modules/$(1)/*/Tiltfile))))))
+# A module is the folder of its name: dev/sandbox/cni/$(CNI) and dev/sandbox/gateways/$(GATEWAY).
+require_module = $(if $(wildcard dev/sandbox/$(2)/$(3)/Tiltfile),,$(error unknown $(1) module '$(3)' (no dev/sandbox/$(2)/$(3)/Tiltfile); available: $(notdir $(patsubst %/,%,$(dir $(wildcard dev/sandbox/$(2)/*/Tiltfile))))))
 
 # Fails before anything is created when a module name is wrong or NIP_DOMAIN differs from the domain that
-# dev/sandbox/certs and the Kong configuration name.
+# dev/sandbox/platform/certs and the Kong configuration name.
 sandbox/modules: ## Check the module names and the domain before anything is created
-	$(call require_module,cni,$(CNI))
-	$(call require_module,gateway,$(GATEWAY))
-	$(if $(filter-out 127.0.0.1.nip.io,$(NIP_DOMAIN)),$(error NIP_DOMAIN must be 127.0.0.1.nip.io: dev/sandbox/certs and the Kong configuration name it))
+	$(call require_module,cni,cni,$(CNI))
+	$(call require_module,gateway,gateways,$(GATEWAY))
+	$(if $(filter-out 127.0.0.1.nip.io,$(NIP_DOMAIN)),$(error NIP_DOMAIN must be 127.0.0.1.nip.io: dev/sandbox/platform/certs and the Kong configuration name it))
 
 sandbox/network: ## Create the Docker network of the sandbox
 	docker network inspect $(DOCKER_NETWORK) >/dev/null 2>&1 || docker network create --subnet $(DOCKER_SUBNET) $(DOCKER_NETWORK)
@@ -33,7 +34,7 @@ sandbox/network: ## Create the Docker network of the sandbox
 # No --wait: the nodes stay NotReady until the CNI is installed by Tilt.
 sandbox/cluster: tools/install sandbox/modules sandbox/network ## Create the Docker network and the kind cluster
 	@mkdir -p .tools/helm
-	$(KIND) get clusters | grep -qx $(SANDBOX_CLUSTER) || { $(HELM) template sandbox-kind dev/sandbox/kind --set clusterName=$(SANDBOX_CLUSTER) --set cni=$(CNI) --set workers=$(WORKER_NODES) --set hostPort=$(SANDBOX_HOST_PORT) --set metricsHostPort=$(SANDBOX_METRICS_HOST_PORT) $(addprefix -f ,$(KIND_NETWORKING)) > .tools/kind-config.yaml && $(KIND) create cluster --name $(SANDBOX_CLUSTER) --image $(KIND_NODE_IMAGE) --config .tools/kind-config.yaml --kubeconfig $(KUBECONFIG); }
+	$(KIND) get clusters | grep -qx $(SANDBOX_CLUSTER) || { $(HELM) template sandbox-kind dev/sandbox/platform/kind --set clusterName=$(SANDBOX_CLUSTER) --set cni=$(CNI) --set workers=$(WORKER_NODES) --set hostPort=$(SANDBOX_HOST_PORT) --set metricsHostPort=$(SANDBOX_METRICS_HOST_PORT) $(addprefix -f ,$(KIND_NETWORKING)) > .tools/kind-config.yaml && $(KIND) create cluster --name $(SANDBOX_CLUSTER) --image $(KIND_NODE_IMAGE) --config .tools/kind-config.yaml --kubeconfig $(KUBECONFIG); }
 	$(KIND) export kubeconfig --name $(SANDBOX_CLUSTER) --kubeconfig $(KUBECONFIG)
 
 sandbox/up: sandbox/cluster ## Create the cluster and run Tilt with its UI
@@ -69,7 +70,7 @@ sandbox/forwarder/up: ## Start the cilium-l2 forwarder unless one with the same 
 	@if [ "$$(docker inspect -f '{{.State.Running}}' gateway-sandbox-fwd 2>/dev/null)" = true ]; then got="$$(docker port gateway-sandbox-fwd 8080/tcp) $$(docker port gateway-sandbox-fwd 8443/tcp)"; test "$$got" = "$(FWD_PORTS)" || { echo "gateway-sandbox-fwd publishes $$got, not $(FWD_PORTS): run make sandbox/forwarder/down (or stop the Tilt that runs it) or use its ports"; exit 1; }; else $(MAKE) --no-print-directory sandbox/forwarder/down sandbox/forwarder/run; fi
 
 sandbox/forwarder/run: ## Run a new forwarder container
-	docker run -d --name gateway-sandbox-fwd --network $(DOCKER_NETWORK) --restart unless-stopped -p 127.0.0.1:$(FORWARDER_HTTP_PORT):8080 -p 127.0.0.1:$(FORWARDER_HTTPS_PORT):8443 -v $(CURDIR)/dev/sandbox/forwarder/envoy.yaml:/etc/envoy/envoy.yaml:ro $(FORWARDER_IMAGE) -c /etc/envoy/envoy.yaml --concurrency 1
+	docker run -d --name gateway-sandbox-fwd --network $(DOCKER_NETWORK) --restart unless-stopped -p 127.0.0.1:$(FORWARDER_HTTP_PORT):8080 -p 127.0.0.1:$(FORWARDER_HTTPS_PORT):8443 -v $(CURDIR)/dev/sandbox/platform/forwarder/envoy.yaml:/etc/envoy/envoy.yaml:ro $(FORWARDER_IMAGE) -c /etc/envoy/envoy.yaml --concurrency 1
 
 sandbox/forwarder/down: ## Remove the forwarder container
 	-docker rm --force gateway-sandbox-fwd

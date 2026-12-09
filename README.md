@@ -30,7 +30,7 @@ The deliverables first, then their tests and the development environment:
 | `charts/` | planned: the Helm charts that deploy it |
 | `test/e2e/` | the e2e suite: black-box tests of the gateway's behaviour |
 | `test/mock-services/` | the mock services the sandbox runs (identity provider, backend, app repository) |
-| `dev/sandbox/` | the kind sandbox: settings, Tiltfiles and the CNI and gateway modules |
+| `dev/sandbox/` | the kind sandbox: settings (`config/`), the shared platform, the CNI and gateway modules (`cni/`, `gateways/`) and the workloads |
 | `dev/tools/` | pinned developer tools and the repository's own programs |
 | `docs/` | concepts, reference pages and decision records |
 
@@ -38,7 +38,7 @@ The deliverables first, then their tests and the development environment:
 
 A local kind cluster with Cilium, cert-manager, a Kong configuration modelled on a typical production setup and a dummy backend, used to test a gateway black-box. Everything lives in `dev/sandbox/`; see [dev/sandbox/README.md](./dev/sandbox/README.md) for the module contract, variables and ingress modes.
 
-Required tools: Docker (at least 12 GB for the default topology), `python3`, `go`, `curl`, `git` and `shasum`; `make sandbox/doctor` names a missing one. `kind`, `tilt`, `helm` and `kubectl` need no install: `make tools/install` downloads the versions pinned in `dev/sandbox/tools.env` into `.tools/bin` (each checked against the checksum its project publishes, a no-op while the pins are unchanged), and every make target uses them from there. macOS and Linux on amd64 and arm64 are supported; Windows is not.
+Required tools: Docker (at least 12 GB for the default topology), `python3`, `go`, `curl`, `git` and `shasum`; `make sandbox/doctor` names a missing one. `kind`, `tilt`, `helm` and `kubectl` need no install: `make tools/install` downloads the versions pinned in `dev/sandbox/config/tools.env` into `.tools/bin` (each checked against the checksum its project publishes, a no-op while the pins are unchanged), and every make target uses them from there. macOS and Linux on amd64 and arm64 are supported; Windows is not.
 
 ```sh
 make sandbox/doctor          # check the tools, install the pinned ones and show their versions

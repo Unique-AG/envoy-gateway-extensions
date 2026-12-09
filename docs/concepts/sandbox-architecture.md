@@ -16,7 +16,7 @@ flowchart LR
     gotest --> gw
     subgraph cluster [kind cluster on its own Docker network]
         cni[CNI module] --> gw[Gateway module]
-        gw --> apps[Mock services and apps]
+        gw --> apps[Workloads: mock services and apps]
     end
 ```
 
@@ -31,21 +31,22 @@ therefore means the whole chain works, not just that manifests were applied. The
 
 ```mermaid
 flowchart LR
-    cilium --> crds[gateway-api-crds] --> ns[sandbox-namespaces] --> cm[cert-manager]
+    cni[CNI module] --> crds[gateway-api-crds] --> ns[sandbox-namespaces] --> cm[cert-manager]
     cm --> certs[sandbox-certs] --> ready[certs-ready] --> gw[Gateway module]
-    gw --> apps --> suite
+    gw --> workloads --> e2e
 ```
 
-`dev/sandbox/Tiltfile` reads `dev/sandbox/settings.env`, refuses any kube context but the sandbox's own and runs the
-stages in this order. The first stage is the CNI module and the stage after the certificates is the gateway module; the apps and
-the e2e stage come last. Both make and `Tiltfile` take their settings from the same file, so `make test/e2e` computes the
-same e2e environment as the Tilt e2e stage.
+`dev/sandbox/Tiltfile` reads `dev/sandbox/config/settings.env` and composes the stages in this order: the CNI module
+(`cni/`), the platform (`platform/`: the cluster guards, the Gateway API CRDs, namespaces, dummy Secrets and
+certificates), the gateway module (`gateways/`), the workloads (`workloads/`) and the e2e stage. Both make and the
+`Tiltfile` take their settings from the same file, so `make test/e2e` computes the same e2e environment as the Tilt e2e
+stage.
 
 ## Modules
 
 A module is a folder with a `Tiltfile` that exposes `setup(ctx)` (CNI) or `setup(ctx, deps)` (gateway) and returns the
 name of the resource whose readiness means the module works. `dev/sandbox/Tiltfile` loads
-`dev/sandbox/modules/cni/<name>/` and `dev/sandbox/modules/gateway/<name>/` by the names in `settings.env`, so adding a
+`dev/sandbox/cni/<name>/` and `dev/sandbox/gateways/<name>/` by the names in `settings.env`, so adding a
 module changes neither `dev/sandbox/Tiltfile` nor the Makefile. The contract (`ctx` keys, required files, what "ready" means) is
 in [dev/sandbox/README.md](../../dev/sandbox/README.md#module-contract); the steps to add one are in
 [Adding a module](../../dev/sandbox/README.md#adding-a-module).
@@ -87,7 +88,7 @@ Two kinds of test run against the sandbox:
 ### Known findings
 
 A gateway may not match the contract yet. Such a gap is recorded as a known finding: the module lists the test ID in
-`E2E_KNOWN_FINDINGS` in its `suite.env`, with a reason, and the test skips with the first finding it recorded. Only a
+`E2E_KNOWN_FINDINGS` in its `e2e.env`, with a reason, and the test skips with the first finding it recorded. Only a
 documented insecure outcome may be a finding. A listed test that passes fails the run, so the list cannot go stale. The
 rules are in [Known findings](../../test/e2e/README.md#known-findings).
 
@@ -102,19 +103,19 @@ gateway module. See [test/mock-services/README.md](../../test/mock-services/READ
 ## What an Envoy Gateway module provides
 
 A gateway module has the same obligations whatever it installs. The Kong module is the working example in
-`dev/sandbox/modules/gateway/kong/`.
+`dev/sandbox/gateways/kong/`.
 
 | Obligation | Kong module today | Envoy Gateway module needs |
 | --- | --- | --- |
 | Entry point | `Tiltfile` with `setup(ctx, deps)` | the same |
 | Ready means | Gateway `sandbox-gateway` in `system` is Programmed and answers HTTPS on the host port of the mode | the same, checked by a curl resource with retries |
-| Gateway API CRDs | uses the ones `dev/sandbox/Tiltfile` installs | the same, never its own |
+| Gateway API CRDs | uses the ones `dev/sandbox/platform/Tiltfile` installs | the same, never its own |
 | Gateway class and data plane | `GatewayClass` `kong`; Kong's chart creates the proxy Service | its own `GatewayClass` and the Envoy Gateway chart; the Service shape per mode is set through the controller's proxy configuration, because the controller creates the Service |
 | Service per mode | `nodeport`: NodePort 30443, policy `Cluster`; `cilium-l2`: `LoadBalancer` on `ctx['lb_ip']`, policy `Local` | the same result |
 | Replicas | `gateway_replicas` pods, one per worker | the same |
-| Listener Secrets | issued by `dev/sandbox/certs/` in `system` | the same; another Secret name means another Certificate there |
+| Listener Secrets | issued by `dev/sandbox/platform/certs/` in `system` | the same; another Secret name means another Certificate there |
 | Behaviour under test | implemented by the `kong-plugins` chart against the mock services | implemented with Envoy Gateway's resources and this repository's external authorization service |
-| `suite.env` | `E2E_KNOWN_FINDINGS`, `E2E_CAPABILITIES`, `GATEWAY_WORKLOAD`, `GATEWAY_POD_SELECTOR`, `GATEWAY_METRICS_PATH` | the same keys, with its own gaps listed and explained |
+| `e2e.env` | `E2E_KNOWN_FINDINGS`, `E2E_CAPABILITIES`, `GATEWAY_WORKLOAD`, `GATEWAY_POD_SELECTOR`, `GATEWAY_METRICS_PATH` | the same keys, with its own gaps listed and explained |
 | `README.md` | module resources, deviations from a production setup, known gaps | the same |
 
 Which behaviour belongs to the external authorization service and which to Envoy Gateway's own features is not settled

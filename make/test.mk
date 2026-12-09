@@ -30,7 +30,7 @@ test/fuzz/%:
 	cd $* && $(foreach t,$(FUZZ_TARGETS_$*),go test -run '^$$' -fuzz '^$(lastword $(subst :, ,$(t)))$$' -fuzztime $(FUZZTIME) ./$(firstword $(subst :, ,$(t)))/ &&) true
 
 # Environment of the e2e tests, the same values the Tiltfile hands to its e2e stage.
-# Module suite.env files add to it; comma lists are joined, other keys: the gateway module wins.
+# Module e2e.env files add to it; comma lists are joined, other keys: the gateway module wins.
 export GATEWAY_DOMAIN := $(NIP_DOMAIN)
 export GATEWAY_PORT := $(if $(L2_DIRECT),443,$(if $(L2_FORWARDER),$(FORWARDER_HTTPS_PORT),$(SANDBOX_HOST_PORT)))
 export GATEWAY_FALLBACK_ADDR := $(if $(L2_DIRECT),$(LB_IP),127.0.0.1):$(GATEWAY_PORT)
@@ -43,7 +43,7 @@ export GATEWAY_CA_SECRET := cert-manager/sandbox-ca
 define e2e_set
 $(eval _k := $(word 1,$(subst =, ,$(1))))$(eval _v := $(patsubst $(_k)=%,%,$(1)))$(eval e2e_keys += $(_k))$(eval $(_k) := $(if $(filter $(_k),E2E_CAPABILITIES E2E_KNOWN_FINDINGS),$(if $(_e2e_$(_k)),$(_e2e_$(_k))$(comma))$(_v),$(_v)))$(eval _e2e_$(_k) := $($(_k)))
 endef
-$(foreach f,$(wildcard dev/sandbox/modules/cni/$(CNI)/suite.env dev/sandbox/modules/gateway/$(GATEWAY)/suite.env),$(foreach kv,$(shell grep -E '^[A-Z][A-Z0-9_]*=' $(f)),$(call e2e_set,$(kv))))
+$(foreach f,$(wildcard dev/sandbox/cni/$(CNI)/e2e.env dev/sandbox/gateways/$(GATEWAY)/e2e.env),$(foreach kv,$(shell grep -E '^[A-Z][A-Z0-9_]*=' $(f)),$(call e2e_set,$(kv))))
 export $(e2e_keys)
 ifneq ($(GATEWAY_METRICS_PATH),)
 export GATEWAY_METRICS_URL := http://127.0.0.1:$(SANDBOX_METRICS_HOST_PORT)$(GATEWAY_METRICS_PATH)
