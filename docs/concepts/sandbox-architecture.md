@@ -44,10 +44,10 @@ stage.
 
 ## Modules
 
-A module is a folder with a `Tiltfile` that exposes `setup(ctx)` (CNI) or `setup(ctx, deps)` (gateway) and returns the
+A module is a folder with a `Tiltfile` that exposes `setup(cfg)` (CNI) or `setup(cfg, deps)` (gateway) and returns the
 name of the resource whose readiness means the module works. `dev/sandbox/Tiltfile` loads
 `dev/sandbox/cni/<name>/` and `dev/sandbox/gateways/<name>/` by the names in `settings.env`, so adding a
-module changes neither `dev/sandbox/Tiltfile` nor the Makefile. The contract (`ctx` keys, required files, what "ready" means) is
+module changes neither `dev/sandbox/Tiltfile` nor the Makefile. The contract (`cfg` attributes, required files, what "ready" means) is
 in [dev/sandbox/README.md](../../dev/sandbox/README.md#module-contract); the steps to add one are in
 [Adding a module](../../dev/sandbox/README.md#adding-a-module).
 
@@ -107,11 +107,11 @@ A gateway module has the same obligations whatever it installs. The Kong module 
 
 | Obligation | Kong module today | Envoy Gateway module needs |
 | --- | --- | --- |
-| Entry point | `Tiltfile` with `setup(ctx, deps)` | the same |
+| Entry point | `Tiltfile` with `setup(cfg, deps)`, built with `gateway_module()` of `dev/sandbox/lib/sandbox.star` | the same |
 | Ready means | Gateway `sandbox-gateway` in `system` is Programmed and answers HTTPS on the host port of the mode | the same, checked by a curl resource with retries |
-| Gateway API CRDs | uses the ones `dev/sandbox/platform/Tiltfile` installs | the same, never its own |
+| Gateway API CRDs | uses the ones `dev/sandbox/lib/platform.star` installs | the same, never its own |
 | Gateway class and data plane | `GatewayClass` `kong`; Kong's chart creates the proxy Service | its own `GatewayClass` and the Envoy Gateway chart; the Service shape per mode is set through the controller's proxy configuration, because the controller creates the Service |
-| Service per mode | `nodeport`: NodePort 30443, policy `Cluster`; `cilium-l2`: `LoadBalancer` on `ctx['lb_ip']`, policy `Local` | the same result |
+| Service per mode | `nodeport`: NodePort 30443, policy `Cluster`; `cilium-l2`: `LoadBalancer` on `cfg.lb_ip`, policy `Local` | the same result |
 | Replicas | `gateway_replicas` pods, one per worker | the same |
 | Listener Secrets | issued by `dev/sandbox/platform/certs/` in `system` | the same; another Secret name means another Certificate there |
 | Behaviour under test | implemented by the `kong-plugins` chart against the mock services | implemented with Envoy Gateway's resources and this repository's external authorization service |

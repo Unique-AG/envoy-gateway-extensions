@@ -1,42 +1,12 @@
-# CNI module contract: setup(ctx) registers the resources and returns the name of the resource
-# whose readiness means that pods can network.
-load('ext://helm_resource', 'helm_resource', 'helm_repo')
+# CNI module (contract: ../../README.md#module-contract): Cilium, plus the announced LB IP in cilium-l2 mode.
+load('../../lib/sandbox.star', 'cni_module', 'release')
 
-def setup(ctx):
-    mode = ctx['ingress_mode']
-    if mode not in ['nodeport', 'cilium-l2']:
-        fail("cni/cilium supports INGRESS_MODE nodeport and cilium-l2, got '%s'" % mode)
-
-    helm_repo('cilium', 'https://helm.cilium.io', resource_name='helm-repo-cilium', labels=['cni'])
-    helm_resource(
-        'cilium',
-        'cilium/cilium',
-        namespace='kube-system',
-        release_name='cilium',
-        flags=[
-            '--version=' + ctx['settings']['CILIUM_CHART_VERSION'],
-            '--values=%s/values.yaml' % ctx['module_dir'],
-            '--set=k8sServiceHost=%s-control-plane' % ctx['cluster'],
-        ] + ctx['helm_flags'],
-        deps=['%s/values.yaml' % ctx['module_dir']],
-        resource_deps=['helm-repo-cilium'],
-        pod_readiness='wait',
-        labels=['cni'],
-    )
-    if mode == 'nodeport':
-        return 'cilium'
-
-    # The announced LB IP: one pool block and one policy; the chart is local, so no repository.
-    helm_resource(
-        'cilium-l2',
-        '%s/l2' % ctx['module_dir'],
-        namespace='kube-system',
-        release_name='cilium-l2',
-        flags=['--set=lbIP=' + ctx['lb_ip']] + ctx['helm_flags'],
-        deps=['%s/l2' % ctx['module_dir']],
-        resource_deps=['cilium'],
-        # Only CRs, no pods: Tilt would wait for pods forever.
-        pod_readiness='ignore',
-        labels=['cni'],
-    )
-    return 'cilium-l2'
+def setup(cfg):
+    return cni_module(cfg, ['nodeport', 'cilium-l2'], [
+        release('cilium', 'cilium/cilium', 'kube-system', repo='https://helm.cilium.io',
+                version=cfg.pin('CILIUM_CHART_VERSION'), values=['values.yaml'],
+                set={'k8sServiceHost': cfg.cluster + '-control-plane'}),
+        # The announced LB IP: one pool block and one policy, only CRs, so no pods to wait for.
+        release('cilium-l2', 'l2', 'kube-system', set={'lbIP': cfg.lb_ip}, wait='none',
+                when=cfg.ingress_mode == 'cilium-l2'),
+    ])

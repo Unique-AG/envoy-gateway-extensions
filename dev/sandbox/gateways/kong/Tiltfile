@@ -1,120 +1,50 @@
-# Gateway module contract: setup(ctx, deps) registers the resources and returns the name of the resource
-# whose readiness means that Gateway system/sandbox-gateway is Programmed and answers HTTPS on the host port
-# of the ingress mode. deps are the resources that must be ready first (the listener Certificates).
-# Install order, by resource_deps: kong-plugins (base/plugins) -> kong-env -> kong (base/kong and overlays/kind)
-# -> kong-config (base/routing and the kind policies) -> kong-ready. The folder names carry no order.
-load('ext://helm_resource', 'helm_resource', 'helm_repo')
+# Gateway module (contract: ../../README.md#module-contract). Install order: kong-plugins (base/plugins) -> kong-env
+# -> kong (base/kong and overlays/kind) -> kong-config (base/routing and the kind policies) -> kong-ready. The folder
+# names carry no order.
+load('../../lib/sandbox.star', 'capped_replicas', 'gateway_module', 'manifests', 'release', 'sources_checksum')
 
-# Objects of the base files that carry no namespace; they are applied into the namespace setup() passes.
-NAMESPACED_KINDS = ['ConfigMap', 'Gateway', 'HTTPRoute']
-
-def _manifests(paths, namespace):
-    """Returns the manifest blob and the k8s_resource object selectors of the given YAML files."""
-    docs = []
-    for path in paths:
-        docs.extend(decode_yaml_stream(read_file(path)))
-    selectors = []
-    for doc in docs:
-        meta = doc['metadata']
-        if doc['kind'] in NAMESPACED_KINDS and not meta.get('namespace'):
-            meta['namespace'] = namespace
-        selector = '%s:%s' % (meta['name'], doc['kind'].lower())
-        if meta.get('namespace'):
-            selector += ':' + meta['namespace']
-        selectors.append(selector)
-    return encode_yaml_stream(docs), selectors
-
-def setup(ctx, deps):
-    s = ctx['settings']
-    mode = ctx['ingress_mode']
-    if mode not in ['nodeport', 'cilium-l2']:
-        fail("gateways/kong supports INGRESS_MODE nodeport and cilium-l2, got '%s'" % mode)
-    base = ctx['module_dir'] + '/base'
-    kind = ctx['module_dir'] + '/overlays/kind'
-
-    # Required anti-affinity leaves a Pending pod (and a timed-out helm --wait) when replicas exceed workers.
-    replicas = ctx['gateway_replicas']
-    if replicas > ctx['worker_nodes']:
-        print('kong: gateway replicas capped from %d to %d (WORKER_NODES=%d, one pod per worker)' % (replicas, ctx['worker_nodes'], ctx['worker_nodes']))
-        replicas = ctx['worker_nodes']
-
-    plugins_values = base + '/plugins/values.yaml'
-    helm_resource(
-        'kong-plugins',
-        'oci://ghcr.io/unique-ag/helm-charts/kong-plugins',
-        namespace='system',
-        release_name='kong-plugins',
-        flags=['--version=' + s['KONG_PLUGINS_CHART_VERSION'], '--values=' + plugins_values] + ctx['helm_flags'],
-        deps=[plugins_values],
-        resource_deps=deps,
-        # The chart only creates ConfigMaps; Tilt would wait forever for pods.
-        pod_readiness='ignore',
-        labels=['gateway'],
-    )
-
-    # The environment ConfigMaps must exist before the Kong pods start, or helm --wait never finishes.
-    env_file = base + '/kong/config-maps.yaml'
-    env_yaml, env_objects = _manifests([env_file], 'system')
-    k8s_yaml(env_yaml)
-    k8s_resource(new_name='kong-env', objects=env_objects, resource_deps=['kong-plugins'], labels=['gateway'])
+def setup(cfg, deps):
+    mode = cfg.ingress_mode
+    replicas = capped_replicas(cfg)
+    plugins_values = 'base/plugins/values.yaml'
+    env_file = 'base/kong/config-maps.yaml'
 
     # The pods read the environment ConfigMaps and the plugin ConfigMaps only at start, and kind runs no Reloader
     # for the base values' reload annotations: a pod-template checksum of their sources rolls the pods on a change.
-    sums = str(local(['shasum', '-a', '256', env_file, plugins_values], quiet=True, echo_off=True)).strip().split('\n')
-    checksum = '-'.join([line.split(' ')[0][:16] for line in sums] + [s['KONG_PLUGINS_CHART_VERSION']])
-
-    helm_repo('kong', 'https://charts.konghq.com', resource_name='helm-repo-kong', labels=['gateway'])
-    # The overlays come after the base values: the kind changes of both modes, then the ingress mode's own.
-    values = [base + '/kong/values.yaml', kind + '/values-kind.yaml', '%s/values-%s.yaml' % (kind, mode)]
-    kong_flags = ['--version=' + s['KONG_CHART_VERSION']] + ['--values=' + v for v in values] + [
-        '--set=gateway.replicaCount=%d' % replicas,
-        '--set-string=gateway.podAnnotations.checksum/sources=' + checksum,
-        '--set-string=controller.podAnnotations.checksum/sources=' + checksum,
-    ]
+    checksum = sources_checksum(cfg, [env_file, plugins_values], extra=[cfg.pin('KONG_PLUGINS_CHART_VERSION')])
+    kong_set = {'gateway.replicaCount': replicas}
     if replicas == 1:
         # The chart refuses a PodDisruptionBudget on a single replica.
-        kong_flags.append('--set=gateway.podDisruptionBudget.enabled=false')
+        kong_set['gateway.podDisruptionBudget.enabled'] = 'false'
+    kong_set_string = {
+        'gateway.podAnnotations.checksum/sources': checksum,
+        'controller.podAnnotations.checksum/sources': checksum,
+    }
     if mode == 'cilium-l2':
-        kong_flags.append('--set-string=gateway.proxy.annotations.lbipam\\.cilium\\.io/ips=' + ctx['lb_ip'])
-    helm_resource(
-        'kong',
-        'kong/ingress',
-        namespace='system',
-        release_name='kong',
-        flags=kong_flags + ctx['helm_flags'],
-        deps=values + [env_file, plugins_values],
-        resource_deps=['helm-repo-kong', 'kong-env'],
-        pod_readiness='wait',
-        labels=['gateway'],
-    )
+        kong_set_string['gateway.proxy.annotations.lbipam\\.cilium\\.io/ips'] = cfg.lb_ip
 
-    # Gateway, routes, plugins and the network policies; the Kong CRDs come with the chart.
-    config_yaml, config_objects = _manifests([
-        base + '/kong/gateway-class.yaml',
-        base + '/kong/kong-extras-networkpolicy.yaml',
-        base + '/routing/gateway.yaml',
-        base + '/routing/routes.yaml',
-        base + '/routing/global-plugins.yaml',
-        base + '/routing/cluster-plugins.yaml',
-        kind + '/networkpolicy-webhook.yaml',
-        kind + '/networkpolicy-metrics.yaml',
-        kind + '/metrics-nodeport.yaml',
-    ], 'system')
-    k8s_yaml(config_yaml)
-    k8s_resource(new_name='kong-config', objects=config_objects, resource_deps=['kong'], labels=['gateway'])
-
+    return gateway_module(cfg, ['nodeport', 'cilium-l2'], [
+        # The chart only creates ConfigMaps: no pods to wait for.
+        release('kong-plugins', 'oci://ghcr.io/unique-ag/helm-charts/kong-plugins', 'system',
+                version=cfg.pin('KONG_PLUGINS_CHART_VERSION'), values=[plugins_values], wait='none'),
+        # The environment ConfigMaps must exist before the Kong pods start, or helm --wait never finishes.
+        manifests('kong-env', [env_file], namespace='system'),
+        # The overlays come after the base values: the kind changes of both modes, then the ingress mode's own.
+        release('kong', 'kong/ingress', 'system', repo='https://charts.konghq.com',
+                version=cfg.pin('KONG_CHART_VERSION'),
+                values=['base/kong/values.yaml', 'overlays/kind/values-kind.yaml', 'overlays/kind/values-%s.yaml' % mode],
+                set=kong_set, set_string=kong_set_string, deps=[env_file, plugins_values]),
+        # Gateway, routes, plugins and the network policies; the Kong CRDs come with the chart.
+        manifests('kong-config', [
+            'base/kong/gateway-class.yaml',
+            'base/kong/kong-extras-networkpolicy.yaml',
+            'base/routing/gateway.yaml',
+            'base/routing/routes.yaml',
+            'base/routing/global-plugins.yaml',
+            'base/routing/cluster-plugins.yaml',
+            'overlays/kind/networkpolicy-webhook.yaml',
+            'overlays/kind/networkpolicy-metrics.yaml',
+            'overlays/kind/metrics-nodeport.yaml',
+        ], namespace='system'),
     # The docs redirect needs no backend: a 301 shows that the listener, the route and the gateway work.
-    # --connect-to dials the host port directly, so the check needs no DNS; the suite verifies the certificate chain.
-    port = ctx['host_port']
-    local_resource(
-        'kong-ready',
-        cmd=[
-            'curl', '--fail', '--silent', '--show-error', '--insecure', '--output', '/dev/null',
-            '--retry', '60', '--retry-all-errors', '--retry-delay', '2', '--retry-max-time', '240',
-            '--connect-to', '::%s:%d' % (ctx['host_ip'], port),
-            'https://docs.%s:%d/' % (ctx['domain'], port),
-        ],
-        resource_deps=ctx['host_path'](['kong-config']),
-        labels=['gateway'],
-    )
-    return 'kong-ready'
+    ], 'https://docs.%s:%d/' % (cfg.domain, cfg.host_port), deps)

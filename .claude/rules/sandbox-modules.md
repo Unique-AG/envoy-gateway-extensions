@@ -15,7 +15,8 @@ Judgment rules:
 - A module supports both ingress modes (`nodeport` and `cilium-l2`) or fails clearly in `setup` for the one it lacks.
 - Every switch, version and port goes into `dev/sandbox/config/settings.env` (one `KEY=VALUE` per line, no quotes); no module
   hard-codes a version, cluster name or port. A version line carries a `# renovate:` comment.
-- Every install is a real `helm_resource` with the `helm_flags` of the context, so a failed release fails the chain.
+- Every install is a real Helm release with `cfg.helm_flags` (`release()` of `dev/sandbox/lib/sandbox.star` adds them), so
+  a failed release fails the chain.
 - Each stage gates the next on a readiness check that proves the behaviour (Programmed and answering HTTPS), not on
   pods merely running.
 - Dummy credentials go into `dev/sandbox/platform/dummy-secrets.yaml`, and the value says it is not real.

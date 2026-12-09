@@ -2,12 +2,12 @@
 
 What every gateway module needs, whatever the CNI and the gateway: the kind cluster, the Gateway API CRDs, the
 namespaces, the dummy Secrets, the sandbox CA with the listener certificates and, in `cilium-l2` mode, the forwarder.
-`Tiltfile` holds the stage: `context()` checks the cluster and returns the `ctx` of the
-[module contract](../README.md#module-contract), `setup(ctx, deps)` installs the rest and returns `certs-ready`.
+This folder holds the data; the stage is `platform()` in [`lib/platform.star`](../lib/platform.star), which installs the
+resources below and returns `certs-ready`. The cluster guards are in `lib/guards.star`, the forwarder in
+`lib/forwarder.star`.
 
 | Path | Content |
 | --- | --- |
-| `Tiltfile` | the cluster guards, the ingress values of `ctx`, the forwarder and the platform resources |
 | `kind/` | Helm chart that renders the kind config from `WORKER_NODES`, the ports and the CNI's networking block |
 | `namespaces.yaml` | `system`, `apps`, `cache`, `cert-manager`, `ops` |
 | `dummy-secrets.yaml` | dummy values under the names, namespaces and keys the Kong configuration and Redis read, not secrets |
@@ -25,7 +25,7 @@ namespaces, the dummy Secrets, the sandbox CA with the listener certificates and
 ## Cluster
 
 `make sandbox/cluster` renders `kind/` into `.tools/kind-config.yaml` and creates the cluster. The node labels record
-the shape (`sandbox.unique.test/cni`, `sandbox.unique.test/pool`), and `context()` fails with "cluster has N workers
+the shape (`sandbox.unique.test/cni`, `sandbox.unique.test/pool`), and the `Tiltfile` fails with "cluster has N workers
 and CNI X, run make sandbox/down first" when they differ from the settings, so a deleted `.tools/` needs only
 `make sandbox/cluster` again.
 
@@ -33,7 +33,7 @@ and CNI X, run make sandbox/down first" when they differ from the settings, so a
 
 The sandbox never reads or writes your kube config or Helm configuration. `make` sets `KUBECONFIG=.tools/kubeconfig` and
 passes `--kubeconfig` to every kind call; Helm repositories, cache and registry credentials live in `.tools/helm`.
-`context()` refuses any other kube config or context. Tilt extensions are pinned by commit (`TILT_EXTENSIONS_REF`), the
+The `Tiltfile` refuses any other kube config or context. Tilt extensions are pinned by commit (`TILT_EXTENSIONS_REF`), the
 Gateway API CRD bundle by its sha256 (`GATEWAY_API_CRDS_SHA256`, update it with `GATEWAY_API_VERSION`). Renovate
 updates the annotated pins of `config/settings.env` and `make/*.mk`, the image digests of the manifests, Helm values and
 the e2e tests, the Dockerfile and the Go lines of `go.work`; its pull request for `GATEWAY_API_VERSION` carries a note to

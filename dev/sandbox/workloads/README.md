@@ -5,7 +5,7 @@ The mock services and the backend releases every gateway is tested with. Every r
 from `test/mock-services/` (Tilt loads it into kind) and installs, in this order: the mock services
 (`mock-services.yaml`, `idp-route.yaml`), then four releases of the real application charts `backend-service` and
 `web-app` from the Unique GHCR chart registry (`BACKEND_SERVICE_CHART_VERSION`, `WEB_APP_CHART_VERSION`, values in
-`values-*.yaml`), then `apps-ready`, the resource `setup(ctx, deps)` returns. The resources carry the label `apps`, the
+`values-*.yaml`), then `apps-ready`, the resource `setup(cfg, deps)` returns. The resources carry the label `apps`, the
 namespace they run in.
 
 | Resource | What | Where |

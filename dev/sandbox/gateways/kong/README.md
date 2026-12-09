@@ -11,7 +11,7 @@ applied next to it (additive policies), so `base/` reads like a deployable setup
 
 | Path | Content |
 | --- | --- |
-| `Tiltfile` | `setup(ctx, deps)` of the module contract ([sandbox README](../../README.md#module-contract)) |
+| `Tiltfile` | `setup(cfg, deps)` of the module contract ([sandbox README](../../README.md#module-contract)) |
 | `e2e.env` | the e2e keys of this gateway and its known findings, each with its reason |
 | `base/plugins/` | values of the `kong-plugins` chart, which ships the plugin code |
 | `base/kong/` | the Kong release: chart values, environment ConfigMaps, GatewayClass, network policies |
@@ -29,7 +29,7 @@ The folders carry no install order: the `Tiltfile` sets it through `resource_dep
 | `kong-env` | the two environment ConfigMaps; they must exist before the Kong pods start, or `helm --wait` never finishes |
 | `kong` | chart `kong/ingress` (`KONG_CHART_VERSION`), release `kong` in `system`: base values, `overlays/kind/values-kind.yaml`, `overlays/kind/values-<mode>.yaml`, `gateway.replicaCount` |
 | `kong-config` | GatewayClass, network policy, Gateway `sandbox-gateway`, routes, plugins, `overlays/kind/metrics-nodeport.yaml`, the two additive policies `overlays/kind/networkpolicy-webhook.yaml` and `overlays/kind/networkpolicy-metrics.yaml` |
-| `forwarder` | `cilium-l2` mode only, started through `ctx['host_path']` |
+| `forwarder` | `cilium-l2` mode only, started through `cfg.host_path` |
 | `kong-ready` | curl with retries until `docs.<NIP_DOMAIN>` answers 301 through the mode's host port (no DNS: `--connect-to`, `--insecure` because it only checks readiness) |
 
 `GATEWAY_REPLICAS` is capped at `WORKER_NODES` with a log line: required anti-affinity would leave a Pending pod and

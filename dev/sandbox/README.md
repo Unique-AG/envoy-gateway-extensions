@@ -18,6 +18,7 @@ Every stage starts only after the previous gate holds, so a green `make sandbox/
 | Path | Content |
 | --- | --- |
 | `Tiltfile` | reads the settings and composes the stages; nothing else |
+| `lib/` | the [function library](#function-library) of the stages and modules, the settings, guards, platform, forwarder and e2e stage |
 | `config/` | `settings.env` (every switch and version) and `tools.env` (the pinned CLIs) |
 | `platform/` | what every gateway needs: the kind config chart, namespaces, dummy Secrets, certificates, the forwarder ([README](platform/README.md)) |
 | `cni/<name>/` | a CNI module, selected by `CNI` ([cilium](cni/cilium/README.md)) |
@@ -50,7 +51,7 @@ failing local resource; add `--output-snapshot-on-exit snapshot.json` to keep th
 ## Variables and precedence
 
 `config/settings.env` holds every switch and version. The Makefile includes and exports it; the `Tiltfile` reads it and
-passes it to every stage as `ctx`. No module hard-codes a version, cluster name or port. Highest wins:
+passes it to every stage as `cfg`. No module hard-codes a version, cluster name or port. Highest wins:
 
 1. A Tilt flag, for the switches only: `tilt up -- --gateway=kong`, or `tilt args -- --gateway=...` on a running session
    (`--cni`, `--gateway`, `--depth`).
@@ -114,7 +115,7 @@ module folder has the same shape:
 
 | File | CNI | Gateway |
 | --- | --- | --- |
-| `Tiltfile` | `setup(ctx)` returns the name of its ready resource | `setup(ctx, deps)` returns the name of its ready resource; every resource waits for `deps` |
+| `Tiltfile` | `setup(cfg)` returns the name of its ready resource | `setup(cfg, deps)` returns the name of its ready resource; every resource waits for `deps` |
 | `e2e.env` | the e2e keys it adds, for example `E2E_CAPABILITIES` | `E2E_KNOWN_FINDINGS` (each with its reason), `E2E_CAPABILITIES`, `GATEWAY_WORKLOAD`, `GATEWAY_POD_SELECTOR`, optional `GATEWAY_METRICS_PATH` |
 | `README.md` | what it installs, measured facts | its resources, the deviations from a production setup, the known findings |
 | values and manifests | `values.yaml`; optional `kind-networking.yaml`, a values file of the kind chart with only a `networking:` block | its values and manifests, for example `base/` and `overlays/kind/` |
@@ -125,14 +126,15 @@ waits for. Module resources carry the label `cni` or `gateway` and must not reus
 (`gateway-api-crds`, `sandbox-namespaces`, `cert-manager`, `sandbox-certs`, `certs-ready`, `forwarder`), the workloads
 or `e2e`. `setup` fails for an ingress mode the module does not support. A gateway module uses the Gateway API CRDs of
 the platform (never its own) and the listener Secrets of `platform/certs/` in `system`; per mode it serves `nodeport` as
-NodePort 30443 with `externalTrafficPolicy: Cluster` and `cilium-l2` as `type: LoadBalancer` pinned to `ctx['lb_ip']`
+NodePort 30443 with `externalTrafficPolicy: Cluster` and `cilium-l2` as `type: LoadBalancer` pinned to `cfg.lb_ip`
 (annotation `lbipam.cilium.io/ips`) with `externalTrafficPolicy: Local`, optionally metrics on NodePort 30100, and runs
-`gateway_replicas` proxy pods on workers only, one per worker. Every module gets `ctx`:
+`gateway_replicas` proxy pods on workers only, one per worker. Every module gets `cfg`, a struct built once by
+`lib/config.star`:
 
-| Key | Content |
+| Attribute | Content |
 | --- | --- |
-| `settings` | all of `config/settings.env` after overrides |
-| `module_dir` | the module's folder relative to `dev/sandbox/`, against which Tilt resolves every relative path, also inside `setup` |
+| `settings`, `pin(KEY)` | all of `config/settings.env` after overrides; `pin` returns one value and fails for an unknown key |
+| `module_dir`, `module` | the module's folder relative to `dev/sandbox/` (Tilt resolves every relative path against `dev/sandbox/`, also inside `setup`; the library prefixes `module_dir`) and its name |
 | `repo` | the repository root relative to `dev/sandbox/` |
 | `cluster`, `context` | cluster name and kube context |
 | `domain` | `NIP_DOMAIN` |
@@ -140,7 +142,7 @@ NodePort 30443 with `externalTrafficPolicy: Cluster` and `cilium-l2` as `type: L
 | `host_ip` | the address the host dials: `127.0.0.1`, or `lb_ip` in `cilium-l2` mode with `FORWARDER=off` |
 | `worker_nodes`, `gateway_replicas` | counts |
 | `helm_flags` | `--wait`, `--timeout=5m`, `--create-namespace`: every `helm_resource` uses them |
-| `host_path` | function: `ctx['host_path'](deps)` returns the resources a readiness check must wait for (adds the forwarder in `cilium-l2` mode unless `FORWARDER=off`) |
+| `host_path` | function: `cfg.host_path(deps)` returns the resources a readiness check must wait for (adds the forwarder in `cilium-l2` mode unless `FORWARDER=off`) |
 
 The e2e tests get `GATEWAY_DOMAIN`, `GATEWAY_PORT`, `GATEWAY_FALLBACK_ADDR`, `E2E_INGRESS_MODE`, `GATEWAY_CA_SECRET`,
 `E2E_KUBE_CONTEXT` and `GATEWAY_METRICS_URL`, merged with both modules' `e2e.env` (comma lists are joined, other keys:
@@ -149,10 +151,33 @@ the gateway wins). `make test/e2e` computes the same values, so `go test` runs i
 ### Adding a module
 
 Copy an existing module folder (`cp -R gateways/kong gateways/<name>` or `cni/cilium cni/<name>`), replace its values,
-manifests and `README.md`, add its version lines to `config/settings.env` (each with a `# renovate:` comment), then run
+manifests and `README.md`, declare its releases in `setup` with the [function library](#function-library), add its
+version lines to `config/settings.env` (each with a `# renovate:` comment), then run
 `make sandbox/down && make sandbox/e2e GATEWAY=<name>` (or `CNI=<name>`; `sandbox/e2e` creates the cluster with the same
 selection). The `Tiltfile` and the Makefile do not change. A gateway lists its known gaps in `e2e.env`, each with a
 one-line reason in its README.
+
+## Function library
+
+`lib/sandbox.star` holds what every stage and module declares its resources with; its header and each function's
+docstring state the contract. `release()`, `manifests()` and `ready_http()` each describe one resource and register
+nothing; `stage(cfg, label, resources, deps)` registers them in order with one label, every path relative to
+`cfg.module_dir` and every release with `cfg.helm_flags`. A resource without `after=` waits for the one declared before
+it, the first for `deps`, so a list reads as the install order.
+
+| Function | Declares |
+| --- | --- |
+| `release(name, chart, namespace, version=, values=, set=, set_string=, extra=, deps=, repo=, image=, wait=, when=, after=)` | a Helm release: an `oci://` chart, `name/chart` with `repo=` (adds `helm-repo-<name>`) or a local chart folder; `wait='pods'` or `'none'` for charts without pods; `when=False` drops it |
+| `manifests(name, files, namespace=, after=)` | the objects of YAML files as one resource; `namespace` fills in namespaced objects that have none |
+| `ready_http(name, url, host=, port=, after=)` | a curl check with retries of one URL or a list, dialling the host port without DNS |
+| `cni_module(cfg, modes, releases)` | a CNI module's `setup`: fails for an unsupported ingress mode, returns the last release |
+| `gateway_module(cfg, modes, releases, ready_url, deps)` | a gateway module's `setup`: the releases after `deps`, then `<module>-ready` through `cfg.host_path`, which it returns |
+| `capped_replicas(cfg)`, `sources_checksum(cfg, files, extra=)` | the gateway replicas capped at the workers; a pod-template checksum that rolls pods when their ConfigMaps change |
+| `backend_service(name, values, host, version, after, chart=)` | an application chart release of the workloads, spread over the workers |
+
+The other files of `lib/` hold the composition steps of the `Tiltfile`: `config.star` (settings, `cfg`), `guards.star`,
+`modules.star`, `platform.star`, `forwarder.star` and `e2e.star`. A module that does not fit the library may call
+`helm_resource` directly, with `cfg.helm_flags`.
 
 ## CI
 

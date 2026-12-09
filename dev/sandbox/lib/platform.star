@@ -1,0 +1,46 @@
+# Platform stage: what every gateway needs, whatever the CNI and the gateway module (platform/README.md).
+load('config.star', 'with_dir')
+load('sandbox.star', 'manifests', 'release', 'stage')
+
+def gateway_api_crds(cfg, deps):
+    """The Gateway API CRDs, shared by every gateway module. k8s_yaml cannot take a URL, and Tilt does not track CRD
+    conditions: this and certs-ready are the only places that call the Kubernetes client directly. The bundle is
+    applied only when its sha256 is GATEWAY_API_CRDS_SHA256."""
+    version = cfg.pin('GATEWAY_API_VERSION')
+    url = 'https://github.com/kubernetes-sigs/gateway-api/releases/download/%s/standard-install.yaml' % version
+    path = '%s/.tools/gateway-api-%s.yaml' % (cfg.repo, version)
+    local_resource(
+        'gateway-api-crds',
+        cmd='curl --fail --silent --show-error --location --output %s %s && echo "%s  %s" | shasum -a 256 --check - && kubectl --context %s apply --server-side -f %s && kubectl --context %s wait --for=condition=Established --timeout=60s crd --all' % (
+            path, url, cfg.pin('GATEWAY_API_CRDS_SHA256'), path, cfg.context, path, cfg.context),
+        resource_deps=deps,
+        labels=['crds'],
+    )
+    return 'gateway-api-crds'
+
+def namespaces(cfg, deps):
+    """The namespaces and the dummy Secrets."""
+    return stage(cfg, 'crds', [manifests('sandbox-namespaces', ['namespaces.yaml', 'dummy-secrets.yaml'])], deps)
+
+def certificates(cfg, deps):
+    """cert-manager, the sandbox CA and one Certificate per listener Secret; returns certs-ready."""
+    stage(cfg, 'certs', [
+        # The chart's startup check only succeeds once the webhook answers, so the issuers below are not rejected.
+        release('cert-manager', 'oci://quay.io/jetstack/charts/cert-manager', 'cert-manager',
+                version=cfg.pin('CERT_MANAGER_CHART_VERSION'), values=['certs/values.yaml']),
+        manifests('sandbox-certs', ['certs/issuers.yaml', 'certs/certificates.yaml']),
+    ], deps)
+    local_resource(
+        'certs-ready',
+        cmd='kubectl --context %s wait --for=condition=Ready --timeout=2m clusterissuer/sandbox-ca && kubectl --context %s wait --for=condition=Ready --timeout=2m certificate --all -n system' % (cfg.context, cfg.context),
+        resource_deps=['sandbox-certs'],
+        labels=['certs'],
+    )
+    return 'certs-ready'
+
+def platform(cfg, deps):
+    """gateway-api-crds -> sandbox-namespaces -> cert-manager -> sandbox-certs -> certs-ready; returns certs-ready."""
+    cfg = with_dir(cfg, 'platform')
+    ready = gateway_api_crds(cfg, deps)
+    ready = namespaces(cfg, [ready])
+    return certificates(cfg, [ready])
