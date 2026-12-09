@@ -15,12 +15,12 @@ Judgment rules:
 - Every black-box test carries a test ID (`TestT27...`) and a row in the README's catalogue; IDs are never reused.
 - `Findingf` is only for a documented insecure outcome of that test. Everything else (transport errors, wrong
   status, panics) is a plain failure, which a known finding never hides.
-- A gateway module lists its known gaps in its `suite.env` (`SUITE_KNOWN_FINDINGS`) with a one-line reason in its
+- A gateway module lists its known gaps in its `suite.env` (`E2E_KNOWN_FINDINGS`) with a one-line reason in its
   README. Only the IDs the README allows may be listed.
 - Never sleep to wait for a state: poll with a deadline (the readiness wait, `poll` in `internal/cluster`). A sleep is
   only for a test that measures idle time itself.
 - Tests that restart, kill or drain pods live in `nodelevel/`, restore the cluster in `t.Cleanup` and run last.
-- A long test skips under `-short`, so `SUITE=short` (the default in Tilt and CI) stays a few minutes.
+- A long test skips under `-short`, so `E2E_DEPTH=short` (the default in Tilt and CI) stays a few minutes.
 - A test skips on its own only when an optional input is missing, and the skip message names that input.
 
 Flaky tests: a rerun shown in the unit report or a leg that passes only on retry is a bug to fix. Do not add retries,
@@ -29,5 +29,5 @@ longer timeouts or skips to make it green.
 Left to the tools:
 
 - A known finding that starts passing fails the suite (`remove T-xx from the known findings`), so the list cannot rot.
-- Unit tests of the helpers: `make unit GO_MODULES=test/e2e` (reruns are reported), `make cover`.
-- The suite itself: `make test` against a running sandbox, `make ci` for the whole chain.
+- Unit tests of the helpers: `make test/unit GO_MODULES=test/e2e` (reruns are reported), `make test/cover`.
+- The suite itself: `make test/e2e` against a running sandbox, `make sandbox/e2e` for the whole chain.

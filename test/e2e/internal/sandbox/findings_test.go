@@ -39,20 +39,20 @@ func TestVerdict(t *testing.T) {
 		{
 			"skip after a failure", false,
 			[]string{"x"},
-			nil, "SUITE_KUBE_CONTEXT is not set", OutcomeFail,
+			nil, "E2E_KUBE_CONTEXT is not set", OutcomeFail,
 			"T-05: 1 check(s) failed, first: x",
 		},
 		{
 			"skip after a failure of a listed test", true,
 			[]string{"x"},
 			[]string{"leak"},
-			"SUITE_KUBE_CONTEXT is not set", OutcomeFail,
+			"E2E_KUBE_CONTEXT is not set", OutcomeFail,
 			"T-05: 1 check(s) failed, first: x",
 		},
 		{
 			"skip after an unlisted finding", false, nil,
 			[]string{"leak"},
-			"SUITE_KUBE_CONTEXT is not set", OutcomeFail,
+			"E2E_KUBE_CONTEXT is not set", OutcomeFail,
 			"T-05: 1 check(s) failed, first: leak",
 		},
 	}
@@ -80,7 +80,7 @@ func TestCheckNeverTurnsAFatalOrPanicIntoAKnownFinding(t *testing.T) {
 		},
 		"skip after a recorded failure": func(r *Recorder) {
 			r.Errorf("JWT route: leak")
-			r.Skipf("SUITE_KUBE_CONTEXT is not set")
+			r.Skipf("E2E_KUBE_CONTEXT is not set")
 		},
 	}
 	for name, body := range cases {

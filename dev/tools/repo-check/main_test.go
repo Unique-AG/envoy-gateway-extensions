@@ -15,23 +15,34 @@ const goToolsWorkflow = "name: \"Go · tools\"\non:\n  pull_request:\njobs:\n  g
 func validRepo() map[string]string {
 	return map[string]string{
 		"Makefile": strings.Join([]string{
-			".PHONY: check docs",
-			"check: lint/dev/tools",
-			"\tgo run ./repo-check .",
-			"lint/%:",
+			".PHONY: help check",
+			"include make/go.mk make/policy.mk",
+			"check: go/lint/dev/tools ## Every check",
+			"",
+		}, "\n"),
+		"make/go.mk": strings.Join([]string{
+			"go/lint/%:",
 			"\tcd $* && go vet ./...",
-			"docs:",
+			"",
+		}, "\n"),
+		"make/policy.mk": strings.Join([]string{
+			".PHONY: policy/repo policy/pins",
+			"# renovate: datasource=docker depName=renovate/renovate",
+			"RENOVATE_IMAGE := renovate/renovate:45.15.1",
+			"policy/repo:",
+			"\tgo run ./repo-check .",
+			"policy/pins:",
 			"\tgo run ./repo-check -write .",
 			"",
 		}, "\n"),
 		"CLAUDE.md": strings.Join([]string{
 			"# Example",
 			"",
-			"Done means `make check` passes; `make lint/dev/tools GO_MODULES=dev/tools` lints one module.",
+			"Done means `make check` passes; `make go/lint/dev/tools GO_MODULES=dev/tools` lints one module.",
 			"Rules are in `.claude/rules/` and the docs start at [docs/README.md](docs/README.md#index).",
 			"",
 			"```sh",
-			"make -s docs   # regenerate the pins page",
+			"make -s policy/pins   # regenerate the pins page",
 			"```",
 			"",
 		}, "\n"),
@@ -84,7 +95,7 @@ func fixture(t *testing.T, files map[string]string) *repo {
 	return r
 }
 
-// withPins adds the generated pins page, as make docs does.
+// withPins adds the generated pins page, as make policy/pins does.
 func withPins(t *testing.T, files map[string]string) map[string]string {
 	t.Helper()
 	pins, found, err := readPins(fixture(t, files))
@@ -120,6 +131,11 @@ func TestEveryRuleFails(t *testing.T) {
 			"unknown make target",
 			map[string]string{".claude/rules/go.md": "---\npaths: [\"dev/tools/*.go\"]\n---\n\nRun `make nonexistent`.\n"},
 			".claude/rules/go.md", "R1", "make nonexistent: no such Makefile target",
+		},
+		{
+			"target without its domain prefix",
+			map[string]string{".claude/rules/go.md": "---\npaths: [\"dev/tools/*.go\"]\n---\n\nRun `make lint/dev/tools`.\n"},
+			".claude/rules/go.md", "R1", "make lint/dev/tools: no such Makefile target",
 		},
 		{
 			"unknown make target in a code block",
@@ -215,13 +231,13 @@ func TestEveryRuleFails(t *testing.T) {
 		{
 			"stale pins page",
 			map[string]string{"dev/sandbox/settings.env": "# renovate: datasource=docker depName=kindest/node\nKIND_IMAGE=x\n"},
-			pinsDoc, "R7", "stale: run make docs",
+			pinsDoc, "R7", "stale: run make policy/pins",
 		},
 		{"missing pins page", map[string]string{pinsDoc: deleted, "docs/README.md": "# Index\n"}, pinsDoc, "R7", "missing"},
 		{
 			"renovate comment without a pin",
-			map[string]string{"Makefile": "check:\n# renovate: datasource=docker depName=x\n\nlint/%:\ndocs:\n"},
-			"Makefile", "R7", "without a KEY=value line",
+			map[string]string{"make/go.mk": "# renovate: datasource=docker depName=x\n\ngo/lint/%:\n"},
+			"make/go.mk", "R7", "without a KEY=value line",
 		},
 		{
 			"decision number gap",
@@ -324,16 +340,16 @@ func TestSlug(t *testing.T) {
 func TestMakeTargets(t *testing.T) {
 	t.Parallel()
 	tests := map[string][]string{
-		"make cluster && make ci && make test":     {"cluster", "ci", "test"},
-		"make up KONG_CHART_VERSION=1.2.3":         {"up"},
-		`eval "$(make -s tools-env)"`:              {"tools-env"},
-		"make -C tools lint unit":                  {"lint", "unit"},
-		"make doctor            # check the tools": {"doctor"},
-		"make cluster      Docker network + kind":  {"cluster"},
-		"# make sure the cluster exists":           nil,
-		"make e2e-changed BASE=origin/main":        {"e2e-changed"},
-		"make <target> ...":                        nil,
-		"cmake build":                              nil,
+		"make sandbox/cluster && make sandbox/e2e && make test/e2e": {"sandbox/cluster", "sandbox/e2e", "test/e2e"},
+		"make sandbox/up KONG_CHART_VERSION=1.2.3":                  {"sandbox/up"},
+		`eval "$(make -s tools/env)"`:                               {"tools/env"},
+		"make -C tools go/lint test/unit":                           {"go/lint", "test/unit"},
+		"make sandbox/doctor    # check the tools":                  {"sandbox/doctor"},
+		"make sandbox/cluster      Docker network + kind":           {"sandbox/cluster"},
+		"# make sure the cluster exists":                            nil,
+		"make sandbox/e2e-changed BASE=origin/main":                 {"sandbox/e2e-changed"},
+		"make <target> ...":                                         nil,
+		"cmake build":                                               nil,
 	}
 	for in, want := range tests {
 		if got := makeTargets(in); !slices.Equal(got, want) {
@@ -344,13 +360,14 @@ func TestMakeTargets(t *testing.T) {
 
 func TestParseMakefile(t *testing.T) {
 	t.Parallel()
-	mk := parseMakefile([]byte(".PHONY: up down\nX := 1\nbuild: $(addprefix build/,a)\nbuild/%:\n\tgo build\n$(addsuffix /x,a): export Y := 1\n"))
-	for _, ok := range []string{"up", "down", "build", "build/tools"} {
+	mk := parseMakefile([]byte(".PHONY: sandbox/up sandbox/down\nX := 1\ngo/build: $(addprefix go/build/,a) ## Build\n" +
+		"go/build/%:\n\tgo build\n$(addsuffix /x,a): export Y := 1\n"))
+	for _, ok := range []string{"sandbox/up", "sandbox/down", "go/build", "go/build/dev/tools"} {
 		if !mk.has(ok) {
 			t.Errorf("has(%q) = false", ok)
 		}
 	}
-	for _, no := range []string{"X", "build/", "export"} {
+	for _, no := range []string{"X", "go/build/", "export", "build", "up"} {
 		if mk.has(no) {
 			t.Errorf("has(%q) = true", no)
 		}

@@ -18,6 +18,7 @@ on:
       - .kube-linter.yaml
       - dev/tools/**
       - Makefile
+      - make/**
       # Image pins outside the YAML files.
       - test/mock-services/Dockerfile
       - "test/e2e/**/*.go"
@@ -59,23 +60,23 @@ jobs:
         uses: ./.github/actions/sandbox-tools
 
       - name: Pinned images are multi-platform (images-multiarch)
-        run: make images-multiarch
+        run: make image/multiarch
 
       - name: Helm lint and template
-        run: make helm-lint
+        run: make static/helm
 
       - name: Manifest schemas (kubeconform)
-        run: make kubeconform
+        run: make static/kubeconform
 
       - name: Manifest best practices (kube-linter)
-        run: make kube-linter
+        run: make static/kube-linter
 
-      # The Python venv of make yamllint (.tools/py-yamllint-<version>), keyed on the yamllint pin of the Makefile and on
+      # The Python venv of make static/yaml (.tools/py-yamllint-<version>), keyed on the yamllint pin of make/static.mk and on
       # the runner's Python, which the venv links to.
       - name: Python venv key
         id: py
         run: |
-          echo "yamllint=$(sed -n 's/^YAMLLINT_VERSION := //p' Makefile)" >> "$GITHUB_OUTPUT"
+          echo "yamllint=$(sed -n 's/^YAMLLINT_VERSION := //p' make/static.mk)" >> "$GITHUB_OUTPUT"
           echo "python=$(python3 -c 'import platform; print(platform.python_version())')" >> "$GITHUB_OUTPUT"
 
       - name: Cache the Python venv
@@ -85,11 +86,11 @@ jobs:
           key: py-${{ runner.os }}-${{ runner.arch }}-python-${{ steps.py.outputs.python }}-yamllint-${{ steps.py.outputs.yamllint }}
 
       - name: YAML style (yamllint)
-        run: make yamllint
+        run: make static/yaml
 
       - name: Workflows (actionlint)
-        run: make workflow-lint
+        run: make static/workflows
 
       # The large Renovate image is pulled only under this workflow's path filter.
       - name: Renovate config (renovate-config-validator)
-        run: make renovate-check
+        run: make policy/renovate

@@ -47,7 +47,7 @@ const (
 	WebEchoPath = "/sandbox-web/echo"
 	WebWSPath   = "/sandbox-web/ws/echo"
 
-	// IdP double, reached through the IdP host without plugins.
+	// IdP mock service, reached through the IdP host without plugins.
 	TokenPath = "/sandbox/token"
 
 	// Body of the backend's /metrics: seeing it proves the block route failed.
@@ -69,7 +69,7 @@ var ProbePaths = []string{EchoProbePath, EchoV2ProbePath, StreamProbePath}
 // ReadyPath is the probe route the readiness wait polls.
 const ReadyPath = EchoProbePath
 
-// Identity and roles minted by the IdP double. The roles claim uses the
+// Identity and roles minted by the IdP mock service. The roles claim uses the
 // project ID of the sandbox plugin config.
 const (
 	UserID        = "sandbox-user-1"
@@ -89,7 +89,7 @@ const (
 	VariantUnknownIss  = "unknown-issuer"
 )
 
-// API-key fixture of the app-repository double.
+// API-key fixture of the app-repository mock service.
 const (
 	APIKeyCompany      = "sandbox-company"
 	APIKeyApp          = "sandbox-app"

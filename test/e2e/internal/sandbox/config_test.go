@@ -29,11 +29,11 @@ func TestLoadConfigDefaultsAndOverrides(t *testing.T) {
 		"GATEWAY_PORT":          "8443",
 		"GATEWAY_HOST_WEB":      "web.example.test",
 		"GATEWAY_FALLBACK_ADDR": "127.0.0.1:8443",
-		"SUITE_KNOWN_FINDINGS":  "T-05, T-24",
-		"SUITE_CAPABILITIES":    "cilium-network-policy",
-		"SUITE_READY_TIMEOUT":   "30",
+		"E2E_KNOWN_FINDINGS":    "T-05, T-24",
+		"E2E_CAPABILITIES":      "cilium-network-policy",
+		"E2E_READY_TIMEOUT":     "30",
 		"GATEWAY_CA_SECRET":     "cert-manager/sandbox-ca",
-		"SUITE_KUBE_CONTEXT":    "kind-gateway-sandbox",
+		"E2E_KUBE_CONTEXT":      "kind-gateway-sandbox",
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -66,16 +66,16 @@ func TestLoadConfigDefaultsAndOverrides(t *testing.T) {
 func TestLoadConfigRejectsBadValues(t *testing.T) {
 	t.Parallel()
 	_, err := LoadConfig(env(map[string]string{
-		"GATEWAY_DOMAIN":       "example.test",
-		"GATEWAY_PORT":         "http",
-		"SUITE_INGRESS_MODE":   "loadbalancer",
-		"SUITE_KNOWN_FINDINGS": "T-01,T-05",
-		"GATEWAY_CA_SECRET":    "sandbox-ca",
+		"GATEWAY_DOMAIN":     "example.test",
+		"GATEWAY_PORT":       "http",
+		"E2E_INGRESS_MODE":   "loadbalancer",
+		"E2E_KNOWN_FINDINGS": "T-01,T-05",
+		"GATEWAY_CA_SECRET":  "sandbox-ca",
 	}))
 	if err == nil {
 		t.Fatal("want an error")
 	}
-	for _, want := range []string{"GATEWAY_PORT", "SUITE_INGRESS_MODE", "T-01", "GATEWAY_CA_SECRET"} {
+	for _, want := range []string{"GATEWAY_PORT", "E2E_INGRESS_MODE", "T-01", "GATEWAY_CA_SECRET"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error does not mention %s: %v", want, err)
 		}
@@ -86,7 +86,7 @@ func TestLoadConfigRefusesTheCASecretOutsideKind(t *testing.T) {
 	t.Parallel()
 	for _, kubeContext := range []string{"", "aks-qa"} {
 		_, err := LoadConfig(env(map[string]string{
-			"GATEWAY_DOMAIN": "example.test", "GATEWAY_CA_SECRET": "cert-manager/ca", "SUITE_KUBE_CONTEXT": kubeContext,
+			"GATEWAY_DOMAIN": "example.test", "GATEWAY_CA_SECRET": "cert-manager/ca", "E2E_KUBE_CONTEXT": kubeContext,
 		}))
 		if err == nil || !strings.Contains(err.Error(), "use GATEWAY_CA_FILE outside the kind sandbox") {
 			t.Errorf("context %q: got %v", kubeContext, err)

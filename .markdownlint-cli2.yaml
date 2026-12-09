@@ -1,4 +1,4 @@
-# Structural Markdown rules (make markdown-lint); line length is left to the author.
+# Structural Markdown rules (make policy/markdown); line length is left to the author.
 gitignore: true
 globs:
   - "**/*.md"

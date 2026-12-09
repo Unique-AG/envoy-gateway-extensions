@@ -16,9 +16,9 @@ import (
 const CAKey = "ca.crt"
 
 // ErrNoKubeContext marks tests that need cluster access when none is configured.
-var ErrNoKubeContext = errors.New("SUITE_KUBE_CONTEXT is not set")
+var ErrNoKubeContext = errors.New("E2E_KUBE_CONTEXT is not set")
 
-// KubeClient builds a client for SUITE_KUBE_CONTEXT from the kubeconfig that
+// KubeClient builds a client for E2E_KUBE_CONTEXT from the kubeconfig that
 // KUBECONFIG names (the sandbox points it into .tools/).
 func KubeClient(kubeContext string) (kubernetes.Interface, error) {
 	rules := clientcmd.NewDefaultClientConfigLoadingRules()

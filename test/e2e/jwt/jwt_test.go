@@ -70,7 +70,7 @@ func TestT02JWTRejected(t *testing.T) {
 		// Two different valid tokens in one request: header and query.
 		first, second := env.ValidToken(r), env.ValidToken(r, "admin")
 		if first == second {
-			r.Fatalf("the IdP double minted the same token twice; cannot test two tokens")
+			r.Fatalf("the IdP mock service minted the same token twice; cannot test two tokens")
 		}
 		resp := env.MustDo(r, sandbox.Request{Host: host, Path: path + "?token=" + second, Header: sandbox.Bearer(first)})
 		sandbox.ExpectRejected(r, "two tokens (header and ?token=)", resp, first)

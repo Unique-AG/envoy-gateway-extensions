@@ -1,6 +1,6 @@
 name: "Mock services"
 
-# Everything about the mock services, the test doubles the sandbox runs: the Go checks of the mock-services module
+# Everything about the mock services the sandbox runs: the Go checks of the mock-services module
 # (steps in .github/actions/go-module) and its fuzz targets, then the image. Pull requests build the image for
 # linux/amd64 and linux/arm64 without pushing, lint the Dockerfile and fail on HIGH or CRITICAL findings that have a fix
 # in either platform. Push to main: the same checks, then publish one multi-platform index to GHCR with build provenance
@@ -16,6 +16,7 @@ on:
       - test/mock-services/**
       - .hadolint.yaml
       - Makefile
+      - make/**
       - go.work
       - .golangci.yml
       - dev/tools/**
@@ -32,6 +33,7 @@ on:
       - test/mock-services/**
       - .hadolint.yaml
       - Makefile
+      - make/**
       - go.work
       - .golangci.yml
       - dev/tools/**
@@ -49,7 +51,7 @@ defaults:
   run:
     shell: bash
 
-# The IMAGE_PLATFORMS of the Makefile, comma-separated.
+# The IMAGE_PLATFORMS of make/static.mk, comma-separated.
 env:
   PLATFORMS: linux/amd64,linux/arm64
 
@@ -88,7 +90,7 @@ jobs:
       - name: Fuzz token and header parsing (30 s per target)
         env:
           GO_MODULES: test/mock-services
-        run: make fuzz FUZZTIME=30s
+        run: make test/fuzz FUZZTIME=30s
 
       - name: Upload failing inputs
         if: ${{ failure() }}
@@ -111,7 +113,7 @@ jobs:
           persist-credentials: false
 
       - name: Lint the Dockerfile
-        run: make image-lint
+        run: make image/lint
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -125,7 +127,7 @@ jobs:
           platforms: ${{ env.PLATFORMS }}
           push: false
 
-      # The Trivy database of make image-scan (.tools/trivy), one key per day; an older day's database is restored
+      # The Trivy database of make image/scan (.tools/trivy), one key per day; an older day's database is restored
       # when today's is not cached yet, and Trivy updates it when it is stale.
       - name: Trivy database key
         id: trivy
@@ -140,7 +142,7 @@ jobs:
 
       # Loads each platform from the build cache as mock-services:ci-<arch> and scans it.
       - name: Scan every platform for HIGH and CRITICAL vulnerabilities
-        run: make image-scan-platforms
+        run: make image/scan-platforms
 
   publish:
     name: Publish to GHCR

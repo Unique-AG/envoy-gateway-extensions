@@ -43,8 +43,8 @@ new leader syncs (see BASELINE.md, Notes), and T-38 would measure that hand-over
 | Secret `redis-replication-auth` | read by the gateway pods (`customEnv`) | From `dev/sandbox/fixtures/dummy-secrets.yaml`: keys `username` and `password`, in `system` and in `cache`; the sandbox Redis reads its password from the same Secret. |
 | listener Secrets `*-gateway-tls` | referenced by the Gateway listeners | `dev/sandbox/certs/`: one Certificate per listener from the sandbox CA, see `dev/sandbox/README.md`. |
 | `base/1-kong/kong-extras-networkpolicy.yaml` | Cilium policies `kong-gateway` and `kong-controller` | none; the two additive policies in `kind/` cover what kind needs (see below). |
-| `base/2-config/global-plugins.yaml` | header clean-up, app-repository auth, route blocking, route metrics, `unique-strip-upgrade` | none (`app_repository_url` points at the test double `node-app-repository` in `apps`). |
-| `base/2-config/cluster-plugins.yaml` | CORS origins, `unique-jwt-auth` with issuer, JWKS, project ID, WebSocket tickets and Redis | none; hostnames use the sandbox suffix `127.0.0.1.nip.io`, the JWKS and Redis endpoints are test doubles, `zitadel_project_id` is a neutral sandbox value. |
+| `base/2-config/global-plugins.yaml` | header clean-up, app-repository auth, route blocking, route metrics, `unique-strip-upgrade` | none (`app_repository_url` points at the mock service `node-app-repository` in `apps`). |
+| `base/2-config/cluster-plugins.yaml` | CORS origins, `unique-jwt-auth` with issuer, JWKS, project ID, WebSocket tickets and Redis | none; hostnames use the sandbox suffix `127.0.0.1.nip.io`, the JWKS and Redis endpoints are mock services, `zitadel_project_id` is a neutral sandbox value. |
 | `base/2-config/gateway.yaml` | Gateway `sandbox-gateway`, 14 HTTPS listeners | No `cert-manager.io/cluster-issuer` annotation: ACME cannot reach kind, so the sandbox creates explicit Certificates with the same Secret names from its CA issuer. |
 | `base/2-config/routes.yaml` | `docs-redirect` in namespace `ops`, 301 to an external documentation site | none; it doubles as the `kong-ready` check. `dev/sandbox/namespaces.yaml` creates `ops`. |
 | Gateway API CRDs | standard channel v1.7.0 | The CRD stage applies the upstream v1.7.0 standard-install release file by URL. |
@@ -78,7 +78,7 @@ Listeners (hostname with the sandbox suffix, Secret name): `next` `web-gateway-t
 ## Suite
 
 `suite.env` names `GATEWAY_WORKLOAD` (`system/kong-gateway`) and `GATEWAY_POD_SELECTOR` for the node-level tests,
-`GATEWAY_METRICS_PATH` and the known findings. Each finding in `SUITE_KNOWN_FINDINGS` has its reason next to it in
+`GATEWAY_METRICS_PATH` and the known findings. Each finding in `E2E_KNOWN_FINDINGS` has its reason next to it in
 `suite.env` and here; the suite keeps asserting the secure behaviour, so another gateway still has to pass these tests.
 The measured result per test is in `BASELINE.md`.
 T-15 (SSE streaming) is not a finding: Kong buffers an event stream unless the backend sends `X-Accel-Buffering: no`, which

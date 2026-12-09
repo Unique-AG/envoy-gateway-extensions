@@ -14,10 +14,10 @@ little, because an agent can read the tree itself.
 ## Decision
 
 `CLAUDE.md` holds only what an agent cannot infer from the code and is kept short, within the budget that
-`make repo-check` enforces. Detail for an area lives in path-scoped rules under `.claude/rules/`, which load only when
+`make policy/repo` enforces. Detail for an area lives in path-scoped rules under `.claude/rules/`, which load only when
 a matching file is read or edited. Everything a tool can decide is a make target and a CI check, and `make check` runs
 them all, so what reaches `main` does not depend on how an agent behaved. The only shared setting is a deny list for
-destructive commands. There are no hooks, shared allow lists, skills or subagents, and `make repo-check` keeps the
+destructive commands. There are no hooks, shared allow lists, skills or subagents, and `make policy/repo` keeps the
 Claude Code files to this shape.
 
 ## Consequences

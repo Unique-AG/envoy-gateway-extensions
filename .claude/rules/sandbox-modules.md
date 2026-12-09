@@ -19,10 +19,10 @@ Judgment rules:
 - Each stage gates the next on a readiness check that proves the behaviour (Programmed and answering HTTPS), not on
   pods merely running.
 - Dummy credentials go into `dev/sandbox/fixtures/dummy-secrets.yaml`, and the value says it is not real.
-- Cluster-shape keys take effect only at `make cluster`; say so when you change one (`make down` first).
+- Cluster-shape keys take effect only at `make sandbox/cluster`; say so when you change one (`make sandbox/down` first).
 - Isolation: the kube config and Helm repositories stay under `.tools/`; never write the global ones.
 
 Left to the tools:
 
 - Charts and manifests: `make static` (helm lint, kubeconform, kube-linter, yamllint, image pins).
-- The whole chain and the suite: `make ci` and `make test`; in CI the Sandbox · E2E workflow (labels for depth).
+- The whole chain and the suite: `make sandbox/e2e` and `make test/e2e`; in CI the Sandbox · E2E workflow (labels for depth).

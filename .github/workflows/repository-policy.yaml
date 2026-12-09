@@ -45,13 +45,13 @@ jobs:
           cache-dependency-path: dev/tools/go.sum
 
       - name: Repository rules (repo-check)
-        run: make repo-check
+        run: make policy/repo
 
       - name: Secrets (gitleaks)
-        run: make secret-scan
+        run: make policy/secrets
 
       - name: Editor settings (editorconfig-checker)
-        run: make editorconfig-check
+        run: make policy/editorconfig
 
       - name: Markdown structure (markdownlint)
-        run: make markdown-lint
+        run: make policy/markdown

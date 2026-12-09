@@ -8,35 +8,40 @@ follows are in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 | Quality bar | Make target | Workflow |
 | --- | --- | --- |
-| Go builds, vet, formatting (`gofmt -s`, gofumpt, goimports) and lint rules | `make build`, `make vet`, `make lint` | the module's workflow, job `Go (<module>)` |
-| Unit tests with one rerun on failure, coverage floors | `make unit`, `make cover` | the module's workflow, job `Go (<module>)` |
-| Known vulnerabilities in Go dependencies | `make vuln` | the module's workflow, job `Go (<module>)` |
-| `go.mod` and `go.sum` are tidy and verified | `make tidy-check` | the module's workflow, job `Go (<module>)` |
-| Fuzz targets of each module (`FUZZ_TARGETS` in its `module.mk`) | `make fuzz` | `Mock services` (30 s per target) |
-| Every image pinned by digest is a multi-platform index | `make images-multiarch` | `Sandbox · Static checks` |
-| Helm charts lint and render | `make helm-lint` | `Sandbox · Static checks` |
-| Kubernetes manifests match their schemas | `make kubeconform` | `Sandbox · Static checks` |
-| Kubernetes manifests follow best practice | `make kube-linter` | `Sandbox · Static checks` |
-| YAML style | `make yamllint` | `Sandbox · Static checks` |
-| Workflow syntax and the shell in `run:` steps | `make workflow-lint` | `Sandbox · Static checks` |
-| The Renovate configuration is valid | `make renovate-check` | `Sandbox · Static checks` |
-| The Dockerfile follows best practice | `make image-lint` | `Mock services` |
-| No HIGH or CRITICAL image vulnerability with a fix, per platform | `make image-scan-platforms` | `Mock services` |
-| Markdown references, Claude Code files, shell scripts, pins page, decision records, workflow names and module workflows | `make repo-check` | `Repository · Policy` |
-| No secrets in the working tree | `make secret-scan` | `Repository · Policy` |
-| Final newline, line endings, whitespace and indentation | `make editorconfig-check` | `Repository · Policy` |
-| Markdown structure | `make markdown-lint` | `Repository · Policy` |
+| Go builds, vet, formatting (`gofmt -s`, gofumpt, goimports) and lint rules | `make go/build`, `make go/vet`, `make go/lint` | the module's workflow, job `Go (<module>)` |
+| Unit tests with one rerun on failure, coverage floors | `make test/unit`, `make test/cover` | the module's workflow, job `Go (<module>)` |
+| Known vulnerabilities in Go dependencies | `make go/vuln` | the module's workflow, job `Go (<module>)` |
+| `go.mod` and `go.sum` are tidy and verified | `make go/tidy-check` | the module's workflow, job `Go (<module>)` |
+| Fuzz targets of each module (`FUZZ_TARGETS` in its `module.mk`) | `make test/fuzz` | `Mock services` (30 s per target) |
+| Every image pinned by digest is a multi-platform index | `make image/multiarch` | `Sandbox · Static checks` |
+| Helm charts lint and render | `make static/helm` | `Sandbox · Static checks` |
+| Kubernetes manifests match their schemas | `make static/kubeconform` | `Sandbox · Static checks` |
+| Kubernetes manifests follow best practice | `make static/kube-linter` | `Sandbox · Static checks` |
+| YAML style | `make static/yaml` | `Sandbox · Static checks` |
+| Workflow syntax and the shell in `run:` steps | `make static/workflows` | `Sandbox · Static checks` |
+| The Renovate configuration is valid | `make policy/renovate` | `Sandbox · Static checks` |
+| The Dockerfile follows best practice | `make image/lint` | `Mock services` |
+| No HIGH or CRITICAL image vulnerability with a fix, per platform | `make image/scan-platforms` | `Mock services` |
+| Markdown references, Claude Code files, shell scripts, pins page, decision records, workflow names and module workflows | `make policy/repo` | `Repository · Policy` |
+| No secrets in the working tree | `make policy/secrets` | `Repository · Policy` |
+| Final newline, line endings, whitespace and indentation | `make policy/editorconfig` | `Repository · Policy` |
+| Markdown structure | `make policy/markdown` | `Repository · Policy` |
 | Actions are pinned to a commit SHA | none | `GitHub · Policies · Verify · Pinned Actions` |
 | The pull request title is a Conventional Commit with a scope | none | `Gatekeeper` (`Validate PR title against conventional commit format`) |
-| Gateway behaviour in a real sandbox | `make ci`, `make test` | `Sandbox · E2E` |
+| Gateway behaviour in a real sandbox | `make sandbox/e2e`, `make test/e2e` | `Sandbox · E2E` |
 
-`make check` runs every target above that needs no cluster, except `make fuzz` and `make image-scan-platforms`.
-`make e2e-changed BASE=origin/main` tells whether a change starts a sandbox run, and `make docs` regenerates the
-[pins reference](pins.md), which `make repo-check` requires to be current.
+`make check` runs every target above that needs no cluster, except `make test/fuzz` and `make image/scan-platforms`.
+`make sandbox/e2e-changed BASE=origin/main` tells whether a change starts a sandbox run, and `make policy/pins` regenerates the
+[pins reference](pins.md), which `make policy/repo` requires to be current.
 
-## What `make repo-check` verifies
+Every target is named `<domain>/<action>` and lives in `make/<domain>.mk` (`tools`, `sandbox`, `go`, `test`, `static`
+with the `image/` targets, `policy`); the root `Makefile` holds the settings, `make help` and `make check`. `make help`
+lists the targets by domain from the `##` comment on each target line. The earlier flat names (`lint`, `ci`,
+`repo-check` and the like) were removed without aliases, and `make policy/repo` fails on a document that still calls one.
 
-`make repo-check` is one Go program (`dev/tools/repo-check`) that reports each finding with its file and line:
+## What `make policy/repo` verifies
+
+`make policy/repo` is one Go program (`dev/tools/repo-check`) that reports each finding with its file and line:
 
 | Rule | Fails when |
 | --- | --- |
@@ -46,7 +51,7 @@ follows are in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 | Claude Code files | `.claude/` holds more than the rule files and a deny-only `settings.json` |
 | Rule files | a rule has no valid front matter with a `paths:` list, or a pattern matches no tracked file |
 | Shell scripts | a tracked file is a shell script (by name or by shebang) |
-| Pins reference | `docs/reference/pins.md` differs from what `make docs` generates |
+| Pins reference | `docs/reference/pins.md` differs from what `make policy/pins` generates |
 | Decision records | a record is misnumbered or lacks Status, Context, Decision or Consequences |
 | Workflow names | a workflow file is not named after the kebab case of its `name:` |
 | Module workflows | a Go module (a directory up to three levels deep with a `go.mod`) is not checked by `.github/actions/go-module` in exactly one workflow, or a workflow hands that action a module that does not exist |
@@ -58,15 +63,15 @@ follows are in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 | `Repository · Policy` | every pull request, the merge queue, pushes to `main` (no path filter) | check `Repository policy` |
 | `Gatekeeper` | every pull request and the merge queue | check `gatekeeper`, which waits for every other check that reports |
 | `Sandbox · E2E` | pull requests (depth by label), the merge queue, on demand | check `Sandbox e2e` |
-| `Mock services` | changes to `test/mock-services/`, `.hadolint.yaml`, `dev/tools/`, `go.work`, `.golangci.yml`, `Makefile`, the workflow and `.github/actions/go-module/`; every merge group; on `main` it can publish the image | through `gatekeeper` (jobs `Go (mock-services)`, `Fuzz (mock-services)`, `Build, lint and scan`) |
-| `Go · e2e`, `Go · tools` | changes to the module, `dev/tools/`, `go.work`, `.golangci.yml`, `Makefile`, the workflow and `.github/actions/go-module/`; every merge group | through `gatekeeper` (job `Go (<module>)`) |
-| `Sandbox · Static checks` | changes to the sandbox, `dev/tools/`, workflows, YAML and `Makefile` | through `gatekeeper` |
+| `Mock services` | changes to `test/mock-services/`, `.hadolint.yaml`, `dev/tools/`, `go.work`, `.golangci.yml`, `Makefile`, `make/`, the workflow and `.github/actions/go-module/`; every merge group; on `main` it can publish the image | through `gatekeeper` (jobs `Go (mock-services)`, `Fuzz (mock-services)`, `Build, lint and scan`) |
+| `Go · e2e`, `Go · tools` | changes to the module, `dev/tools/`, `go.work`, `.golangci.yml`, `Makefile`, `make/`, the workflow and `.github/actions/go-module/`; every merge group | through `gatekeeper` (job `Go (<module>)`) |
+| `Sandbox · Static checks` | changes to the sandbox, `dev/tools/`, workflows, YAML, `Makefile` and `make/` | through `gatekeeper` |
 | `GitHub · Policies · Verify · Pinned Actions` | changes to workflows and actions | through `gatekeeper` |
 | `Renovate` | weekly, on demand and on a push to `main` that changes its configuration | not a pull request check |
 
 One workflow per service: `Mock services` holds the Go checks, the fuzz targets and the image of the mock services.
 A Go module that is no service has its own workflow, `go-<name>.yaml` after the last segment of its path. Every Go
-job runs the composite action `.github/actions/go-module`, and `make repo-check` makes sure each module is in exactly
+job runs the composite action `.github/actions/go-module`, and `make policy/repo` makes sure each module is in exactly
 one workflow. A workflow that a path filter skips reports no check, and `gatekeeper` waits only for the checks that
 report, so none of them is required on its own.
 

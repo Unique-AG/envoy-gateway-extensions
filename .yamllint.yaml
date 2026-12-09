@@ -1,4 +1,4 @@
-# yamllint configuration (make yamllint).
+# yamllint configuration (make static/yaml).
 extends: default
 
 ignore: |

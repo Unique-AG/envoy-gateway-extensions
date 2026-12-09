@@ -23,7 +23,7 @@ func TestT34CrossNodeTraffic(t *testing.T) {
 		n := setup(env, r, false)
 		svc, pods, err := cluster.ServicePods(r.Context(), n.cs, sandbox.IdPService)
 		if err != nil || len(pods) == 0 {
-			r.Fatalf("IdP double pods: %v (found %d)", err, len(pods))
+			r.Fatalf("IdP mock service pods: %v (found %d)", err, len(pods))
 		}
 		target := pods[0]
 		probeNode := ""
@@ -345,7 +345,7 @@ func expectEnded(r *sandbox.Recorder, cause string, streams []*liveStream, limit
 }
 
 // expectReconnect opens new SSE streams and new WebSocket subscriptions until one of each delivers an event; every
-// connection attempt, event wait and retry pause ends with SUITE_READY_TIMEOUT.
+// connection attempt, event wait and retry pause ends with E2E_READY_TIMEOUT.
 func expectReconnect(r *sandbox.Recorder, env *sandbox.Env, token, when string) {
 	r.Helper()
 	ctx, cancel := context.WithTimeout(r.Context(), env.Cfg.ReadyTimeout)

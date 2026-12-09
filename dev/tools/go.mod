@@ -1,4 +1,4 @@
-// Pinned developer tools, run with go tool -modfile=dev/tools/go.mod (see the Makefile), and the repository's own
+// Pinned developer tools, run with go tool -modfile=dev/tools/go.mod (see make/go.mk), and the repository's own
 // images-multiarch check; kept out of go.work so their dependencies never change the versions the sandbox modules
 // build with.
 module github.com/Unique-AG/envoy-gateway-extensions/dev/tools

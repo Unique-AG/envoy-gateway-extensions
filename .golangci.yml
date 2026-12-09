@@ -1,4 +1,4 @@
-# One configuration for every Go module (test/mock-services/, test/e2e/, dev/tools/); make lint runs it per module.
+# One configuration for every Go module (test/mock-services/, test/e2e/, dev/tools/); make go/lint runs it per module.
 # The golangci-lint version is pinned in dev/tools/go.mod.
 version: "2"
 
@@ -185,7 +185,7 @@ linters:
         linters:
           - paralleltest
           - tparallel
-      # Fixture API keys and token names of the sandbox test doubles, not credentials.
+      # Fixture API keys and token names of the sandbox mock services, not credentials.
       - path: internal/sandbox/(contract\.go|[^/]+_test\.go)$
         linters:
           - gosec
@@ -195,7 +195,7 @@ linters:
         linters:
           - gosec
         text: G204
-      # The dummy backend and its test doubles echo the request by design; they serve only the sandbox.
+      # The dummy backend and its mock services echo the request by design; they serve only the sandbox.
       - path: (internal/backend/[^/]+\.go|internal/sandbox/streams_test\.go)$
         linters:
           - gosec

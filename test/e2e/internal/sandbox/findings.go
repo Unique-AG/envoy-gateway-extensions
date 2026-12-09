@@ -148,7 +148,7 @@ func Check(t *testing.T, id string, listed bool, body func(r *Recorder)) (Outcom
 }
 
 // Record is Check that passes, fails or skips t. listed says whether
-// SUITE_KNOWN_FINDINGS names id.
+// E2E_KNOWN_FINDINGS names id.
 func Record(t *testing.T, id string, listed bool, body func(r *Recorder)) {
 	t.Helper()
 	switch outcome, msg := Check(t, id, listed, body); outcome {

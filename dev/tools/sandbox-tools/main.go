@@ -94,7 +94,7 @@ func kubectlAsset(version string, p platform) asset {
 
 // readPins returns the KEY=VALUE lines of a pins file; blank lines and # comments are skipped.
 func readPins(name string) (map[string]string, error) {
-	data, err := os.ReadFile(name) //nolint:gosec // G304: the pins file is named by the caller (the Makefile).
+	data, err := os.ReadFile(name) //nolint:gosec // G304: the pins file is named by the caller (make/tools.mk).
 	if err != nil {
 		return nil, fmt.Errorf("read pins: %w", err)
 	}

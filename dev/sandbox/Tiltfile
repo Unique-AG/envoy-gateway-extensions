@@ -1,4 +1,4 @@
-# Gateway sandbox on kind. The cluster exists before Tilt starts (make cluster); this file installs
+# Gateway sandbox on kind. The cluster exists before Tilt starts (make sandbox/cluster); this file installs
 # everything inside it in one strict chain: CNI -> Gateway API CRDs, namespaces, dummy Secrets ->
 # cert-manager, CA, listener Certificates -> gateway -> apps. Module contract: dev/sandbox/README.md.
 version_settings(constraint='>=0.37.8', check_updates=False)
@@ -17,17 +17,17 @@ for line in str(read_file('settings.env')).splitlines():
 # Switches: a Tilt flag wins over the environment and settings.env.
 config.define_string('cni')
 config.define_string('gateway')
-config.define_string('suite')
+config.define_string('depth')
 flags = config.parse()
 cni_name = flags.get('cni', settings['CNI'])
 gateway_name = flags.get('gateway', settings['GATEWAY'])
-suite = flags.get('suite', settings['SUITE'])
+depth = flags.get('depth', settings['E2E_DEPTH'])
 ingress_mode = settings['INGRESS_MODE']
 
 if ingress_mode not in ['nodeport', 'cilium-l2']:
     fail("INGRESS_MODE must be nodeport or cilium-l2, got '%s'" % ingress_mode)
-if suite not in ['short', 'full', 'off']:
-    fail("SUITE must be short, full or off, got '%s'" % suite)
+if depth not in ['short', 'full', 'off']:
+    fail("E2E_DEPTH must be short, full or off, got '%s'" % depth)
 
 # Pinned extensions: without a ref, ext:// resolves to whatever the shared per-user cache holds.
 v1alpha1.extension_repo(
@@ -53,7 +53,7 @@ nodes = decode_json(local('kubectl --context %s get nodes -o json' % context, qu
 cluster_workers = len([n for n in nodes if 'sandbox.unique.test/pool' in n['metadata'].get('labels', {})])
 cluster_cni = nodes[0]['metadata'].get('labels', {}).get('sandbox.unique.test/cni', 'unknown') if nodes else 'unknown'
 if cluster_workers != int(settings['WORKER_NODES']) or cluster_cni != cni_name:
-    fail('cluster has %d workers and CNI %s, run make down first (wanted %s workers and CNI %s)' % (
+    fail('cluster has %d workers and CNI %s, run make sandbox/down first (wanted %s workers and CNI %s)' % (
         cluster_workers, cluster_cni, settings['WORKER_NODES'], cni_name))
 
 # Helm: repositories and cache stay in .tools, never in the developer's global Helm config.
@@ -198,44 +198,44 @@ def _env_file(path):
                 env[key] = value
     return env
 
-# Environment of the suite stage: the same values make test computes. Module suite.env files add to it;
+# Environment of the e2e stage: the same values make test/e2e computes. Module suite.env files add to it;
 # comma lists are joined, other keys: the gateway module wins.
-suite_env = {
+e2e_env = {
     'GATEWAY_DOMAIN': domain,
     'GATEWAY_PORT': str(host_port),
     'GATEWAY_FALLBACK_ADDR': '%s:%d' % (host_ip, host_port),
-    'SUITE_INGRESS_MODE': ingress_mode,
-    'SUITE_KUBE_CONTEXT': context,
+    'E2E_INGRESS_MODE': ingress_mode,
+    'E2E_KUBE_CONTEXT': context,
     'GATEWAY_CA_SECRET': 'cert-manager/sandbox-ca',
 }
 if l2_direct:
     # nip.io names resolve to 127.0.0.1, where nothing listens without the forwarder.
-    suite_env['GATEWAY_ADDR'] = '%s:%d' % (lb_ip, host_port)
+    e2e_env['GATEWAY_ADDR'] = '%s:%d' % (lb_ip, host_port)
 for module_env in [
     _env_file('modules/cni/%s/suite.env' % cni_name),
     _env_file('modules/gateway/%s/suite.env' % gateway_name),
 ]:
     for key, value in module_env.items():
-        if key in ['SUITE_CAPABILITIES', 'SUITE_KNOWN_FINDINGS'] and suite_env.get(key):
-            value = suite_env[key] + (',' + value if value else '')
-        suite_env[key] = value
-if suite_env.get('GATEWAY_METRICS_PATH'):
-    suite_env['GATEWAY_METRICS_URL'] = 'http://127.0.0.1:%s%s' % (settings['SANDBOX_METRICS_HOST_PORT'], suite_env.pop('GATEWAY_METRICS_PATH'))
+        if key in ['E2E_CAPABILITIES', 'E2E_KNOWN_FINDINGS'] and e2e_env.get(key):
+            value = e2e_env[key] + (',' + value if value else '')
+        e2e_env[key] = value
+if e2e_env.get('GATEWAY_METRICS_PATH'):
+    e2e_env['GATEWAY_METRICS_URL'] = 'http://127.0.0.1:%s%s' % (settings['SANDBOX_METRICS_HOST_PORT'], e2e_env.pop('GATEWAY_METRICS_PATH'))
 
-# 6. Suite: black-box tests through the gateway, the last stage of the chain. short skips the long tests
+# 6. E2E: black-box tests through the gateway, the last stage of the chain. short skips the long tests
 # (go test -short); full runs everything, the node-level tests separately and last because they restart, kill
 # and drain pods and must not run in parallel with the others. It runs again when test/e2e/ changes.
-if suite != 'off':
-    if suite == 'short':
-        suite_cmd = 'go test -count=1 -short ./...'
+if depth != 'off':
+    if depth == 'short':
+        e2e_cmd = 'go test -count=1 -short ./...'
     else:
-        suite_cmd = "go test -count=1 -timeout 60m -skip '^TestT3[4-8]' ./... && go test -count=1 -timeout 60m ./nodelevel/"
+        e2e_cmd = "go test -count=1 -timeout 60m -skip '^TestT3[4-8]' ./... && go test -count=1 -timeout 60m ./nodelevel/"
     local_resource(
-        'suite',
-        cmd=suite_cmd,
+        'e2e',
+        cmd=e2e_cmd,
         dir=repo + '/test/e2e',
-        env=suite_env,
+        env=e2e_env,
         deps=[repo + '/test/e2e'],
         resource_deps=[apps_ready],
-        labels=['suite'],
+        labels=['e2e'],
     )

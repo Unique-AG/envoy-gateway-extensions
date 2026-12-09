@@ -1,4 +1,4 @@
-# Test doubles on the Service names the Kong plugin configuration calls:
+# Mock services on the Service names the Kong plugin configuration calls:
 # the identity provider (zitadel in system), the app repository (node-app-repository in apps) and the Redis
 # of the WebSocket tickets (redis-replication-master in cache). SANDBOX_DOMAIN is replaced by the Tiltfile.
 # The image name mock-services is the one Tilt builds from test/mock-services/.
@@ -167,8 +167,8 @@ metadata:
   name: redis-replication-master
   namespace: cache
   annotations:
-    ignore-check.kube-linter.io/run-as-non-root: "Ticket store double with the upstream image defaults; sandbox only"
-    ignore-check.kube-linter.io/no-read-only-root-fs: "Ticket store double with the upstream image defaults; sandbox only"
+    ignore-check.kube-linter.io/run-as-non-root: "Ticket store mock service with the upstream image defaults; sandbox only"
+    ignore-check.kube-linter.io/no-read-only-root-fs: "Ticket store mock service with the upstream image defaults; sandbox only"
 spec:
   replicas: 1
   strategy:
@@ -207,8 +207,8 @@ metadata:
   name: redis-replication-master
   namespace: cache
   annotations:
-    ignore-check.kube-linter.io/run-as-non-root: "Ticket store double with the upstream image defaults; sandbox only"
-    ignore-check.kube-linter.io/no-read-only-root-fs: "Ticket store double with the upstream image defaults; sandbox only"
+    ignore-check.kube-linter.io/run-as-non-root: "Ticket store mock service with the upstream image defaults; sandbox only"
+    ignore-check.kube-linter.io/no-read-only-root-fs: "Ticket store mock service with the upstream image defaults; sandbox only"
 spec:
   selector:
     app.kubernetes.io/name: redis-replication-master

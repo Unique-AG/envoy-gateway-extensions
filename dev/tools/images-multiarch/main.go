@@ -21,7 +21,7 @@ import (
 )
 
 var (
-	// name[:tag]@digest on one line: Dockerfile, settings.env, Makefile, manifests and Go constants.
+	// name[:tag]@digest on one line: Dockerfile, settings.env, make/*.mk, manifests and Go constants.
 	inlineRef = regexp.MustCompile(`[a-z0-9][a-z0-9._-]*(?::[0-9]+)?(?:/[a-z0-9._-]+)*(?::[A-Za-z0-9._-]+)?@sha256:[a-f0-9]{64}`)
 	// Helm values: the repository on one line and tag@digest on a following one (comment lines may sit between).
 	splitRef = regexp.MustCompile(`repository: (\S+)\n(?:[ \t]*#.*\n)*[ \t]*tag: ([^@\s]+@sha256:[a-f0-9]{64})`)

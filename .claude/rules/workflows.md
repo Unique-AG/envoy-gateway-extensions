@@ -30,5 +30,5 @@ Judgment rules:
 Left to the tools:
 
 - Actions pinned to a full commit SHA with the version as a comment: the pinned-actions workflow.
-- Syntax, expressions and the shell of `run:` steps: `make workflow-lint` (actionlint with shellcheck).
-- File names, and each Go module in exactly one workflow's `.github/actions/go-module` step: `make repo-check`.
+- Syntax, expressions and the shell of `run:` steps: `make static/workflows` (actionlint with shellcheck).
+- File names, and each Go module in exactly one workflow's `.github/actions/go-module` step: `make policy/repo`.

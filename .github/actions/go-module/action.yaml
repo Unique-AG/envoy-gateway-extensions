@@ -2,11 +2,11 @@ name: Go module checks
 description: >-
   Runs the Go checks of one module through the make targets a developer runs (build, vet, lint, module hygiene, unit
   tests, coverage, vulnerabilities), writes the job summary and uploads the reports. The caller checks out the
-  repository; exactly one workflow calls this action for each module (make repo-check).
+  repository; exactly one workflow calls this action for each module (make policy/repo).
 
 inputs:
   module:
-    description: The Go module, the path of a directory with a go.mod such as test/e2e (GO_MODULES_ALL in the Makefile).
+    description: The Go module, the path of a directory with a go.mod such as test/e2e (GO_MODULES_ALL in make/go.mk).
     required: true
 
 runs:
@@ -26,50 +26,50 @@ runs:
       shell: bash
       env:
         GO_MODULES: ${{ inputs.module }}
-      run: make build
+      run: make go/build
 
     - name: Vet
       shell: bash
       env:
         GO_MODULES: ${{ inputs.module }}
-      run: make vet
+      run: make go/vet
 
     - name: Lint
       shell: bash
       env:
         GO_MODULES: ${{ inputs.module }}
-      run: make lint
+      run: make go/lint
 
     - name: Module hygiene
       shell: bash
       env:
         GO_MODULES: ${{ inputs.module }}
-      run: make tidy-check
+      run: make go/tidy-check
 
     - name: Unit tests
       shell: bash
       env:
         GO_MODULES: ${{ inputs.module }}
-      run: make unit
+      run: make test/unit
 
     - name: Coverage
       shell: bash
       env:
         GO_MODULES: ${{ inputs.module }}
-      run: make cover
+      run: make test/cover
 
     - name: Vulnerabilities
       shell: bash
       env:
         GO_MODULES: ${{ inputs.module }}
-      run: make vuln
+      run: make go/vuln
 
     - name: Summary
       if: ${{ !cancelled() }}
       shell: bash
       env:
         GO_MODULES: ${{ inputs.module }}
-      run: make -s summary >> "$GITHUB_STEP_SUMMARY"
+      run: make -s go/summary >> "$GITHUB_STEP_SUMMARY"
 
     - name: Upload reports
       if: ${{ !cancelled() }}

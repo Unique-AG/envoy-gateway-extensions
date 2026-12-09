@@ -98,7 +98,7 @@ func TestT26NetworkPolicyContract(t *testing.T) {
 	env.Run(t, "T-26", func(r *sandbox.Recorder) {
 		const capability = "cilium-network-policy"
 		if !env.Cfg.HasCapability(capability) {
-			r.Skipf("SUITE_CAPABILITIES lacks %s: the CNI does not enforce the backend network policies", capability)
+			r.Skipf("E2E_CAPABILITIES lacks %s: the CNI does not enforce the backend network policies", capability)
 		}
 		cs := env.Kube(r)
 		resp := env.MustDo(r, sandbox.Request{Host: env.Cfg.Hosts.Services, Path: sandbox.EchoProbePath})

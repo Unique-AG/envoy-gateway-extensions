@@ -93,7 +93,7 @@ func Long(t *testing.T) {
 	}
 }
 
-// Kube returns the client for SUITE_KUBE_CONTEXT or skips the test naming it.
+// Kube returns the client for E2E_KUBE_CONTEXT or skips the test naming it.
 func (e *Env) Kube(r *Recorder) kubernetes.Interface {
 	r.Helper()
 	if e.Cfg.KubeContext == "" {
@@ -200,7 +200,7 @@ func (e *Env) MustEcho(r *Recorder, req Request) Echo {
 	return echo
 }
 
-// Token mints a token from the IdP double through the IdP host.
+// Token mints a token from the IdP mock service through the IdP host.
 func (e *Env) Token(r *Recorder, tr TokenRequest) string {
 	r.Helper()
 	body, err := json.Marshal(tr)

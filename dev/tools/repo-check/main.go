@@ -73,6 +73,17 @@ func (r *repo) exists(name string) bool {
 	return r.file[name] || r.dir[name]
 }
 
+// makeFiles returns the root Makefile and the files it includes from make/, where the targets and some pins live.
+func (r *repo) makeFiles() []string {
+	var names []string
+	for _, n := range r.files {
+		if n == "Makefile" || (path.Dir(n) == "make" && path.Ext(n) == ".mk") {
+			names = append(names, n)
+		}
+	}
+	return names
+}
+
 func (r *repo) read(name string) ([]byte, error) {
 	data, err := r.root.ReadFile(name)
 	if err != nil {

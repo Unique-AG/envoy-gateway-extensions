@@ -1,0 +1,92 @@
+# The kind sandbox: plain kind creates the cluster, Tilt installs everything inside it (see dev/sandbox/README.md).
+.PHONY: sandbox/modules sandbox/network sandbox/cluster sandbox/up sandbox/e2e sandbox/e2e-changed sandbox/restore
+.PHONY: sandbox/forwarder/up sandbox/forwarder/run sandbox/forwarder/down sandbox/down sandbox/doctor
+
+# kind reuses an existing Docker network of this name instead of using the shared network kind.
+export KIND_EXPERIMENTAL_DOCKER_NETWORK := $(DOCKER_NETWORK)
+
+CONTEXT := kind-$(SANDBOX_CLUSTER)
+KIND_NETWORKING := $(wildcard dev/sandbox/modules/cni/$(CNI)/kind-networking.yaml)
+# Tilt resolves every path of the Tiltfiles against the directory of this file.
+TILTFILE := dev/sandbox/Tiltfile
+TILT_FLAGS := -- --cni=$(CNI) --gateway=$(GATEWAY) --depth=$(E2E_DEPTH)
+TILT_ARGS := --file $(TILTFILE) --port $(SANDBOX_TILT_PORT) --context $(CONTEXT) $(TILT_FLAGS)
+
+# cilium-l2 with FORWARDER=off (Linux): the e2e tests dial LB_IP:443 on the sandbox network, no forwarder runs.
+L2_DIRECT := $(and $(filter cilium-l2,$(INGRESS_MODE)),$(filter off,$(FORWARDER)))
+L2_FORWARDER := $(if $(L2_DIRECT),,$(filter cilium-l2,$(INGRESS_MODE)))
+
+require_module = $(if $(wildcard dev/sandbox/modules/$(1)/$(2)/Tiltfile),,$(error unknown $(1) module '$(2)'; available: $(notdir $(patsubst %/,%,$(dir $(wildcard dev/sandbox/modules/$(1)/*/Tiltfile))))))
+
+# Fails before anything is created when a module name is wrong or NIP_DOMAIN differs from the domain that
+# dev/sandbox/certs and the Kong configuration name.
+sandbox/modules: ## Check the module names and the domain before anything is created
+	$(call require_module,cni,$(CNI))
+	$(call require_module,gateway,$(GATEWAY))
+	$(if $(filter-out 127.0.0.1.nip.io,$(NIP_DOMAIN)),$(error NIP_DOMAIN must be 127.0.0.1.nip.io: dev/sandbox/certs and the Kong configuration name it))
+
+sandbox/network: ## Create the Docker network of the sandbox
+	docker network inspect $(DOCKER_NETWORK) >/dev/null 2>&1 || docker network create --subnet $(DOCKER_SUBNET) $(DOCKER_NETWORK)
+	test "$$(docker network inspect $(DOCKER_NETWORK) -f '{{(index .IPAM.Config 0).Subnet}}')" = "$(DOCKER_SUBNET)" || { echo "Docker network $(DOCKER_NETWORK) does not have subnet $(DOCKER_SUBNET); run make sandbox/down or change DOCKER_SUBNET"; exit 1; }
+
+# The kind config is rendered when the cluster is created; Tilt checks the shape against the node labels.
+# No --wait: the nodes stay NotReady until the CNI is installed by Tilt.
+sandbox/cluster: tools/install sandbox/modules sandbox/network ## Create the Docker network and the kind cluster
+	@mkdir -p .tools/helm
+	$(KIND) get clusters | grep -qx $(SANDBOX_CLUSTER) || { $(HELM) template sandbox-kind dev/sandbox/kind --set clusterName=$(SANDBOX_CLUSTER) --set cni=$(CNI) --set workers=$(WORKER_NODES) --set hostPort=$(SANDBOX_HOST_PORT) --set metricsHostPort=$(SANDBOX_METRICS_HOST_PORT) $(addprefix -f ,$(KIND_NETWORKING)) > .tools/kind-config.yaml && $(KIND) create cluster --name $(SANDBOX_CLUSTER) --image $(KIND_NODE_IMAGE) --config .tools/kind-config.yaml --kubeconfig $(KUBECONFIG); }
+	$(KIND) export kubeconfig --name $(SANDBOX_CLUSTER) --kubeconfig $(KUBECONFIG)
+
+sandbox/up: sandbox/cluster ## Create the cluster and run Tilt with its UI
+	$(TILT) up $(TILT_ARGS)
+
+# Everything is printed (about 1000 lines): --log-source build is shorter (about 300) but drops the error
+# text of a failing local resource, and --log-level warn drops the output of a failing release.
+TILT_CI_FLAGS ?=
+# The whole chain: about 10 minutes before the e2e tests, then the short run (a few minutes) or the full one (up to 20).
+CI_TIMEOUT ?= $(if $(filter full,$(E2E_DEPTH)),50m,20m)
+
+sandbox/e2e: sandbox/cluster ## Create the cluster, bring it up without UI and run the e2e tests (E2E_DEPTH)
+	$(TILT) ci --timeout $(CI_TIMEOUT) $(TILT_CI_FLAGS) $(TILT_ARGS)
+
+# Paths whose change needs a sandbox end-to-end run. The plan job of sandbox-e2e.yaml asks with BASE=<commit>;
+# a developer: make sandbox/e2e-changed BASE=origin/main. Prints true or false. An unusable BASE prints true, so the
+# run is never skipped by mistake. The list names what the sandbox builds and runs (the server image, the e2e tests,
+# the tool installer), not every Go module, so it stays explicit.
+E2E_PATHS := dev/sandbox test/mock-services test/e2e dev/tools/sandbox-tools Makefile make go.work \
+	.github/actions/sandbox-tools .github/actions/sandbox-diagnostics .github/workflows/sandbox-e2e.yaml
+sandbox/e2e-changed: ## Print whether the change since BASE needs a sandbox end-to-end run
+	@git diff --quiet $(BASE) HEAD -- $(E2E_PATHS) && echo false || echo true
+
+# The node-level tests restore the cluster themselves; this repairs it after a killed run.
+sandbox/restore: tools/install ## Uncordon the workers after a killed node-level run
+	$(KUBECTL) --context $(CONTEXT) uncordon -l sandbox.unique.test/pool
+	$(KUBECTL) --context $(CONTEXT) wait --for=condition=Available deployment --all --all-namespaces --timeout=5m
+
+# Reuses a running forwarder, also the one a running Tilt owns, when it publishes the requested ports; bound to
+# 127.0.0.1 like the kind port mappings.
+FWD_PORTS := 127.0.0.1:$(FORWARDER_HTTP_PORT) 127.0.0.1:$(FORWARDER_HTTPS_PORT)
+sandbox/forwarder/up: ## Start the cilium-l2 forwarder unless one with the same ports runs
+	@if [ "$$(docker inspect -f '{{.State.Running}}' gateway-sandbox-fwd 2>/dev/null)" = true ]; then got="$$(docker port gateway-sandbox-fwd 8080/tcp) $$(docker port gateway-sandbox-fwd 8443/tcp)"; test "$$got" = "$(FWD_PORTS)" || { echo "gateway-sandbox-fwd publishes $$got, not $(FWD_PORTS): run make sandbox/forwarder/down (or stop the Tilt that runs it) or use its ports"; exit 1; }; else $(MAKE) --no-print-directory sandbox/forwarder/down sandbox/forwarder/run; fi
+
+sandbox/forwarder/run: ## Run a new forwarder container
+	docker run -d --name gateway-sandbox-fwd --network $(DOCKER_NETWORK) --restart unless-stopped -p 127.0.0.1:$(FORWARDER_HTTP_PORT):8080 -p 127.0.0.1:$(FORWARDER_HTTPS_PORT):8443 -v $(CURDIR)/dev/sandbox/forwarder/envoy.yaml:/etc/envoy/envoy.yaml:ro $(FORWARDER_IMAGE) -c /etc/envoy/envoy.yaml --concurrency 1
+
+sandbox/forwarder/down: ## Remove the forwarder container
+	-docker rm --force gateway-sandbox-fwd
+
+sandbox/down: tools/install ## Delete the cluster, the Docker network and the forwarder
+	-$(TILT) down --file $(TILTFILE) --context $(CONTEXT) $(TILT_FLAGS)
+	$(MAKE) sandbox/forwarder/down
+	$(KIND) delete cluster --name $(SANDBOX_CLUSTER) --kubeconfig $(KUBECONFIG)
+	-docker network rm $(DOCKER_NETWORK)
+	@rm -f .tools/kind-config.yaml
+
+# The tools without a pin are checked first (make tools/install needs go); then the pinned ones are installed and
+# reported.
+sandbox/doctor: ## Check the required tools and show the pinned versions
+	@missing=; for t in docker python3 go curl git shasum; do command -v $$t >/dev/null 2>&1 || missing="$$missing $$t"; done; test -z "$$missing" || { echo "missing tools:$$missing"; exit 1; }
+	@$(MAKE) --no-print-directory tools/install
+	@for t in kind tilt helm kubectl; do test "$$(command -v $$t)" = "$(CURDIR)/.tools/bin/$$t" || { echo "$$t does not resolve to .tools/bin"; exit 1; }; done
+	@echo "pinned tools in .tools/bin:"; kind version; tilt version; helm version --short; kubectl version --client
+	@test -z "$(L2_FORWARDER)" || { busy=; for p in $(FORWARDER_HTTP_PORT) $(FORWARDER_HTTPS_PORT); do if [ -z "$$(docker ps -q --filter name=^gateway-sandbox-fwd$$ --filter publish=$$p)" ]; then curl -s -o /dev/null --max-time 2 http://127.0.0.1:$$p; [ $$? -eq 7 ] || busy="$$busy $$p"; fi; done; test -z "$$busy" || { echo "cilium-l2 mode: host port(s)$$busy in use; export FORWARDER_HTTP_PORT=19480 FORWARDER_HTTPS_PORT=19443"; exit 1; }; }
+	@echo "doctor: all tools found"

@@ -2,7 +2,7 @@
 # through system/sandbox-gateway. Everything attaches to that Gateway, so the stage never depends on the gateway choice.
 #
 #   mock-services  image built from test/mock-services/ and loaded into kind by Tilt
-#   zitadel, node-app-repository, redis-replication-master   test doubles on the Service names the plugins call (doubles.yaml)
+#   zitadel, node-app-repository, redis-replication-master   mock services on the Service names the plugins call (mock-services.yaml)
 #   sandbox-echo, sandbox-echo-v2, sandbox-stream            releases of the real backend-service chart
 #   sandbox-web                                              release of the real web-app chart
 #   apps-ready      every route the suite depends on answers through the gateway
@@ -76,10 +76,10 @@ def setup(ctx, deps):
     # Relative to dev/sandbox/ like module_dir: setup() runs from the sandbox Tiltfile.
     docker_build('mock-services', '../../test/mock-services', dockerfile='../../test/mock-services/Dockerfile')
 
-    # Test doubles and the identity provider route.
-    doubles = decode_yaml_stream(str(read_file(d + '/doubles.yaml')).replace('SANDBOX_DOMAIN', domain))
+    # Mock services and the identity provider route.
+    mock_services = decode_yaml_stream(str(read_file(d + '/mock-services.yaml')).replace('SANDBOX_DOMAIN', domain))
     idp_route = decode_yaml_stream(str(read_file(d + '/idp-route.yaml')).replace('SANDBOX_DOMAIN', domain))
-    k8s_yaml(encode_yaml_stream(doubles + idp_route))
+    k8s_yaml(encode_yaml_stream(mock_services + idp_route))
     k8s_resource('zitadel', objects=['zitadel:httproute:system'], resource_deps=deps, pod_readiness='wait', labels=['apps'])
     k8s_resource('node-app-repository', objects=['node-app-repository:poddisruptionbudget:apps'], resource_deps=deps,
                  pod_readiness='wait', labels=['apps'])

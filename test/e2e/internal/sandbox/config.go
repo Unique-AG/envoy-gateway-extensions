@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// Ingress modes as named by SUITE_INGRESS_MODE.
+// Ingress modes as named by E2E_INGRESS_MODE.
 const (
 	ModeNodePort  = "nodeport"
 	ModeCiliumL2  = "cilium-l2"
@@ -27,7 +27,7 @@ var AllowedKnownFindings = []string{"T-05", "T-10", "T-15", "T-17", "T-22", "T-2
 
 // ErrNoDomain is the single fail-fast message when the suite has no target.
 var ErrNoDomain = errors.New("GATEWAY_DOMAIN is not set: export the gateway's base domain " +
-	"(the kind sandbox uses 127.0.0.1.nip.io; make test sets it from dev/sandbox/settings.env)")
+	"(the kind sandbox uses 127.0.0.1.nip.io; make test/e2e sets it from dev/sandbox/settings.env)")
 
 // Hosts are the virtual hosts the suite talks to.
 type Hosts struct {
@@ -75,11 +75,11 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		},
 		Addr:         strings.TrimSpace(getenv("GATEWAY_ADDR")),
 		FallbackAddr: strings.TrimSpace(getenv("GATEWAY_FALLBACK_ADDR")),
-		IngressMode:  or(getenv("SUITE_INGRESS_MODE"), ModeNodePort),
+		IngressMode:  or(getenv("E2E_INGRESS_MODE"), ModeNodePort),
 		CASecret:     strings.TrimSpace(getenv("GATEWAY_CA_SECRET")),
 		CAFile:       strings.TrimSpace(getenv("GATEWAY_CA_FILE")),
 		MetricsURL:   strings.TrimSpace(getenv("GATEWAY_METRICS_URL")),
-		KubeContext:  strings.TrimSpace(getenv("SUITE_KUBE_CONTEXT")),
+		KubeContext:  strings.TrimSpace(getenv("E2E_KUBE_CONTEXT")),
 		Workload:     strings.TrimSpace(getenv("GATEWAY_WORKLOAD")),
 		PodSelector:  strings.TrimSpace(getenv("GATEWAY_POD_SELECTOR")),
 		ReadyTimeout: defaultReady,
@@ -101,7 +101,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		}
 	}
 	if cfg.IngressMode != ModeNodePort && cfg.IngressMode != ModeCiliumL2 {
-		errs = append(errs, fmt.Errorf("SUITE_INGRESS_MODE=%q: want %s or %s", cfg.IngressMode, ModeNodePort, ModeCiliumL2))
+		errs = append(errs, fmt.Errorf("E2E_INGRESS_MODE=%q: want %s or %s", cfg.IngressMode, ModeNodePort, ModeCiliumL2))
 	}
 	if cfg.CASecret != "" {
 		if _, _, err := SplitNamespaced(cfg.CASecret); err != nil {
@@ -109,7 +109,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		}
 		// The API returns a Secret whole (no per-key read), so a real CA's private key would be read too.
 		if !strings.HasPrefix(cfg.KubeContext, "kind-") {
-			errs = append(errs, fmt.Errorf("GATEWAY_CA_SECRET needs a kind SUITE_KUBE_CONTEXT, got %q: "+
+			errs = append(errs, fmt.Errorf("GATEWAY_CA_SECRET needs a kind E2E_KUBE_CONTEXT, got %q: "+
 				"reading a Secret returns every key, so use GATEWAY_CA_FILE outside the kind sandbox", cfg.KubeContext))
 		}
 	}
@@ -118,26 +118,26 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 			errs = append(errs, fmt.Errorf("GATEWAY_WORKLOAD: %w", err))
 		}
 	}
-	if d := strings.TrimSpace(getenv("SUITE_READY_TIMEOUT")); d != "" {
+	if d := strings.TrimSpace(getenv("E2E_READY_TIMEOUT")); d != "" {
 		timeout, err := parseSeconds(d)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("SUITE_READY_TIMEOUT=%q: %w", d, err))
+			errs = append(errs, fmt.Errorf("E2E_READY_TIMEOUT=%q: %w", d, err))
 		}
 		cfg.ReadyTimeout = timeout
 	}
-	known, err := ParseKnownFindings(getenv("SUITE_KNOWN_FINDINGS"))
+	known, err := ParseKnownFindings(getenv("E2E_KNOWN_FINDINGS"))
 	if err != nil {
 		errs = append(errs, err)
 	}
 	cfg.KnownFindings = known
-	cfg.Capabilities = parseList(getenv("SUITE_CAPABILITIES"))
+	cfg.Capabilities = parseList(getenv("E2E_CAPABILITIES"))
 	if len(errs) > 0 {
 		return Config{}, errors.Join(errs...)
 	}
 	return cfg, nil
 }
 
-// ParseKnownFindings reads SUITE_KNOWN_FINDINGS and rejects IDs outside AllowedKnownFindings.
+// ParseKnownFindings reads E2E_KNOWN_FINDINGS and rejects IDs outside AllowedKnownFindings.
 func ParseKnownFindings(value string) (map[string]bool, error) {
 	ids := parseList(value)
 	var bad []string
@@ -148,13 +148,13 @@ func ParseKnownFindings(value string) (map[string]bool, error) {
 	}
 	if len(bad) > 0 {
 		slices.Sort(bad)
-		return nil, fmt.Errorf("SUITE_KNOWN_FINDINGS lists %s: only %s may be listed",
+		return nil, fmt.Errorf("E2E_KNOWN_FINDINGS lists %s: only %s may be listed",
 			strings.Join(bad, ", "), strings.Join(AllowedKnownFindings, ", "))
 	}
 	return ids, nil
 }
 
-// HasCapability reports whether SUITE_CAPABILITIES names the capability.
+// HasCapability reports whether E2E_CAPABILITIES names the capability.
 func (c Config) HasCapability(name string) bool { return c.Capabilities[name] }
 
 // URL builds https://<host>[:port]<path> for the configured gateway port.

@@ -1,4 +1,4 @@
-# make secret-scan: gitleaks with its default rules over the working tree. Every allowlist entry names what it
+# make policy/secrets: gitleaks with its default rules over the working tree. Every allowlist entry names what it
 # exempts and why; add one only for a value that is provably not a credential.
 [extend]
 useDefault = true

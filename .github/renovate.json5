@@ -21,9 +21,9 @@
   enabledManagers: ["gomod", "github-actions", "dockerfile", "custom.regex"],
   customManagers: [
     {
-      description: "Pins annotated with a renovate comment in settings.env and tools.env (KEY=value) and the Makefile (KEY := value)",
+      description: "Pins annotated with a renovate comment in settings.env and tools.env (KEY=value) and the Makefile and make/*.mk (KEY := value)",
       customType: "regex",
-      managerFilePatterns: ["/^dev/sandbox/settings\\.env$/", "/^dev/sandbox/tools\\.env$/", "/^Makefile$/"],
+      managerFilePatterns: ["/^dev/sandbox/settings\\.env$/", "/^dev/sandbox/tools\\.env$/", "/^Makefile$/", "/^make/[^/]+\\.mk$/"],
       matchStrings: [
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: registryUrl=(?<registryUrl>\\S+))?\\n[A-Z0-9_]+ ?:?= ?(?:[^:\\s]+:)?(?<currentValue>[^@\\s:]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?",
       ],
@@ -31,7 +31,7 @@
     {
       description: "Commits of a tracked branch (git-refs): the comment names the branch, the line holds the commit",
       customType: "regex",
-      managerFilePatterns: ["/^dev/sandbox/settings\\.env$/", "/^Makefile$/"],
+      managerFilePatterns: ["/^dev/sandbox/settings\\.env$/", "/^Makefile$/", "/^make/[^/]+\\.mk$/"],
       matchStrings: [
         "# renovate: datasource=(?<datasource>git-refs) depName=(?<depName>\\S+) currentValue=(?<currentValue>\\S+)\\n[A-Z0-9_]+ ?:?= ?(?<currentDigest>[a-f0-9]{40})",
       ],
@@ -56,7 +56,7 @@
       versioningTemplate: "go-mod-directive",
     },
     {
-      description: "Images pinned as name:tag@digest in the sandbox manifests (image: lines) and the suite's Go code (ProbeImage)",
+      description: "Images pinned as name:tag@digest in the sandbox manifests (image: lines) and the Go code of the e2e tests (ProbeImage)",
       customType: "regex",
       managerFilePatterns: ["/^dev/sandbox/.+\\.ya?ml$/", "/^test/e2e/.+\\.go$/"],
       matchStrings: [
@@ -134,14 +134,14 @@
       groupName: "go tools",
     },
     {
-      description: "Group the CLI tools that make tools installs (kind, Tilt, Helm, kubectl)",
+      description: "Group the CLI tools that make tools/install installs (kind, Tilt, Helm, kubectl)",
       matchFileNames: ["dev/sandbox/tools.env"],
       matchDepNames: ["kubernetes-sigs/kind", "tilt-dev/tilt", "helm/helm", "kubernetes/kubernetes"],
       groupName: "sandbox cli tools",
     },
     {
-      description: "Group the image and static check tools pinned in the Makefile",
-      matchFileNames: ["Makefile"],
+      description: "Group the image and static check tools pinned in make/*.mk",
+      matchFileNames: ["Makefile", "make/*.mk"],
       groupName: "static check tools",
     },
     {

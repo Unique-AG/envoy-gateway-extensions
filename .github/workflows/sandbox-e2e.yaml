@@ -86,7 +86,7 @@ jobs:
         if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
         env:
           BASE: ${{ github.event.merge_group.base_sha || 'HEAD^1' }}
-        run: echo "relevant=$(make -s --no-print-directory e2e-changed BASE="$BASE")" >> "$GITHUB_OUTPUT"
+        run: echo "relevant=$(make -s --no-print-directory sandbox/e2e-changed BASE="$BASE")" >> "$GITHUB_OUTPUT"
 
   # The setups axis picks the legs, the tests axis the suite of every leg. Leg names leave out the suite, so a label
   # change keeps the same check names, and contain no commas (the ignored input of gatekeeper is a comma list).
@@ -133,21 +133,21 @@ jobs:
         run: sudo sysctl -w fs.inotify.max_user_watches=524288 fs.inotify.max_user_instances=512
 
       - name: Check tools
-        run: make doctor
+        run: make sandbox/doctor
 
       - name: Create cluster
-        run: make cluster
+        run: make sandbox/cluster
 
       # The suite runs once, in the next step, with its own log; Tilt runs the chain up to apps-ready.
       - name: Install the sandbox (tilt ci)
         run: |
           mkdir -p .tools/ci
-          make ci SUITE=off 2>&1 | tee .tools/ci/tilt.log
+          make sandbox/e2e E2E_DEPTH=off 2>&1 | tee .tools/ci/tilt.log
 
       # Short: everything except the node-level tests. Full: also the node-level tests, on their own and last. The
       # suite itself skips what a topology cannot run (node-level tests need 2 workers and 2 gateway replicas).
       - name: Suite
-        run: make test 2>&1 | tee .tools/ci/suite.log
+        run: make test/e2e 2>&1 | tee .tools/ci/e2e.log
 
       - name: Collect diagnostics
         if: ${{ failure() }}
@@ -164,7 +164,7 @@ jobs:
 
       - name: Delete the sandbox
         if: ${{ always() }}
-        run: make down
+        run: make sandbox/down
 
   # The only e2e check a ruleset requires: its name is stable while the legs change with the setups axis. It never
   # sits behind a condition, because a job skipped by a condition reports success.

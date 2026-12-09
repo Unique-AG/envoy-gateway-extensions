@@ -1,29 +1,29 @@
 # Sandbox architecture
 
-The sandbox is a local kind cluster that runs a gateway together with the test doubles it needs, and a black-box suite
+The sandbox is a local kind cluster that runs a gateway together with the mock services it needs, and a black-box suite
 that sends real requests through it. It answers one question: does a gateway still do what the production one does? The
 Kong module reproduces today's behaviour; a module for Envoy Gateway has to match it. This page explains how the parts
 fit; the component READMEs hold the details and are linked where a topic ends.
 
 ```mermaid
 flowchart LR
-    dev([Developer or CI]) -->|make cluster| cluster
-    dev -->|make up or make ci| tilt[Tilt]
-    dev -->|make test| gotest[go test]
+    dev([Developer or CI]) -->|make sandbox/cluster| cluster
+    dev -->|make sandbox/up or make sandbox/e2e| tilt[Tilt]
+    dev -->|make test/e2e| gotest[go test]
     tilt -->|helm upgrade --install| cluster
-    tilt --> suite[Suite stage]
-    suite --> gw
+    tilt --> e2e[E2E stage]
+    e2e --> gw
     gotest --> gw
     subgraph cluster [kind cluster on its own Docker network]
         cni[CNI module] --> gw[Gateway module]
-        gw --> apps[Test doubles and apps]
+        gw --> apps[Mock services and apps]
     end
 ```
 
 ## Why kind and Tilt
 
-`make cluster` only creates the Docker network and the kind cluster. Everything inside it is a Tilt resource, mostly a
-real `helm upgrade --install --wait` release, so a stage starts only after the previous one is ready. A green `make ci`
+`make sandbox/cluster` only creates the Docker network and the kind cluster. Everything inside it is a Tilt resource, mostly a
+real `helm upgrade --install --wait` release, so a stage starts only after the previous one is ready. A green `make sandbox/e2e`
 therefore means the whole chain works, not just that manifests were applied. The reasoning is in
 [decision 0002](../decisions/0002-sandbox-on-kind-and-tilt-with-modules.md).
 
@@ -38,8 +38,8 @@ flowchart LR
 
 `dev/sandbox/Tiltfile` reads `dev/sandbox/settings.env`, refuses any kube context but the sandbox's own and runs the
 stages in this order. The first stage is the CNI module and the stage after the certificates is the gateway module; the apps and
-the suite come last. Both Makefile and `Tiltfile` take their settings from the same file, so `make test` computes the
-same suite environment as the Tilt suite stage.
+the e2e stage come last. Both make and `Tiltfile` take their settings from the same file, so `make test/e2e` computes the
+same e2e environment as the Tilt e2e stage.
 
 ## Modules
 
@@ -87,11 +87,11 @@ Two kinds of test run against the sandbox:
 ### Known findings
 
 A gateway may not match the contract yet. Such a gap is recorded as a known finding: the module lists the test ID in
-`SUITE_KNOWN_FINDINGS` in its `suite.env`, with a reason, and the test skips with the first finding it recorded. Only a
+`E2E_KNOWN_FINDINGS` in its `suite.env`, with a reason, and the test skips with the first finding it recorded. Only a
 documented insecure outcome may be a finding. A listed test that passes fails the run, so the list cannot go stale. The
 rules are in [Known findings](../../test/e2e/README.md#known-findings).
 
-## Test doubles
+## Mock services
 
 `test/mock-services/` builds one binary, `mock-services`, with three roles that stand in for what the gateway talks to:
 `backend` (an echo service with the endpoints the tests need), `idp` (an identity provider that signs tokens and
@@ -113,8 +113,8 @@ A gateway module has the same obligations whatever it installs. The Kong module 
 | Service per mode | `nodeport`: NodePort 30443, policy `Cluster`; `cilium-l2`: `LoadBalancer` on `ctx['lb_ip']`, policy `Local` | the same result |
 | Replicas | `gateway_replicas` pods, one per worker | the same |
 | Listener Secrets | issued by `dev/sandbox/certs/` in `system` | the same; another Secret name means another Certificate there |
-| Behaviour under test | implemented by the `kong-plugins` chart against the test doubles | implemented with Envoy Gateway's resources and this repository's external authorization service |
-| `suite.env` | `SUITE_KNOWN_FINDINGS`, `SUITE_CAPABILITIES`, `GATEWAY_WORKLOAD`, `GATEWAY_POD_SELECTOR`, `GATEWAY_METRICS_PATH` | the same keys, with its own gaps listed and explained |
+| Behaviour under test | implemented by the `kong-plugins` chart against the mock services | implemented with Envoy Gateway's resources and this repository's external authorization service |
+| `suite.env` | `E2E_KNOWN_FINDINGS`, `E2E_CAPABILITIES`, `GATEWAY_WORKLOAD`, `GATEWAY_POD_SELECTOR`, `GATEWAY_METRICS_PATH` | the same keys, with its own gaps listed and explained |
 | `README.md` | module resources, deviations from a production setup, known gaps | the same |
 
 Which behaviour belongs to the external authorization service and which to Envoy Gateway's own features is not settled

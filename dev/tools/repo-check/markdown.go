@@ -178,7 +178,7 @@ func makeTargets(code string) []string {
 	return targets
 }
 
-// makefileTargets reads the explicit targets, the .PHONY names and the pattern rules of a Makefile.
+// makefileTargets holds the explicit targets, the .PHONY names and the pattern rules of the Makefile and make/*.mk.
 type makefileTargets struct {
 	names    map[string]bool
 	patterns []*regexp.Regexp
@@ -222,17 +222,18 @@ func (t makefileTargets) has(target string) bool {
 	return false
 }
 
-// checkReferences is R1: every make target named in code is a Makefile target, every repository path in inline code
-// exists, and every relative link and anchor resolves.
+// checkReferences is R1: every make target named in code is a target of the Makefile or make/*.mk, every repository
+// path in inline code exists, and every relative link and anchor resolves.
 func checkReferences(r *repo) ([]finding, error) {
-	var targets makefileTargets
-	if r.file["Makefile"] {
-		data, err := r.read("Makefile")
+	var all []byte
+	for _, name := range r.makeFiles() {
+		data, err := r.read(name)
 		if err != nil {
 			return nil, err
 		}
-		targets = parseMakefile(data)
+		all = append(append(all, data...), '\n')
 	}
+	targets := parseMakefile(all)
 	docs := map[string]mdDoc{}
 	doc := func(name string) (mdDoc, error) {
 		if d, ok := docs[name]; ok {

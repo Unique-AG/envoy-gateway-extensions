@@ -9,6 +9,10 @@ restarts, pod kills and drains.
 The suite knows nothing gateway-specific. It needs only environment
 variables, so the same `go test` runs against the kind sandbox, AKS or QA.
 
+The module has two test levels: the unit tests of its helpers (`make test/unit`,
+no cluster) and the e2e tests themselves (`make sandbox/e2e` for the whole chain,
+`make test/e2e` against a running sandbox).
+
 ## Layout
 
 | Package | Tests | Request type |
@@ -26,14 +30,14 @@ variables, so the same `go test` runs against the kind sandbox, AKS or QA.
 | `internal/cluster` | | client-go topology and disruption actions for `nodelevel` |
 
 `internal/sandbox/contract.go` is the one place that names the sandbox routes,
-the identities and API keys of the test doubles and the JSON the dummy backend
+the identities and API keys of the mock services and the JSON the dummy backend
 (`test/mock-services/`) answers with. Change both sides together.
 
 ## Running
 
-In the sandbox, `make test` sets every variable from the gateway module's
+In the sandbox, `make test/e2e` sets every variable from the gateway module's
 `suite.env` and runs the full suite; Tilt runs it with `-short` for
-`SUITE=short` (the default) and in full for `SUITE=full`.
+`E2E_DEPTH=short` (the default) and in full for `E2E_DEPTH=full`.
 
 Standalone:
 
@@ -41,7 +45,7 @@ Standalone:
 cd test/e2e
 export GATEWAY_DOMAIN=127.0.0.1.nip.io GATEWAY_PORT=8443 \
   GATEWAY_FALLBACK_ADDR=127.0.0.1:8443 GATEWAY_CA_SECRET=cert-manager/sandbox-ca \
-  SUITE_KUBE_CONTEXT=kind-gateway-sandbox KUBECONFIG=$PWD/../../.tools/kubeconfig
+  E2E_KUBE_CONTEXT=kind-gateway-sandbox KUBECONFIG=$PWD/../../.tools/kubeconfig
 go test -short ./...                                    # quick run, long tests skipped
 go test -timeout 60m -skip '^TestT3[4-8]' ./...         # everything except node-level
 go test -timeout 60m -count=1 ./nodelevel/              # node-level last, on its own
@@ -51,14 +55,14 @@ The node-level tests restart, kill and drain gateway and backend pods, so run
 them after the other packages and never in parallel with them (`go test ./...`
 runs packages concurrently). The full suite took 7 minutes against Kong; a
 gateway that keeps T-10's idle WebSocket open makes it about 20, because T-10
-then waits 15.5 minutes. `make test` gives each `go test` 60 minutes and
-`make ci SUITE=full` the whole chain 50.
+then waits 15.5 minutes. `make test/e2e` gives each `go test` 60 minutes and
+`make sandbox/e2e E2E_DEPTH=full` the whole chain 50.
 
 `-short` skips the long tests T-10, T-16, T-17, T-18, T-36, T-37 and T-38.
 
 The unit tests of the helpers need no cluster: `go test ./internal/... ./kindconfig/`, or from the repository root
-`make unit GO_MODULES=test/e2e` (race detector, shuffled order, JUnit report in `.tools/reports/`) and
-`make cover GO_MODULES=test/e2e` (coverage of the same packages against its floor, both set in `module.mk`). The unit
+`make test/unit GO_MODULES=test/e2e` (race detector, shuffled order, JUnit report in `.tools/reports/`) and
+`make test/cover GO_MODULES=test/e2e` (coverage of the same packages against its floor, both set in `module.mk`). The unit
 tests run in parallel (`t.Parallel()`); the black-box tests stay serial, because they share one gateway, one identity
 provider and the node-level disruptions.
 
@@ -71,16 +75,18 @@ provider and the node-level disruptions.
 | `GATEWAY_PORT` | no | HTTPS port in the URLs, default 443 |
 | `GATEWAY_ADDR` | no | `host:port` dialled for every host |
 | `GATEWAY_FALLBACK_ADDR` | no | dialled when `gateway.<domain>` does not resolve |
-| `GATEWAY_CA_SECRET` | no | kind sandbox only: `namespace/name` of a Secret whose `ca.crt` key verifies the gateway. The Kubernetes API has no per-key read, so the read returns every key of the Secret (the dummy CA's `tls.key` too); only `ca.crt` is used. Refused unless `SUITE_KUBE_CONTEXT` starts with `kind-` |
+| `GATEWAY_CA_SECRET` | no | kind sandbox only: `namespace/name` of a Secret whose `ca.crt` key verifies the gateway. The Kubernetes API has no per-key read, so the read returns every key of the Secret (the dummy CA's `tls.key` too); only `ca.crt` is used. Refused unless `E2E_KUBE_CONTEXT` starts with `kind-` |
 | `GATEWAY_CA_FILE` | no | PEM file with the CA, for AKS, QA or any cluster other than the sandbox |
 | `GATEWAY_METRICS_URL` | no | Prometheus endpoint of the gateway for T-25 |
-| `SUITE_INGRESS_MODE` | no | `nodeport` (default) or `cilium-l2`, for the node-level skips |
-| `SUITE_KNOWN_FINDINGS` | no | test IDs of known gateway gaps (see below) |
-| `SUITE_CAPABILITIES` | no | for example `cilium-network-policy`, needed by T-26 |
-| `SUITE_KUBE_CONTEXT` | no | kube context for T-26, T-34 to T-38 and `GATEWAY_CA_SECRET` |
+| `E2E_INGRESS_MODE` | no | `nodeport` (default) or `cilium-l2`, for the node-level skips |
+| `E2E_KNOWN_FINDINGS` | no | test IDs of known gateway gaps (see below) |
+| `E2E_CAPABILITIES` | no | for example `cilium-network-policy`, needed by T-26 |
+| `E2E_KUBE_CONTEXT` | no | kube context for T-26, T-34 to T-38 and `GATEWAY_CA_SECRET` |
 | `GATEWAY_WORKLOAD` | no | `namespace/name` of the gateway Deployment (T-35 to T-38) |
 | `GATEWAY_POD_SELECTOR` | no | label selector of the gateway pods (T-34 to T-38) |
-| `SUITE_READY_TIMEOUT` | no | readiness wait and reconnect limit, default 90 s |
+| `E2E_READY_TIMEOUT` | no | readiness wait and reconnect limit, default 90 s |
+
+The `E2E_` variables were called `SUITE_` before; the old names are no longer read.
 
 Without `GATEWAY_CA_SECRET` or `GATEWAY_CA_FILE` the system roots verify the
 gateway. There is no option to skip TLS verification.
@@ -98,7 +104,7 @@ tested as with DNS.
 ### Readiness
 
 The suite polls `gateway.<domain>/sandbox-echo/probe` until it answers 200 or
-`SUITE_READY_TIMEOUT` passes. Gateways answer 503 for a few seconds after they
+`E2E_READY_TIMEOUT` passes. Gateways answer 503 for a few seconds after they
 report their Gateway as Programmed; the wait absorbs that.
 
 ## Known findings
@@ -106,7 +112,7 @@ report their Gateway as Programmed; the wait absorbs that.
 Every test runs its checks through a recorder. Only the checks of a documented
 insecure outcome record with `Findingf`; every other check, a transport error,
 an unexpected status and a panic record a plain failure. When
-`SUITE_KNOWN_FINDINGS` lists the test:
+`E2E_KNOWN_FINDINGS` lists the test:
 
 - a test with `Findingf` failures only is skipped with
   `known finding T-xx: <first one>`, so the gap stays visible in every run;
@@ -155,7 +161,7 @@ and the skip message names it.
 
 ## Node-level tests
 
-T-34 to T-38 need `SUITE_KUBE_CONTEXT`, `GATEWAY_WORKLOAD`,
+T-34 to T-38 need `E2E_KUBE_CONTEXT`, `GATEWAY_WORKLOAD`,
 `GATEWAY_POD_SELECTOR`, at least 2 workers and at least 2 Ready gateway
 replicas; otherwise each skips with
 `node-level: needs ≥ 2 workers and ≥ 2 gateway replicas, found N workers and M replicas (set WORKER_NODES and GATEWAY_REPLICAS)`.
@@ -164,7 +170,7 @@ replicas; otherwise each skips with
   mappings: it is never drained and the tests never delete a pod on it. The
   rolling restart of T-36 replaces every gateway pod, the one on worker 1 too.
 - T-36 to T-38 disrupt the cluster and fail at once unless it is the kind
-  sandbox: `SUITE_KUBE_CONTEXT` is `kind-<name>`, every node has the kind
+  sandbox: `E2E_KUBE_CONTEXT` is `kind-<name>`, every node has the kind
   provider ID `kind://<provider>/<name>/<node>` and exactly one node carries
   the worker 1 label.
 - Every disruptive test restores the cluster in `t.Cleanup`, also on failure,
@@ -173,7 +179,7 @@ replicas; otherwise each skips with
   rollout. A failed restore fails the test even when it is a known finding.
 - A binary killed outright (SIGKILL, the `go test -timeout` panic) cannot
   restore; the first node-level test of the next run uncordons every cordoned
-  worker and waits for every Deployment first, and `make restore` does the
+  worker and waits for every Deployment first, and `make sandbox/restore` does the
   same by hand.
 - T-34 and T-26 start short-lived probe pods (`busybox`, pinned by digest in
   `internal/cluster`) and delete them afterwards. T-26 sends the same request
@@ -184,7 +190,7 @@ replicas; otherwise each skips with
   (enough replicas and PodDisruptionBudgets that allow it), or the drain times
   out with the eviction error of the blocked pod.
 
-In `SUITE_INGRESS_MODE=cilium-l2` the LoadBalancer IP is served by the gateway
+In `E2E_INGRESS_MODE=cilium-l2` the LoadBalancer IP is served by the gateway
 pod on the L2 lease holder only (`externalTrafficPolicy: Local`):
 
 | Test | cilium-l2 behaviour |
@@ -197,9 +203,9 @@ pod on the L2 lease holder only (`externalTrafficPolicy: Local`):
 ## Against AKS or QA
 
 Set `GATEWAY_DOMAIN` to the environment's domain, `GATEWAY_CA_FILE` only when
-the certificates are not publicly trusted, and leave `SUITE_KUBE_CONTEXT`
+the certificates are not publicly trusted, and leave `E2E_KUBE_CONTEXT`
 unset there. T-36 to T-38 refuse any cluster other than the kind sandbox, and
 `GATEWAY_CA_SECRET` refuses any context other than a kind one. The tests that mint tokens and API
-keys rely on the sandbox test doubles (`id.<domain>/sandbox/token` and the
+keys rely on the sandbox mock services (`id.<domain>/sandbox/token` and the
 fixture keys); an environment without them fails those tests at the token
 request with that path in the message.

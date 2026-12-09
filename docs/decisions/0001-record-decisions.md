@@ -20,5 +20,5 @@ in the format described in [the convention](README.md#convention).
 
 - The reason for a choice is found where the code is, and a pull request that reverses it must say so in a new record.
 - Contributors write a page for such a decision; most changes need none.
-- `make repo-check` keeps the numbering and the sections in order, so the records stay uniform without a reviewer
+- `make policy/repo` keeps the numbering and the sections in order, so the records stay uniform without a reviewer
   counting.

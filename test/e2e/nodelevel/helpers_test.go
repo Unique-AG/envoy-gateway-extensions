@@ -41,7 +41,7 @@ func TestMain(m *testing.M) {
 		pendingRestores.Lock()
 		for _, restore := range pendingRestores.fns {
 			if err := restore(); err != nil {
-				fmt.Fprintf(os.Stderr, "nodelevel: restore failed, run make restore: %v\n", err)
+				fmt.Fprintf(os.Stderr, "nodelevel: restore failed, run make sandbox/restore: %v\n", err)
 			}
 		}
 		os.Exit(1)
@@ -87,7 +87,7 @@ func setup(env *sandbox.Env, r *sandbox.Recorder, disruptive bool) nodeEnv {
 			r.Logf("uncordoned %v, left cordoned by an earlier run", uncordoned)
 		}
 		if err != nil {
-			repair.err = fmt.Errorf("repairing the cluster left by an earlier run (make restore): %w", err)
+			repair.err = fmt.Errorf("repairing the cluster left by an earlier run (make sandbox/restore): %w", err)
 			return
 		}
 		restarted, err := cluster.Rebalance(r.Context(), cs, backends, restoreTimeout)

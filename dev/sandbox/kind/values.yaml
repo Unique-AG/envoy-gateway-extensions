@@ -1,4 +1,4 @@
-# Set by the Makefile from dev/sandbox/settings.env; defaults only keep helm template usable on its own.
+# Set by make sandbox/cluster from dev/sandbox/settings.env; defaults only keep helm template usable on its own.
 clusterName: gateway-sandbox
 cni: cilium
 workers: 2

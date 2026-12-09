@@ -8,23 +8,23 @@ The repository contains extensions for Envoy Gateway. The first extension is an 
 
 Run `make check` before you push: it runs every check that needs no cluster, the ones CI runs on a pull request. Individual checks:
 
-- Go code: `make lint vet unit cover vuln tidy-check`. `make lint-fix` applies the formatters.
+- Go code: `make go/lint go/vet test/unit test/cover go/vuln go/tidy-check`. `make go/lint-fix` applies the formatters.
 - Sandbox, charts, manifests or workflows: `make static`.
-- Markdown, secrets, editor settings and the Claude Code files: `make repo-check secret-scan editorconfig-check markdown-lint`.
-- Whether a change starts the end-to-end run: `make e2e-changed BASE=origin/main`.
+- Markdown, secrets, editor settings and the Claude Code files: `make policy/repo policy/secrets policy/editorconfig policy/markdown`.
+- Whether a change starts the end-to-end run: `make sandbox/e2e-changed BASE=origin/main`.
 
-A new Go module needs no change to a shared file. Create a directory with its `go.mod`, at most three levels deep (`services/<name>/`, `test/<name>/`, `dev/<name>/`), and add it to `go.work` unless it must stay outside the workspace, as `dev/tools/` does; when it needs more than the defaults, add a `module.mk` copied from [test/mock-services/module.mk](./test/mock-services/module.mk). Then run its checks in exactly one workflow: a module that belongs to a service gets a `Go (<name>)` job with the action `.github/actions/go-module` in that service's workflow (as `test/mock-services` in `mock-services.yaml`); any other module gets a copy of `.github/workflows/go-tools.yaml` with name `Go · <name>`, file `go-<name>.yaml` (`<name>` is the last segment of the module path), its own paths and `module: <module path>`. `make repo-check` fails while a module has no workflow, has two, or a workflow names a module that does not exist.
+A new Go module needs no change to a shared file. Create a directory with its `go.mod`, at most three levels deep (`services/<name>/`, `test/<name>/`, `dev/<name>/`), and add it to `go.work` unless it must stay outside the workspace, as `dev/tools/` does; when it needs more than the defaults, add a `module.mk` copied from [test/mock-services/module.mk](./test/mock-services/module.mk). Then run its checks in exactly one workflow: a module that belongs to a service gets a `Go (<name>)` job with the action `.github/actions/go-module` in that service's workflow (as `test/mock-services` in `mock-services.yaml`); any other module gets a copy of `.github/workflows/go-tools.yaml` with name `Go · <name>`, file `go-<name>.yaml` (`<name>` is the last segment of the module path), its own paths and `module: <module path>`. `make policy/repo` fails while a module has no workflow, has two, or a workflow names a module that does not exist.
 
 Do not lower a coverage floor or add a linter exclusion without a reason. A linter exclusion carries its reason in a comment next to it (`.golangci.yml`, `.kube-linter.yaml` annotations, `.yamllint.yaml`, `.gitleaks.toml`, `.markdownlint-cli2.yaml`).
 
-Change the documentation in the same pull request as the behaviour it describes. `make repo-check` fails on a make target, path, link or anchor in any Markdown file that no longer exists, and on a stale [pins reference](./docs/reference/pins.md): run `make docs` after you change a pin. The documentation is indexed in [docs/README.md](./docs/README.md). A choice that is costly to reverse gets a [decision record](./docs/decisions/README.md).
+Change the documentation in the same pull request as the behaviour it describes. `make policy/repo` fails on a make target, path, link or anchor in any Markdown file that no longer exists, and on a stale [pins reference](./docs/reference/pins.md): run `make policy/pins` after you change a pin. The documentation is indexed in [docs/README.md](./docs/README.md). A choice that is costly to reverse gets a [decision record](./docs/decisions/README.md).
 
 ### Running the sandbox
 
-The sandbox needs Docker, `python3`, `go`, `curl`, `git` and `shasum`; `make doctor` names a missing tool and installs the pinned `kind`, `tilt`, `helm` and `kubectl` into `.tools/bin`. A change to the sandbox, a module, the test doubles or the suite needs a run of the sandbox:
+The sandbox needs Docker, `python3`, `go`, `curl`, `git` and `shasum`; `make sandbox/doctor` names a missing tool and installs the pinned `kind`, `tilt`, `helm` and `kubectl` into `.tools/bin`. A change to the sandbox, a module, the mock services or the suite needs a run of the sandbox:
 
-- `make cluster` creates the cluster, `make ci` installs everything and runs the short suite, `make test` runs the full suite against the running sandbox, and `make down` deletes everything.
-- `make up` opens the Tilt UI instead of running the chain once.
+- `make sandbox/cluster` creates the cluster, `make sandbox/e2e` installs everything and runs the short suite, `make test/e2e` runs the full suite against the running sandbox, and `make sandbox/down` deletes everything.
+- `make sandbox/up` opens the Tilt UI instead of running the chain once.
 - The module contract, the settings and the ingress modes are in [dev/sandbox/README.md](./dev/sandbox/README.md); how the parts fit together is in the [sandbox architecture](./docs/concepts/sandbox-architecture.md).
 
 ### What CI checks
@@ -51,7 +51,7 @@ The `Gatekeeper` workflow validates the title.
 
 ### End-to-end runs and labels
 
-A pull request that touches the sandbox, the mock services, the suite, the `Makefile` or the end-to-end workflow gets one
+A pull request that touches the sandbox, the mock services, the suite, the `Makefile`, `make/` or the end-to-end workflow gets one
 short end-to-end run (`nodeport`, 2 workers). Two labels, set by anyone with triage or write access, ask for more, each on
 its own axis:
 
@@ -62,7 +62,7 @@ its own axis:
 
 Use `e2e/tests-full` for a change to the tests or to what they exercise, and `e2e/setups-all` for a change to a topology or
 to the Cilium setup. Set both labels for the full run, the one the merge queue does: the full suite on all four setups.
-Locally, `make test` runs the full suite against the running sandbox, and `INGRESS_MODE` and `WORKER_NODES` select the setup
+Locally, `make test/e2e` runs the full suite against the running sandbox, and `INGRESS_MODE` and `WORKER_NODES` select the setup
 (see [variables and precedence](./dev/sandbox/README.md#variables-and-precedence)). The labels stay on the pull request, so every push runs what they ask for; remove them to go back to the
 short run. The merge queue always runs both axes on the combined commit before a pull request merges, so a pull request can
 be reviewed and queued after the short run. A run that fails in the queue removes the pull request from it; check the
@@ -83,13 +83,13 @@ Example: `uses: actions/checkout@<sha> # v7.0.1`
 
 The `GitHub · Policies · Verify · Pinned Actions` workflow enforces this requirement.
 
-Set the top-level `permissions` to `contents: read` or less and grant more only to the job that needs it. Set `persist-credentials: false` on every checkout. Trigger on `pull_request` (and `merge_group` for the checks of the merge queue), never on `pull_request_target`. The end-to-end workflow must not read any secret: a merge group runs in the context of the base repository. Give every job a `timeout-minutes`. `actionlint` checks the workflows (`make workflow-lint`).
+Set the top-level `permissions` to `contents: read` or less and grant more only to the job that needs it. Set `persist-credentials: false` on every checkout. Trigger on `pull_request` (and `merge_group` for the checks of the merge queue), never on `pull_request_target`. The end-to-end workflow must not read any secret: a merge group runs in the context of the base repository. Give every job a `timeout-minutes`. `actionlint` checks the workflows (`make static/workflows`).
 
 ## Repository settings
 
 For maintainers with admin access. The merge queue, the required checks and the review rules are repository settings, not files:
 
-- Secret scanning with push protection is on. `make secret-scan` runs gitleaks over the working tree, so a secret is caught before a push as well.
+- Secret scanning with push protection is on. `make policy/secrets` runs gitleaks over the working tree, so a secret is caught before a push as well.
 - Labels `e2e/tests-full` (colour `d93f0b`, description "Sandbox e2e: run the full suite, including the node-level disruption tests") and `e2e/setups-all` (colour `1d76db`, description "Sandbox e2e: run every setup (nodeport and cilium-l2, 1 and 2 workers)").
 - In the ruleset of `main`: require a pull request with a review from a code owner (`.github/CODEOWNERS`).
 - In the same ruleset: turn on "Require merge queue" with merge method squash, build concurrency 2, group size 1 to 5, "Only merge non-failing pull requests", a minimum of 1 pull request and a status check timeout of 90 minutes.
@@ -98,7 +98,7 @@ For maintainers with admin access. The merge queue, the required checks and the 
 
 ## Claude Code
 
-Claude Code reads [CLAUDE.md](./CLAUDE.md) at the start of a session and the files of `.claude/rules/` only when it reads or edits a matching file. `.claude/settings.json` is the one shared setting: it denies a few destructive commands (Docker prune, deleting all kind clusters, a forced push). `make repo-check` keeps these files short and their shape fixed; the reasoning is in [decision 0003](./docs/decisions/0003-claude-code-instructions-over-enforced-checks.md).
+Claude Code reads [CLAUDE.md](./CLAUDE.md) at the start of a session and the files of `.claude/rules/` only when it reads or edits a matching file. `.claude/settings.json` is the one shared setting: it denies a few destructive commands (Docker prune, deleting all kind clusters, a forced push). `make policy/repo` keeps these files short and their shape fixed; the reasoning is in [decision 0003](./docs/decisions/0003-claude-code-instructions-over-enforced-checks.md).
 
 Keep personal files local: `CLAUDE.local.md` and `settings.local.json` in `.claude/` are git-ignored, and your own permissions and preferences belong there. A rule that a tool can check belongs in a make target and CI, not in these files.
 
