@@ -8,8 +8,51 @@ import (
 	"testing"
 )
 
-const goToolsWorkflow = "name: \"Go · tools\"\non:\n  pull_request:\njobs:\n  go:\n    steps:\n" +
+const goToolsWorkflow = "name: \"Go · tools\"\non:\n  pull_request:\n  merge_group:\npermissions:\n  contents: read\n" +
+	"jobs:\n  go:\n    timeout-minutes: 10\n    steps:\n" +
+	"      - uses: actions/checkout@0000000000000000000000000000000000000000\n        with:\n          persist-credentials: false\n" +
 	"      - uses: ./.github/actions/go-module\n        with:\n          module: dev/tools\n"
+
+// e2eWorkflowYAML has a plain job and a matrix job whose name and legs come from JSON literals, as sandbox-e2e.yaml.
+const e2eWorkflowYAML = "name: \"Sandbox · E2E\"\n" +
+	"on:\n" +
+	"  pull_request:\n" +
+	"  merge_group:\n" +
+	"permissions:\n" +
+	"  contents: read\n" +
+	"jobs:\n" +
+	"  plan:\n" +
+	"    name: Sandbox e2e plan\n" +
+	"    timeout-minutes: 5\n" +
+	"    steps:\n" +
+	"      - run: make plan\n" +
+	"  e2e:\n" +
+	"    name: Sandbox e2e · ${{ matrix.mode }} · workers ${{ matrix.workers }}\n" +
+	"    timeout-minutes: ${{ needs.plan.outputs.tests == 'full' && 60 || 30 }}\n" +
+	"    strategy:\n" +
+	"      matrix: >-\n" +
+	"        ${{ fromJSON(needs.plan.outputs.setups == 'all'\n" +
+	"        && '{\"include\":[{\"mode\":\"a\",\"workers\":1},{\"mode\":\"b\",\"workers\":2}]}'\n" +
+	"        || '{\"include\":[{\"mode\":\"a\",\"workers\":2}]}') }}\n" +
+	"    steps:\n" +
+	"      - run: make e2e\n"
+
+// gatekeeperYAML ignores exactly the job names of e2eWorkflowYAML.
+const gatekeeperYAML = "name: \"Gatekeeper\"\n" +
+	"on:\n" +
+	"  pull_request:\n" +
+	"  merge_group:\n" +
+	"permissions: {}\n" +
+	"jobs:\n" +
+	"  gatekeeper:\n" +
+	"    timeout-minutes: 30\n" +
+	"    permissions:\n" +
+	"      checks: read\n" +
+	"    steps:\n" +
+	"      - uses: upsidr/merge-gatekeeper@0000000000000000000000000000000000000000\n" +
+	"        with:\n" +
+	"          ignored: \"Sandbox e2e plan,\\\n" +
+	"            Sandbox e2e · a · workers 1,Sandbox e2e · b · workers 2,Sandbox e2e · a · workers 2\"\n"
 
 // validRepo is a small repository that passes every rule; each test case changes it in one place.
 func validRepo() map[string]string {
@@ -60,9 +103,13 @@ func validRepo() map[string]string {
 			"# 0001 Record decisions", "", "## Status", "", "Accepted", "", "## Context", "", "## Decision", "",
 			"## Consequences", "",
 		}, "\n"),
-		"dev/tools/go.mod":                "module example.test/tools\n",
-		".github/workflows/go-tools.yaml": goToolsWorkflow,
-		"dev/tools/run":                   "#!/usr/bin/env python3\n",
+		"dev/tools/go.mod":                   "module example.test/tools\n",
+		".github/workflows/go-tools.yaml":    goToolsWorkflow,
+		".github/workflows/sandbox-e2e.yaml": e2eWorkflowYAML,
+		".github/workflows/gatekeeper.yaml":  gatekeeperYAML,
+		".github/actions/setup/action.yaml": "runs:\n  using: composite\n  steps:\n" +
+			"    - uses: actions/checkout@0000000000000000000000000000000000000000\n      with:\n        persist-credentials: \"false\"\n",
+		"dev/tools/run": "#!/usr/bin/env python3\n",
 	}
 }
 
@@ -267,6 +314,71 @@ func TestEveryRuleFails(t *testing.T) {
 		},
 		{"workflow not YAML", map[string]string{".github/workflows/x.yaml": "name: [\n"}, ".github/workflows/x.yaml", "R10", "invalid YAML"},
 		{
+			"job without timeout-minutes",
+			map[string]string{".github/workflows/go-tools.yaml": strings.Replace(goToolsWorkflow, "    timeout-minutes: 10\n", "", 1)},
+			".github/workflows/go-tools.yaml", "R9", "job go has no timeout-minutes",
+		},
+		{
+			"checkout keeps the credentials",
+			map[string]string{".github/workflows/go-tools.yaml": strings.Replace(goToolsWorkflow, "persist-credentials: false", "fetch-depth: 0", 1)},
+			".github/workflows/go-tools.yaml", "R9", "checkout in job go does not set persist-credentials: false",
+		},
+		{
+			"checkout in a composite action keeps the credentials",
+			map[string]string{".github/actions/setup/action.yaml": "runs:\n  steps:\n    - uses: actions/checkout@v7\n"},
+			".github/actions/setup/action.yaml", "R9", "checkout in action setup does not set persist-credentials: false",
+		},
+		{
+			"no top-level permissions",
+			map[string]string{".github/workflows/go-tools.yaml": strings.Replace(goToolsWorkflow, "permissions:\n  contents: read\n", "", 1)},
+			".github/workflows/go-tools.yaml", "R9", "no top-level permissions",
+		},
+		{
+			"top-level write permission",
+			map[string]string{".github/workflows/go-tools.yaml": strings.Replace(goToolsWorkflow, "contents: read", "contents: write", 1)},
+			".github/workflows/go-tools.yaml", "R9", "top-level permissions grant contents: write",
+		},
+		{
+			"top-level read-all",
+			map[string]string{".github/workflows/go-tools.yaml": strings.Replace(goToolsWorkflow, "permissions:\n  contents: read\n", "permissions: read-all\n", 1)},
+			".github/workflows/go-tools.yaml", "R9", "top-level permissions read-all",
+		},
+		{
+			"pull_request_target",
+			map[string]string{".github/workflows/go-tools.yaml": strings.Replace(goToolsWorkflow, "  pull_request:\n", "  pull_request_target:\n", 1)},
+			".github/workflows/go-tools.yaml", "R9", "runs on pull_request_target",
+		},
+		{
+			"pull_request without merge_group",
+			map[string]string{".github/workflows/go-tools.yaml": strings.Replace(goToolsWorkflow, "  merge_group:\n", "", 1)},
+			".github/workflows/go-tools.yaml", "R9", "not on merge_group",
+		},
+		{
+			"pull_request as a list without merge_group",
+			map[string]string{".github/workflows/go-tools.yaml": strings.Replace(goToolsWorkflow, "on:\n  pull_request:\n  merge_group:\n", "on: [pull_request, push]\n", 1)},
+			".github/workflows/go-tools.yaml", "R9", "not on merge_group",
+		},
+		{
+			"e2e leg missing from the ignored list",
+			map[string]string{".github/workflows/gatekeeper.yaml": strings.Replace(gatekeeperYAML, ",Sandbox e2e · a · workers 2", "", 1)},
+			".github/workflows/gatekeeper.yaml", "R9", `ignored lacks "Sandbox e2e · a · workers 2"`,
+		},
+		{
+			"renamed e2e job",
+			map[string]string{".github/workflows/sandbox-e2e.yaml": strings.Replace(e2eWorkflowYAML, "Sandbox e2e plan", "Sandbox e2e decide", 1)},
+			".github/workflows/gatekeeper.yaml", "R9", `ignored names "Sandbox e2e plan", which is no job name`,
+		},
+		{
+			"e2e job name that does not resolve",
+			map[string]string{".github/workflows/sandbox-e2e.yaml": strings.Replace(e2eWorkflowYAML, "${{ matrix.mode }}", "${{ github.ref }}", 1)},
+			".github/workflows/sandbox-e2e.yaml", "R9", "does not resolve to a matrix value",
+		},
+		{
+			"gatekeeper without its action",
+			map[string]string{".github/workflows/gatekeeper.yaml": strings.Replace(gatekeeperYAML, "upsidr/merge-gatekeeper", "example/other", 1)},
+			".github/workflows/gatekeeper.yaml", "R9", "no upsidr/merge-gatekeeper step",
+		},
+		{
 			"module without a workflow",
 			map[string]string{"test/mock-services/go.mod": "module example.test/mock-services\n"},
 			"test/mock-services/go.mod", "R11", "no workflow runs ./.github/actions/go-module with module: test/mock-services",
@@ -386,6 +498,49 @@ func TestWorkflowFileName(t *testing.T) {
 		if got := workflowFileName(in); got != want {
 			t.Errorf("workflowFileName(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestMatrixCombos(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		matrix any
+		want   []string
+	}{
+		{
+			"product with exclude and include",
+			map[string]any{
+				"os":      []any{"linux", "mac"},
+				"go":      []any{float64(1), float64(2)},
+				"exclude": []any{map[string]any{"os": "mac", "go": float64(1)}},
+				"include": []any{map[string]any{"os": "linux", "extra": "x"}, map[string]any{"os": "win", "go": float64(3)}},
+			},
+			[]string{"extra=x go=1 os=linux", "extra=x go=2 os=linux", "go=2 os=mac", "go=3 os=win"},
+		},
+		{
+			"JSON literals in an expression",
+			`${{ fromJSON(x && '{"include":[{"m":"a"}]}' || '{"include":[{"m":"b"}]}') }}`,
+			[]string{"m=a", "m=b"},
+		},
+		{"unknown", "${{ fromJSON(needs.x.outputs.matrix) }}", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var got []string
+			for _, c := range matrixCombos(tt.matrix) {
+				var parts []string
+				for _, k := range sortedKeys(c) {
+					parts = append(parts, k+"="+c[k])
+				}
+				got = append(got, strings.Join(parts, " "))
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("got %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 

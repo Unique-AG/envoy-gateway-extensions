@@ -1,7 +1,8 @@
 // Command repo-check fails on the repository rules that a tool can decide and no other linter covers: references in
 // the Markdown (make targets, repository paths, links and anchors), the size and shape of the Claude Code files, shell
-// scripts, the generated pins reference, the decision records, the workflow file names and the workflow of each Go
-// module. It reads the files git would commit (tracked, and untracked unless ignored) and reports every finding with
+// scripts, the generated pins reference, the decision records, the shape of the workflows (timeouts, checkout
+// credentials, permissions, triggers, the gatekeeper's ignored list), the workflow file names and the workflow of each
+// Go module. It reads the files git would commit (tracked, and untracked unless ignored) and reports every finding with
 // its file and line.
 // Usage: go run ./repo-check [-write] <repository root>; -write regenerates docs/reference/pins.md instead.
 package main
@@ -128,6 +129,7 @@ var checks = []check{
 	checkShellScripts,    // R6
 	checkPins,            // R7
 	checkDecisions,       // R8
+	checkWorkflowShape,   // R9
 	checkWorkflowNames,   // R10
 	checkModuleWorkflows, // R11
 }

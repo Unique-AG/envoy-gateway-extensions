@@ -84,7 +84,8 @@ make image/lint image/scan   # hadolint on the Dockerfile, Trivy on the built im
 make image/scan-platforms    # Trivy on the linux/amd64 and the linux/arm64 image, each built and loaded on its own
 make image/multiarch         # every image pinned by digest is a multi-platform index with linux/amd64 and linux/arm64
 make static                  # images-multiarch, helm lint, kubeconform, kube-linter, yamllint and actionlint
-make policy/repo             # stale make targets, paths and links in the Markdown, Claude Code files, shell scripts, pins page
+make policy/repo             # stale make targets, paths and links in the Markdown, Claude Code files, shell scripts, pins page,
+                             # workflow shape and names
 make policy/pins             # regenerate docs/reference/pins.md after changing a pin
 ```
 

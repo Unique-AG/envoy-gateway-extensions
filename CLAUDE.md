@@ -40,7 +40,7 @@ Checks (no cluster needed):
 - `make static`: image pins, Helm, kubeconform, kube-linter, yamllint, actionlint.
 - `make image/lint`, `make image/scan`: hadolint, Trivy on the built image.
 - `make static/workflows`: actionlint alone.
-- `make policy/repo`: Markdown references, Claude Code files, shell scripts, pins page, workflow names.
+- `make policy/repo`: Markdown references, Claude Code files, shell scripts, pins page, workflow shape and names.
 - `make policy/pins`: regenerate `docs/reference/pins.md`.
 - `make policy/secrets`, `make policy/editorconfig`, `make policy/markdown`, `make policy/renovate`.
 - `make sandbox/e2e-changed BASE=origin/main`: whether a change starts the sandbox end-to-end run.

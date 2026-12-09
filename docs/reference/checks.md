@@ -22,7 +22,7 @@ follows are in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 | The Renovate configuration is valid | `make policy/renovate` | `Sandbox · Static checks` |
 | The Dockerfile follows best practice | `make image/lint` | `Mock services` |
 | No HIGH or CRITICAL image vulnerability with a fix, per platform | `make image/scan-platforms` | `Mock services` |
-| Markdown references, Claude Code files, shell scripts, pins page, decision records, workflow names and module workflows | `make policy/repo` | `Repository · Policy` |
+| Markdown references, Claude Code files, shell scripts, pins page, decision records, workflow shape, workflow names and module workflows | `make policy/repo` | `Repository · Policy` |
 | No secrets in the working tree | `make policy/secrets` | `Repository · Policy` |
 | Final newline, line endings, whitespace and indentation | `make policy/editorconfig` | `Repository · Policy` |
 | Markdown structure | `make policy/markdown` | `Repository · Policy` |
@@ -36,8 +36,8 @@ follows are in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 Every target is named `<domain>/<action>` and lives in `make/<domain>.mk` (`tools`, `sandbox`, `go`, `test`, `static`
 with the `image/` targets, `policy`); the root `Makefile` holds the settings, `make help` and `make check`. `make help`
-lists the targets by domain from the `##` comment on each target line. The earlier flat names (`lint`, `ci`,
-`repo-check` and the like) were removed without aliases, and `make policy/repo` fails on a document that still calls one.
+lists the targets by domain from the `##` comment on each target line. `make policy/repo` fails on a document that
+names a make target that does not exist.
 
 ## What `make policy/repo` verifies
 
@@ -53,6 +53,7 @@ lists the targets by domain from the `##` comment on each target line. The earli
 | Shell scripts | a tracked file is a shell script (by name or by shebang) |
 | Pins reference | `docs/reference/pins.md` differs from what `make policy/pins` generates |
 | Decision records | a record is misnumbered or lacks Status, Context, Decision or Consequences |
+| Workflow shape | a job has no `timeout-minutes`, a checkout (in a workflow or a composite action) does not set `persist-credentials: false`, the top-level `permissions` are missing or grant more than `contents: read`, a workflow runs on `pull_request_target` or on `pull_request` without `merge_group`, or the `ignored` list of `gatekeeper.yaml` differs from the job names of `sandbox-e2e.yaml` (matrix legs expanded) |
 | Workflow names | a workflow file is not named after the kebab case of its `name:` |
 | Module workflows | a Go module (a directory up to three levels deep with a `go.mod`) is not checked by `.github/actions/go-module` in exactly one workflow, or a workflow hands that action a module that does not exist |
 
