@@ -1,0 +1,90 @@
+name: "Sandbox · E2E"
+
+# Fresh kind sandbox on a Linux runner (nodeport mode, default topology), the whole Tilt chain, then the short suite.
+# The disruptive node-level tests and the other topologies run nightly in sandbox-e2e-full.yaml.
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - sandbox/**
+      - sandboxserver/**
+      - testsuite/**
+      - Makefile
+      - Tiltfile
+      - .github/actions/sandbox-tools/**
+      - .github/actions/sandbox-diagnostics/**
+      - .github/workflows/sandbox-e2e.yaml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  e2e:
+    name: Sandbox e2e (nodeport)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      INGRESS_MODE: nodeport
+      TILT_CI_FLAGS: --output-snapshot-on-exit .tools/ci/tilt-snapshot.json
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: testsuite/go.mod
+          cache-dependency-path: |
+            sandboxserver/go.sum
+            testsuite/go.sum
+
+      - name: Install kind, Tilt, Helm and kubectl
+        uses: ./.github/actions/sandbox-tools
+
+      # kind's known issue for multi-node clusters on Linux: the default inotify limits run out ("too many open files").
+      - name: Raise inotify limits
+        run: sudo sysctl -w fs.inotify.max_user_watches=524288 fs.inotify.max_user_instances=512
+
+      - name: Check tools
+        run: make doctor
+
+      - name: Create cluster
+        run: make cluster
+
+      # The suite runs once, in the next step, with its own log; Tilt runs the chain up to apps-ready.
+      - name: Install the sandbox (tilt ci)
+        run: |
+          mkdir -p .tools/ci
+          make ci SUITE=off 2>&1 | tee .tools/ci/tilt.log
+
+      - name: Short suite
+        run: make test GO_TEST_FLAGS=-short 2>&1 | tee .tools/ci/suite.log
+
+      - name: Collect diagnostics
+        if: ${{ failure() }}
+        uses: ./.github/actions/sandbox-diagnostics
+
+      - name: Upload logs
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sandbox-e2e-logs
+          path: .tools/ci/
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Delete the sandbox
+        if: ${{ always() }}
+        run: make down

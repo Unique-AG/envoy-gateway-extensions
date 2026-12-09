@@ -1,0 +1,31 @@
+name: Sandbox diagnostics
+description: >-
+  Writes the state of a failed sandbox run to .tools/ci/: nodes, pods, events, Docker containers, and the description
+  and last log lines of every pod that is not Ready. Never fails; the caller uploads the folder.
+
+runs:
+  using: composite
+  steps:
+    - name: Collect cluster state
+      shell: bash
+      run: |
+        # The runner starts bash with -e; a command that fails (a pod gone before kubectl describe) must not end
+        # the collection.
+        set +e -uo pipefail
+        out=.tools/ci
+        mkdir -p "$out"
+        export KUBECONFIG="$PWD/.tools/kubeconfig"
+        docker ps -a > "$out/docker-ps.txt" 2>&1
+        kubectl get nodes -o wide > "$out/nodes.txt" 2>&1
+        kubectl get pods -A -o wide > "$out/pods.txt" 2>&1
+        kubectl get events -A --sort-by=.lastTimestamp > "$out/events.txt" 2>&1
+        kubectl get pods -A -o json 2>/dev/null \
+          | jq -r '.items[] | select(.status.phase != "Succeeded")
+              | select(any(.status.conditions[]?; .type == "Ready" and .status != "True"))
+              | .metadata.namespace + " " + .metadata.name' \
+          | while read -r namespace name; do
+              echo "=== $namespace/$name"
+              kubectl describe pod -n "$namespace" "$name"
+              kubectl logs -n "$namespace" "$name" --all-containers --prefix --tail=200
+            done > "$out/not-ready-pods.txt" 2>&1
+        exit 0

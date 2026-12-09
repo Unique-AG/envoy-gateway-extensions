@@ -16,7 +16,51 @@
   dependencyDashboard: true,
   dependencyDashboardAutoclose: true,
   dependencyDashboardTitle: "envoy-gateway-extensions Dependency Dashboard",
-  enabledManagers: ["gomod", "github-actions"],
+  enabledManagers: ["gomod", "github-actions", "dockerfile", "custom.regex"],
+  customManagers: [
+    {
+      description: "Pins annotated with a renovate comment in settings.env (KEY=value) and the Makefile (KEY := value)",
+      customType: "regex",
+      managerFilePatterns: ["/^sandbox/settings\\.env$/", "/^Makefile$/"],
+      matchStrings: [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: registryUrl=(?<registryUrl>\\S+))?\\n[A-Z0-9_]+ ?:?= ?(?:[^:\\s]+:)?(?<currentValue>[^@\\s:]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?",
+      ],
+    },
+    {
+      description: "Commits of a tracked branch (git-refs): the comment names the branch, the line holds the commit",
+      customType: "regex",
+      managerFilePatterns: ["/^sandbox/settings\\.env$/", "/^Makefile$/"],
+      matchStrings: [
+        "# renovate: datasource=(?<datasource>git-refs) depName=(?<depName>\\S+) currentValue=(?<currentValue>\\S+)\\n[A-Z0-9_]+ ?:?= ?(?<currentDigest>[a-f0-9]{40})",
+      ],
+    },
+    {
+      description: "Go toolchain of the workspace file (the module toolchain lines are handled by gomod)",
+      customType: "regex",
+      managerFilePatterns: ["/^go\\.work$/"],
+      matchStrings: ["\\ntoolchain go(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
+      depNameTemplate: "go",
+      datasourceTemplate: "golang-version",
+    },
+    {
+      description: "Images pinned as name:tag@digest in the sandbox doubles and the suite's probe pod",
+      customType: "regex",
+      managerFilePatterns: ["/^sandbox/apps/doubles\\.yaml$/", "/^testsuite/internal/cluster/actions\\.go$/"],
+      matchStrings: [
+        "(?:image: |ProbeImage = \")(?<depName>[a-z0-9./-]+):(?<currentValue>[^@\\s\"]+)@(?<currentDigest>sha256:[a-f0-9]{64})",
+      ],
+      datasourceTemplate: "docker",
+    },
+    {
+      description: "Kong images of the kind values (repository, then tag@digest)",
+      customType: "regex",
+      managerFilePatterns: ["/^sandbox/modules/gateway/kong/kind/values-kind\\.yaml$/"],
+      matchStrings: [
+        "repository: (?<depName>\\S+)\\n(?:\\s*#.*\\n)*\\s*tag: (?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})",
+      ],
+      datasourceTemplate: "docker",
+    },
+  ],
   minimumReleaseAge: "3 days",
   minimumReleaseAgeBehaviour: "timestamp-optional",
   pinDigests: true,
@@ -57,6 +101,42 @@
       matchManagers: ["github-actions"],
       matchDepNames: ["renovatebot/github-action"],
       pinDigests: false,
+    },
+    {
+      description: "Group the Go toolchain: go.mod/go.work toolchain lines and the golang build image",
+      matchDepNames: ["go", "golang"],
+      groupName: "go toolchain",
+    },
+    {
+      description: "Group the Kubernetes Go modules, which release together",
+      matchManagers: ["gomod"],
+      matchPackageNames: ["k8s.io/**", "sigs.k8s.io/**"],
+      groupName: "kubernetes go modules",
+    },
+    {
+      description: "Group the Go developer tools of tools/go.mod (golangci-lint, gotestsum, govulncheck, kubeconform, kube-linter)",
+      matchManagers: ["gomod"],
+      matchFileNames: ["tools/go.mod"],
+      matchDepTypes: ["require", "indirect"],
+      groupName: "go tools",
+    },
+    {
+      description: "Group the CLI tools the workflows install (kind, Tilt, Helm, kubectl)",
+      matchFileNames: ["sandbox/settings.env"],
+      matchDepNames: ["kubernetes-sigs/kind", "tilt-dev/tilt", "helm/helm", "kubernetes/kubernetes"],
+      groupName: "sandbox cli tools",
+    },
+    {
+      description: "Group the image and static check tools pinned in the Makefile",
+      matchFileNames: ["Makefile"],
+      groupName: "static check tools",
+    },
+    {
+      description: "The Gateway API CRD bundle is applied only when its checksum matches",
+      matchDepNames: ["kubernetes-sigs/gateway-api"],
+      prBodyNotes: [
+        "Update `GATEWAY_API_CRDS_SHA256` in `sandbox/settings.env` to the sha256 of the new `standard-install.yaml` in this PR, or the sandbox refuses the bundle.",
+      ],
     },
   ],
 }

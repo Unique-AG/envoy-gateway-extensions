@@ -1,0 +1,2 @@
+# hadolint configuration for sandboxserver/Dockerfile (make image-lint).
+failure-threshold: info

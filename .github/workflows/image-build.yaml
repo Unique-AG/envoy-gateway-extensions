@@ -1,0 +1,140 @@
+name: "Sandbox server · Image"
+
+# Pull requests: build the sandboxserver image without pushing, lint the Dockerfile and fail on HIGH or CRITICAL
+# findings that have a fix. Push to main: the same checks, then publish to GHCR with build provenance and an SBOM
+# attestation, only while the repository variable PUBLISH_SANDBOX_IMAGE is 'true'.
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - sandboxserver/**
+      - .hadolint.yaml
+      - Makefile
+      - .github/workflows/image-build.yaml
+  push:
+    branches:
+      - main
+    paths:
+      - sandboxserver/**
+      - .hadolint.yaml
+      - Makefile
+      - .github/workflows/image-build.yaml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Build, lint and scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      IMAGE: sandbox-server:ci
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint the Dockerfile
+        run: make image-lint
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build the image (no push)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: sandboxserver
+          file: sandboxserver/Dockerfile
+          load: true
+          push: false
+          tags: ${{ env.IMAGE }}
+
+      - name: Scan for HIGH and CRITICAL vulnerabilities
+        run: make image-scan
+
+  publish:
+    name: Publish to GHCR
+    needs: build
+    # Outward-facing: stays off until the repository variable PUBLISH_SANDBOX_IMAGE is set to 'true'.
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PUBLISH_SANDBOX_IMAGE == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write # push the image to GHCR
+      id-token: write # sign the provenance and SBOM attestations (Sigstore OIDC)
+      attestations: write # store the attestations with the repository
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Immutable tags only: a UTC build version plus the commit, and the full commit SHA.
+      - name: Image name and tags
+        id: meta
+        run: |
+          name=$(sed -n 's/^SANDBOX_SERVER_IMAGE=//p' sandbox/settings.env)
+          image="ghcr.io/unique-ag/${name}"
+          version="$(date -u +%Y%m%d.%H%M%S)-${GITHUB_SHA::12}"
+          {
+            echo "image=${image}"
+            echo "tags=${image}:${version},${image}:sha-${GITHUB_SHA}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: sandboxserver
+          file: sandboxserver/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+
+      - name: Generate the SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ steps.meta.outputs.image }}@${{ steps.build.outputs.digest }}
+          format: spdx-json
+          output-file: sbom.spdx.json
+          upload-artifact: false
+
+      - name: Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.meta.outputs.image }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+      - name: Attest the SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.meta.outputs.image }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          sbom-path: sbom.spdx.json
+          push-to-registry: true

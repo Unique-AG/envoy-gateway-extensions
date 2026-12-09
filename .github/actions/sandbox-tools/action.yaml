@@ -1,0 +1,53 @@
+name: Sandbox tools
+description: >-
+  Installs kind, Tilt, Helm and kubectl at the versions pinned in sandbox/settings.env (Linux x86_64 runners),
+  each checked against the checksum its project publishes with the release.
+
+runs:
+  using: composite
+  steps:
+    - name: Install kind, Tilt, Helm and kubectl
+      shell: bash
+      run: |
+        set -euo pipefail
+        test "$(uname -sm)" = "Linux x86_64" || { echo "::error::sandbox tools are installed for Linux x86_64 only"; exit 1; }
+        pins='^(KIND|TILT|HELM|KUBECTL)_VERSION='
+        while IFS='=' read -r key value; do declare "$key=$value"; done < <(grep -E "$pins" sandbox/settings.env)
+        bin="$RUNNER_TEMP/sandbox-tools/bin"
+        dl="$RUNNER_TEMP/sandbox-tools/download"
+        mkdir -p "$bin" "$dl"
+        cd "$dl"
+
+        kind_url="https://github.com/kubernetes-sigs/kind/releases/download/${KIND_VERSION}/kind-linux-amd64"
+        curl -fsSLo kind "$kind_url"
+        echo "$(curl -fsSL "${kind_url}.sha256sum" | cut -d' ' -f1)  kind" | sha256sum --check --strict
+        install -m 0755 kind "$bin/kind"
+
+        tilt_tgz="tilt.${TILT_VERSION#v}.linux.x86_64.tar.gz"
+        tilt_url="https://github.com/tilt-dev/tilt/releases/download/${TILT_VERSION}"
+        curl -fsSLO "${tilt_url}/${tilt_tgz}"
+        curl -fsSL "${tilt_url}/checksums.txt" | grep -E "  ${tilt_tgz}\$" | sha256sum --check --strict
+        tar -xzf "$tilt_tgz" tilt
+        install -m 0755 tilt "$bin/tilt"
+
+        helm_tgz="helm-${HELM_VERSION}-linux-amd64.tar.gz"
+        curl -fsSLO "https://get.helm.sh/${helm_tgz}"
+        curl -fsSLO "https://get.helm.sh/${helm_tgz}.sha256sum"
+        sha256sum --check --strict "${helm_tgz}.sha256sum"
+        tar -xzf "$helm_tgz" linux-amd64/helm
+        install -m 0755 linux-amd64/helm "$bin/helm"
+
+        kubectl_url="https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl"
+        curl -fsSLo kubectl "$kubectl_url"
+        echo "$(curl -fsSL "${kubectl_url}.sha256")  kubectl" | sha256sum --check --strict
+        install -m 0755 kubectl "$bin/kubectl"
+
+        echo "$bin" >> "$GITHUB_PATH"
+
+    - name: Show tool versions
+      shell: bash
+      run: |
+        kind version
+        tilt version
+        helm version --short
+        kubectl version --client

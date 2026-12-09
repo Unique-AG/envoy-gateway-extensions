@@ -1,0 +1,11 @@
+# zizmor configuration (make workflow-lint).
+rules:
+  self-repository:
+    # The suggested "uses: $/..." form for local actions is rejected by actionlint (1.7.12), which also gates
+    # these workflows. Local actions stay on "./..." after actions/checkout until both tools accept the new form.
+    disable: true
+  ref-version-mismatch:
+    # These org-internal actions track their main branch on purpose ("# main"); Renovate moves the pin when it moves.
+    ignore:
+      - github.policies.verify.pinned-actions.yaml:30
+      - renovate.yaml:29
