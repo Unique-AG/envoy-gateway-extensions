@@ -6,7 +6,7 @@ description: >-
 
 inputs:
   module:
-    description: The Go module directory, a top-level directory with a go.mod (GO_MODULES_ALL in the Makefile).
+    description: The Go module, the path of a directory with a go.mod such as test/e2e (GO_MODULES_ALL in the Makefile).
     required: true
 
 runs:
@@ -16,10 +16,10 @@ runs:
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
         go-version-file: ${{ inputs.module }}/go.mod
-        # tools/go.sum: the fixed module that pins the linters and test runner every module's checks use.
+        # dev/tools/go.sum: the fixed module that pins the linters and test runner every module's checks use.
         cache-dependency-path: |
           ${{ inputs.module }}/go.sum
-          tools/go.sum
+          dev/tools/go.sum
 
     # One step per make target, so a failure names its check. The module goes through env, never into a script.
     - name: Build
@@ -75,7 +75,8 @@ runs:
       if: ${{ !cancelled() }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
-        name: go-reports-${{ inputs.module }}
+        # An artifact name takes no slash, so the job id names it: one job per module runs this action.
+        name: go-reports-${{ github.job }}
         path: .tools/reports/
         retention-days: 14
         if-no-files-found: warn

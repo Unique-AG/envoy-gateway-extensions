@@ -23,7 +23,7 @@
     {
       description: "Pins annotated with a renovate comment in settings.env and tools.env (KEY=value) and the Makefile (KEY := value)",
       customType: "regex",
-      managerFilePatterns: ["/^sandbox/settings\\.env$/", "/^sandbox/tools\\.env$/", "/^Makefile$/"],
+      managerFilePatterns: ["/^dev/sandbox/settings\\.env$/", "/^dev/sandbox/tools\\.env$/", "/^Makefile$/"],
       matchStrings: [
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: registryUrl=(?<registryUrl>\\S+))?\\n[A-Z0-9_]+ ?:?= ?(?:[^:\\s]+:)?(?<currentValue>[^@\\s:]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?",
       ],
@@ -31,7 +31,7 @@
     {
       description: "Commits of a tracked branch (git-refs): the comment names the branch, the line holds the commit",
       customType: "regex",
-      managerFilePatterns: ["/^sandbox/settings\\.env$/", "/^Makefile$/"],
+      managerFilePatterns: ["/^dev/sandbox/settings\\.env$/", "/^Makefile$/"],
       matchStrings: [
         "# renovate: datasource=(?<datasource>git-refs) depName=(?<depName>\\S+) currentValue=(?<currentValue>\\S+)\\n[A-Z0-9_]+ ?:?= ?(?<currentDigest>[a-f0-9]{40})",
       ],
@@ -58,7 +58,7 @@
     {
       description: "Images pinned as name:tag@digest in the sandbox manifests (image: lines) and the suite's Go code (ProbeImage)",
       customType: "regex",
-      managerFilePatterns: ["/^sandbox/.+\\.ya?ml$/", "/^testsuite/.+\\.go$/"],
+      managerFilePatterns: ["/^dev/sandbox/.+\\.ya?ml$/", "/^test/e2e/.+\\.go$/"],
       matchStrings: [
         "(?:image: |ProbeImage = \")(?<depName>[a-z0-9./-]+):(?<currentValue>[^@\\s\"]+)@(?<currentDigest>sha256:[a-f0-9]{64})",
       ],
@@ -67,7 +67,7 @@
     {
       description: "Images of Helm values pinned as repository, then tag@digest (the Kong images of base/1-kong/values.yaml)",
       customType: "regex",
-      managerFilePatterns: ["/^sandbox/.+\\.ya?ml$/"],
+      managerFilePatterns: ["/^dev/sandbox/.+\\.ya?ml$/"],
       matchStrings: [
         "repository: (?<depName>\\S+)\\n(?:\\s*#.*\\n)*\\s*tag: (?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})",
       ],
@@ -127,15 +127,15 @@
       groupName: "kubernetes go modules",
     },
     {
-      description: "Group the Go developer tools of tools/go.mod (golangci-lint, gotestsum, govulncheck, kubeconform, kube-linter)",
+      description: "Group the Go developer tools of dev/tools/go.mod (golangci-lint, gotestsum, govulncheck, kubeconform, kube-linter)",
       matchManagers: ["gomod"],
-      matchFileNames: ["tools/go.mod"],
+      matchFileNames: ["dev/tools/go.mod"],
       matchDepTypes: ["require", "indirect"],
       groupName: "go tools",
     },
     {
       description: "Group the CLI tools that make tools installs (kind, Tilt, Helm, kubectl)",
-      matchFileNames: ["sandbox/tools.env"],
+      matchFileNames: ["dev/sandbox/tools.env"],
       matchDepNames: ["kubernetes-sigs/kind", "tilt-dev/tilt", "helm/helm", "kubernetes/kubernetes"],
       groupName: "sandbox cli tools",
     },
@@ -148,7 +148,7 @@
       description: "The Gateway API CRD bundle is applied only when its checksum matches",
       matchDepNames: ["kubernetes-sigs/gateway-api"],
       prBodyNotes: [
-        "Update `GATEWAY_API_CRDS_SHA256` in `sandbox/settings.env` to the sha256 of the new `standard-install.yaml` in this PR, or the sandbox refuses the bundle.",
+        "Update `GATEWAY_API_CRDS_SHA256` in `dev/sandbox/settings.env` to the sha256 of the new `standard-install.yaml` in this PR, or the sandbox refuses the bundle.",
       ],
     },
   ],

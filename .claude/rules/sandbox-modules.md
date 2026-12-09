@@ -1,25 +1,24 @@
 ---
 paths:
-  - "/sandbox/**"
-  - "Tiltfile"
+  - "dev/sandbox/**"
 ---
 
 # Sandbox and modules
 
-The module contract, the settings, both ingress modes and the readiness gates are defined in `sandbox/README.md`.
+The module contract, the settings, both ingress modes and the readiness gates are defined in `dev/sandbox/README.md`.
 Read it before you change a Tiltfile or a module; link to it instead of restating it.
 
 Judgment rules:
 
-- A new CNI or gateway is a new folder under `sandbox/modules/cni/` or `sandbox/modules/gateway/` with the contract
-  files. The root `Tiltfile` and the Makefile do not change for a module.
+- A new CNI or gateway is a new folder under `dev/sandbox/modules/cni/` or `dev/sandbox/modules/gateway/` with the
+  contract files. `dev/sandbox/Tiltfile` and the Makefile do not change for a module.
 - A module supports both ingress modes (`nodeport` and `cilium-l2`) or fails clearly in `setup` for the one it lacks.
-- Every switch, version and port goes into `sandbox/settings.env` (one `KEY=VALUE` per line, no quotes); no module
+- Every switch, version and port goes into `dev/sandbox/settings.env` (one `KEY=VALUE` per line, no quotes); no module
   hard-codes a version, cluster name or port. A version line carries a `# renovate:` comment.
 - Every install is a real `helm_resource` with the `helm_flags` of the context, so a failed release fails the chain.
 - Each stage gates the next on a readiness check that proves the behaviour (Programmed and answering HTTPS), not on
   pods merely running.
-- Dummy credentials go into `sandbox/fixtures/dummy-secrets.yaml`, and the value says it is not real.
+- Dummy credentials go into `dev/sandbox/fixtures/dummy-secrets.yaml`, and the value says it is not real.
 - Cluster-shape keys take effect only at `make cluster`; say so when you change one (`make down` first).
 - Isolation: the kube config and Helm repositories stay under `.tools/`; never write the global ones.
 

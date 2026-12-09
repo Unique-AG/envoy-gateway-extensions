@@ -12,7 +12,7 @@ calls.
 Judgment rules:
 
 - A `run:` step is a short `make` call, so CI and a developer run the same thing. Logic goes into a make target or
-  Go under `tools/`, never into inline shell or a script.
+  Go under `dev/tools/`, never into inline shell or a script.
 - Every workflow that runs on `pull_request` also runs on `merge_group`, so the merge queue tests the combined commit.
 - Top-level `permissions` are `contents: read` or less; a job that needs more asks for it alone. Every checkout sets
   `persist-credentials: false`, every job a `timeout-minutes`, and no workflow uses `pull_request_target`.
@@ -24,7 +24,8 @@ Judgment rules:
   run without one.
 - A workflow's file name is the kebab case of its `name:` (`Sandbox · Static checks` is `sandbox-static-checks.yaml`).
 - One workflow per service: `mock-services.yaml` holds the Go checks, fuzz targets and image. A Go
-  module that is no service gets its own `go-<module>.yaml`. Job names are check names, so keep them when moving a job.
+  module that is no service gets its own `go-<name>.yaml`, named after the last segment of its path (`go-e2e.yaml` for
+  `test/e2e`). Job names are check names, so keep them when moving a job.
 
 Left to the tools:
 

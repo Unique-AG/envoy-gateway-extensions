@@ -11,8 +11,8 @@ any Markdown file.
 | Understand what the repository is and run the sandbox | [README.md](../README.md) |
 | Propose a change, know what CI checks and how reviews work | [CONTRIBUTING.md](../CONTRIBUTING.md) |
 | See how the sandbox fits together | [Sandbox architecture](concepts/sandbox-architecture.md) |
-| Add or change a CNI or gateway module | [sandbox/README.md](../sandbox/README.md#module-contract) |
-| Write or read a suite test | [testsuite/README.md](../testsuite/README.md) |
+| Add or change a CNI or gateway module | [dev/sandbox/README.md](../dev/sandbox/README.md#module-contract) |
+| Write or read a suite test | [test/e2e/README.md](../test/e2e/README.md) |
 | Know which check enforces a rule and which target runs it | [Checks](reference/checks.md) |
 | Find out which versions are pinned and where | [Pins](reference/pins.md) |
 | Understand why something is the way it is | [Decision records](decisions/README.md) |
@@ -34,11 +34,11 @@ any Markdown file.
 
 | Component | Content |
 | --- | --- |
-| [sandbox/README.md](../sandbox/README.md) | module contract, settings, ingress modes, CI runs |
-| [CNI module: Cilium](../sandbox/modules/cni/cilium/README.md) | what the module installs and its two ingress modes |
-| [Gateway module: Kong](../sandbox/modules/gateway/kong/README.md) | the Kong configuration, the changes kind needs, known behaviour |
-| [testsuite/README.md](../testsuite/README.md) | test IDs, environment, known findings, node-level tests |
-| [mock-services/README.md](../mock-services/README.md) | the test doubles and their endpoints |
+| [dev/sandbox/README.md](../dev/sandbox/README.md) | module contract, settings, ingress modes, CI runs |
+| [CNI module: Cilium](../dev/sandbox/modules/cni/cilium/README.md) | what the module installs and its two ingress modes |
+| [Gateway module: Kong](../dev/sandbox/modules/gateway/kong/README.md) | the Kong configuration, the changes kind needs, known behaviour |
+| [test/e2e/README.md](../test/e2e/README.md) | test IDs, environment, known findings, node-level tests |
+| [test/mock-services/README.md](../test/mock-services/README.md) | the test doubles and their endpoints |
 
 ## Where a page belongs
 

@@ -3,6 +3,6 @@ go 1.27.0
 toolchain go1.27.5
 
 use (
-	./mock-services
-	./testsuite
+	./test/e2e
+	./test/mock-services
 )

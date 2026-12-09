@@ -1,0 +1,182 @@
+// Package jwt tests the identity headers the gateway derives from a JWT on
+// the default routes (T-01 to T-06).
+package jwt
+
+import (
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/Unique-AG/envoy-gateway-extensions/test/e2e/internal/sandbox"
+)
+
+// T-01: a valid token reaches the backend with the identity of its claims.
+func TestT01JWTAccepted(t *testing.T) {
+	env := sandbox.Get(t)
+	env.Run(t, "T-01", func(r *sandbox.Recorder) {
+		token := env.ValidToken(r)
+		echo := env.MustEcho(r, sandbox.Request{Host: env.Cfg.Hosts.Services, Path: sandbox.EchoPath + "/t01", Header: sandbox.Bearer(token)})
+		want := map[string]string{
+			"x-user-id":        sandbox.UserID,
+			"x-company-id":     sandbox.CompanyID,
+			"x-company-name":   sandbox.CompanyName,
+			"x-company-domain": sandbox.CompanyDomain,
+		}
+		for header, value := range want {
+			if got := echo.Values(header); len(got) != 1 || got[0] != value {
+				r.Errorf("%s: backend got %q, want exactly %q", header, got, value)
+			}
+		}
+		if echo.Path != "/echo/t01" {
+			r.Errorf("backend path %q, want /echo/t01 (route prefix stripped)", echo.Path)
+		}
+	})
+}
+
+// T-02: forged, stale or ambiguous tokens are refused at the gateway with a generic body.
+func TestT02JWTRejected(t *testing.T) {
+	env := sandbox.Get(t)
+	env.Run(t, "T-02", func(r *sandbox.Recorder) {
+		host := env.Cfg.Hosts.Services
+		path := sandbox.EchoPath + "/t02"
+		token := func(variant string) string {
+			tr := sandbox.DefaultTokenRequest()
+			tr.Variant = variant
+			return env.Token(r, tr)
+		}
+		cases := []struct {
+			name   string
+			header http.Header
+			query  string
+			secret string
+		}{
+			{name: "no token"},
+			{name: "alg none", secret: env.UnsignedToken()},
+			{name: "HS256 signed with the public key", secret: token(sandbox.VariantHS256Public)},
+			{name: "expired", secret: token(sandbox.VariantExpired)},
+			{name: "not yet valid", secret: token(sandbox.VariantNotYetValid)},
+			{name: "unknown signing key", secret: token(sandbox.VariantUnknownKey)},
+			{name: "unknown issuer", secret: token(sandbox.VariantUnknownIss)},
+			{name: "garbage", secret: "not-a-jwt"},
+		}
+		for _, c := range cases {
+			req := sandbox.Request{Host: host, Path: path}
+			if c.secret != "" {
+				req.Header = sandbox.Bearer(c.secret)
+			}
+			sandbox.ExpectRejected(r, c.name, env.MustDo(r, req), c.secret)
+		}
+		// Two different valid tokens in one request: header and query.
+		first, second := env.ValidToken(r), env.ValidToken(r, "admin")
+		if first == second {
+			r.Fatalf("the IdP double minted the same token twice; cannot test two tokens")
+		}
+		resp := env.MustDo(r, sandbox.Request{Host: host, Path: path + "?token=" + second, Header: sandbox.Bearer(first)})
+		sandbox.ExpectRejected(r, "two tokens (header and ?token=)", resp, first)
+	})
+}
+
+// T-03: ?token= works on JWT routes for clients that cannot set headers.
+func TestT03TokenInQuery(t *testing.T) {
+	env := sandbox.Get(t)
+	env.Run(t, "T-03", func(r *sandbox.Recorder) {
+		token := env.ValidToken(r)
+		echo := env.MustEcho(r, sandbox.Request{Host: env.Cfg.Hosts.Services, Path: sandbox.EchoPath + "/t03?token=" + token})
+		if got := echo.Header("x-user-id"); got != sandbox.UserID {
+			r.Errorf("x-user-id %q, want %q", got, sandbox.UserID)
+		}
+		if got := echo.Header("x-company-id"); got != sandbox.CompanyID {
+			r.Errorf("x-company-id %q, want %q", got, sandbox.CompanyID)
+		}
+		// Logged, not asserted: whether backends may receive the token is not part of the contract yet.
+		r.Logf("backend saw the token in the query: %t", strings.Contains(echo.RawQuery, token))
+	})
+}
+
+// T-04: a client-sent x-service-id never reaches a backend, on any route type.
+func TestT04SpoofedServiceID(t *testing.T) {
+	env := sandbox.Get(t)
+	env.Run(t, "T-04", func(r *sandbox.Recorder) {
+		const spoof = "spoofed-service"
+		token := env.ValidToken(r)
+		routes := []struct {
+			name string
+			req  sandbox.Request
+		}{
+			{"JWT route", sandbox.Request{Host: env.Cfg.Hosts.Services, Path: sandbox.EchoPath + "/t04", Header: sandbox.Bearer(token)}},
+			{"API-key route", sandbox.Request{Host: env.Cfg.Hosts.Services, Path: sandbox.VersionedEchoPath + "/t04", Header: sandbox.APIKeyHeader(sandbox.APIKeyValid)}},
+			{"scoped route", sandbox.Request{Host: env.Cfg.Hosts.Services, Path: sandbox.ScopedEchoPath}},
+			{"frontend route", sandbox.Request{Host: env.Cfg.Hosts.Web, Path: sandbox.WebEchoPath + "/t04"}},
+		}
+		for _, route := range routes {
+			if route.req.Header == nil {
+				route.req.Header = http.Header{}
+			}
+			route.req.Header.Set("X-Service-Id", spoof)
+			resp := env.MustDo(r, route.req)
+			echo, ok := resp.Echo()
+			if resp.Status != http.StatusOK || !ok {
+				r.Errorf("%s: want 200 from the backend, got %d %s", route.name, resp.Status, sandbox.Snippet(resp.Body))
+				continue
+			}
+			if echo.Has("x-service-id") {
+				r.Errorf("%s: backend received x-service-id %q", route.name, echo.Values("x-service-id"))
+			}
+		}
+	})
+}
+
+// T-05: client copies of the identity headers never reach a backend. A leak on the JWT route is never a known finding.
+func TestT05SpoofedIdentityHeaders(t *testing.T) {
+	env := sandbox.Get(t)
+	env.Run(t, "T-05", func(r *sandbox.Recorder) {
+		check := func(route string, req sandbox.Request, leakIsKnown bool, names ...string) {
+			sandbox.ExpectSpoofedHeadersDropped(r, route, env.MustDo(r, req), leakIsKnown, names...)
+		}
+		all := sandbox.IdentityHeaders
+		// The token has no roles claim, so x-user-roles must be absent on the JWT route.
+		check("JWT route", sandbox.Request{
+			Host: env.Cfg.Hosts.Services, Path: sandbox.EchoPath + "/t05",
+			Header: sandbox.SpoofHeaders(sandbox.Bearer(env.ValidToken(r)), all...),
+		}, false, all...)
+		// x-user-id and x-company-id are validated inputs of the API-key check.
+		apiOnly := []string{"x-company-name", "x-company-domain", "x-user-roles"}
+		check("API-key route", sandbox.Request{
+			Host: env.Cfg.Hosts.Services, Path: sandbox.VersionedEchoPath + "/t05",
+			Header: sandbox.SpoofHeaders(sandbox.APIKeyHeader(sandbox.APIKeyValid), apiOnly...),
+		}, true, apiOnly...)
+		check("scoped route", sandbox.Request{
+			Host: env.Cfg.Hosts.Services, Path: sandbox.ScopedEchoPath,
+			Header: sandbox.SpoofHeaders(nil, all...),
+		}, true, all...)
+		check("frontend route", sandbox.Request{
+			Host: env.Cfg.Hosts.Web, Path: sandbox.WebEchoPath + "/t05",
+			Header: sandbox.SpoofHeaders(nil, all...),
+		}, true, all...)
+	})
+}
+
+// T-06: x-user-roles carries the role keys of the project roles claim.
+func TestT06RoleHeader(t *testing.T) {
+	env := sandbox.Get(t)
+	env.Run(t, "T-06", func(r *sandbox.Recorder) {
+		host, path := env.Cfg.Hosts.Services, sandbox.EchoPath+"/t06"
+		roles := []string{"admin", "chat.user", "viewer"}
+		echo := env.MustEcho(r, sandbox.Request{Host: host, Path: path, Header: sandbox.Bearer(env.ValidToken(r, roles...))})
+		values := echo.Values("x-user-roles")
+		if len(values) != 1 {
+			r.Errorf("x-user-roles: want one header, got %q", values)
+		} else {
+			got := strings.Split(values[0], ",")
+			slices.Sort(got)
+			if !slices.Equal(got, roles) {
+				r.Errorf("x-user-roles %q, want the comma-joined keys %v (any order)", values[0], roles)
+			}
+		}
+		echo = env.MustEcho(r, sandbox.Request{Host: host, Path: path, Header: sandbox.Bearer(env.ValidToken(r))})
+		if echo.Has("x-user-roles") {
+			r.Errorf("token without roles claim: backend got x-user-roles %q, want none", echo.Values("x-user-roles"))
+		}
+	})
+}

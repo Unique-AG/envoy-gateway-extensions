@@ -41,8 +41,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: tools/go.mod
-          cache-dependency-path: tools/go.sum
+          go-version-file: dev/tools/go.mod
+          cache-dependency-path: dev/tools/go.sum
 
       - name: Repository rules (repo-check)
         run: make repo-check

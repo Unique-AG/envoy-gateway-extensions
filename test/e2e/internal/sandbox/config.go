@@ -1,0 +1,206 @@
+// Package sandbox holds what every black-box test shares: the environment contract, the dial path to the gateway, the
+// CA, the readiness wait, the known-findings recorder and the wire contract of the dummy backend.
+package sandbox
+
+import (
+	"errors"
+	"fmt"
+	"net"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Ingress modes as named by SUITE_INGRESS_MODE.
+const (
+	ModeNodePort  = "nodeport"
+	ModeCiliumL2  = "cilium-l2"
+	defaultPort   = 443
+	defaultReady  = 90 * time.Second
+	capabilitySep = ","
+)
+
+// AllowedKnownFindings are the only tests with a documented insecure outcome (their Findingf checks); any other
+// failure is a gateway or sandbox bug, never a known gap.
+var AllowedKnownFindings = []string{"T-05", "T-10", "T-15", "T-17", "T-22", "T-24"}
+
+// ErrNoDomain is the single fail-fast message when the suite has no target.
+var ErrNoDomain = errors.New("GATEWAY_DOMAIN is not set: export the gateway's base domain " +
+	"(the kind sandbox uses 127.0.0.1.nip.io; make test sets it from dev/sandbox/settings.env)")
+
+// Hosts are the virtual hosts the suite talks to.
+type Hosts struct {
+	Services string // gateway.<domain>: backend-service routes
+	Web      string // next.<domain>: web-app routes
+	IdP      string // id.<domain>: identity provider route
+	Docs     string // docs.<domain>: redirect route
+	Apex     string // <domain>
+}
+
+// Config is everything the suite reads from the environment.
+type Config struct {
+	Domain        string
+	Port          int
+	Hosts         Hosts
+	Addr          string // GATEWAY_ADDR: dialled for every host when set
+	FallbackAddr  string // GATEWAY_FALLBACK_ADDR: dialled when the services host does not resolve
+	IngressMode   string
+	CASecret      string // namespace/name
+	CAFile        string
+	MetricsURL    string
+	KnownFindings map[string]bool
+	Capabilities  map[string]bool
+	KubeContext   string
+	Workload      string // namespace/name of the gateway Deployment
+	PodSelector   string // label selector of the gateway pods
+	ReadyTimeout  time.Duration
+}
+
+// LoadConfig reads the environment through getenv (os.Getenv in tests).
+func LoadConfig(getenv func(string) string) (Config, error) {
+	domain := strings.TrimSpace(getenv("GATEWAY_DOMAIN"))
+	if domain == "" {
+		return Config{}, ErrNoDomain
+	}
+	cfg := Config{
+		Domain: domain,
+		Port:   defaultPort,
+		Hosts: Hosts{
+			Services: or(getenv("GATEWAY_HOST_SERVICES"), "gateway."+domain),
+			Web:      or(getenv("GATEWAY_HOST_WEB"), "next."+domain),
+			IdP:      or(getenv("GATEWAY_HOST_IDP"), "id."+domain),
+			Docs:     "docs." + domain,
+			Apex:     domain,
+		},
+		Addr:         strings.TrimSpace(getenv("GATEWAY_ADDR")),
+		FallbackAddr: strings.TrimSpace(getenv("GATEWAY_FALLBACK_ADDR")),
+		IngressMode:  or(getenv("SUITE_INGRESS_MODE"), ModeNodePort),
+		CASecret:     strings.TrimSpace(getenv("GATEWAY_CA_SECRET")),
+		CAFile:       strings.TrimSpace(getenv("GATEWAY_CA_FILE")),
+		MetricsURL:   strings.TrimSpace(getenv("GATEWAY_METRICS_URL")),
+		KubeContext:  strings.TrimSpace(getenv("SUITE_KUBE_CONTEXT")),
+		Workload:     strings.TrimSpace(getenv("GATEWAY_WORKLOAD")),
+		PodSelector:  strings.TrimSpace(getenv("GATEWAY_POD_SELECTOR")),
+		ReadyTimeout: defaultReady,
+	}
+	var errs []error
+	if p := strings.TrimSpace(getenv("GATEWAY_PORT")); p != "" {
+		port, err := strconv.Atoi(p)
+		if err != nil || port < 1 || port > 65535 {
+			errs = append(errs, fmt.Errorf("GATEWAY_PORT=%q is not a TCP port", p))
+		}
+		cfg.Port = port
+	}
+	for name, addr := range map[string]string{"GATEWAY_ADDR": cfg.Addr, "GATEWAY_FALLBACK_ADDR": cfg.FallbackAddr} {
+		if addr == "" {
+			continue
+		}
+		if _, _, err := net.SplitHostPort(addr); err != nil {
+			errs = append(errs, fmt.Errorf("%s=%q is not host:port: %w", name, addr, err))
+		}
+	}
+	if cfg.IngressMode != ModeNodePort && cfg.IngressMode != ModeCiliumL2 {
+		errs = append(errs, fmt.Errorf("SUITE_INGRESS_MODE=%q: want %s or %s", cfg.IngressMode, ModeNodePort, ModeCiliumL2))
+	}
+	if cfg.CASecret != "" {
+		if _, _, err := SplitNamespaced(cfg.CASecret); err != nil {
+			errs = append(errs, fmt.Errorf("GATEWAY_CA_SECRET: %w", err))
+		}
+		// The API returns a Secret whole (no per-key read), so a real CA's private key would be read too.
+		if !strings.HasPrefix(cfg.KubeContext, "kind-") {
+			errs = append(errs, fmt.Errorf("GATEWAY_CA_SECRET needs a kind SUITE_KUBE_CONTEXT, got %q: "+
+				"reading a Secret returns every key, so use GATEWAY_CA_FILE outside the kind sandbox", cfg.KubeContext))
+		}
+	}
+	if cfg.Workload != "" {
+		if _, _, err := SplitNamespaced(cfg.Workload); err != nil {
+			errs = append(errs, fmt.Errorf("GATEWAY_WORKLOAD: %w", err))
+		}
+	}
+	if d := strings.TrimSpace(getenv("SUITE_READY_TIMEOUT")); d != "" {
+		timeout, err := parseSeconds(d)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("SUITE_READY_TIMEOUT=%q: %w", d, err))
+		}
+		cfg.ReadyTimeout = timeout
+	}
+	known, err := ParseKnownFindings(getenv("SUITE_KNOWN_FINDINGS"))
+	if err != nil {
+		errs = append(errs, err)
+	}
+	cfg.KnownFindings = known
+	cfg.Capabilities = parseList(getenv("SUITE_CAPABILITIES"))
+	if len(errs) > 0 {
+		return Config{}, errors.Join(errs...)
+	}
+	return cfg, nil
+}
+
+// ParseKnownFindings reads SUITE_KNOWN_FINDINGS and rejects IDs outside AllowedKnownFindings.
+func ParseKnownFindings(value string) (map[string]bool, error) {
+	ids := parseList(value)
+	var bad []string
+	for id := range ids {
+		if !slices.Contains(AllowedKnownFindings, id) {
+			bad = append(bad, id)
+		}
+	}
+	if len(bad) > 0 {
+		slices.Sort(bad)
+		return nil, fmt.Errorf("SUITE_KNOWN_FINDINGS lists %s: only %s may be listed",
+			strings.Join(bad, ", "), strings.Join(AllowedKnownFindings, ", "))
+	}
+	return ids, nil
+}
+
+// HasCapability reports whether SUITE_CAPABILITIES names the capability.
+func (c Config) HasCapability(name string) bool { return c.Capabilities[name] }
+
+// URL builds https://<host>[:port]<path> for the configured gateway port.
+func (c Config) URL(host, path string) string {
+	if c.Port == defaultPort {
+		return "https://" + host + path
+	}
+	return "https://" + net.JoinHostPort(host, strconv.Itoa(c.Port)) + path
+}
+
+// WSURL is URL with the wss scheme.
+func (c Config) WSURL(host, path string) string {
+	return "wss" + strings.TrimPrefix(c.URL(host, path), "https")
+}
+
+// SplitNamespaced splits namespace/name.
+func SplitNamespaced(value string) (string, string, error) {
+	ns, name, ok := strings.Cut(value, "/")
+	if !ok || ns == "" || name == "" || strings.Contains(name, "/") {
+		return "", "", fmt.Errorf("%q is not namespace/name", value)
+	}
+	return ns, name, nil
+}
+
+func parseSeconds(value string) (time.Duration, error) {
+	if d, err := time.ParseDuration(value); err == nil && d > 0 {
+		return d, nil
+	}
+	n, err := strconv.Atoi(value)
+	if err != nil || n <= 0 {
+		return 0, errors.New("want a positive number of seconds or a Go duration such as 90s")
+	}
+	return time.Duration(n) * time.Second, nil
+}
+
+func parseList(value string) map[string]bool {
+	out := map[string]bool{}
+	for _, f := range strings.FieldsFunc(value, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' || r == '\t' }) {
+		out[strings.TrimSpace(f)] = true
+	}
+	return out
+}
+
+func or(value, fallback string) string {
+	if v := strings.TrimSpace(value); v != "" {
+		return v
+	}
+	return fallback
+}

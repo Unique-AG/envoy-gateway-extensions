@@ -5,8 +5,8 @@ ignore: |
   .tools/
   .git/
   # Helm templates are Go templates, not YAML.
-  sandbox/kind/templates/
-  sandbox/modules/cni/cilium/l2/templates/
+  dev/sandbox/kind/templates/
+  dev/sandbox/modules/cni/cilium/l2/templates/
 
 rules:
   document-start: disable

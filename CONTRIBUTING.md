@@ -13,7 +13,7 @@ Run `make check` before you push: it runs every check that needs no cluster, the
 - Markdown, secrets, editor settings and the Claude Code files: `make repo-check secret-scan editorconfig-check markdown-lint`.
 - Whether a change starts the end-to-end run: `make e2e-changed BASE=origin/main`.
 
-A new Go module needs no change to a shared file. Create a top-level directory with its `go.mod` (and add it to `go.work` unless it must stay outside the workspace, as `tools/` does) and, when it needs more than the defaults, a `module.mk` copied from [mock-services/module.mk](./mock-services/module.mk). Then run its checks in exactly one workflow: a module that belongs to a service gets a `Go (<module>)` job with the action `.github/actions/go-module` in that service's workflow (as `mock-services` in `mock-services.yaml`); any other module gets a copy of `.github/workflows/go-tools.yaml` with name `Go · <module>`, file `go-<module>.yaml`, its own paths and `module: <module>`. `make repo-check` fails while a module has no workflow, has two, or a workflow names a module that does not exist.
+A new Go module needs no change to a shared file. Create a directory with its `go.mod`, at most three levels deep (`services/<name>/`, `test/<name>/`, `dev/<name>/`), and add it to `go.work` unless it must stay outside the workspace, as `dev/tools/` does; when it needs more than the defaults, add a `module.mk` copied from [test/mock-services/module.mk](./test/mock-services/module.mk). Then run its checks in exactly one workflow: a module that belongs to a service gets a `Go (<name>)` job with the action `.github/actions/go-module` in that service's workflow (as `test/mock-services` in `mock-services.yaml`); any other module gets a copy of `.github/workflows/go-tools.yaml` with name `Go · <name>`, file `go-<name>.yaml` (`<name>` is the last segment of the module path), its own paths and `module: <module path>`. `make repo-check` fails while a module has no workflow, has two, or a workflow names a module that does not exist.
 
 Do not lower a coverage floor or add a linter exclusion without a reason. A linter exclusion carries its reason in a comment next to it (`.golangci.yml`, `.kube-linter.yaml` annotations, `.yamllint.yaml`, `.gitleaks.toml`, `.markdownlint-cli2.yaml`).
 
@@ -25,13 +25,13 @@ The sandbox needs Docker, `python3`, `go`, `curl`, `git` and `shasum`; `make doc
 
 - `make cluster` creates the cluster, `make ci` installs everything and runs the short suite, `make test` runs the full suite against the running sandbox, and `make down` deletes everything.
 - `make up` opens the Tilt UI instead of running the chain once.
-- The module contract, the settings and the ingress modes are in [sandbox/README.md](./sandbox/README.md); how the parts fit together is in the [sandbox architecture](./docs/concepts/sandbox-architecture.md).
+- The module contract, the settings and the ingress modes are in [dev/sandbox/README.md](./dev/sandbox/README.md); how the parts fit together is in the [sandbox architecture](./docs/concepts/sandbox-architecture.md).
 
 ### What CI checks
 
 Every quality bar has a make target, and the workflows call those targets, so `make check` predicts the result. [docs/reference/checks.md](./docs/reference/checks.md) lists each bar with its target and workflow. In short, a pull request runs:
 
-- the checks of each service and Go module: `Mock services` (its Go checks, fuzz targets and image), `Go · testsuite` and `Go · tools`,
+- the checks of each service and Go module: `Mock services` (its Go checks, fuzz targets and image), `Go · e2e` and `Go · tools`,
 - the static checks of the sandbox, the charts, the workflows and the Renovate configuration (`Sandbox · Static checks`),
 - the repository policy: references in the Markdown, the Claude Code files, secrets, editor settings and Markdown structure (`Repository · Policy`),
 - the pinned actions and the title check,
@@ -63,7 +63,7 @@ its own axis:
 Use `e2e/tests-full` for a change to the tests or to what they exercise, and `e2e/setups-all` for a change to a topology or
 to the Cilium setup. Set both labels for the full run, the one the merge queue does: the full suite on all four setups.
 Locally, `make test` runs the full suite against the running sandbox, and `INGRESS_MODE` and `WORKER_NODES` select the setup
-(see [variables and precedence](./sandbox/README.md#variables-and-precedence)). The labels stay on the pull request, so every push runs what they ask for; remove them to go back to the
+(see [variables and precedence](./dev/sandbox/README.md#variables-and-precedence)). The labels stay on the pull request, so every push runs what they ask for; remove them to go back to the
 short run. The merge queue always runs both axes on the combined commit before a pull request merges, so a pull request can
 be reviewed and queued after the short run. A run that fails in the queue removes the pull request from it; check the
 diagnostics artifact of the failed leg, fix the cause and queue the pull request again.

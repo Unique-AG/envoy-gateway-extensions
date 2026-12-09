@@ -1,2 +1,2 @@
-# hadolint configuration for mock-services/Dockerfile (make image-lint).
+# hadolint configuration for test/mock-services/Dockerfile (make image-lint).
 failure-threshold: info

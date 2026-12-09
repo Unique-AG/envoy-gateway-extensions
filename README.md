@@ -20,11 +20,25 @@ will be built against.
 - [Decision records](./docs/decisions/README.md): why the repository is the way it is.
 - [CONTRIBUTING.md](./CONTRIBUTING.md): how to propose a change. Claude Code reads [CLAUDE.md](./CLAUDE.md) and the rules in `.claude/rules/`.
 
+## Repository layout
+
+The deliverables first, then their tests and the development environment:
+
+| Path | Holds |
+| --- | --- |
+| `services/` | planned: the external authorization service |
+| `charts/` | planned: the Helm charts that deploy it |
+| `test/e2e/` | the e2e suite: black-box tests of the gateway's behaviour |
+| `test/mock-services/` | the test doubles the sandbox runs (identity provider, backend, app repository) |
+| `dev/sandbox/` | the kind sandbox: settings, Tiltfiles and the CNI and gateway modules |
+| `dev/tools/` | pinned developer tools and the repository's own programs |
+| `docs/` | concepts, reference pages and decision records |
+
 ## Gateway sandbox
 
-A local kind cluster with Cilium, cert-manager, a Kong configuration modelled on a typical production setup and a dummy backend, used to test a gateway black-box. Everything lives in `sandbox/`; see [sandbox/README.md](./sandbox/README.md) for the module contract, variables and ingress modes.
+A local kind cluster with Cilium, cert-manager, a Kong configuration modelled on a typical production setup and a dummy backend, used to test a gateway black-box. Everything lives in `dev/sandbox/`; see [dev/sandbox/README.md](./dev/sandbox/README.md) for the module contract, variables and ingress modes.
 
-Required tools: Docker (at least 12 GB for the default topology), `python3`, `go`, `curl`, `git` and `shasum`; `make doctor` names a missing one. `kind`, `tilt`, `helm` and `kubectl` need no install: `make tools` downloads the versions pinned in `sandbox/tools.env` into `.tools/bin` (each checked against the checksum its project publishes, a no-op while the pins are unchanged), and every make target uses them from there. macOS and Linux on amd64 and arm64 are supported; Windows is not.
+Required tools: Docker (at least 12 GB for the default topology), `python3`, `go`, `curl`, `git` and `shasum`; `make doctor` names a missing one. `kind`, `tilt`, `helm` and `kubectl` need no install: `make tools` downloads the versions pinned in `dev/sandbox/tools.env` into `.tools/bin` (each checked against the checksum its project publishes, a no-op while the pins are unchanged), and every make target uses them from there. macOS and Linux on amd64 and arm64 are supported; Windows is not.
 
 ```sh
 make doctor            # check the tools, install the pinned ones and show their versions
@@ -47,11 +61,12 @@ eval "$(make -s tools-env)"   # installs the pinned tools, then prints only: exp
 
 ## Development
 
-Two Go modules, `mock-services/` (the test doubles) and `testsuite/` (the black-box suite), joined by `go.work`. The Go
-version and toolchain are pinned in each `go.mod`. Developer tools (golangci-lint, gotestsum, govulncheck, kubeconform,
-kube-linter, gitleaks, editorconfig-checker) are pinned in `tools/go.mod` and run through `go tool`, so nothing is
-installed globally. The `tools` module, outside `go.work`, also holds the repository's own programs (`images-multiarch`,
-`repo-check`, and `sandbox-tools` behind `make tools`), which are linted and tested like the other two modules.
+Two Go modules, `test/mock-services/` (the test doubles) and `test/e2e/` (the e2e suite), joined by `go.work`. The
+Go version and toolchain are pinned in each `go.mod`. Developer tools (golangci-lint, gotestsum, govulncheck,
+kubeconform, kube-linter, gitleaks, editorconfig-checker) are pinned in `dev/tools/go.mod` and run through `go tool`, so
+nothing is installed globally. The `dev/tools` module, outside `go.work`, also holds the repository's own programs
+(`images-multiarch`, `repo-check`, and `sandbox-tools` behind `make tools`), which are linted and tested like the other
+two modules.
 
 `make check` runs every check that needs no cluster, the ones CI runs on a pull request; it passes before you push.
 
@@ -74,10 +89,11 @@ make docs              # regenerate docs/reference/pins.md after changing a pin
 ```
 
 `make unit` reruns a failing test once (`--rerun-fails=1`) and lists every rerun in its report, so a flaky test shows up
-instead of failing the run. The black-box tests of `testsuite/` need the sandbox and are not unit tests (`make test`).
+instead of failing the run. The black-box tests of `test/e2e/` need the sandbox and are not unit tests (`make test`).
 
-Each Go module (a top-level directory with a `go.mod`) sets its unit test packages, its coverage floor and its fuzz
-targets in its own `module.mk`, for example [mock-services/module.mk](./mock-services/module.mk). A floor sits a few
+Each Go module is a directory up to three levels deep with a `go.mod`, named by its path (`make lint/test/e2e` or
+`GO_MODULES=test/e2e` checks one). It sets its unit test packages, its coverage floor and its fuzz targets in its own
+`module.mk`, for example [test/mock-services/module.mk](./test/mock-services/module.mk). A floor sits a few
 points below the measured value, so a change which drops tests fails while ordinary refactoring does not; a module
 without a floor gets `COVER_FLOOR_DEFAULT` of the `Makefile`, and a lower floor says why next to it.
 
@@ -86,7 +102,7 @@ Raise a floor when coverage grows; lower it only with a reason in the pull reque
 ### Workflows
 
 The workflows run the same make targets as a developer. [docs/reference/checks.md](./docs/reference/checks.md) lists which
-workflow enforces which quality bar, and the sandbox runs are described in [sandbox/README.md](./sandbox/README.md#ci).
+workflow enforces which quality bar, and the sandbox runs are described in [dev/sandbox/README.md](./dev/sandbox/README.md#ci).
 
 Publishing the mock-services image to `ghcr.io/unique-ag/mock-services` is off. It runs on pushes to `main` only when the
 repository variable `PUBLISH_SANDBOX_IMAGE` is `true`, pushes one multi-platform image (linux/amd64 and linux/arm64, the

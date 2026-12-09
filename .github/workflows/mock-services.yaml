@@ -5,20 +5,20 @@ name: "Mock services"
 # linux/amd64 and linux/arm64 without pushing, lint the Dockerfile and fail on HIGH or CRITICAL findings that have a fix
 # in either platform. Push to main: the same checks, then publish one multi-platform index to GHCR with build provenance
 # and an SBOM attestation on the index digest, only while the repository variable PUBLISH_SANDBOX_IMAGE is 'true'. The
-# Go binary is cross-compiled on the runner's platform, so no step runs emulated. tools/** is in the paths because
-# tools/go.mod pins the linters the Go checks run.
+# Go binary is cross-compiled on the runner's platform, so no step runs emulated. dev/tools/** is in the paths because
+# dev/tools/go.mod pins the linters the Go checks run.
 
 on:
   pull_request:
     branches:
       - main
     paths:
-      - mock-services/**
+      - test/mock-services/**
       - .hadolint.yaml
       - Makefile
       - go.work
       - .golangci.yml
-      - tools/**
+      - dev/tools/**
       - .github/workflows/mock-services.yaml
       - .github/actions/go-module/**
   merge_group:
@@ -29,12 +29,12 @@ on:
     branches:
       - main
     paths:
-      - mock-services/**
+      - test/mock-services/**
       - .hadolint.yaml
       - Makefile
       - go.work
       - .golangci.yml
-      - tools/**
+      - dev/tools/**
       - .github/workflows/mock-services.yaml
       - .github/actions/go-module/**
 
@@ -67,7 +67,7 @@ jobs:
       - name: Go checks
         uses: ./.github/actions/go-module
         with:
-          module: mock-services
+          module: test/mock-services
 
   fuzz:
     name: Fuzz (mock-services)
@@ -82,12 +82,12 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: mock-services/go.mod
-          cache-dependency-path: mock-services/go.sum
+          go-version-file: test/mock-services/go.mod
+          cache-dependency-path: test/mock-services/go.sum
 
       - name: Fuzz token and header parsing (30 s per target)
         env:
-          GO_MODULES: mock-services
+          GO_MODULES: test/mock-services
         run: make fuzz FUZZTIME=30s
 
       - name: Upload failing inputs
@@ -95,7 +95,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fuzz-failures
-          path: mock-services/internal/*/testdata/fuzz/
+          path: test/mock-services/internal/*/testdata/fuzz/
           retention-days: 14
 
   build:
@@ -120,8 +120,8 @@ jobs:
       - name: Build the image for every platform (no push)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: mock-services
-          file: mock-services/Dockerfile
+          context: test/mock-services
+          file: test/mock-services/Dockerfile
           platforms: ${{ env.PLATFORMS }}
           push: false
 
@@ -166,7 +166,7 @@ jobs:
       - name: Image name and tags
         id: meta
         run: |
-          name=$(sed -n 's/^MOCK_SERVICES_IMAGE=//p' sandbox/settings.env)
+          name=$(sed -n 's/^MOCK_SERVICES_IMAGE=//p' dev/sandbox/settings.env)
           image="ghcr.io/unique-ag/${name}"
           version="$(date -u +%Y%m%d.%H%M%S)-${GITHUB_SHA::12}"
           {
@@ -188,8 +188,8 @@ jobs:
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: mock-services
-          file: mock-services/Dockerfile
+          context: test/mock-services
+          file: test/mock-services/Dockerfile
           platforms: ${{ env.PLATFORMS }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}

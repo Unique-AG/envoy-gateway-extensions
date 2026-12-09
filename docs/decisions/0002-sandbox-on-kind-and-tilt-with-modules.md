@@ -19,14 +19,14 @@ network policy. A shell-driven setup does not order stages by readiness and is n
 
 `make cluster` creates the Docker network and a kind cluster, and Tilt installs everything inside it as one ordered
 chain of real Helm releases and manifests, each stage waiting for the previous one to be ready. The CNI and the gateway
-are modules under `sandbox/modules/`: a folder with a `Tiltfile` and fixed files, selected by name in
-`sandbox/settings.env`. Adding a module changes neither the root `Tiltfile` nor the Makefile.
+are modules under `dev/sandbox/modules/`: a folder with a `Tiltfile` and fixed files, selected by name in
+`dev/sandbox/settings.env`. Adding a module changes neither `dev/sandbox/Tiltfile` nor the Makefile.
 
 ## Consequences
 
 - A green `make ci` proves the chain, and the same chain runs locally and in CI.
 - The suite can exercise scheduling, drains and network policy on a multi-node cluster.
-- A new gateway is a folder that satisfies the contract in [sandbox/README.md](../../sandbox/README.md#module-contract),
+- A new gateway is a folder that satisfies the contract in [dev/sandbox/README.md](../../dev/sandbox/README.md#module-contract),
   so a comparison needs no change to the shared parts.
 - The sandbox depends on Docker and on a few CLIs, which `make tools` pins and installs, and a run takes minutes
   rather than seconds.

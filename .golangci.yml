@@ -1,5 +1,5 @@
-# One configuration for both Go modules (mock-services/, testsuite/); make lint runs it per module.
-# The golangci-lint version is pinned in tools/go.mod.
+# One configuration for every Go module (test/mock-services/, test/e2e/, dev/tools/); make lint runs it per module.
+# The golangci-lint version is pinned in dev/tools/go.mod.
 version: "2"
 
 run:

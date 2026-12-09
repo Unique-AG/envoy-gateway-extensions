@@ -9,18 +9,18 @@ on:
     branches:
       - main
     paths:
-      - sandbox/**
+      - dev/sandbox/**
       - .github/workflows/**
       - .github/actions/**
       # yamllint covers every YAML file of the repository.
       - "**/*.yaml"
       - "**/*.yml"
       - .kube-linter.yaml
-      - tools/**
+      - dev/tools/**
       - Makefile
       # Image pins outside the YAML files.
-      - mock-services/Dockerfile
-      - "testsuite/**/*.go"
+      - test/mock-services/Dockerfile
+      - "test/e2e/**/*.go"
       - .github/renovate.json5
   merge_group:
     types: [checks_requested]
@@ -52,8 +52,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: tools/go.mod
-          cache-dependency-path: tools/go.sum
+          go-version-file: dev/tools/go.mod
+          cache-dependency-path: dev/tools/go.sum
 
       - name: Install kind, Tilt, Helm and kubectl
         uses: ./.github/actions/sandbox-tools

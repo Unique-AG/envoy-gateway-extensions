@@ -36,19 +36,19 @@ flowchart LR
     gw --> apps --> suite
 ```
 
-The root `Tiltfile` reads `sandbox/settings.env`, refuses any kube context but the sandbox's own and runs the stages in
-this order. The first stage is the CNI module and the stage after the certificates is the gateway module; the apps and
+`dev/sandbox/Tiltfile` reads `dev/sandbox/settings.env`, refuses any kube context but the sandbox's own and runs the
+stages in this order. The first stage is the CNI module and the stage after the certificates is the gateway module; the apps and
 the suite come last. Both Makefile and `Tiltfile` take their settings from the same file, so `make test` computes the
 same suite environment as the Tilt suite stage.
 
 ## Modules
 
 A module is a folder with a `Tiltfile` that exposes `setup(ctx)` (CNI) or `setup(ctx, deps)` (gateway) and returns the
-name of the resource whose readiness means the module works. The root `Tiltfile` loads
-`sandbox/modules/cni/<name>/` and `sandbox/modules/gateway/<name>/` by the names in `settings.env`, so adding a module
-changes neither the root `Tiltfile` nor the Makefile. The contract (`ctx` keys, required files, what "ready" means) is
-in [sandbox/README.md](../../sandbox/README.md#module-contract); the steps to add one are in
-[Adding a module](../../sandbox/README.md#adding-a-module).
+name of the resource whose readiness means the module works. `dev/sandbox/Tiltfile` loads
+`dev/sandbox/modules/cni/<name>/` and `dev/sandbox/modules/gateway/<name>/` by the names in `settings.env`, so adding a
+module changes neither `dev/sandbox/Tiltfile` nor the Makefile. The contract (`ctx` keys, required files, what "ready" means) is
+in [dev/sandbox/README.md](../../dev/sandbox/README.md#module-contract); the steps to add one are in
+[Adding a module](../../dev/sandbox/README.md#adding-a-module).
 
 ## Ingress paths
 
@@ -70,13 +70,13 @@ flowchart LR
   `FORWARDER=off` (Linux only) the host dials the address directly.
 
 The measured differences (outage on a rolling restart, client IP, restarts) are in
-[Ingress modes](../../sandbox/README.md#ingress-modes).
+[Ingress modes](../../dev/sandbox/README.md#ingress-modes).
 
 ## The suite
 
-`testsuite/` knows nothing gateway-specific. It reads its environment (domain, port, CA, known findings, the gateway
+`test/e2e/` knows nothing gateway-specific. It reads its environment (domain, port, CA, known findings, the gateway
 workload) and sends requests to the gateway, so the same tests could run against another environment. Each test has a
-T-ID; the packages and the environment are listed in [testsuite/README.md](../../testsuite/README.md).
+T-ID; the packages and the environment are listed in [test/e2e/README.md](../../test/e2e/README.md).
 
 Two kinds of test run against the sandbox:
 
@@ -89,30 +89,30 @@ Two kinds of test run against the sandbox:
 A gateway may not match the contract yet. Such a gap is recorded as a known finding: the module lists the test ID in
 `SUITE_KNOWN_FINDINGS` in its `suite.env`, with a reason, and the test skips with the first finding it recorded. Only a
 documented insecure outcome may be a finding. A listed test that passes fails the run, so the list cannot go stale. The
-rules are in [Known findings](../../testsuite/README.md#known-findings).
+rules are in [Known findings](../../test/e2e/README.md#known-findings).
 
 ## Test doubles
 
-`mock-services/` builds one binary, `mock-services`, with three roles that stand in for what the gateway talks to:
+`test/mock-services/` builds one binary, `mock-services`, with three roles that stand in for what the gateway talks to:
 `backend` (an echo service with the endpoints the tests need), `idp` (an identity provider that signs tokens and
 publishes its keys) and `apprepo` (the API key store). The real application charts `backend-service` and `web-app` are
 installed next to them. Every route attaches to the Gateway `system/sandbox-gateway`, so the apps never depend on the
-gateway module. See [mock-services/README.md](../../mock-services/README.md) for the roles and endpoints.
+gateway module. See [test/mock-services/README.md](../../test/mock-services/README.md) for the roles and endpoints.
 
 ## What an Envoy Gateway module provides
 
 A gateway module has the same obligations whatever it installs. The Kong module is the working example in
-`sandbox/modules/gateway/kong/`.
+`dev/sandbox/modules/gateway/kong/`.
 
 | Obligation | Kong module today | Envoy Gateway module needs |
 | --- | --- | --- |
 | Entry point | `Tiltfile` with `setup(ctx, deps)` | the same |
 | Ready means | Gateway `sandbox-gateway` in `system` is Programmed and answers HTTPS on the host port of the mode | the same, checked by a curl resource with retries |
-| Gateway API CRDs | uses the ones the root `Tiltfile` installs | the same, never its own |
+| Gateway API CRDs | uses the ones `dev/sandbox/Tiltfile` installs | the same, never its own |
 | Gateway class and data plane | `GatewayClass` `kong`; Kong's chart creates the proxy Service | its own `GatewayClass` and the Envoy Gateway chart; the Service shape per mode is set through the controller's proxy configuration, because the controller creates the Service |
 | Service per mode | `nodeport`: NodePort 30443, policy `Cluster`; `cilium-l2`: `LoadBalancer` on `ctx['lb_ip']`, policy `Local` | the same result |
 | Replicas | `gateway_replicas` pods, one per worker | the same |
-| Listener Secrets | issued by `sandbox/certs/` in `system` | the same; another Secret name means another Certificate there |
+| Listener Secrets | issued by `dev/sandbox/certs/` in `system` | the same; another Secret name means another Certificate there |
 | Behaviour under test | implemented by the `kong-plugins` chart against the test doubles | implemented with Envoy Gateway's resources and this repository's external authorization service |
 | `suite.env` | `SUITE_KNOWN_FINDINGS`, `SUITE_CAPABILITIES`, `GATEWAY_WORKLOAD`, `GATEWAY_POD_SELECTOR`, `GATEWAY_METRICS_PATH` | the same keys, with its own gaps listed and explained |
 | `README.md` | module resources, deviations from a production setup, known gaps | the same |

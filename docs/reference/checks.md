@@ -36,7 +36,7 @@ follows are in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 ## What `make repo-check` verifies
 
-`make repo-check` is one Go program (`tools/repo-check`) that reports each finding with its file and line:
+`make repo-check` is one Go program (`dev/tools/repo-check`) that reports each finding with its file and line:
 
 | Rule | Fails when |
 | --- | --- |
@@ -49,7 +49,7 @@ follows are in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 | Pins reference | `docs/reference/pins.md` differs from what `make docs` generates |
 | Decision records | a record is misnumbered or lacks Status, Context, Decision or Consequences |
 | Workflow names | a workflow file is not named after the kebab case of its `name:` |
-| Module workflows | a Go module (a top-level directory with a `go.mod`) is not checked by `.github/actions/go-module` in exactly one workflow, or a workflow hands that action a module that does not exist |
+| Module workflows | a Go module (a directory up to three levels deep with a `go.mod`) is not checked by `.github/actions/go-module` in exactly one workflow, or a workflow hands that action a module that does not exist |
 
 ## Workflows
 
@@ -58,18 +58,18 @@ follows are in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 | `Repository · Policy` | every pull request, the merge queue, pushes to `main` (no path filter) | check `Repository policy` |
 | `Gatekeeper` | every pull request and the merge queue | check `gatekeeper`, which waits for every other check that reports |
 | `Sandbox · E2E` | pull requests (depth by label), the merge queue, on demand | check `Sandbox e2e` |
-| `Mock services` | changes to `mock-services/`, `.hadolint.yaml`, `tools/`, `go.work`, `.golangci.yml`, `Makefile`, the workflow and `.github/actions/go-module/`; every merge group; on `main` it can publish the image | through `gatekeeper` (jobs `Go (mock-services)`, `Fuzz (mock-services)`, `Build, lint and scan`) |
-| `Go · testsuite`, `Go · tools` | changes to the module, `tools/`, `go.work`, `.golangci.yml`, `Makefile`, the workflow and `.github/actions/go-module/`; every merge group | through `gatekeeper` (job `Go (<module>)`) |
-| `Sandbox · Static checks` | changes to the sandbox, `tools/`, workflows, YAML and `Makefile` | through `gatekeeper` |
+| `Mock services` | changes to `test/mock-services/`, `.hadolint.yaml`, `dev/tools/`, `go.work`, `.golangci.yml`, `Makefile`, the workflow and `.github/actions/go-module/`; every merge group; on `main` it can publish the image | through `gatekeeper` (jobs `Go (mock-services)`, `Fuzz (mock-services)`, `Build, lint and scan`) |
+| `Go · e2e`, `Go · tools` | changes to the module, `dev/tools/`, `go.work`, `.golangci.yml`, `Makefile`, the workflow and `.github/actions/go-module/`; every merge group | through `gatekeeper` (job `Go (<module>)`) |
+| `Sandbox · Static checks` | changes to the sandbox, `dev/tools/`, workflows, YAML and `Makefile` | through `gatekeeper` |
 | `GitHub · Policies · Verify · Pinned Actions` | changes to workflows and actions | through `gatekeeper` |
 | `Renovate` | weekly, on demand and on a push to `main` that changes its configuration | not a pull request check |
 
 One workflow per service: `Mock services` holds the Go checks, the fuzz targets and the image of the mock services.
-A Go module that is no service has its own workflow, `go-<module>.yaml`. Every Go job runs the composite action
-`.github/actions/go-module`, and `make repo-check` makes sure each module is in exactly one workflow. A workflow that a
-path filter skips reports no check, and `gatekeeper` waits only for the checks that report, so none of them is required
-on its own.
+A Go module that is no service has its own workflow, `go-<name>.yaml` after the last segment of its path. Every Go
+job runs the composite action `.github/actions/go-module`, and `make repo-check` makes sure each module is in exactly
+one workflow. A workflow that a path filter skips reports no check, and `gatekeeper` waits only for the checks that
+report, so none of them is required on its own.
 
 The end-to-end depth, the labels `e2e/tests-full` and `e2e/setups-all`, and what each run starts are described in
-[CI in sandbox/README.md](../../sandbox/README.md#ci). The repository settings that make a check required are listed
+[CI in dev/sandbox/README.md](../../dev/sandbox/README.md#ci). The repository settings that make a check required are listed
 in [CONTRIBUTING.md](../../CONTRIBUTING.md#repository-settings).

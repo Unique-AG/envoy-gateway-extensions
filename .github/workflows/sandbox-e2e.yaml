@@ -119,11 +119,11 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: testsuite/go.mod
+          go-version-file: test/e2e/go.mod
           cache-dependency-path: |
-            mock-services/go.sum
-            testsuite/go.sum
-            tools/go.sum
+            test/mock-services/go.sum
+            test/e2e/go.sum
+            dev/tools/go.sum
 
       - name: Install kind, Tilt, Helm and kubectl
         uses: ./.github/actions/sandbox-tools
