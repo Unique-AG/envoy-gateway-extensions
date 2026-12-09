@@ -146,7 +146,7 @@ jobs:
 
   publish:
     name: Publish to GHCR
-    needs: build
+    needs: [go, fuzz, build]
     # Outward-facing: stays off until the repository variable PUBLISH_SANDBOX_IMAGE is set to 'true'.
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PUBLISH_SANDBOX_IMAGE == 'true' }}
     runs-on: ubuntu-latest
