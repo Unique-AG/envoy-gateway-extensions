@@ -114,7 +114,7 @@ test: tools modules $(if $(L2_FORWARDER),fwd-up)
 # a developer: make e2e-changed BASE=origin/main. Prints true or false. An unusable BASE prints true, so the run is
 # never skipped by mistake. The list names what the sandbox builds and runs (the server image, the suite, the tool
 # installer), not every Go module, so it stays explicit.
-E2E_PATHS := sandbox sandboxserver testsuite tools/sandbox-tools Makefile Tiltfile go.work .github/actions/sandbox-tools \
+E2E_PATHS := sandbox mock-services testsuite tools/sandbox-tools Makefile Tiltfile go.work .github/actions/sandbox-tools \
 	.github/actions/sandbox-diagnostics .github/workflows/sandbox-e2e.yaml
 e2e-changed:
 	@git diff --quiet $(BASE) HEAD -- $(E2E_PATHS) && echo false || echo true
@@ -264,8 +264,8 @@ YAMLLINT_VERSION := 1.38.0
 # JSON schemas of the CRDs (cert-manager, Cilium, Gateway API, Kong), pinned by commit.
 # renovate: datasource=git-refs depName=https://github.com/datreeio/CRDs-catalog currentValue=main
 CRDS_CATALOG_REF := b47880ea17febcd167ee477066b2dee882a5c37a
-IMAGE ?= $(SANDBOX_SERVER_IMAGE):local
-# Platforms of the published sandbox server image; every image pinned by digest must provide them too.
+IMAGE ?= $(MOCK_SERVICES_IMAGE):local
+# Platforms of the published mock-services image; every image pinned by digest must provide them too.
 IMAGE_PLATFORMS := linux/amd64 linux/arm64
 STATIC := .tools/static
 # One environment per version, so an environment never holds another version than its name says.
@@ -283,10 +283,10 @@ KUBECONFORM_SKIP := kind.x-k8s.io/v1alpha4/Cluster,apiextensions.k8s.io/v1/Custo
 .PHONY: yamllint workflow-lint
 
 image:
-	docker build -t $(IMAGE) sandboxserver
+	docker build -t $(IMAGE) mock-services
 
 image-lint:
-	docker run --rm -i -v $(CURDIR)/.hadolint.yaml:/hadolint.yaml:ro $(HADOLINT_IMAGE) hadolint --config /hadolint.yaml - < sandboxserver/Dockerfile
+	docker run --rm -i -v $(CURDIR)/.hadolint.yaml:/hadolint.yaml:ro $(HADOLINT_IMAGE) hadolint --config /hadolint.yaml - < mock-services/Dockerfile
 
 # HIGH and CRITICAL findings with a fix available fail; the Trivy database is cached in .tools/trivy.
 image-scan:
@@ -295,7 +295,7 @@ image-scan:
 # The classic Docker image store (as on the runners) holds one platform per tag: each platform is built (cross-compiled, from the build cache when
 # present), loaded as $(IMAGE)-<arch> and scanned on its own.
 image-scan-platforms:
-	$(foreach p,$(IMAGE_PLATFORMS),docker buildx build --platform $(p) --load -t $(IMAGE)-$(notdir $(p)) sandboxserver && \
+	$(foreach p,$(IMAGE_PLATFORMS),docker buildx build --platform $(p) --load -t $(IMAGE)-$(notdir $(p)) mock-services && \
 		$(MAKE) --no-print-directory image-scan IMAGE=$(IMAGE)-$(notdir $(p)) &&) true
 
 # Fails when an image pinned by digest in a tracked file is not a multi-platform index with every IMAGE_PLATFORMS entry,

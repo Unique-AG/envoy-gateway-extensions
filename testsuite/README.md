@@ -27,7 +27,7 @@ variables, so the same `go test` runs against the kind sandbox, AKS or QA.
 
 `internal/sandbox/contract.go` is the one place that names the sandbox routes,
 the identities and API keys of the test doubles and the JSON the dummy backend
-(`sandboxserver/`) answers with. Change both sides together.
+(`mock-services/`) answers with. Change both sides together.
 
 ## Running
 

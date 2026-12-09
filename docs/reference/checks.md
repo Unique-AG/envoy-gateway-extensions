@@ -12,7 +12,7 @@ follows are in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 | Unit tests with one rerun on failure, coverage floors | `make unit`, `make cover` | the module's workflow, job `Go (<module>)` |
 | Known vulnerabilities in Go dependencies | `make vuln` | the module's workflow, job `Go (<module>)` |
 | `go.mod` and `go.sum` are tidy and verified | `make tidy-check` | the module's workflow, job `Go (<module>)` |
-| Fuzz targets of each module (`FUZZ_TARGETS` in its `module.mk`) | `make fuzz` | `Sandbox server` (30 s per target) |
+| Fuzz targets of each module (`FUZZ_TARGETS` in its `module.mk`) | `make fuzz` | `Mock services` (30 s per target) |
 | Every image pinned by digest is a multi-platform index | `make images-multiarch` | `Sandbox · Static checks` |
 | Helm charts lint and render | `make helm-lint` | `Sandbox · Static checks` |
 | Kubernetes manifests match their schemas | `make kubeconform` | `Sandbox · Static checks` |
@@ -20,8 +20,8 @@ follows are in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 | YAML style | `make yamllint` | `Sandbox · Static checks` |
 | Workflow syntax and the shell in `run:` steps | `make workflow-lint` | `Sandbox · Static checks` |
 | The Renovate configuration is valid | `make renovate-check` | `Sandbox · Static checks` |
-| The Dockerfile follows best practice | `make image-lint` | `Sandbox server` |
-| No HIGH or CRITICAL image vulnerability with a fix, per platform | `make image-scan-platforms` | `Sandbox server` |
+| The Dockerfile follows best practice | `make image-lint` | `Mock services` |
+| No HIGH or CRITICAL image vulnerability with a fix, per platform | `make image-scan-platforms` | `Mock services` |
 | Markdown references, Claude Code files, shell scripts, pins page, decision records, workflow names and module workflows | `make repo-check` | `Repository · Policy` |
 | No secrets in the working tree | `make secret-scan` | `Repository · Policy` |
 | Final newline, line endings, whitespace and indentation | `make editorconfig-check` | `Repository · Policy` |
@@ -58,13 +58,13 @@ follows are in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 | `Repository · Policy` | every pull request, the merge queue, pushes to `main` (no path filter) | check `Repository policy` |
 | `Gatekeeper` | every pull request and the merge queue | check `gatekeeper`, which waits for every other check that reports |
 | `Sandbox · E2E` | pull requests (depth by label), the merge queue, on demand | check `Sandbox e2e` |
-| `Sandbox server` | changes to `sandboxserver/`, `.hadolint.yaml`, `tools/`, `go.work`, `.golangci.yml`, `Makefile`, the workflow and `.github/actions/go-module/`; every merge group; on `main` it can publish the image | through `gatekeeper` (jobs `Go (sandboxserver)`, `Fuzz (sandboxserver)`, `Build, lint and scan`) |
+| `Mock services` | changes to `mock-services/`, `.hadolint.yaml`, `tools/`, `go.work`, `.golangci.yml`, `Makefile`, the workflow and `.github/actions/go-module/`; every merge group; on `main` it can publish the image | through `gatekeeper` (jobs `Go (mock-services)`, `Fuzz (mock-services)`, `Build, lint and scan`) |
 | `Go · testsuite`, `Go · tools` | changes to the module, `tools/`, `go.work`, `.golangci.yml`, `Makefile`, the workflow and `.github/actions/go-module/`; every merge group | through `gatekeeper` (job `Go (<module>)`) |
 | `Sandbox · Static checks` | changes to the sandbox, `tools/`, workflows, YAML and `Makefile` | through `gatekeeper` |
 | `GitHub · Policies · Verify · Pinned Actions` | changes to workflows and actions | through `gatekeeper` |
 | `Renovate` | weekly, on demand and on a push to `main` that changes its configuration | not a pull request check |
 
-One workflow per service: `Sandbox server` holds the Go checks, the fuzz targets and the image of the sandbox server.
+One workflow per service: `Mock services` holds the Go checks, the fuzz targets and the image of the mock services.
 A Go module that is no service has its own workflow, `go-<module>.yaml`. Every Go job runs the composite action
 `.github/actions/go-module`, and `make repo-check` makes sure each module is in exactly one workflow. A workflow that a
 path filter skips reports no check, and `gatekeeper` waits only for the checks that report, so none of them is required

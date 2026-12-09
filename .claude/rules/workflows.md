@@ -23,7 +23,7 @@ Judgment rules:
 - A path filter is fine for checks that only concern some files; repository-wide rules (`repository-policy.yaml`)
   run without one.
 - A workflow's file name is the kebab case of its `name:` (`Sandbox · Static checks` is `sandbox-static-checks.yaml`).
-- One workflow per service: `sandbox-server.yaml` holds the sandbox server's Go checks, fuzz targets and image. A Go
+- One workflow per service: `mock-services.yaml` holds the Go checks, fuzz targets and image. A Go
   module that is no service gets its own `go-<module>.yaml`. Job names are check names, so keep them when moving a job.
 
 Left to the tools:

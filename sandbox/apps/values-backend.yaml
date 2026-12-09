@@ -17,7 +17,7 @@ routes:
     name: sandbox-gateway
     namespace: system
 
-# The sandbox server starts at once; the chart defaults wait 10 s before the first probe.
+# The mock services start at once; the chart defaults wait 10 s before the first probe.
 probes:
   readiness:
     httpGet:

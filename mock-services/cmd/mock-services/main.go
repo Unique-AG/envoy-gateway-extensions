@@ -1,4 +1,4 @@
-// Command sandbox-server runs one of the sandbox roles chosen by SANDBOX_ROLE:
+// Command mock-services runs one of the sandbox roles chosen by SANDBOX_ROLE:
 // backend, idp or apprepo.
 package main
 
@@ -15,9 +15,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Unique-AG/envoy-gateway-extensions/sandboxserver/internal/apprepo"
-	"github.com/Unique-AG/envoy-gateway-extensions/sandboxserver/internal/backend"
-	"github.com/Unique-AG/envoy-gateway-extensions/sandboxserver/internal/idp"
+	"github.com/Unique-AG/envoy-gateway-extensions/mock-services/internal/apprepo"
+	"github.com/Unique-AG/envoy-gateway-extensions/mock-services/internal/backend"
+	"github.com/Unique-AG/envoy-gateway-extensions/mock-services/internal/idp"
 )
 
 // shutdownDelay is how long the server keeps answering after SIGTERM before it closes its listener.
@@ -25,7 +25,7 @@ const shutdownDelay = 3 * time.Second
 
 func main() {
 	if err := run(); err != nil {
-		log.Fatalf("sandbox-server: %v", err)
+		log.Fatalf("mock-services: %v", err)
 	}
 }
 

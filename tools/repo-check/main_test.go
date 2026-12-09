@@ -252,8 +252,8 @@ func TestEveryRuleFails(t *testing.T) {
 		{"workflow not YAML", map[string]string{".github/workflows/x.yaml": "name: [\n"}, ".github/workflows/x.yaml", "R10", "invalid YAML"},
 		{
 			"module without a workflow",
-			map[string]string{"sandboxserver/go.mod": "module example.test/sandboxserver\n"},
-			"sandboxserver/go.mod", "R11", "no workflow runs ./.github/actions/go-module with module: sandboxserver",
+			map[string]string{"mock-services/go.mod": "module example.test/mock-services\n"},
+			"mock-services/go.mod", "R11", "no workflow runs ./.github/actions/go-module with module: mock-services",
 		},
 		{
 			"workflow of a module removed",
@@ -262,8 +262,8 @@ func TestEveryRuleFails(t *testing.T) {
 		},
 		{
 			"module in two workflows",
-			map[string]string{".github/workflows/sandbox-server.yaml": strings.Replace(goToolsWorkflow, "Go · tools", "Sandbox server", 1)},
-			"tools/go.mod", "R11", "more than one workflow: .github/workflows/go-tools.yaml, .github/workflows/sandbox-server.yaml",
+			map[string]string{".github/workflows/mock-services.yaml": strings.Replace(goToolsWorkflow, "Go · tools", "Mock services", 1)},
+			"tools/go.mod", "R11", "more than one workflow: .github/workflows/go-tools.yaml, .github/workflows/mock-services.yaml",
 		},
 		{
 			"workflow of a module that does not exist",

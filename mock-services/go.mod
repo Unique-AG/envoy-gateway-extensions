@@ -1,4 +1,4 @@
-module github.com/Unique-AG/envoy-gateway-extensions/sandboxserver
+module github.com/Unique-AG/envoy-gateway-extensions/mock-services
 
 go 1.27.0
 

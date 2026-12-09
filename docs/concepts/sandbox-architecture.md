@@ -93,11 +93,11 @@ rules are in [Known findings](../../testsuite/README.md#known-findings).
 
 ## Test doubles
 
-`sandboxserver/` builds one binary, `sandbox-server`, with three roles that stand in for what the gateway talks to:
+`mock-services/` builds one binary, `mock-services`, with three roles that stand in for what the gateway talks to:
 `backend` (an echo service with the endpoints the tests need), `idp` (an identity provider that signs tokens and
 publishes its keys) and `apprepo` (the API key store). The real application charts `backend-service` and `web-app` are
 installed next to them. Every route attaches to the Gateway `system/sandbox-gateway`, so the apps never depend on the
-gateway module. See [sandboxserver/README.md](../../sandboxserver/README.md) for the roles and endpoints.
+gateway module. See [mock-services/README.md](../../mock-services/README.md) for the roles and endpoints.
 
 ## What an Envoy Gateway module provides
 

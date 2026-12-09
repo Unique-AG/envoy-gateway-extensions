@@ -1,7 +1,7 @@
 # Test doubles on the Service names the Kong plugin configuration calls:
 # the identity provider (zitadel in system), the app repository (node-app-repository in apps) and the Redis
 # of the WebSocket tickets (redis-replication-master in cache). SANDBOX_DOMAIN is replaced by the Tiltfile.
-# The image name sandbox-server is the one Tilt builds from sandboxserver/.
+# The image name mock-services is the one Tilt builds from mock-services/.
 #
 # The identity provider runs exactly one replica: its signing key is generated at start, so a second replica
 # or a restart would invalidate every token. It and Redis (the ticket store) are pinned to worker 1, which the
@@ -12,7 +12,7 @@ metadata:
   name: zitadel
   namespace: system
   annotations:
-    ignore-check.kube-linter.io/latest-tag: "Tilt replaces the untagged sandbox-server with the image it just built"
+    ignore-check.kube-linter.io/latest-tag: "Tilt replaces the untagged mock-services with the image it just built"
 spec:
   replicas: 1
   strategy:
@@ -32,8 +32,8 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       containers:
-        - name: sandbox-server
-          image: sandbox-server
+        - name: mock-services
+          image: mock-services
           env:
             - name: SANDBOX_ROLE
               value: idp
@@ -65,7 +65,7 @@ metadata:
   name: zitadel
   namespace: system
   annotations:
-    ignore-check.kube-linter.io/latest-tag: "Tilt replaces the untagged sandbox-server with the image it just built"
+    ignore-check.kube-linter.io/latest-tag: "Tilt replaces the untagged mock-services with the image it just built"
 spec:
   selector:
     app.kubernetes.io/name: zitadel
@@ -80,7 +80,7 @@ metadata:
   name: node-app-repository
   namespace: apps
   annotations:
-    ignore-check.kube-linter.io/latest-tag: "Tilt replaces the untagged sandbox-server with the image it just built"
+    ignore-check.kube-linter.io/latest-tag: "Tilt replaces the untagged mock-services with the image it just built"
     ignore-check.kube-linter.io/no-anti-affinity: "a required topology spread on the hostname places one replica per worker"
 spec:
   replicas: 2
@@ -107,8 +107,8 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       containers:
-        - name: sandbox-server
-          image: sandbox-server
+        - name: mock-services
+          image: mock-services
           env:
             - name: SANDBOX_ROLE
               value: apprepo
@@ -138,7 +138,7 @@ metadata:
   name: node-app-repository
   namespace: apps
   annotations:
-    ignore-check.kube-linter.io/latest-tag: "Tilt replaces the untagged sandbox-server with the image it just built"
+    ignore-check.kube-linter.io/latest-tag: "Tilt replaces the untagged mock-services with the image it just built"
 spec:
   selector:
     app.kubernetes.io/name: node-app-repository

@@ -1,7 +1,7 @@
 # Apps stage contract: setup(ctx, deps) returns the name of the resource whose readiness means the apps answer
 # through system/sandbox-gateway. Everything attaches to that Gateway, so the stage never depends on the gateway choice.
 #
-#   sandbox-server  image built from sandboxserver/ and loaded into kind by Tilt
+#   mock-services  image built from mock-services/ and loaded into kind by Tilt
 #   zitadel, node-app-repository, redis-replication-master   test doubles on the Service names the plugins call (doubles.yaml)
 #   sandbox-echo, sandbox-echo-v2, sandbox-stream            releases of the real backend-service chart
 #   sandbox-web                                              release of the real web-app chart
@@ -49,7 +49,7 @@ def _release(ctx, name, chart, version, host, values, extra_flags=[]):
             '--set-json=affinity=' + _anti_affinity(name),
         ] + ['--values=' + v for v in value_files] + extra_flags + ctx['helm_flags'],
         deps=value_files,
-        image_deps=['sandbox-server'],
+        image_deps=['mock-services'],
         image_keys=[('image.repository', 'image.tag')],
         resource_deps=['zitadel', 'node-app-repository', 'redis-replication-master'],
         pod_readiness='wait',
@@ -73,7 +73,7 @@ def setup(ctx, deps):
     services = 'gateway.' + domain
     web = 'next.' + domain
 
-    docker_build('sandbox-server', 'sandboxserver', dockerfile='sandboxserver/Dockerfile')
+    docker_build('mock-services', 'mock-services', dockerfile='mock-services/Dockerfile')
 
     # Test doubles and the identity provider route.
     doubles = decode_yaml_stream(str(read_file(d + '/doubles.yaml')).replace('SANDBOX_DOMAIN', domain))

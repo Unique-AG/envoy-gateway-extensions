@@ -47,7 +47,7 @@ eval "$(make -s tools-env)"   # installs the pinned tools, then prints only: exp
 
 ## Development
 
-Two Go modules, `sandboxserver/` (the test doubles) and `testsuite/` (the black-box suite), joined by `go.work`. The Go
+Two Go modules, `mock-services/` (the test doubles) and `testsuite/` (the black-box suite), joined by `go.work`. The Go
 version and toolchain are pinned in each `go.mod`. Developer tools (golangci-lint, gotestsum, govulncheck, kubeconform,
 kube-linter, gitleaks, editorconfig-checker) are pinned in `tools/go.mod` and run through `go tool`, so nothing is
 installed globally. The `tools` module, outside `go.work`, also holds the repository's own programs (`images-multiarch`,
@@ -77,7 +77,7 @@ make docs              # regenerate docs/reference/pins.md after changing a pin
 instead of failing the run. The black-box tests of `testsuite/` need the sandbox and are not unit tests (`make test`).
 
 Each Go module (a top-level directory with a `go.mod`) sets its unit test packages, its coverage floor and its fuzz
-targets in its own `module.mk`, for example [sandboxserver/module.mk](./sandboxserver/module.mk). A floor sits a few
+targets in its own `module.mk`, for example [mock-services/module.mk](./mock-services/module.mk). A floor sits a few
 points below the measured value, so a change which drops tests fails while ordinary refactoring does not; a module
 without a floor gets `COVER_FLOOR_DEFAULT` of the `Makefile`, and a lower floor says why next to it.
 
@@ -88,7 +88,7 @@ Raise a floor when coverage grows; lower it only with a reason in the pull reque
 The workflows run the same make targets as a developer. [docs/reference/checks.md](./docs/reference/checks.md) lists which
 workflow enforces which quality bar, and the sandbox runs are described in [sandbox/README.md](./sandbox/README.md#ci).
 
-Publishing the sandbox server image to `ghcr.io/unique-ag/sandbox-server` is off. It runs on pushes to `main` only when the
+Publishing the mock-services image to `ghcr.io/unique-ag/mock-services` is off. It runs on pushes to `main` only when the
 repository variable `PUBLISH_SANDBOX_IMAGE` is `true`, pushes one multi-platform image (linux/amd64 and linux/arm64, the
 Go binary cross-compiled without emulation), tags it with a timestamp and the commit, and attaches provenance and an
 SPDX SBOM as signed attestations to the digest of the multi-platform index.

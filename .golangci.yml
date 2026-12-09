@@ -1,4 +1,4 @@
-# One configuration for both Go modules (sandboxserver/, testsuite/); make lint runs it per module.
+# One configuration for both Go modules (mock-services/, testsuite/); make lint runs it per module.
 # The golangci-lint version is pinned in tools/go.mod.
 version: "2"
 

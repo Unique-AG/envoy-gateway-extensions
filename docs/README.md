@@ -38,7 +38,7 @@ any Markdown file.
 | [CNI module: Cilium](../sandbox/modules/cni/cilium/README.md) | what the module installs and its two ingress modes |
 | [Gateway module: Kong](../sandbox/modules/gateway/kong/README.md) | the Kong configuration, the changes kind needs, known behaviour |
 | [testsuite/README.md](../testsuite/README.md) | test IDs, environment, known findings, node-level tests |
-| [sandboxserver/README.md](../sandboxserver/README.md) | the test doubles and their endpoints |
+| [mock-services/README.md](../mock-services/README.md) | the test doubles and their endpoints |
 
 ## Where a page belongs
 

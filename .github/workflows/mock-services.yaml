@@ -1,6 +1,6 @@
-name: "Sandbox server"
+name: "Mock services"
 
-# Everything about the sandbox server, the test double the sandbox runs: the Go checks of the sandboxserver module
+# Everything about the mock services, the test doubles the sandbox runs: the Go checks of the mock-services module
 # (steps in .github/actions/go-module) and its fuzz targets, then the image. Pull requests build the image for
 # linux/amd64 and linux/arm64 without pushing, lint the Dockerfile and fail on HIGH or CRITICAL findings that have a fix
 # in either platform. Push to main: the same checks, then publish one multi-platform index to GHCR with build provenance
@@ -13,13 +13,13 @@ on:
     branches:
       - main
     paths:
-      - sandboxserver/**
+      - mock-services/**
       - .hadolint.yaml
       - Makefile
       - go.work
       - .golangci.yml
       - tools/**
-      - .github/workflows/sandbox-server.yaml
+      - .github/workflows/mock-services.yaml
       - .github/actions/go-module/**
   merge_group:
     types: [checks_requested]
@@ -29,13 +29,13 @@ on:
     branches:
       - main
     paths:
-      - sandboxserver/**
+      - mock-services/**
       - .hadolint.yaml
       - Makefile
       - go.work
       - .golangci.yml
       - tools/**
-      - .github/workflows/sandbox-server.yaml
+      - .github/workflows/mock-services.yaml
       - .github/actions/go-module/**
 
 permissions:
@@ -55,7 +55,7 @@ env:
 
 jobs:
   go:
-    name: Go (sandboxserver)
+    name: Go (mock-services)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -67,10 +67,10 @@ jobs:
       - name: Go checks
         uses: ./.github/actions/go-module
         with:
-          module: sandboxserver
+          module: mock-services
 
   fuzz:
-    name: Fuzz (sandboxserver)
+    name: Fuzz (mock-services)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -82,12 +82,12 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: sandboxserver/go.mod
-          cache-dependency-path: sandboxserver/go.sum
+          go-version-file: mock-services/go.mod
+          cache-dependency-path: mock-services/go.sum
 
       - name: Fuzz token and header parsing (30 s per target)
         env:
-          GO_MODULES: sandboxserver
+          GO_MODULES: mock-services
         run: make fuzz FUZZTIME=30s
 
       - name: Upload failing inputs
@@ -95,7 +95,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fuzz-failures
-          path: sandboxserver/internal/*/testdata/fuzz/
+          path: mock-services/internal/*/testdata/fuzz/
           retention-days: 14
 
   build:
@@ -103,7 +103,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      IMAGE: sandbox-server:ci
+      IMAGE: mock-services:ci
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -120,8 +120,8 @@ jobs:
       - name: Build the image for every platform (no push)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: sandboxserver
-          file: sandboxserver/Dockerfile
+          context: mock-services
+          file: mock-services/Dockerfile
           platforms: ${{ env.PLATFORMS }}
           push: false
 
@@ -138,7 +138,7 @@ jobs:
           key: trivy-db-${{ runner.os }}-${{ runner.arch }}-${{ steps.trivy.outputs.day }}
           restore-keys: trivy-db-${{ runner.os }}-${{ runner.arch }}-
 
-      # Loads each platform from the build cache as sandbox-server:ci-<arch> and scans it.
+      # Loads each platform from the build cache as mock-services:ci-<arch> and scans it.
       - name: Scan every platform for HIGH and CRITICAL vulnerabilities
         run: make image-scan-platforms
 
@@ -166,7 +166,7 @@ jobs:
       - name: Image name and tags
         id: meta
         run: |
-          name=$(sed -n 's/^SANDBOX_SERVER_IMAGE=//p' sandbox/settings.env)
+          name=$(sed -n 's/^MOCK_SERVICES_IMAGE=//p' sandbox/settings.env)
           image="ghcr.io/unique-ag/${name}"
           version="$(date -u +%Y%m%d.%H%M%S)-${GITHUB_SHA::12}"
           {
@@ -188,8 +188,8 @@ jobs:
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: sandboxserver
-          file: sandboxserver/Dockerfile
+          context: mock-services
+          file: mock-services/Dockerfile
           platforms: ${{ env.PLATFORMS }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}

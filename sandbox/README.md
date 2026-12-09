@@ -168,7 +168,7 @@ forwarder of `make test` (`--restart unless-stopped`) comes back on its own.
 
 ## Apps
 
-`apps/Tiltfile` builds the image `sandbox-server` from `sandboxserver/` (Tilt loads it into kind) and installs, in
+`apps/Tiltfile` builds the image `mock-services` from `mock-services/` (Tilt loads it into kind) and installs, in
 this order: the test doubles (`doubles.yaml`, `idp-route.yaml`), then four releases of the real application charts
 `backend-service` and `web-app` from the Unique GHCR chart registry (`BACKEND_SERVICE_CHART_VERSION`,
 `WEB_APP_CHART_VERSION`), then `apps-ready`.

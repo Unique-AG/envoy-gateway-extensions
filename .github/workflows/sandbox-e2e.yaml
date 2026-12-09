@@ -121,7 +121,7 @@ jobs:
         with:
           go-version-file: testsuite/go.mod
           cache-dependency-path: |
-            sandboxserver/go.sum
+            mock-services/go.sum
             testsuite/go.sum
             tools/go.sum
 

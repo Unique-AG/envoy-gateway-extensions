@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Unique-AG/envoy-gateway-extensions/sandboxserver/internal/httpjson"
+	"github.com/Unique-AG/envoy-gateway-extensions/mock-services/internal/httpjson"
 )
 
 // Config holds the settings that differ per pod.

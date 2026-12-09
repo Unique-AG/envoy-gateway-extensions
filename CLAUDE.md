@@ -2,7 +2,7 @@
 
 Extensions for Envoy Gateway, starting with an external authorization service in Go (no service code yet). Today the
 repository holds a kind sandbox with pluggable CNI and gateway modules (`sandbox/modules/`), the test doubles
-(`sandboxserver/`) and a black-box suite of the gateway's behaviour (`testsuite/`).
+(`mock-services/`) and a black-box suite of the gateway's behaviour (`testsuite/`).
 
 ## Commands
 
@@ -75,4 +75,4 @@ Checks (no cluster needed):
 - [README.md](README.md): overview, quick start. [CONTRIBUTING.md](CONTRIBUTING.md): pull requests, labels, settings.
 - [sandbox/README.md](sandbox/README.md): module contract, settings, ingress modes, CI runs.
 - [testsuite/README.md](testsuite/README.md): test IDs, environment, known findings, node-level tests.
-- [sandboxserver/README.md](sandboxserver/README.md): the test doubles and their contract.
+- [mock-services/README.md](mock-services/README.md): the test doubles and their contract.

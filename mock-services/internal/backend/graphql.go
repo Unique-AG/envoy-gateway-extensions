@@ -11,7 +11,7 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/Unique-AG/envoy-gateway-extensions/sandboxserver/internal/httpjson"
+	"github.com/Unique-AG/envoy-gateway-extensions/mock-services/internal/httpjson"
 )
 
 const graphqlWSProtocol = "graphql-transport-ws"

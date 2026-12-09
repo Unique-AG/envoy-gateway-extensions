@@ -19,7 +19,7 @@ on:
       - tools/**
       - Makefile
       # Image pins outside the YAML files.
-      - sandboxserver/Dockerfile
+      - mock-services/Dockerfile
       - "testsuite/**/*.go"
       - .github/renovate.json5
   merge_group:

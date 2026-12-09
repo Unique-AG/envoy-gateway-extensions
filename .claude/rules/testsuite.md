@@ -8,7 +8,7 @@ paths:
 
 The suite tests gateway behaviour from outside and knows nothing gateway-specific: everything comes from environment
 variables (`testsuite/README.md`). `testsuite/internal/sandbox/contract.go` is the one place that names routes,
-identities and the backend's JSON; change it together with `sandboxserver/`.
+identities and the backend's JSON; change it together with `mock-services/`.
 
 Judgment rules:
 

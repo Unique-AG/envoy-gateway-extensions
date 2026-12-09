@@ -11,7 +11,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
-	"github.com/Unique-AG/envoy-gateway-extensions/sandboxserver/internal/httpjson"
+	"github.com/Unique-AG/envoy-gateway-extensions/mock-services/internal/httpjson"
 )
 
 // Defaults for a token request that leaves a field out. Roles have no default:
