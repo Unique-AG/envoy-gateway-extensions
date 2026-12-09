@@ -23,9 +23,11 @@ Judgment rules:
 - A path filter is fine for checks that only concern some files; repository-wide rules (`repository-policy.yaml`)
   run without one.
 - A workflow's file name is the kebab case of its `name:` (`Sandbox · Static checks` is `sandbox-static-checks.yaml`).
+- One workflow per service: `sandbox-server.yaml` holds the sandbox server's Go checks, fuzz targets and image. A Go
+  module that is no service gets its own `go-<module>.yaml`. Job names are check names, so keep them when moving a job.
 
 Left to the tools:
 
 - Actions pinned to a full commit SHA with the version as a comment: the pinned-actions workflow.
 - Syntax, expressions and the shell of `run:` steps: `make workflow-lint` (actionlint with shellcheck).
-- File names: `make repo-check`.
+- File names, and each Go module in exactly one workflow's `.github/actions/go-module` step: `make repo-check`.

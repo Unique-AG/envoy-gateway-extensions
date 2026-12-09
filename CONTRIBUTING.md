@@ -13,7 +13,7 @@ Run `make check` before you push: it runs every check that needs no cluster, the
 - Markdown, secrets, editor settings and the Claude Code files: `make repo-check secret-scan editorconfig-check markdown-lint`.
 - Whether a change starts the end-to-end run: `make e2e-changed BASE=origin/main`.
 
-A new Go module needs a workflow copied from `.github/workflows/go-tools.yaml` (name `Go · <module>`, file `go-<module>.yaml`, its own paths) and, in the `Makefile`, an entry in `GO_MODULES` with a `UNIT_PKGS_<module>` and `COVER_FLOOR_<module>` pair; the steps come from the shared action `.github/actions/go-module`.
+A new Go module needs no change to a shared file. Create a top-level directory with its `go.mod` (and add it to `go.work` unless it must stay outside the workspace, as `tools/` does) and, when it needs more than the defaults, a `module.mk` copied from [sandboxserver/module.mk](./sandboxserver/module.mk). Then run its checks in exactly one workflow: a module that belongs to a service gets a `Go (<module>)` job with the action `.github/actions/go-module` in that service's workflow (as `sandboxserver` in `sandbox-server.yaml`); any other module gets a copy of `.github/workflows/go-tools.yaml` with name `Go · <module>`, file `go-<module>.yaml`, its own paths and `module: <module>`. `make repo-check` fails while a module has no workflow, has two, or a workflow names a module that does not exist.
 
 Do not lower a coverage floor or add a linter exclusion without a reason. A linter exclusion carries its reason in a comment next to it (`.golangci.yml`, `.kube-linter.yaml` annotations, `.yamllint.yaml`, `.gitleaks.toml`, `.markdownlint-cli2.yaml`).
 
@@ -31,9 +31,8 @@ The sandbox needs Docker, `python3`, `go`, `curl`, `git` and `shasum`; `make doc
 
 Every quality bar has a make target, and the workflows call those targets, so `make check` predicts the result. [docs/reference/checks.md](./docs/reference/checks.md) lists each bar with its target and workflow. In short, a pull request runs:
 
-- the Go checks of each module (`Go · sandboxserver`, `Go · testsuite`, `Go · tools`),
+- the checks of each service and Go module: `Sandbox server` (its Go checks, fuzz targets and image), `Go · testsuite` and `Go · tools`,
 - the static checks of the sandbox, the charts, the workflows and the Renovate configuration (`Sandbox · Static checks`),
-- the image checks when the sandbox server changes (`Sandbox server · Image`),
 - the repository policy: references in the Markdown, the Claude Code files, secrets, editor settings and Markdown structure (`Repository · Policy`),
 - the pinned actions and the title check,
 - the sandbox end-to-end run when a path the sandbox depends on changed (`Sandbox · E2E`).

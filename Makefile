@@ -112,7 +112,8 @@ test: tools modules $(if $(L2_FORWARDER),fwd-up)
 
 # Paths whose change needs a sandbox end-to-end run. The plan job of sandbox-e2e.yaml asks with BASE=<commit>;
 # a developer: make e2e-changed BASE=origin/main. Prints true or false. An unusable BASE prints true, so the run is
-# never skipped by mistake.
+# never skipped by mistake. The list names what the sandbox builds and runs (the server image, the suite, the tool
+# installer), not every Go module, so it stays explicit.
 E2E_PATHS := sandbox sandboxserver testsuite tools/sandbox-tools Makefile Tiltfile go.work .github/actions/sandbox-tools \
 	.github/actions/sandbox-diagnostics .github/workflows/sandbox-e2e.yaml
 e2e-changed:
@@ -151,28 +152,37 @@ doctor:
 	@test -z "$(L2_FORWARDER)" || { busy=; for p in $(FORWARDER_HTTP_PORT) $(FORWARDER_HTTPS_PORT); do if [ -z "$$(docker ps -q --filter name=^gateway-sandbox-fwd$$ --filter publish=$$p)" ]; then curl -s -o /dev/null --max-time 2 http://127.0.0.1:$$p; [ $$? -eq 7 ] || busy="$$busy $$p"; fi; done; test -z "$$busy" || { echo "cilium-l2 mode: host port(s)$$busy in use; export FORWARDER_HTTP_PORT=19480 FORWARDER_HTTPS_PORT=19443"; exit 1; }; }
 	@echo "doctor: all tools found"
 
-# Go checks of the three modules: one target per module (lint/sandboxserver) and one for all (lint); each module's
-# workflow (go-<module>.yaml) runs them with GO_MODULES=<module>. golangci-lint, gotestsum and govulncheck are pinned in tools/go.mod and run
+# Go checks, one target per module (lint/<module>) and one for all (lint). A Go module is a top-level directory with a
+# go.mod; its optional module.mk sets UNIT_PKGS, COVER_FLOOR and FUZZ_TARGETS. The workflow that checks a module runs
+# these targets with GO_MODULES=<module>. golangci-lint, gotestsum and govulncheck are pinned in tools/go.mod and run
 # with go tool, so nothing is installed globally; GOWORK=off because go tool -modfile refuses workspace mode.
-GO_MODULES ?= sandboxserver testsuite tools
+GO_MODULES_ALL := $(sort $(patsubst %/go.mod,%,$(wildcard */go.mod)))
+GO_MODULES ?= $(GO_MODULES_ALL)
+# The modules listed in go.work; the others (tools/, see tools/go.mod) build without the workspace.
+GO_WORK_MODULES := $(shell sed -n 's|^[[:space:]]*\(use[[:space:]]*\)\{0,1\}\./\([^[:space:]/]*\).*|\2|p' go.work)
 GO_TOOL := GOWORK=off go tool -modfile=$(CURDIR)/tools/go.mod
 # The same tools for checks that run outside a Go module (file arguments absolute, no cgo as above).
 TOOLS_RUN := cd tools && CGO_ENABLED=0 GOWORK=off go tool
 # golangci-lint needs no cgo; without it a mismatched local C toolchain cannot break its link.
 GOLANGCI_LINT := CGO_ENABLED=0 $(GO_TOOL) golangci-lint
 REPORTS := $(CURDIR)/.tools/reports
-# Unit tests only: the other testsuite packages are the black-box suite and need the sandbox (make test).
-UNIT_PKGS_sandboxserver := ./...
-UNIT_PKGS_testsuite := ./internal/... ./kindconfig/
-UNIT_PKGS_tools := ./...
 UNIT_FLAGS := -race -shuffle=on -count=1 -timeout=5m
-# Coverage floors in percent, a few points below the measured value (see README.md).
-COVER_FLOOR_sandboxserver := 80
-COVER_FLOOR_testsuite := 55
-COVER_FLOOR_tools := 55
-# package:function of the sandboxserver fuzz targets; make fuzz runs each for FUZZTIME.
-FUZZ_TARGETS := internal/idp:FuzzTokenEndpoint internal/backend:FuzzEchoSetHeader internal/backend:FuzzIdentityRoles
+# Coverage floor in percent of a module whose module.mk sets none; a lower floor in module.mk carries its reason.
+COVER_FLOOR_DEFAULT := 70
 FUZZTIME ?= 30s
+
+# Reads <module>/module.mk into UNIT_PKGS_<module> (default ./...), COVER_FLOOR_<module> and FUZZ_TARGETS_<module>
+# (package:function pairs; default none), so a module's file uses the plain names and can be copied as it is.
+define module_settings
+UNIT_PKGS :=
+COVER_FLOOR :=
+FUZZ_TARGETS :=
+-include $(1)/module.mk
+UNIT_PKGS_$(1) := $$(or $$(UNIT_PKGS),./...)
+COVER_FLOOR_$(1) := $$(or $$(COVER_FLOOR),$(COVER_FLOOR_DEFAULT))
+FUZZ_TARGETS_$(1) := $$(FUZZ_TARGETS)
+endef
+$(foreach m,$(GO_MODULES_ALL),$(eval $(call module_settings,$(m))))
 
 build: $(addprefix build/,$(GO_MODULES))
 lint: $(addprefix lint/,$(GO_MODULES))
@@ -183,10 +193,12 @@ unit: $(addprefix unit/,$(GO_MODULES))
 cover: $(addprefix cover/,$(GO_MODULES))
 summary: $(addprefix summary/,$(GO_MODULES))
 vuln: $(addprefix vuln/,$(GO_MODULES))
+fuzz: $(addprefix fuzz/,$(foreach m,$(GO_MODULES),$(if $(FUZZ_TARGETS_$(m)),$(m))))
+# tools/go.mod pins the linters of every module, so its hygiene is checked whatever GO_MODULES says.
 tidy-check: $(addprefix tidy-check/,$(sort $(GO_MODULES) tools))
 
-# The tools module stays out of go.work (see tools/go.mod), so its plain go commands run without the workspace.
-$(addsuffix /tools,build vet cover): export GOWORK := off
+# A module outside go.work runs its plain go commands without the workspace.
+$(foreach t,build vet cover fuzz,$(addprefix $(t)/,$(filter-out $(GO_WORK_MODULES),$(GO_MODULES_ALL)))): export GOWORK := off
 
 # Compiles the test binaries too, so the black-box packages are checked without a cluster.
 build/%:
@@ -231,8 +243,9 @@ vuln/%:
 tidy-check/%:
 	cd $* && GOWORK=off go mod tidy -diff && GOWORK=off go mod verify
 
-fuzz:
-	cd sandboxserver && $(foreach t,$(FUZZ_TARGETS),go test -run '^$$' -fuzz '^$(lastword $(subst :, ,$(t)))$$' -fuzztime $(FUZZTIME) ./$(firstword $(subst :, ,$(t)))/ &&) true
+# Runs each of the module's FUZZ_TARGETS for FUZZTIME; make fuzz skips the modules without any.
+fuzz/%:
+	cd $* && $(foreach t,$(FUZZ_TARGETS_$*),go test -run '^$$' -fuzz '^$(lastword $(subst :, ,$(t)))$$' -fuzztime $(FUZZTIME) ./$(firstword $(subst :, ,$(t)))/ &&) true
 
 # Image and static checks. Linters without a Go module run from images pinned by digest or from a Python venv in
 # .tools/py-*, so the workflows and a developer run the same versions (Renovate updates the annotated lines).

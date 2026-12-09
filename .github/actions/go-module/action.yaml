@@ -2,11 +2,11 @@ name: Go module checks
 description: >-
   Runs the Go checks of one module through the make targets a developer runs (build, vet, lint, module hygiene, unit
   tests, coverage, vulnerabilities), writes the job summary and uploads the reports. The caller checks out the
-  repository; each go-<module>.yaml workflow calls this action once.
+  repository; exactly one workflow calls this action for each module (make repo-check).
 
 inputs:
   module:
-    description: The Go module directory, one of GO_MODULES in the Makefile (sandboxserver, testsuite, tools).
+    description: The Go module directory, a top-level directory with a go.mod (GO_MODULES_ALL in the Makefile).
     required: true
 
 runs:
@@ -16,6 +16,7 @@ runs:
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
         go-version-file: ${{ inputs.module }}/go.mod
+        # tools/go.sum: the fixed module that pins the linters and test runner every module's checks use.
         cache-dependency-path: |
           ${{ inputs.module }}/go.sum
           tools/go.sum

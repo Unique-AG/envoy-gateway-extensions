@@ -64,7 +64,7 @@ make unit              # unit tests: -race -shuffle=on -count=1, JUnit report in
 make cover             # coverage per module against its floor
 make vuln              # govulncheck
 make tidy-check        # go mod tidy -diff and go mod verify
-make fuzz              # the fuzz targets of sandboxserver, 30 s each (FUZZTIME)
+make fuzz              # the fuzz targets of every module, 30 s each (FUZZTIME)
 make image-lint image-scan   # hadolint on the Dockerfile, Trivy on the built image (HIGH and CRITICAL)
 make image-scan-platforms    # Trivy on the linux/amd64 and the linux/arm64 image, each built and loaded on its own
 make images-multiarch  # every image pinned by digest is a multi-platform index with linux/amd64 and linux/arm64
@@ -76,14 +76,10 @@ make docs              # regenerate docs/reference/pins.md after changing a pin
 `make unit` reruns a failing test once (`--rerun-fails=1`) and lists every rerun in its report, so a flaky test shows up
 instead of failing the run. The black-box tests of `testsuite/` need the sandbox and are not unit tests (`make test`).
 
-Coverage floors, set a few points below the measured value so that a change which drops tests fails while ordinary
-refactoring does not:
-
-| Module | Measured | Floor | Scope |
-| --- | --- | --- | --- |
-| `sandboxserver` | 84.6% | 80% | all packages |
-| `testsuite` | 58.5% | 55% | `internal/...` and `kindconfig/`; the black-box packages run only against the sandbox |
-| `tools` | 60.5% | 55% | all packages (`images-multiarch` shells out to docker and git, which the unit tests leave out) |
+Each Go module (a top-level directory with a `go.mod`) sets its unit test packages, its coverage floor and its fuzz
+targets in its own `module.mk`, for example [sandboxserver/module.mk](./sandboxserver/module.mk). A floor sits a few
+points below the measured value, so a change which drops tests fails while ordinary refactoring does not; a module
+without a floor gets `COVER_FLOOR_DEFAULT` of the `Makefile`, and a lower floor says why next to it.
 
 Raise a floor when coverage grows; lower it only with a reason in the pull request.
 

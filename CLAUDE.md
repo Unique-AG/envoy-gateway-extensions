@@ -28,7 +28,7 @@ Checks (no cluster needed):
 - `make check`: every check below that needs no image build or long run (all but `fuzz` and `image-scan`).
 - `make lint`, `make lint-fix`: gofmt and golangci-lint per module (`make lint/testsuite` for one).
 - `make unit`, `make cover`: unit tests with one rerun on failure, coverage against the floors.
-- `make vuln`, `make tidy-check`, `make fuzz`: govulncheck, go.mod hygiene, the sandboxserver fuzz targets.
+- `make vuln`, `make tidy-check`, `make fuzz`: govulncheck, go.mod hygiene, the fuzz targets of each module.
 - `make static`: image pins, Helm, kubeconform, kube-linter, yamllint, actionlint.
 - `make image-lint`, `make image-scan`: hadolint, Trivy on the built image.
 - `make workflow-lint`: actionlint alone.

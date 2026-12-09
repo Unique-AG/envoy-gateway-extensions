@@ -58,7 +58,7 @@ then waits 15.5 minutes. `make test` gives each `go test` 60 minutes and
 
 The unit tests of the helpers need no cluster: `go test ./internal/... ./kindconfig/`, or from the repository root
 `make unit GO_MODULES=testsuite` (race detector, shuffled order, JUnit report in `.tools/reports/`) and
-`make cover GO_MODULES=testsuite` (coverage of the same packages against its floor, see the root README). The unit
+`make cover GO_MODULES=testsuite` (coverage of the same packages against its floor, both set in `module.mk`). The unit
 tests run in parallel (`t.Parallel()`); the black-box tests stay serial, because they share one gateway, one identity
 provider and the node-level disruptions.
 

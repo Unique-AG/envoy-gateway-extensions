@@ -8,6 +8,9 @@ import (
 	"testing"
 )
 
+const goToolsWorkflow = "name: \"Go · tools\"\non:\n  pull_request:\njobs:\n  go:\n    steps:\n" +
+	"      - uses: ./.github/actions/go-module\n        with:\n          module: tools\n"
+
 // validRepo is a small repository that passes every rule; each test case changes it in one place.
 func validRepo() map[string]string {
 	return map[string]string{
@@ -46,7 +49,8 @@ func validRepo() map[string]string {
 			"# 0001 Record decisions", "", "## Status", "", "Accepted", "", "## Context", "", "## Decision", "",
 			"## Consequences", "",
 		}, "\n"),
-		".github/workflows/go-tools.yaml": "name: \"Go · tools\"\non:\n  pull_request:\njobs: {}\n",
+		"tools/go.mod":                    "module example.test/tools\n",
+		".github/workflows/go-tools.yaml": goToolsWorkflow,
 		"tools/run":                       "#!/usr/bin/env python3\n",
 	}
 }
@@ -246,6 +250,26 @@ func TestEveryRuleFails(t *testing.T) {
 			".github/workflows/x.yaml", "R10", "no name:",
 		},
 		{"workflow not YAML", map[string]string{".github/workflows/x.yaml": "name: [\n"}, ".github/workflows/x.yaml", "R10", "invalid YAML"},
+		{
+			"module without a workflow",
+			map[string]string{"sandboxserver/go.mod": "module example.test/sandboxserver\n"},
+			"sandboxserver/go.mod", "R11", "no workflow runs ./.github/actions/go-module with module: sandboxserver",
+		},
+		{
+			"workflow of a module removed",
+			map[string]string{".github/workflows/go-tools.yaml": deleted},
+			"tools/go.mod", "R11", "no workflow runs",
+		},
+		{
+			"module in two workflows",
+			map[string]string{".github/workflows/sandbox-server.yaml": strings.Replace(goToolsWorkflow, "Go · tools", "Sandbox server", 1)},
+			"tools/go.mod", "R11", "more than one workflow: .github/workflows/go-tools.yaml, .github/workflows/sandbox-server.yaml",
+		},
+		{
+			"workflow of a module that does not exist",
+			map[string]string{".github/workflows/go-gone.yaml": strings.ReplaceAll(goToolsWorkflow, "tools", "gone")},
+			".github/workflows/go-gone.yaml", "R11", `module "gone" of ./.github/actions/go-module is not a Go module`,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

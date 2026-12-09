@@ -1,15 +1,20 @@
 ---
 paths:
-  - "sandboxserver/**/*.go"
-  - "testsuite/**/*.go"
-  - "tools/**/*.go"
+  - "**/*.go"
+  - "**/go.mod"
+  - "**/module.mk"
 ---
 
 # Go
 
-Three modules: `sandboxserver/` and `testsuite/` share `go.work`; `tools/` stays outside it, so its dependencies never
-change the versions the other two build with. A new developer tool goes into `tools/go.mod` as a `tool` line and runs
-through `go tool`; a new repository program goes beside `tools/images-multiarch/` and `tools/repo-check/`.
+A Go module is a top-level directory with a `go.mod`; the Makefile finds it, so nothing lists module names. A module
+either joins `go.work` or stays outside it like `tools/`, whose pinned tools must never change the versions the
+workspace builds with. A new developer tool goes into `tools/go.mod` as a `tool` line and runs through `go tool`; a new
+repository program goes into its own directory under `tools/`, beside `tools/repo-check/`.
+
+A module's `module.mk` sets `UNIT_PKGS` (default `./...`), `COVER_FLOOR` (default `COVER_FLOOR_DEFAULT` of the
+Makefile) and `FUZZ_TARGETS` (default none), as in `sandboxserver/module.mk`. Exactly one workflow runs the action
+`.github/actions/go-module` with `module: <module>`: the service's workflow, or a `go-<module>.yaml` of its own.
 
 Judgment rules (no linter decides these):
 
@@ -18,12 +23,12 @@ Judgment rules (no linter decides these):
 - No mutable package state. Compiled regular expressions and constant tables are fine.
 - Table tests with named cases; unit tests call `t.Parallel()`. The black-box suite stays serial.
 - A package that starts goroutines has a `leak_test.go` with goleak, as in `sandboxserver/internal/idp/`.
-- A parser of untrusted input gets a fuzz target with seeds in `testdata/fuzz/`, listed in `FUZZ_TARGETS` of the
-  Makefile (`make fuzz`).
+- A parser of untrusted input gets a fuzz target with seeds in `testdata/fuzz/`, listed in `FUZZ_TARGETS` of its
+  module's `module.mk` (`make fuzz`).
 - Standard library first; a new dependency also needs an entry in the depguard allow list of `.golangci.yml`.
 
 Left to the tools (`.golangci.yml` is authoritative):
 
 - Formatting, lint, vet: `make lint`, `make vet` (`make lint-fix` applies the formatters).
-- Coverage floors per module (`COVER_FLOOR_*` in the Makefile): `make cover`.
-- Known vulnerabilities: `make vuln`. Module hygiene: `make tidy-check`.
+- Coverage floors: `make cover`. Known vulnerabilities: `make vuln`. Module hygiene: `make tidy-check`.
+- Each module checked by exactly one workflow: `make repo-check`. Any target takes `GO_MODULES=<module>`.

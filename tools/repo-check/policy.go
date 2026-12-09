@@ -279,3 +279,92 @@ func checkWorkflowNames(r *repo) ([]finding, error) {
 	}
 	return found, nil
 }
+
+const goModuleAction = "./.github/actions/go-module"
+
+// goModules returns the Go modules: the top-level directories with a go.mod, as the Makefile discovers them.
+func goModules(r *repo) []string {
+	var modules []string
+	for _, name := range r.files {
+		if dir, base := path.Split(name); base == "go.mod" && dir != "" && strings.Count(dir, "/") == 1 {
+			modules = append(modules, strings.TrimSuffix(dir, "/"))
+		}
+	}
+	return modules
+}
+
+// checkModuleWorkflows is R11: every Go module is checked by the go-module action in exactly one workflow, and no
+// workflow hands that action a module that does not exist, so adding or removing a module cannot leave CI behind.
+func checkModuleWorkflows(r *repo) ([]finding, error) {
+	modules := goModules(r)
+	callers := map[string][]string{}
+	var found []finding
+	for _, file := range r.files {
+		if path.Dir(file)+"/" != workflowsDir {
+			continue
+		}
+		data, err := r.read(file)
+		if err != nil {
+			return nil, err
+		}
+		var wf struct {
+			Jobs map[string]struct {
+				Steps []struct {
+					Uses string         `json:"uses"`
+					With map[string]any `json:"with"`
+				} `json:"steps"`
+			} `json:"jobs"`
+		}
+		if err := yaml.Unmarshal(data, &wf); err != nil {
+			continue // R10 reports the invalid YAML
+		}
+		jobs := make([]string, 0, len(wf.Jobs))
+		for id := range wf.Jobs {
+			jobs = append(jobs, id)
+		}
+		sort.Strings(jobs)
+		for _, id := range jobs {
+			for _, step := range wf.Jobs[id].Steps {
+				if strings.TrimSuffix(step.Uses, "/") != goModuleAction {
+					continue
+				}
+				module, _ := step.With["module"].(string)
+				if !slices.Contains(modules, module) {
+					found = append(found, finding{
+						file, moduleLine(data, module), "R11",
+						fmt.Sprintf("module %q of %s is not a Go module (no %s/go.mod)", module, goModuleAction, module),
+					})
+					continue
+				}
+				if !slices.Contains(callers[module], file) {
+					callers[module] = append(callers[module], file)
+				}
+			}
+		}
+	}
+	for _, module := range modules {
+		switch files := callers[module]; len(files) {
+		case 1:
+		case 0:
+			found = append(found, finding{
+				module + "/go.mod", 0, "R11",
+				fmt.Sprintf("no workflow runs %s with module: %s", goModuleAction, module),
+			})
+		default:
+			found = append(found, finding{
+				module + "/go.mod", 0, "R11",
+				"checked by more than one workflow: " + strings.Join(files, ", "),
+			})
+		}
+	}
+	return found, nil
+}
+
+// moduleLine returns the line of the first "module: <name>" in a workflow, or 0.
+func moduleLine(data []byte, module string) int {
+	re := regexp.MustCompile(`(?m)^\s*module:\s*["']?` + regexp.QuoteMeta(module) + `["']?\s*$`)
+	if loc := re.FindIndex(data); loc != nil {
+		return lineOf(data, loc[0])
+	}
+	return 0
+}
