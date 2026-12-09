@@ -1,0 +1,31 @@
+---
+paths:
+  - ".github/workflows/**"
+  - ".github/actions/**"
+---
+
+# Workflows and actions
+
+The requirements for every workflow are in `CONTRIBUTING.md` (Workflow requirements); this file adds the judgment
+calls.
+
+Judgment rules:
+
+- A `run:` step is a short `make` call, so CI and a developer run the same thing. Logic goes into a make target or
+  Go under `tools/`, never into inline shell or a script.
+- Every workflow that runs on `pull_request` also runs on `merge_group`, so the merge queue tests the combined commit.
+- Top-level `permissions` are `contents: read` or less; a job that needs more asks for it alone. Every checkout sets
+  `persist-credentials: false`, every job a `timeout-minutes`, and no workflow uses `pull_request_target`.
+- The end-to-end workflow (`sandbox-e2e.yaml`) reads no secret: a merge group runs in the base repository's context.
+- The `ignored` list of `gatekeeper.yaml` equals the job names of `sandbox-e2e.yaml`; change both together.
+- End-to-end depth is set by the labels `e2e/tests-full` and `e2e/setups-all`; the merge queue and the nightly run
+  always run both.
+- A path filter is fine for checks that only concern some files; repository-wide rules (`repository-policy.yaml`)
+  run without one.
+- A workflow's file name is the kebab case of its `name:` (`Sandbox · Static checks` is `sandbox-static-checks.yaml`).
+
+Left to the tools:
+
+- Actions pinned to a full commit SHA with the version as a comment: the pinned-actions workflow.
+- Syntax, expressions and the shell of `run:` steps: `make workflow-lint` (actionlint with shellcheck).
+- File names: `make repo-check`.

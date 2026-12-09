@@ -6,16 +6,28 @@ Extensions for [Envoy Gateway](https://gateway.envoyproxy.io/) used by the Uniqu
 
 ## Status
 
-Early development. There is no service code yet.
+Early development. There is no service code yet: the repository holds the gateway sandbox, its test doubles and a black-box
+suite of the behaviour a gateway must keep, which the external authorization service and the Envoy Gateway configuration
+will be built against.
+
+## Documentation
+
+[docs/README.md](./docs/README.md) is the index, by audience and by kind of page:
+
+- [Sandbox architecture](./docs/concepts/sandbox-architecture.md): how kind, Tilt, the modules, the ingress paths and the suite fit together.
+- [Checks](./docs/reference/checks.md): every quality bar, the make target that runs it and the workflow that enforces it.
+- [Pins](./docs/reference/pins.md): the pinned versions and where they live.
+- [Decision records](./docs/decisions/README.md): why the repository is the way it is.
+- [CONTRIBUTING.md](./CONTRIBUTING.md): how to propose a change. Claude Code reads [CLAUDE.md](./CLAUDE.md) and the rules in `.claude/rules/`.
 
 ## Gateway sandbox
 
 A local kind cluster with Cilium, cert-manager, a Kong configuration modelled on a typical production setup and a dummy backend, used to test a gateway black-box. Everything lives in `sandbox/`; see [sandbox/README.md](./sandbox/README.md) for the module contract, variables and ingress modes.
 
-Required tools: Docker (at least 12 GB for the default topology), `tilt`, `helm`, `kubectl`, `kind`, `python3`, `go`, `curl`, `git` and `shasum`. `make doctor` names a missing one. macOS and Linux are supported; Windows is not.
+Required tools: Docker (at least 12 GB for the default topology), `python3`, `go`, `curl`, `git` and `shasum`; `make doctor` names a missing one. `kind`, `tilt`, `helm` and `kubectl` need no install: `make tools` downloads the versions pinned in `sandbox/tools.env` into `.tools/bin` (each checked against the checksum its project publishes, a no-op while the pins are unchanged), and every make target uses them from there. macOS and Linux on amd64 and arm64 are supported; Windows is not.
 
 ```sh
-make doctor            # check the tools
+make doctor            # check the tools, install the pinned ones and show their versions
 make cluster           # network + kind cluster (1 control-plane, 2 workers)
 make up                # Tilt UI on http://localhost:10351, installs everything
 make ci                # same chain without the UI, exits non-zero on the first failure
@@ -26,13 +38,25 @@ make down              # delete the cluster, the Docker network and the forwarde
 
 The sandbox keeps its own kube config and Helm repositories under `.tools/`; your global ones are never read or written.
 
+A make target cannot change the shell it was started from. To use the pinned tools in your own shell, put `.tools/bin`
+first on its `PATH` (bash and zsh):
+
+```sh
+eval "$(make -s tools-env)"   # installs the pinned tools, then prints only: export PATH="<repo>/.tools/bin:$PATH"
+```
+
 ## Development
 
 Two Go modules, `sandboxserver/` (the test doubles) and `testsuite/` (the black-box suite), joined by `go.work`. The Go
 version and toolchain are pinned in each `go.mod`. Developer tools (golangci-lint, gotestsum, govulncheck, kubeconform,
-kube-linter) are pinned in `tools/go.mod` and run through `go tool`, so nothing is installed globally.
+kube-linter, gitleaks, editorconfig-checker) are pinned in `tools/go.mod` and run through `go tool`, so nothing is
+installed globally. The `tools` module, outside `go.work`, also holds the repository's own programs (`images-multiarch`,
+`repo-check`, and `sandbox-tools` behind `make tools`), which are linted and tested like the other two modules.
+
+`make check` runs every check that needs no cluster, the ones CI runs on a pull request; it passes before you push.
 
 ```sh
+make check             # everything below that needs no cluster, plus the repository, secret, editor and Markdown checks
 make lint              # gofmt -s check and golangci-lint (.golangci.yml) per module
 make lint-fix          # golangci-lint --fix and its formatters (gofumpt, goimports)
 make vet               # go vet
@@ -42,7 +66,11 @@ make vuln              # govulncheck
 make tidy-check        # go mod tidy -diff and go mod verify
 make fuzz              # the fuzz targets of sandboxserver, 30 s each (FUZZTIME)
 make image-lint image-scan   # hadolint on the Dockerfile, Trivy on the built image (HIGH and CRITICAL)
-make static            # identifier scan, helm lint, kubeconform, kube-linter, yamllint, actionlint and zizmor
+make image-scan-platforms    # Trivy on the linux/amd64 and the linux/arm64 image, each built and loaded on its own
+make images-multiarch  # every image pinned by digest is a multi-platform index with linux/amd64 and linux/arm64
+make static            # images-multiarch, helm lint, kubeconform, kube-linter, yamllint and actionlint
+make repo-check        # stale make targets, paths and links in the Markdown, Claude Code files, shell scripts, pins page
+make docs              # regenerate docs/reference/pins.md after changing a pin
 ```
 
 `make unit` reruns a failing test once (`--rerun-fails=1`) and lists every rerun in its report, so a flaky test shows up
@@ -55,26 +83,19 @@ refactoring does not:
 | --- | --- | --- | --- |
 | `sandboxserver` | 84.6% | 80% | all packages |
 | `testsuite` | 58.5% | 55% | `internal/...` and `kindconfig/`; the black-box packages run only against the sandbox |
+| `tools` | 60.5% | 55% | all packages (`images-multiarch` shells out to docker and git, which the unit tests leave out) |
 
 Raise a floor when coverage grows; lower it only with a reason in the pull request.
 
 ### Workflows
 
-| Workflow | Runs |
-| --- | --- |
-| `Go · CI` | per module: build, vet, lint, tidy check, unit tests, coverage, govulncheck; the fuzz targets for 30 s each |
-| `Sandbox · E2E` | one kind sandbox per leg, then the suite. A pull request that touches the sandbox gets one leg (`nodeport`, 2 workers) with the short suite; the labels `e2e/tests-full` and `e2e/setups-all` add the full suite and all four setups. The merge queue and the nightly run always do both. Its aggregate check is `Sandbox e2e` |
-| `Sandbox · Static checks` | Helm, Kubernetes manifest, YAML and workflow checks |
-| `Sandbox server · Image` | hadolint, image build and Trivy scan; on `main` it can publish the image (below) |
-
-Every action is pinned to a commit SHA with its version as a comment, workflows grant
-more than reading the repository only to the job that needs it, and checkouts do not keep credentials. Every pull
-request workflow also runs on `merge_group`, so a merge queue can test the combined commit. Details of the sandbox runs
-are in [sandbox/README.md](./sandbox/README.md#ci).
+The workflows run the same make targets as a developer. [docs/reference/checks.md](./docs/reference/checks.md) lists which
+workflow enforces which quality bar, and the sandbox runs are described in [sandbox/README.md](./sandbox/README.md#ci).
 
 Publishing the sandbox server image to `ghcr.io/unique-ag/sandbox-server` is off. It runs on pushes to `main` only when the
-repository variable `PUBLISH_SANDBOX_IMAGE` is `true`, tags the image with a timestamp and the commit, and attaches
-provenance and an SPDX SBOM as signed attestations.
+repository variable `PUBLISH_SANDBOX_IMAGE` is `true`, pushes one multi-platform image (linux/amd64 and linux/arm64, the
+Go binary cross-compiled without emulation), tags it with a timestamp and the commit, and attaches provenance and an
+SPDX SBOM as signed attestations to the digest of the multi-platform index.
 
 - Pull request titles follow Conventional Commits and require a scope.
 - Dependencies are updated by Renovate.

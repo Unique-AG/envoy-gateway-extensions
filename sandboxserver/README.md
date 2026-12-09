@@ -2,10 +2,11 @@
 
 One Go binary, `sandbox-server`, that stands in for the backends of the gateway sandbox.
 The role is chosen by `SANDBOX_ROLE`; the image is built from `Dockerfile` with this
-directory as the build context.
+directory as the build context, for linux/amd64 and linux/arm64 (the binary is cross-compiled on the build platform,
+the base images are pinned to multi-platform index digests).
 
 | Variable | Default | Meaning |
-|---|---|---|
+| --- | --- | --- |
 | `SANDBOX_ROLE` | none, required | `backend`, `idp` or `apprepo` |
 | `SANDBOX_PORT` | 8080 (backend, idp), 8088 (apprepo) | listen port |
 | `SANDBOX_INSTANCE` | hostname | name reported by the backend in its answers (use the pod name) |
@@ -21,7 +22,7 @@ All endpoints answer the same under `/`, `/public/`, `/scoped/` and `/sandbox-we
 Header names are Go's canonical form (`X-User-Id`), `Host` included.
 
 | Endpoint | Behaviour |
-|---|---|
+| --- | --- |
 | any method `/echo/*` | JSON `method`, `path`, `rawQuery`, `headers` (name to values), `remoteAddr`, `instance`, `body` (up to 1 MiB). `?status=` (200 to 599) sets the status, each `?set-header=Name:Value` adds a response header |
 | `POST /graphql` | `{ me { userId companyId roles } }` answered from `x-user-id`, `x-company-id`, `x-user-roles` (split on commas, `[]` when absent) |
 | `GET /graphql` with Upgrade | graphql-transport-ws (subprotocol required, else close 4406). `connection_ack` carries `{headers, rawQuery, instance, remoteAddr}` of the upgrade request. `subscribe` streams one `next` per second with `{data: {me: {...}, seq: N}}`, then `complete`; `variables.count` sets the number of events (default 5, 0 = until the client completes). `ping` is answered with `pong` |
@@ -37,7 +38,7 @@ Header names are Go's canonical form (`X-User-Id`), `Host` included.
 Run a single replica: the signing key is generated at start, so tokens do not survive a restart.
 
 | Endpoint | Behaviour |
-|---|---|
+| --- | --- |
 | `GET /oauth/v2/keys` | JWKS with one RS256 key (`kid`, `n`, `e`) |
 | `GET /.well-known/openid-configuration` | `issuer`, `jwks_uri` |
 | `POST /sandbox/token` | body `{variant, sub, companyId, companyName, companyDomain, roles, exp}`, all optional; answer `{"token": "<jwt>"}` |
@@ -56,7 +57,7 @@ lifetime; `expired` and `not-yet-valid` ignore it. Claims: `iss`, `sub`, `aud`, 
 or 401. The keys are the committed fixture `internal/apprepo/keys.json`:
 
 | Key | Company | Result |
-|---|---|---|
+| --- | --- | --- |
 | `sandbox-valid-key` | `sandbox-company` | 200, roles `api.read`, `api.write` |
 | `sandbox-revoked-key` | `sandbox-company` | 401 |
 | `sandbox-other-company-key` | `sandbox-other-company` | 401 for any other company |

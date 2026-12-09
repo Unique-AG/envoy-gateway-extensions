@@ -1,0 +1,121 @@
+# Sandbox architecture
+
+The sandbox is a local kind cluster that runs a gateway together with the test doubles it needs, and a black-box suite
+that sends real requests through it. It answers one question: does a gateway still do what the production one does? The
+Kong module reproduces today's behaviour; a module for Envoy Gateway has to match it. This page explains how the parts
+fit; the component READMEs hold the details and are linked where a topic ends.
+
+```mermaid
+flowchart LR
+    dev([Developer or CI]) -->|make cluster| cluster
+    dev -->|make up or make ci| tilt[Tilt]
+    dev -->|make test| gotest[go test]
+    tilt -->|helm upgrade --install| cluster
+    tilt --> suite[Suite stage]
+    suite --> gw
+    gotest --> gw
+    subgraph cluster [kind cluster on its own Docker network]
+        cni[CNI module] --> gw[Gateway module]
+        gw --> apps[Test doubles and apps]
+    end
+```
+
+## Why kind and Tilt
+
+`make cluster` only creates the Docker network and the kind cluster. Everything inside it is a Tilt resource, mostly a
+real `helm upgrade --install --wait` release, so a stage starts only after the previous one is ready. A green `make ci`
+therefore means the whole chain works, not just that manifests were applied. The reasoning is in
+[decision 0002](../decisions/0002-sandbox-on-kind-and-tilt-with-modules.md).
+
+## The chain
+
+```mermaid
+flowchart LR
+    cilium --> crds[gateway-api-crds] --> ns[sandbox-namespaces] --> cm[cert-manager]
+    cm --> certs[sandbox-certs] --> ready[certs-ready] --> gw[Gateway module]
+    gw --> apps --> suite
+```
+
+The root `Tiltfile` reads `sandbox/settings.env`, refuses any kube context but the sandbox's own and runs the stages in
+this order. The first stage is the CNI module and the stage after the certificates is the gateway module; the apps and
+the suite come last. Both Makefile and `Tiltfile` take their settings from the same file, so `make test` computes the
+same suite environment as the Tilt suite stage.
+
+## Modules
+
+A module is a folder with a `Tiltfile` that exposes `setup(ctx)` (CNI) or `setup(ctx, deps)` (gateway) and returns the
+name of the resource whose readiness means the module works. The root `Tiltfile` loads
+`sandbox/modules/cni/<name>/` and `sandbox/modules/gateway/<name>/` by the names in `settings.env`, so adding a module
+changes neither the root `Tiltfile` nor the Makefile. The contract (`ctx` keys, required files, what "ready" means) is
+in [sandbox/README.md](../../sandbox/README.md#module-contract); the steps to add one are in
+[Adding a module](../../sandbox/README.md#adding-a-module).
+
+## Ingress paths
+
+`INGRESS_MODE` selects how the host reaches the gateway. Both modes run on the same cluster.
+
+```mermaid
+flowchart LR
+    subgraph nodeport [nodeport, default]
+        h1[Host 8443] --> w1[Worker 1 NodePort 30443] --> g1[Any gateway pod]
+    end
+    subgraph l2 [cilium-l2, opt-in]
+        h2[Host 443] --> fwd[Envoy forwarder container] --> lb[LB IP announced by Cilium] --> g2[Gateway pod on the lease holder]
+    end
+```
+
+- `nodeport` needs no extra component and spreads requests over all gateway replicas.
+- `cilium-l2` uses a `LoadBalancer` Service whose address Cilium announces on the sandbox network. Docker Desktop's
+  network is not routable from the host, so one Envoy container forwards the host ports to that address. With
+  `FORWARDER=off` (Linux only) the host dials the address directly.
+
+The measured differences (outage on a rolling restart, client IP, restarts) are in
+[Ingress modes](../../sandbox/README.md#ingress-modes).
+
+## The suite
+
+`testsuite/` knows nothing gateway-specific. It reads its environment (domain, port, CA, known findings, the gateway
+workload) and sends requests to the gateway, so the same tests could run against another environment. Each test has a
+T-ID; the packages and the environment are listed in [testsuite/README.md](../../testsuite/README.md).
+
+Two kinds of test run against the sandbox:
+
+- The black-box tests (JWT, tickets, API keys, streaming, limits, CORS, probes, metrics, network policy).
+- The node-level tests (`nodelevel`), which restart, kill and drain pods and run last and on their own. The ones that
+  disrupt the cluster refuse any cluster that is not the kind sandbox.
+
+### Known findings
+
+A gateway may not match the contract yet. Such a gap is recorded as a known finding: the module lists the test ID in
+`SUITE_KNOWN_FINDINGS` in its `suite.env`, with a reason, and the test skips with the first finding it recorded. Only a
+documented insecure outcome may be a finding. A listed test that passes fails the run, so the list cannot go stale. The
+rules are in [Known findings](../../testsuite/README.md#known-findings).
+
+## Test doubles
+
+`sandboxserver/` builds one binary, `sandbox-server`, with three roles that stand in for what the gateway talks to:
+`backend` (an echo service with the endpoints the tests need), `idp` (an identity provider that signs tokens and
+publishes its keys) and `apprepo` (the API key store). The real application charts `backend-service` and `web-app` are
+installed next to them. Every route attaches to the Gateway `system/sandbox-gateway`, so the apps never depend on the
+gateway module. See [sandboxserver/README.md](../../sandboxserver/README.md) for the roles and endpoints.
+
+## What an Envoy Gateway module provides
+
+A gateway module has the same obligations whatever it installs. The Kong module is the working example in
+`sandbox/modules/gateway/kong/`.
+
+| Obligation | Kong module today | Envoy Gateway module needs |
+| --- | --- | --- |
+| Entry point | `Tiltfile` with `setup(ctx, deps)` | the same |
+| Ready means | Gateway `sandbox-gateway` in `system` is Programmed and answers HTTPS on the host port of the mode | the same, checked by a curl resource with retries |
+| Gateway API CRDs | uses the ones the root `Tiltfile` installs | the same, never its own |
+| Gateway class and data plane | `GatewayClass` `kong`; Kong's chart creates the proxy Service | its own `GatewayClass` and the Envoy Gateway chart; the Service shape per mode is set through the controller's proxy configuration, because the controller creates the Service |
+| Service per mode | `nodeport`: NodePort 30443, policy `Cluster`; `cilium-l2`: `LoadBalancer` on `ctx['lb_ip']`, policy `Local` | the same result |
+| Replicas | `gateway_replicas` pods, one per worker | the same |
+| Listener Secrets | issued by `sandbox/certs/` in `system` | the same; another Secret name means another Certificate there |
+| Behaviour under test | implemented by the `kong-plugins` chart against the test doubles | implemented with Envoy Gateway's resources and this repository's external authorization service |
+| `suite.env` | `SUITE_KNOWN_FINDINGS`, `SUITE_CAPABILITIES`, `GATEWAY_WORKLOAD`, `GATEWAY_POD_SELECTOR`, `GATEWAY_METRICS_PATH` | the same keys, with its own gaps listed and explained |
+| `README.md` | module resources, deviations from a production setup, known gaps | the same |
+
+Which behaviour belongs to the external authorization service and which to Envoy Gateway's own features is not settled
+here; each such decision becomes a [decision record](../decisions/README.md).

@@ -12,7 +12,7 @@ variables, so the same `go test` runs against the kind sandbox, AKS or QA.
 ## Layout
 
 | Package | Tests | Request type |
-|---|---|---|
+| --- | --- | --- |
 | `jwt` | T-01 to T-06 | identity headers from a JWT |
 | `ticket` | T-07 to T-10 | single-use WebSocket tickets, GraphQL subscriptions |
 | `apikey` | T-11 to T-13 | API keys and versioned routes |
@@ -65,7 +65,7 @@ provider and the node-level disruptions.
 ## Environment
 
 | Variable | Required | Meaning |
-|---|---|---|
+| --- | --- | --- |
 | `GATEWAY_DOMAIN` | yes | base domain; hosts `gateway.`, `next.`, `id.`, `docs.` and the apex derive from it. Without it the suite stops with one message. |
 | `GATEWAY_HOST_SERVICES`, `GATEWAY_HOST_WEB`, `GATEWAY_HOST_IDP` | no | override the derived services, web and IdP hosts |
 | `GATEWAY_PORT` | no | HTTPS port in the URLs, default 443 |
@@ -116,7 +116,7 @@ an unexpected status and a panic record a plain failure. When
   cannot rot.
 
 | Test | Only outcome that may be a known finding |
-|---|---|
+| --- | --- |
 | T-05 | a client copy of an identity header reaches the backend on the API-key, scoped or frontend route (never the JWT route) |
 | T-10 | the idle WebSocket closes before 15 minutes |
 | T-15 | the SSE events arrive buffered |
@@ -188,7 +188,7 @@ In `SUITE_INGRESS_MODE=cilium-l2` the LoadBalancer IP is served by the gateway
 pod on the L2 lease holder only (`externalTrafficPolicy: Local`):
 
 | Test | cilium-l2 behaviour |
-|---|---|
+| --- | --- |
 | T-35 | placement checked; traffic check skipped: `cilium-l2: Local policy serves from the L2 lease holder's pod only` |
 | T-36 | skipped: `cilium-l2: the L2 lease move drops 2 to 7 requests per restart, measured` |
 | T-37 | target is the pod on the lease holder; other-replica check skipped with the T-35 message |

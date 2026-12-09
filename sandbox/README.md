@@ -5,7 +5,7 @@ configuration modelled on a typical production setup, then the backend and the t
 deletes the cluster and calls Tilt; everything inside the cluster is declared in Tiltfiles as real `helm upgrade --install --wait` releases, in one
 strict chain:
 
-```
+```text
 make cluster      Docker network + kind cluster (nodes stay NotReady until the CNI is installed)
 tilt: cilium -> gateway-api-crds -> sandbox-namespaces -> cert-manager -> sandbox-certs -> certs-ready
       -> kong-plugins -> kong-env -> kong -> kong-config -> (forwarder) -> kong-ready -> apps -> suite
@@ -71,8 +71,10 @@ The sandbox never reads or writes your kube config or Helm configuration. `make`
 passes `--kubeconfig` to every kind call; Helm repositories, cache and registry credentials live in `.tools/helm`. The
 Tiltfile refuses any other kube config or context. Tilt extensions are pinned by commit (`TILT_EXTENSIONS_REF`), the
 Gateway API CRD bundle by its sha256 (`GATEWAY_API_CRDS_SHA256`, update it with `GATEWAY_API_VERSION`). Renovate updates
-the annotated pins of `settings.env` and the Makefile, the image digests and the Dockerfile; its pull request for
-`GATEWAY_API_VERSION` carries a note to update the checksum.
+the annotated pins of `settings.env` and the Makefile, the image digests of the manifests, Helm values and the suite,
+the Dockerfile and the Go lines of `go.work`; its pull request for `GATEWAY_API_VERSION` carries a note to update the
+checksum. Every image pinned by digest must be a multi-platform index with linux/amd64 and linux/arm64
+(`make images-multiarch`, part of `make static`).
 
 ## Module contract
 
@@ -203,15 +205,20 @@ it used. A browser needs `/etc/hosts` lines (root) or another resolver in that c
 ## Requirements
 
 Docker with at least 12 GB of memory for the default topology (three nodes, Cilium on each, two Kong replicas); smaller
-machines use `WORKER_NODES=1 GATEWAY_REPLICAS=1`, which skips the node-level tests. Tools: `docker`, `tilt`, `helm`,
-the Kubernetes CLI, `kind`, `python3` (used by Tilt's Helm extension), `go`, `curl`, `git`, `shasum`; `make doctor` names a missing one.
-macOS and Linux only.
+machines use `WORKER_NODES=1 GATEWAY_REPLICAS=1`, which skips the node-level tests. Tools: `docker`, `python3` (used by
+Tilt's Helm extension), `go`, `curl`, `git`, `shasum`; `make doctor` names a missing one. `kind`, `tilt`, `helm` and the
+Kubernetes CLI are not installed by hand: `make tools` downloads the versions pinned in `tools.env` into `.tools/bin`,
+each checked against the checksum its project publishes, and every target that needs them runs it first (a no-op while
+the pins are unchanged). The make recipes and Tilt use them from there; a make target cannot change your own shell, so run
+`eval "$(make -s tools-env)"` (bash and zsh) to use the same versions there. macOS and Linux on amd64 and arm64 only.
 
 ## Make targets
 
 | Target | Does |
 | --- | --- |
-| `make doctor` | checks the tools (and the forwarder ports in `cilium-l2` mode) |
+| `make doctor` | checks the tools, installs the pinned ones and prints their versions (and checks the forwarder ports in `cilium-l2` mode) |
+| `make tools` | kind, Tilt, Helm and kubectl at the versions of `tools.env` in `.tools/bin`, checksum-verified; a no-op while the pins are unchanged |
+| `make tools-env` | prints only `export PATH="<repo>/.tools/bin:$PATH"` for `eval "$(make -s tools-env)"` |
 | `make cluster` | Docker network, kind cluster (a no-op when it exists), kube config in `.tools/` (restored when deleted) |
 | `make up` | `cluster`, then `tilt up` on `SANDBOX_TILT_PORT` |
 | `make ci` | `cluster`, then `tilt ci` with `CI_TIMEOUT` (20m, 50m for `SUITE=full`); exits non-zero on the first failed resource |
@@ -221,15 +228,20 @@ macOS and Linux only.
 
 ## CI
 
-The workflows run the same Make targets as a developer, on `ubuntu-latest`, with kind, Tilt, Helm and kubectl at the
-versions in `settings.env` (`KIND_VERSION`, `TILT_VERSION`, `HELM_VERSION`, `KUBECTL_VERSION`), each checked against the
-checksum its project publishes (`.github/actions/sandbox-tools`).
+The workflows run the same Make targets as a developer, on `ubuntu-latest`, with kind, Tilt, Helm and kubectl from
+`make tools` at the versions in `tools.env` (`.github/actions/sandbox-tools`). The workflows cache what costs time to
+fetch, each keyed on what it was built from: `.tools/bin` on the runner platform and `tools.env`, the Python venv on the
+pinned Python tool versions and the runner's Python, the Trivy database per day, and the Go module and build caches on
+the `go.sum` files of the job (`actions/setup-go`). Caches are restored only in jobs that read the repository and nothing
+more; the image publishing job uses none.
 
 | Workflow | When | Runs |
 | --- | --- | --- |
 | `Sandbox · E2E` | pull requests (see the labels below), the merge queue, nightly and on demand | per leg: `make doctor cluster`, `make ci SUITE=off`, `make test` (with `GO_TEST_FLAGS=-short` for the short suite); the aggregate job `Sandbox e2e` reports the result |
-| `Sandbox · Static checks` | pull requests touching manifests, charts or workflows | `make helm-lint kubeconform kube-linter yamllint workflow-lint` |
-| `Repository · Identifier scan` | every pull request and push to `main` | `make scan-identifiers` |
+| `Sandbox · Static checks` | pull requests touching manifests, charts, workflows or `tools/` | `make images-multiarch helm-lint kubeconform kube-linter yamllint workflow-lint renovate-check` |
+
+The other workflows (Go, image, repository policy, pinned actions, title check) and the target behind every quality bar are
+in [docs/reference/checks.md](../docs/reference/checks.md).
 
 `Sandbox · E2E` has two independent axes. The suite is `short` (everything except the node-level tests) or `full` (also
 the node-level tests, which restart, kill and drain pods and take about 3 minutes on their own). The setups are `default`
@@ -256,9 +268,8 @@ A failed end-to-end run uploads the Tilt and suite logs plus nodes, pods, events
 ready (`.github/actions/sandbox-diagnostics`); `make down` always runs. The full suite took about 6 minutes locally
 (macOS, 2 workers).
 
-`make static` runs the static checks locally: `make scan-identifiers` (the deny-list `.github/identifier-denylist.txt` over every file that is not ignored), `helm lint` on the charts, `kubeconform` (strict, schemas of the
+`make static` runs the static checks locally: `make images-multiarch` (every image pinned by digest is a multi-platform index), `helm lint` on the charts, `kubeconform` (strict, schemas of the
 `KIND_NODE_IMAGE` Kubernetes version plus the CRD catalog pinned by `CRDS_CATALOG_REF`) on the rendered manifests,
 `kube-linter` (`.kube-linter.yaml`, per-object exclusions as `ignore-check.kube-linter.io/<check>` annotations with a
-reason), `yamllint` (`.yamllint.yaml`) and `actionlint` plus `zizmor` (`.github/zizmor.yml`) on the workflows. The
-rendered manifests land in `.tools/static/`. zizmor runs its online audits as in CI when `GH_TOKEN` is set or `gh` is
-logged in, otherwise it runs offline and says so.
+reason), `yamllint` (`.yamllint.yaml`) and `actionlint` on the workflows. The rendered manifests land in
+`.tools/static/`.
