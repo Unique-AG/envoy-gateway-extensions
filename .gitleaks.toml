@@ -1,0 +1,21 @@
+# make secret-scan: gitleaks with its default rules over the working tree. Every allowlist entry names what it
+# exempts and why; add one only for a value that is provably not a credential.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Local state of make targets (pinned tools, kube config, caches) and git metadata; never committed"
+paths = ['''(^|/)\.tools/''', '''(^|/)\.git/''']
+
+[[allowlists]]
+description = "Dummy values of the kind sandbox; each value says it is not real (sandbox/fixtures/dummy-secrets.yaml)"
+paths = ['''(^|/)sandbox/fixtures/dummy-secrets\.yaml$''']
+
+[[allowlists]]
+description = "sha256 checksums of pinned downloads (KEY_SHA256=<hex>), not keys"
+regexTarget = "line"
+regexes = ['''(?m)^[A-Z0-9_]+_SHA256=[a-f0-9]{64}$''']
+
+[[allowlists]]
+description = "The sample Sec-WebSocket-Key nonce of RFC 6455, section 1.3, used by the WebSocket tests"
+regexes = ['''^dGhlIHNhbXBsZSBub25jZQ==$''']

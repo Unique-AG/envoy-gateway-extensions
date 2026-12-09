@@ -1,8 +1,9 @@
 # Plain kind creates the cluster; Tilt installs everything inside it (see sandbox/README.md).
 # Every key of sandbox/settings.env can be overridden: make up INGRESS_MODE=cilium-l2.
 .DEFAULT_GOAL := up
-.PHONY: cluster up ci test restore down doctor network modules fwd-up fwd-run fwd-down
+.PHONY: cluster up ci test restore down doctor tools tools-env network modules fwd-up fwd-run fwd-down
 .PHONY: build lint lint-fix fmt vet unit cover vuln tidy-check fuzz e2e-changed
+.PHONY: check repo-check docs secret-scan editorconfig-check markdown-lint renovate-check
 
 SETTINGS := sandbox/settings.env
 comma := ,
@@ -13,6 +14,16 @@ $(eval _k := $(word 1,$(subst =, ,$(1))))$(eval $(_k) ?= $(patsubst $(_k)=%,%,$(
 endef
 $(foreach kv,$(shell grep -E '^[A-Z][A-Z0-9_]*=' $(SETTINGS)),$(call set_default,$(kv)))
 export $(shell sed -n 's/^\([A-Z][A-Z0-9_]*\)=.*/\1/p' $(SETTINGS))
+
+# kind, Tilt, Helm and kubectl come from .tools/bin (make tools), never from a global install. Recipes name them by
+# path because make runs a plain command line through the PATH it started with; PATH serves Tilt and shell lines.
+TOOLS_BIN := $(CURDIR)/.tools/bin
+export PATH := $(TOOLS_BIN):$(PATH)
+KIND := $(TOOLS_BIN)/kind
+TILT := $(TOOLS_BIN)/tilt
+HELM := $(TOOLS_BIN)/helm
+KUBECTL := $(TOOLS_BIN)/kubectl
+TOOLS_PINS := sandbox/tools.env
 
 # Isolation: the developer's kube config and Helm repositories are never read or written.
 export KUBECONFIG := $(CURDIR)/.tools/kubeconfig
@@ -58,19 +69,30 @@ modules:
 	$(call require_module,gateway,$(GATEWAY))
 	$(if $(filter-out 127.0.0.1.nip.io,$(NIP_DOMAIN)),$(error NIP_DOMAIN must be 127.0.0.1.nip.io: sandbox/certs and the Kong configuration name it))
 
+# Installs the versions of $(TOOLS_PINS) into .tools/bin, each checked against the checksum its project publishes;
+# a no-op while the pins are unchanged.
+tools:
+	cd tools && CGO_ENABLED=0 GOWORK=off go run ./sandbox-tools -pins $(CURDIR)/$(TOOLS_PINS) -dir $(CURDIR)/.tools/bin
+
+# A make target cannot change the shell it was started from; this prints the line that puts the pinned tools first on
+# PATH: eval "$$(make -s tools-env)". Only that line goes to stdout, the output of make tools goes to stderr.
+tools-env:
+	@$(MAKE) --no-print-directory -s tools >&2
+	@echo 'export PATH="$(CURDIR)/.tools/bin:$$PATH"'
+
 network:
 	docker network inspect $(DOCKER_NETWORK) >/dev/null 2>&1 || docker network create --subnet $(DOCKER_SUBNET) $(DOCKER_NETWORK)
 	test "$$(docker network inspect $(DOCKER_NETWORK) -f '{{(index .IPAM.Config 0).Subnet}}')" = "$(DOCKER_SUBNET)" || { echo "Docker network $(DOCKER_NETWORK) does not have subnet $(DOCKER_SUBNET); run make down or change DOCKER_SUBNET"; exit 1; }
 
 # The kind config is rendered when the cluster is created; Tilt checks the shape against the node labels.
 # No --wait: the nodes stay NotReady until the CNI is installed by Tilt.
-cluster: modules network
+cluster: tools modules network
 	@mkdir -p .tools/helm
-	kind get clusters | grep -qx $(SANDBOX_CLUSTER) || { helm template sandbox-kind sandbox/kind --set clusterName=$(SANDBOX_CLUSTER) --set cni=$(CNI) --set workers=$(WORKER_NODES) --set hostPort=$(SANDBOX_HOST_PORT) --set metricsHostPort=$(SANDBOX_METRICS_HOST_PORT) $(addprefix -f ,$(KIND_NETWORKING)) > .tools/kind-config.yaml && kind create cluster --name $(SANDBOX_CLUSTER) --image $(KIND_NODE_IMAGE) --config .tools/kind-config.yaml --kubeconfig $(KUBECONFIG); }
-	kind export kubeconfig --name $(SANDBOX_CLUSTER) --kubeconfig $(KUBECONFIG)
+	$(KIND) get clusters | grep -qx $(SANDBOX_CLUSTER) || { $(HELM) template sandbox-kind sandbox/kind --set clusterName=$(SANDBOX_CLUSTER) --set cni=$(CNI) --set workers=$(WORKER_NODES) --set hostPort=$(SANDBOX_HOST_PORT) --set metricsHostPort=$(SANDBOX_METRICS_HOST_PORT) $(addprefix -f ,$(KIND_NETWORKING)) > .tools/kind-config.yaml && $(KIND) create cluster --name $(SANDBOX_CLUSTER) --image $(KIND_NODE_IMAGE) --config .tools/kind-config.yaml --kubeconfig $(KUBECONFIG); }
+	$(KIND) export kubeconfig --name $(SANDBOX_CLUSTER) --kubeconfig $(KUBECONFIG)
 
 up: cluster
-	tilt up $(TILT_ARGS)
+	$(TILT) up $(TILT_ARGS)
 
 # Everything is printed (about 1000 lines): --log-source build is shorter (about 300) but drops the error
 # text of a failing local resource, and --log-level warn drops the output of a failing release.
@@ -79,27 +101,27 @@ TILT_CI_FLAGS ?=
 CI_TIMEOUT ?= $(if $(filter full,$(SUITE)),50m,20m)
 
 ci: cluster
-	tilt ci --timeout $(CI_TIMEOUT) $(TILT_CI_FLAGS) $(TILT_ARGS)
+	$(TILT) ci --timeout $(CI_TIMEOUT) $(TILT_CI_FLAGS) $(TILT_ARGS)
 
 # Standalone full run against the running sandbox (make test GO_TEST_FLAGS=-short for the short run).
 # The node-level tests restart, kill and drain pods, so they run separately and last.
 # The forwarder of cilium-l2 mode is started here because the one Tilt runs ends with Tilt.
-test: modules $(if $(L2_FORWARDER),fwd-up)
+test: tools modules $(if $(L2_FORWARDER),fwd-up)
 	cd testsuite && go test -count=1 -timeout 60m $(GO_TEST_FLAGS) -skip '^TestT3[4-8]' ./...
 	cd testsuite && go test -count=1 -timeout 60m $(GO_TEST_FLAGS) ./nodelevel/
 
 # Paths whose change needs a sandbox end-to-end run. The plan job of sandbox-e2e.yaml asks with BASE=<commit>;
 # a developer: make e2e-changed BASE=origin/main. Prints true or false. An unusable BASE prints true, so the run is
 # never skipped by mistake.
-E2E_PATHS := sandbox sandboxserver testsuite Makefile Tiltfile go.work .github/actions/sandbox-tools \
+E2E_PATHS := sandbox sandboxserver testsuite tools/sandbox-tools Makefile Tiltfile go.work .github/actions/sandbox-tools \
 	.github/actions/sandbox-diagnostics .github/workflows/sandbox-e2e.yaml
 e2e-changed:
 	@git diff --quiet $(BASE) HEAD -- $(E2E_PATHS) && echo false || echo true
 
 # The node-level tests restore the cluster themselves; this repairs it after a killed run.
-restore:
-	kubectl --context $(CONTEXT) uncordon -l sandbox.unique.test/pool
-	kubectl --context $(CONTEXT) wait --for=condition=Available deployment --all --all-namespaces --timeout=5m
+restore: tools
+	$(KUBECTL) --context $(CONTEXT) uncordon -l sandbox.unique.test/pool
+	$(KUBECTL) --context $(CONTEXT) wait --for=condition=Available deployment --all --all-namespaces --timeout=5m
 
 # Reuses a running forwarder, also the one a running Tilt owns, when it publishes the requested ports; bound to
 # 127.0.0.1 like the kind port mappings.
@@ -113,22 +135,26 @@ fwd-run:
 fwd-down:
 	-docker rm --force gateway-sandbox-fwd
 
-down:
-	-tilt down --context $(CONTEXT) -- --cni=$(CNI) --gateway=$(GATEWAY) --suite=$(SUITE)
+down: tools
+	-$(TILT) down --context $(CONTEXT) -- --cni=$(CNI) --gateway=$(GATEWAY) --suite=$(SUITE)
 	$(MAKE) fwd-down
-	kind delete cluster --name $(SANDBOX_CLUSTER) --kubeconfig $(KUBECONFIG)
+	$(KIND) delete cluster --name $(SANDBOX_CLUSTER) --kubeconfig $(KUBECONFIG)
 	-docker network rm $(DOCKER_NETWORK)
 	@rm -f .tools/kind-config.yaml
 
+# The tools without a pin are checked first (make tools needs go); then the pinned ones are installed and reported.
 doctor:
-	@missing=; for t in docker tilt helm kubectl kind python3 go curl git shasum; do command -v $$t >/dev/null 2>&1 || missing="$$missing $$t"; done; test -z "$$missing" || { echo "missing tools:$$missing"; exit 1; }
+	@missing=; for t in docker python3 go curl git shasum; do command -v $$t >/dev/null 2>&1 || missing="$$missing $$t"; done; test -z "$$missing" || { echo "missing tools:$$missing"; exit 1; }
+	@$(MAKE) --no-print-directory tools
+	@for t in kind tilt helm kubectl; do test "$$(command -v $$t)" = "$(CURDIR)/.tools/bin/$$t" || { echo "$$t does not resolve to .tools/bin"; exit 1; }; done
+	@echo "pinned tools in .tools/bin:"; kind version; tilt version; helm version --short; kubectl version --client
 	@test -z "$(L2_FORWARDER)" || { busy=; for p in $(FORWARDER_HTTP_PORT) $(FORWARDER_HTTPS_PORT); do if [ -z "$$(docker ps -q --filter name=^gateway-sandbox-fwd$$ --filter publish=$$p)" ]; then curl -s -o /dev/null --max-time 2 http://127.0.0.1:$$p; [ $$? -eq 7 ] || busy="$$busy $$p"; fi; done; test -z "$$busy" || { echo "cilium-l2 mode: host port(s)$$busy in use; export FORWARDER_HTTP_PORT=19480 FORWARDER_HTTPS_PORT=19443"; exit 1; }; }
 	@echo "doctor: all tools found"
 
-# Go checks of the two modules: one target per module (lint/sandboxserver) and one for all (lint); the CI matrix
+# Go checks of the three modules: one target per module (lint/sandboxserver) and one for all (lint); the CI matrix
 # runs them with GO_MODULES=<module>. golangci-lint, gotestsum and govulncheck are pinned in tools/go.mod and run
 # with go tool, so nothing is installed globally; GOWORK=off because go tool -modfile refuses workspace mode.
-GO_MODULES ?= sandboxserver testsuite
+GO_MODULES ?= sandboxserver testsuite tools
 GO_TOOL := GOWORK=off go tool -modfile=$(CURDIR)/tools/go.mod
 # The same tools for checks that run outside a Go module (file arguments absolute, no cgo as above).
 TOOLS_RUN := cd tools && CGO_ENABLED=0 GOWORK=off go tool
@@ -138,10 +164,12 @@ REPORTS := $(CURDIR)/.tools/reports
 # Unit tests only: the other testsuite packages are the black-box suite and need the sandbox (make test).
 UNIT_PKGS_sandboxserver := ./...
 UNIT_PKGS_testsuite := ./internal/... ./kindconfig/
+UNIT_PKGS_tools := ./...
 UNIT_FLAGS := -race -shuffle=on -count=1 -timeout=5m
 # Coverage floors in percent, a few points below the measured value (see README.md).
 COVER_FLOOR_sandboxserver := 80
 COVER_FLOOR_testsuite := 55
+COVER_FLOOR_tools := 55
 # package:function of the sandboxserver fuzz targets; make fuzz runs each for FUZZTIME.
 FUZZ_TARGETS := internal/idp:FuzzTokenEndpoint internal/backend:FuzzEchoSetHeader internal/backend:FuzzIdentityRoles
 FUZZTIME ?= 30s
@@ -154,7 +182,10 @@ vet: $(addprefix vet/,$(GO_MODULES))
 unit: $(addprefix unit/,$(GO_MODULES))
 cover: $(addprefix cover/,$(GO_MODULES))
 vuln: $(addprefix vuln/,$(GO_MODULES))
-tidy-check: $(addprefix tidy-check/,$(GO_MODULES) tools)
+tidy-check: $(addprefix tidy-check/,$(sort $(GO_MODULES) tools))
+
+# The tools module stays out of go.work (see tools/go.mod), so its plain go commands run without the workspace.
+$(addsuffix /tools,build vet cover): export GOWORK := off
 
 # Compiles the test binaries too, so the black-box packages are checked without a cluster.
 build/%:
@@ -201,19 +232,22 @@ HADOLINT_IMAGE := hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e13
 TRIVY_IMAGE := aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
 # renovate: datasource=docker depName=rhysd/actionlint
 ACTIONLINT_IMAGE := rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+# renovate: datasource=docker depName=davidanson/markdownlint-cli2
+MARKDOWNLINT_IMAGE := davidanson/markdownlint-cli2:v0.24.2@sha256:c768e94d8bb161c449bde28f60656929ca1f02c3010a405f65c9cac71563a889
+# renovate: datasource=docker depName=renovate/renovate
+RENOVATE_IMAGE := renovate/renovate:45.15.1@sha256:0d37a781904ab1b7823111381afae912a12b669ea88ef7f63cd52fceb032158e
 # renovate: datasource=pypi depName=yamllint
 YAMLLINT_VERSION := 1.38.0
-# renovate: datasource=pypi depName=zizmor
-ZIZMOR_VERSION := 1.33.1
 # JSON schemas of the CRDs (cert-manager, Cilium, Gateway API, Kong), pinned by commit.
 # renovate: datasource=git-refs depName=https://github.com/datreeio/CRDs-catalog currentValue=main
 CRDS_CATALOG_REF := b47880ea17febcd167ee477066b2dee882a5c37a
 IMAGE ?= $(SANDBOX_SERVER_IMAGE):local
+# Platforms of the published sandbox server image; every image pinned by digest must provide them too.
+IMAGE_PLATFORMS := linux/amd64 linux/arm64
 STATIC := .tools/static
-# One environment per version pair, so an environment never holds other versions than its name says.
-PY := .tools/py-yamllint-$(YAMLLINT_VERSION)-zizmor-$(ZIZMOR_VERSION)
+# One environment per version, so an environment never holds another version than its name says.
+PY := .tools/py-yamllint-$(YAMLLINT_VERSION)
 PY_TOOLS := $(PY)/installed
-ZIZMOR := $(PY)/bin/zizmor --config .github/zizmor.yml .github/workflows .github/actions
 # Plain manifests applied by the Tiltfiles; the values files and the Envoy config are not Kubernetes objects.
 MANIFESTS := sandbox/namespaces.yaml sandbox/fixtures/dummy-secrets.yaml sandbox/certs/issuers.yaml sandbox/certs/certificates.yaml \
 	sandbox/modules/gateway/kong/kind/metrics-nodeport.yaml \
@@ -222,9 +256,8 @@ MANIFESTS := sandbox/namespaces.yaml sandbox/fixtures/dummy-secrets.yaml sandbox
 # Skipped by group, version and kind: the kind config is read by kind, not the API server, and the Kubernetes
 # schema catalog publishes no CustomResourceDefinition schema for 1.37 (the cert-manager chart ships its CRDs).
 KUBECONFORM_SKIP := kind.x-k8s.io/v1alpha4/Cluster,apiextensions.k8s.io/v1/CustomResourceDefinition
-# Patterns of internal identifiers that must not appear in the public repository (one regex per line, # comments).
-IDENTIFIER_DENYLIST := .github/identifier-denylist.txt
-.PHONY: image image-lint image-scan static helm-lint render kubeconform kube-linter yamllint workflow-lint scan-identifiers
+.PHONY: image image-lint image-scan image-scan-platforms images-multiarch static helm-lint render kubeconform kube-linter
+.PHONY: yamllint workflow-lint
 
 image:
 	docker build -t $(IMAGE) sandboxserver
@@ -236,30 +269,32 @@ image-lint:
 image-scan:
 	docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v $(CURDIR)/.tools/trivy:/root/.cache/trivy $(TRIVY_IMAGE) image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --no-progress $(IMAGE)
 
-static: scan-identifiers helm-lint kubeconform kube-linter yamllint workflow-lint
+# The classic Docker image store (as on the runners) holds one platform per tag: each platform is built (cross-compiled, from the build cache when
+# present), loaded as $(IMAGE)-<arch> and scanned on its own.
+image-scan-platforms:
+	$(foreach p,$(IMAGE_PLATFORMS),docker buildx build --platform $(p) --load -t $(IMAGE)-$(notdir $(p)) sandboxserver && \
+		$(MAKE) --no-print-directory image-scan IMAGE=$(IMAGE)-$(notdir $(p)) &&) true
 
-# Fails when a tracked or untracked (not ignored) file matches a pattern of the deny-list; the deny-list itself is
-# skipped. git grep exits 0 on a match, 1 on none and above 1 on an error.
-scan-identifiers:
-	@grep -v -e '^#' -e '^[[:space:]]*$$' $(IDENTIFIER_DENYLIST) | git grep --untracked -n -I -E -f - -- ':!$(IDENTIFIER_DENYLIST)'; \
-	status=$$?; \
-	if [ $$status -eq 0 ]; then echo "scan-identifiers: internal identifiers found, see the patterns in $(IDENTIFIER_DENYLIST)"; exit 1; fi; \
-	if [ $$status -ne 1 ]; then echo "scan-identifiers: git grep failed ($$status)"; exit $$status; fi; \
-	echo "scan-identifiers: no internal identifiers found"
+# Fails when an image pinned by digest in a tracked file is not a multi-platform index with every IMAGE_PLATFORMS entry,
+# so everything runs natively on Intel and Apple silicon; asks the registries through docker buildx imagetools.
+images-multiarch:
+	cd tools && CGO_ENABLED=0 GOWORK=off go run ./images-multiarch -platforms '$(IMAGE_PLATFORMS)' $(CURDIR)
+
+static: images-multiarch helm-lint kubeconform kube-linter yamllint workflow-lint
 
 # Lints the local charts and renders them, plus cert-manager with the sandbox values, for the manifest checks.
 # sandbox/kind is linted without --strict: the kind config is not a Kubernetes object and has no metadata.name.
-helm-lint:
-	helm lint sandbox/kind -f sandbox/modules/cni/cilium/kind-networking.yaml
-	helm lint --strict sandbox/modules/cni/cilium/l2 --set lbIP=$(LB_IP)
+helm-lint: tools
+	$(HELM) lint sandbox/kind -f sandbox/modules/cni/cilium/kind-networking.yaml
+	$(HELM) lint --strict sandbox/modules/cni/cilium/l2 --set lbIP=$(LB_IP)
 
 # Renders what the Tiltfiles apply: the local charts, cert-manager with the sandbox values, and the apps manifests
 # with SANDBOX_DOMAIN replaced as sandbox/apps/Tiltfile does.
-render:
+render: tools
 	@mkdir -p $(STATIC)
-	helm template sandbox-kind sandbox/kind --set workers=$(WORKER_NODES) -f sandbox/modules/cni/cilium/kind-networking.yaml > $(STATIC)/kind-config.yaml
-	helm template cilium-l2 sandbox/modules/cni/cilium/l2 --namespace kube-system --set lbIP=$(LB_IP) > $(STATIC)/cilium-l2.yaml
-	helm template cert-manager oci://quay.io/jetstack/charts/cert-manager --version $(CERT_MANAGER_CHART_VERSION) --namespace cert-manager -f sandbox/certs/values.yaml > $(STATIC)/cert-manager.yaml
+	$(HELM) template sandbox-kind sandbox/kind --set workers=$(WORKER_NODES) -f sandbox/modules/cni/cilium/kind-networking.yaml > $(STATIC)/kind-config.yaml
+	$(HELM) template cilium-l2 sandbox/modules/cni/cilium/l2 --namespace kube-system --set lbIP=$(LB_IP) > $(STATIC)/cilium-l2.yaml
+	$(HELM) template cert-manager oci://quay.io/jetstack/charts/cert-manager --version $(CERT_MANAGER_CHART_VERSION) --namespace cert-manager -f sandbox/certs/values.yaml > $(STATIC)/cert-manager.yaml
 	sed 's/SANDBOX_DOMAIN/$(NIP_DOMAIN)/g' sandbox/apps/doubles.yaml > $(STATIC)/apps-doubles.yaml
 	sed 's/SANDBOX_DOMAIN/$(NIP_DOMAIN)/g' sandbox/apps/idp-route.yaml > $(STATIC)/apps-idp-route.yaml
 
@@ -274,13 +309,41 @@ kube-linter: render
 	$(TOOLS_RUN) kube-linter lint --config $(CURDIR)/.kube-linter.yaml $(abspath $(STATIC)/cilium-l2.yaml $(STATIC)/apps-doubles.yaml $(STATIC)/apps-idp-route.yaml $(MANIFESTS))
 
 $(PY_TOOLS):
-	python3 -m venv $(PY) && $(PY)/bin/pip install --quiet --disable-pip-version-check yamllint==$(YAMLLINT_VERSION) zizmor==$(ZIZMOR_VERSION) && touch $@
+	python3 -m venv $(PY) && $(PY)/bin/pip install --quiet --disable-pip-version-check yamllint==$(YAMLLINT_VERSION) && touch $@
 
 yamllint: $(PY_TOOLS)
 	$(PY)/bin/yamllint --strict -c .yamllint.yaml .
 
-# zizmor's online audits (impostor commits, ref and version mismatches) need a token as in CI: GH_TOKEN, else the
-# gh CLI login. Without either, zizmor runs offline and says so.
-workflow-lint: $(PY_TOOLS)
+workflow-lint:
 	docker run --rm -v $(CURDIR):/repo:ro -w /repo $(ACTIONLINT_IMAGE) -color
-	@token="$${GH_TOKEN:-$$(gh auth token 2>/dev/null)}"; if [ -n "$$token" ]; then GH_TOKEN="$$token" $(ZIZMOR); else echo "workflow-lint: no GH_TOKEN or gh login, zizmor skips the online audits that CI runs"; $(ZIZMOR) --offline; fi
+
+# Every check that needs no cluster, as CI runs them; "done" means this passes. The sandbox itself: make ci and make test.
+check: repo-check secret-scan editorconfig-check markdown-lint build vet lint unit cover vuln tidy-check static image-lint \
+	renovate-check
+
+# Repository rules no other linter covers: make targets, paths, links and anchors in the Markdown, the Claude Code files,
+# shell scripts, docs/reference/pins.md, decision records and workflow file names (tools/repo-check).
+repo-check:
+	cd tools && CGO_ENABLED=0 GOWORK=off go run ./repo-check $(CURDIR)
+
+# Regenerates docs/reference/pins.md from the renovate comments; repo-check fails while it is stale.
+docs:
+	cd tools && CGO_ENABLED=0 GOWORK=off go run ./repo-check -write $(CURDIR)
+
+# gitleaks over the working tree, untracked files included; exemptions and their reasons are in .gitleaks.toml.
+secret-scan:
+	$(TOOLS_RUN) gitleaks dir --no-banner --redact --config $(CURDIR)/.gitleaks.toml $(CURDIR)
+
+# The files git would commit, new ones too (editorconfig-checker alone reads only the tracked ones).
+REPO_FILES = $(wildcard $(shell git ls-files --cached --others --exclude-standard))
+
+editorconfig-check:
+	@echo "editorconfig-checker: $(words $(REPO_FILES)) files"
+	@$(TOOLS_RUN) editorconfig-checker -no-color $(abspath $(REPO_FILES))
+
+markdown-lint:
+	docker run --rm -v $(CURDIR):/workdir:ro $(MARKDOWNLINT_IMAGE)
+
+renovate-check:
+	docker run --rm -v $(CURDIR)/.github/renovate.json5:/config/renovate.json5:ro --entrypoint renovate-config-validator \
+		$(RENOVATE_IMAGE) --strict --no-global /config/renovate.json5

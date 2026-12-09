@@ -1,0 +1,57 @@
+name: "Repository · Policy"
+
+# Rules that hold for every file of the repository, through the make targets a developer runs: references in the
+# Markdown and the Claude Code files (repo-check), secrets (gitleaks), editor settings (editorconfig-checker) and
+# Markdown structure (markdownlint). No path filter: docs and agent files can change anywhere.
+
+on:
+  pull_request:
+    branches:
+      - main
+  merge_group:
+    types: [checks_requested]
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  policy:
+    name: Repository policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tools/go.mod
+          cache-dependency-path: tools/go.sum
+
+      - name: Repository rules (repo-check)
+        run: make repo-check
+
+      - name: Secrets (gitleaks)
+        run: make secret-scan
+
+      - name: Editor settings (editorconfig-checker)
+        run: make editorconfig-check
+
+      - name: Markdown structure (markdownlint)
+        run: make markdown-lint

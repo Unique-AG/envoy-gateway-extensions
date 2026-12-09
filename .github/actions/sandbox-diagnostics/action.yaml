@@ -15,6 +15,7 @@ runs:
         out=.tools/ci
         mkdir -p "$out"
         export KUBECONFIG="$PWD/.tools/kubeconfig"
+        export PATH="$PWD/.tools/bin:$PATH"
         docker ps -a > "$out/docker-ps.txt" 2>&1
         kubectl get nodes -o wide > "$out/nodes.txt" 2>&1
         kubectl get pods -A -o wide > "$out/pods.txt" 2>&1

@@ -1,8 +1,10 @@
 name: "Sandbox server · Image"
 
-# Pull requests: build the sandboxserver image without pushing, lint the Dockerfile and fail on HIGH or CRITICAL
-# findings that have a fix. Push to main: the same checks, then publish to GHCR with build provenance and an SBOM
-# attestation, only while the repository variable PUBLISH_SANDBOX_IMAGE is 'true'.
+# Pull requests: build the sandboxserver image for linux/amd64 and linux/arm64 without pushing, lint the Dockerfile and
+# fail on HIGH or CRITICAL findings that have a fix in either platform. Push to main: the same checks, then publish one
+# multi-platform index to GHCR with build provenance and an SBOM attestation on the index digest, only while the
+# repository variable PUBLISH_SANDBOX_IMAGE is 'true'. The Go binary is cross-compiled on the runner's platform, so no
+# step runs emulated.
 
 on:
   pull_request:
@@ -12,7 +14,7 @@ on:
       - sandboxserver/**
       - .hadolint.yaml
       - Makefile
-      - .github/workflows/image-build.yaml
+      - .github/workflows/sandbox-server-image.yaml
   merge_group:
     types: [checks_requested]
     branches:
@@ -24,7 +26,7 @@ on:
       - sandboxserver/**
       - .hadolint.yaml
       - Makefile
-      - .github/workflows/image-build.yaml
+      - .github/workflows/sandbox-server-image.yaml
 
 permissions:
   contents: read
@@ -36,6 +38,10 @@ concurrency:
 defaults:
   run:
     shell: bash
+
+# The IMAGE_PLATFORMS of the Makefile, comma-separated.
+env:
+  PLATFORMS: linux/amd64,linux/arm64
 
 jobs:
   build:
@@ -56,17 +62,31 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      - name: Build the image (no push)
+      # The same multi-platform build as the publish job; the result stays in the build cache.
+      - name: Build the image for every platform (no push)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: sandboxserver
           file: sandboxserver/Dockerfile
-          load: true
+          platforms: ${{ env.PLATFORMS }}
           push: false
-          tags: ${{ env.IMAGE }}
 
-      - name: Scan for HIGH and CRITICAL vulnerabilities
-        run: make image-scan
+      # The Trivy database of make image-scan (.tools/trivy), one key per day; an older day's database is restored
+      # when today's is not cached yet, and Trivy updates it when it is stale.
+      - name: Trivy database key
+        id: trivy
+        run: echo "day=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the Trivy database
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tools/trivy
+          key: trivy-db-${{ runner.os }}-${{ runner.arch }}-${{ steps.trivy.outputs.day }}
+          restore-keys: trivy-db-${{ runner.os }}-${{ runner.arch }}-
+
+      # Loads each platform from the build cache as sandbox-server:ci-<arch> and scans it.
+      - name: Scan every platform for HIGH and CRITICAL vulnerabilities
+        run: make image-scan-platforms
 
   publish:
     name: Publish to GHCR
@@ -80,6 +100,8 @@ jobs:
       packages: write # push the image to GHCR
       id-token: write # sign the provenance and SBOM attestations (Sigstore OIDC)
       attestations: write # store the attestations with the repository
+    # No cache is restored in this job: it holds write tokens, so it builds from the checkout and the pinned base images
+    # only and never from a cache that another run could have written.
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -114,12 +136,16 @@ jobs:
         with:
           context: sandboxserver
           file: sandboxserver/Dockerfile
+          platforms: ${{ env.PLATFORMS }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
 
+      # The digest is the one of the multi-platform index, so the SBOM and both attestations name the index. Syft reads
+      # one platform of it (linux/amd64 on this runner); both platforms hold the same Go modules on the same distroless
+      # base.
       - name: Generate the SBOM
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:

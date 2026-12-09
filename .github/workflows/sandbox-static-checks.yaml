@@ -1,0 +1,95 @@
+name: "Sandbox · Static checks"
+
+# Charts, manifests, workflows and image pins without a cluster: every image pinned by digest is a multi-platform index
+# with linux/amd64 and linux/arm64, helm lint and template, kubeconform against the Kubernetes and CRD schemas,
+# kube-linter, yamllint, actionlint and the Renovate config, through the make targets a developer runs.
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - sandbox/**
+      - .github/workflows/**
+      - .github/actions/**
+      # yamllint covers every YAML file of the repository.
+      - "**/*.yaml"
+      - "**/*.yml"
+      - .kube-linter.yaml
+      - tools/**
+      - Makefile
+      # Image pins outside the YAML files.
+      - sandboxserver/Dockerfile
+      - "testsuite/**/*.go"
+      - .github/renovate.json5
+  merge_group:
+    types: [checks_requested]
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  static:
+    name: Static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tools/go.mod
+          cache-dependency-path: tools/go.sum
+
+      - name: Install kind, Tilt, Helm and kubectl
+        uses: ./.github/actions/sandbox-tools
+
+      - name: Pinned images are multi-platform (images-multiarch)
+        run: make images-multiarch
+
+      - name: Helm lint and template
+        run: make helm-lint
+
+      - name: Manifest schemas (kubeconform)
+        run: make kubeconform
+
+      - name: Manifest best practices (kube-linter)
+        run: make kube-linter
+
+      # The Python venv of make yamllint (.tools/py-yamllint-<version>), keyed on the yamllint pin of the Makefile and on
+      # the runner's Python, which the venv links to.
+      - name: Python venv key
+        id: py
+        run: |
+          echo "yamllint=$(sed -n 's/^YAMLLINT_VERSION := //p' Makefile)" >> "$GITHUB_OUTPUT"
+          echo "python=$(python3 -c 'import platform; print(platform.python_version())')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the Python venv
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tools/py-yamllint-${{ steps.py.outputs.yamllint }}
+          key: py-${{ runner.os }}-${{ runner.arch }}-python-${{ steps.py.outputs.python }}-yamllint-${{ steps.py.outputs.yamllint }}
+
+      - name: YAML style (yamllint)
+        run: make yamllint
+
+      - name: Workflows (actionlint)
+        run: make workflow-lint
+
+      # The large Renovate image is pulled only under this workflow's path filter.
+      - name: Renovate config (renovate-config-validator)
+        run: make renovate-check

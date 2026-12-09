@@ -1,0 +1,386 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// validRepo is a small repository that passes every rule; each test case changes it in one place.
+func validRepo() map[string]string {
+	return map[string]string{
+		"Makefile": strings.Join([]string{
+			".PHONY: check docs",
+			"check: lint/tools",
+			"\tgo run ./repo-check .",
+			"lint/%:",
+			"\tcd $* && go vet ./...",
+			"docs:",
+			"\tgo run ./repo-check -write .",
+			"",
+		}, "\n"),
+		"CLAUDE.md": strings.Join([]string{
+			"# Example",
+			"",
+			"Done means `make check` passes; `make lint/tools GO_MODULES=tools` lints one module.",
+			"Rules are in `.claude/rules/` and the docs start at [docs/README.md](docs/README.md#index).",
+			"",
+			"```sh",
+			"make -s docs   # regenerate the pins page",
+			"```",
+			"",
+		}, "\n"),
+		".claude/rules/go.md":   "---\npaths:\n  - \"tools/**/*.{go,mod}\"\n---\n\n# Go\n\nRun `make check`.\n",
+		".claude/settings.json": `{"$schema": "https://json.schemastore.org/claude-code-settings.json", "permissions": {"deny": ["Bash(git push --force *)"]}}`,
+		"tools/main.go":         "package main\n",
+		"sandbox/settings.env": strings.Join([]string{
+			"# renovate: datasource=docker depName=kindest/node",
+			"KIND_NODE_IMAGE=kindest/node:v1.37.0",
+			"",
+		}, "\n"),
+		"docs/README.md":           "# Index\n\nSee the [record](decisions/0001-record-decisions.md) and [pins](reference/pins.md).\n",
+		"docs/decisions/README.md": "# Decisions\n",
+		"docs/decisions/0001-record-decisions.md": strings.Join([]string{
+			"# 0001 Record decisions", "", "## Status", "", "Accepted", "", "## Context", "", "## Decision", "",
+			"## Consequences", "",
+		}, "\n"),
+		".github/workflows/go-ci.yaml": "name: \"Go · CI\"\non:\n  pull_request:\njobs: {}\n",
+		"tools/run":                    "#!/usr/bin/env python3\n",
+	}
+}
+
+// fixture writes the files into a temporary directory and returns the repository with the pins page generated.
+func fixture(t *testing.T, files map[string]string) *repo {
+	t.Helper()
+	dir := t.TempDir()
+	for name, content := range files {
+		p := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	names := make([]string, 0, len(files))
+	for name := range files {
+		names = append(names, name)
+	}
+	r, err := newRepo(root, names)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// withPins adds the generated pins page, as make docs does.
+func withPins(t *testing.T, files map[string]string) map[string]string {
+	t.Helper()
+	pins, found, err := readPins(fixture(t, files))
+	if err != nil || len(found) > 0 {
+		t.Fatalf("readPins: %v %v", err, found)
+	}
+	files[pinsDoc] = string(renderPins(pins))
+	return files
+}
+
+func TestValidRepoPasses(t *testing.T) {
+	t.Parallel()
+	found, err := runChecks(fixture(t, withPins(t, validRepo())))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found) > 0 {
+		t.Fatalf("findings on the valid repository: %v", found)
+	}
+}
+
+func TestEveryRuleFails(t *testing.T) {
+	t.Parallel()
+	const deleted = "\x00"
+	tests := []struct {
+		name   string
+		change map[string]string
+		file   string
+		rule   string
+		msg    string
+	}{
+		{
+			"unknown make target",
+			map[string]string{".claude/rules/go.md": "---\npaths: [\"tools/*.go\"]\n---\n\nRun `make nonexistent`.\n"},
+			".claude/rules/go.md", "R1", "make nonexistent: no such Makefile target",
+		},
+		{
+			"unknown make target in a code block",
+			map[string]string{"docs/README.md": "# Index\n\n```sh\nmake check nope\n```\n\n[pins](reference/pins.md) [record](decisions/0001-record-decisions.md)\n"},
+			"docs/README.md", "R1", "make nope",
+		},
+		{
+			"broken link",
+			map[string]string{"docs/README.md": "# Index\n\n[x](nothing.md) [pins](reference/pins.md)\n"},
+			"docs/README.md", "R1", "link nothing.md: no such file",
+		},
+		{
+			"broken anchor",
+			map[string]string{"CLAUDE.md": "# Example\n\n[docs](docs/README.md#missing)\n"},
+			"CLAUDE.md", "R1", "no heading with anchor #missing",
+		},
+		{
+			"link outside the repository",
+			map[string]string{"CLAUDE.md": "# Example\n\n[up](../x.md)\n"},
+			"CLAUDE.md", "R1", "leaves the repository",
+		},
+		{
+			"missing path in inline code",
+			map[string]string{"CLAUDE.md": "# Example\n\nSee `tools/gone.go`.\n"},
+			"CLAUDE.md", "R1", "`tools/gone.go`: no such file",
+		},
+		{
+			"CLAUDE.md over 120 lines",
+			map[string]string{"CLAUDE.md": "# Example\n" + strings.Repeat("line\n", 120)},
+			"CLAUDE.md", "R2", "121 lines, the budget is 120",
+		},
+		{
+			"CLAUDE.md over 8 KiB",
+			map[string]string{"CLAUDE.md": "# Example\n" + strings.Repeat("x", 9000) + "\n"},
+			"CLAUDE.md", "R2", "bytes, the budget is 8192",
+		},
+		{
+			"rule over 60 lines",
+			map[string]string{".claude/rules/go.md": "---\npaths: [\"tools/*.go\"]\n---\n" + strings.Repeat("line\n", 58)},
+			".claude/rules/go.md", "R2", "61 lines, the budget is 60",
+		},
+		{
+			"import in CLAUDE.md",
+			map[string]string{"CLAUDE.md": "# Example\n\n@docs/README.md\n"},
+			"CLAUDE.md", "R3", "@docs/README.md imports a file",
+		},
+		{"no root CLAUDE.md", map[string]string{"CLAUDE.md": deleted}, "CLAUDE.md", "R3", "missing"},
+		{"nested CLAUDE.md", map[string]string{"sandbox/CLAUDE.md": "# Sandbox\n"}, "sandbox/CLAUDE.md", "R3", "nested"},
+		{"personal CLAUDE.local.md", map[string]string{"CLAUDE.local.md": "# Mine\n"}, "CLAUDE.local.md", "R3", "personal"},
+		{"AGENTS.md", map[string]string{"AGENTS.md": ""}, "AGENTS.md", "R3", "another coding agent"},
+		{"cursor rules", map[string]string{".cursor/rules/x.mdc": "x\n"}, ".cursor/rules/x.mdc", "R3", "another coding agent"},
+		{"skill", map[string]string{".claude/skills/x/SKILL.md": "# x\n"}, ".claude/skills/x/SKILL.md", "R4", "only .claude/rules"},
+		{
+			"hooks in settings",
+			map[string]string{".claude/settings.json": `{"permissions": {"deny": ["Bash(x *)"]}, "hooks": {}}`},
+			".claude/settings.json", "R4", `key "hooks"`,
+		},
+		{
+			"allow list in settings",
+			map[string]string{".claude/settings.json": `{"permissions": {"deny": ["Bash(x *)"], "allow": ["Bash(y)"]}}`},
+			".claude/settings.json", "R4", "permissions.allow",
+		},
+		{
+			"settings without deny",
+			map[string]string{".claude/settings.json": `{"permissions": {}}`},
+			".claude/settings.json", "R4", "non-empty list",
+		},
+		{"settings not JSON", map[string]string{".claude/settings.json": `{`}, ".claude/settings.json", "R4", "invalid JSON"},
+		{"rule without front matter", map[string]string{".claude/rules/go.md": "# Go\n"}, ".claude/rules/go.md", "R5", "no front matter"},
+		{
+			"rule with broken YAML",
+			map[string]string{".claude/rules/go.md": "---\npaths: [\n---\n# Go\n"},
+			".claude/rules/go.md", "R5", "invalid YAML",
+		},
+		{
+			"rule with description",
+			map[string]string{".claude/rules/go.md": "---\ndescription: Go\npaths: [\"tools/*.go\"]\n---\n"},
+			".claude/rules/go.md", "R5", `key "description"`,
+		},
+		{
+			"rule with empty paths",
+			map[string]string{".claude/rules/go.md": "---\npaths: []\n---\n"},
+			".claude/rules/go.md", "R5", "non-empty list",
+		},
+		{
+			"rule glob without a match",
+			map[string]string{".claude/rules/go.md": "---\npaths: [\"nowhere/**\"]\n---\n"},
+			".claude/rules/go.md", "R5", `"nowhere/**" matches no file`,
+		},
+		{"shell script", map[string]string{"tools/x.sh": "echo\n"}, "tools/x.sh", "R6", "shell script"},
+		{"bash shebang", map[string]string{"tools/x": "#!/bin/bash\necho\n"}, "tools/x", "R6", "shell shebang"},
+		{"env shebang", map[string]string{"tools/y": "#!/usr/bin/env -S bash -e\n"}, "tools/y", "R6", "shell shebang"},
+		{
+			"stale pins page",
+			map[string]string{"sandbox/settings.env": "# renovate: datasource=docker depName=kindest/node\nKIND_IMAGE=x\n"},
+			pinsDoc, "R7", "stale: run make docs",
+		},
+		{"missing pins page", map[string]string{pinsDoc: deleted, "docs/README.md": "# Index\n"}, pinsDoc, "R7", "missing"},
+		{
+			"renovate comment without a pin",
+			map[string]string{"Makefile": "check:\n# renovate: datasource=docker depName=x\n\nlint/%:\ndocs:\n"},
+			"Makefile", "R7", "without a KEY=value line",
+		},
+		{
+			"decision number gap",
+			map[string]string{"docs/decisions/0003-later.md": "## Status\n## Context\n## Decision\n## Consequences\n"},
+			"docs/decisions/0003-later.md", "R8", "the next free number is 0002",
+		},
+		{
+			"decision without consequences",
+			map[string]string{"docs/decisions/0001-record-decisions.md": "## Status\n## Context\n## Decision\n"},
+			"docs/decisions/0001-record-decisions.md", "R8", "no Consequences section",
+		},
+		{"decision file name", map[string]string{"docs/decisions/template.md": "# Template\n"}, "docs/decisions/template.md", "R8", "NNNN-title.md"},
+		{
+			"duplicate decision number",
+			map[string]string{"docs/decisions/0001-again.md": "## Status\n## Context\n## Decision\n## Consequences\n"},
+			"docs/decisions/0001-record-decisions.md", "R8", "is taken by",
+		},
+		{
+			"workflow file name",
+			map[string]string{".github/workflows/go.yaml": "name: \"Go · CI\"\non: push\njobs: {}\n"},
+			".github/workflows/go.yaml", "R10", "asks for the file name go-ci.yaml",
+		},
+		{
+			"workflow without name",
+			map[string]string{".github/workflows/x.yaml": "on: push\njobs: {}\n"},
+			".github/workflows/x.yaml", "R10", "no name:",
+		},
+		{"workflow not YAML", map[string]string{".github/workflows/x.yaml": "name: [\n"}, ".github/workflows/x.yaml", "R10", "invalid YAML"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			files := withPins(t, validRepo())
+			for name, content := range tt.change {
+				if content == deleted {
+					delete(files, name)
+					continue
+				}
+				files[name] = content
+			}
+			found, err := runChecks(fixture(t, files))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.ContainsFunc(found, func(f finding) bool {
+				return f.file == tt.file && f.rule == tt.rule && strings.Contains(f.msg, tt.msg)
+			}) {
+				t.Fatalf("no %s finding for %s containing %q; got %v", tt.rule, tt.file, tt.msg, found)
+			}
+		})
+	}
+}
+
+func TestSlug(t *testing.T) {
+	t.Parallel()
+	tests := map[string]string{
+		"Go · CI":                             "go--ci",
+		"Running the `sandbox`":               "running-the-sandbox",
+		"See [the docs](x.md) now!":           "see-the-docs-now",
+		"Where the catalogue and T-02 differ": "where-the-catalogue-and-t-02-differ",
+		"CI 🚀":                                "ci-",
+	}
+	for in, want := range tests {
+		if got := slug(in); got != want {
+			t.Errorf("slug(%q) = %q, want %q", in, got, want)
+		}
+	}
+	d := parseMarkdown([]byte("# A\n\n## A\n\n```md\n# Not a heading\n```\n<a id=\"custom\"></a>\n"))
+	got := d.slugs()
+	for _, want := range []string{"a", "a-1", "custom"} {
+		if !got[want] {
+			t.Errorf("slugs() lacks %q: %v", want, got)
+		}
+	}
+	if got["not-a-heading"] {
+		t.Errorf("a heading inside a code block got an anchor")
+	}
+}
+
+func TestMakeTargets(t *testing.T) {
+	t.Parallel()
+	tests := map[string][]string{
+		"make cluster && make ci && make test":     {"cluster", "ci", "test"},
+		"make up KONG_CHART_VERSION=1.2.3":         {"up"},
+		`eval "$(make -s tools-env)"`:              {"tools-env"},
+		"make -C tools lint unit":                  {"lint", "unit"},
+		"make doctor            # check the tools": {"doctor"},
+		"make cluster      Docker network + kind":  {"cluster"},
+		"# make sure the cluster exists":           nil,
+		"make e2e-changed BASE=origin/main":        {"e2e-changed"},
+		"make <target> ...":                        nil,
+		"cmake build":                              nil,
+	}
+	for in, want := range tests {
+		if got := makeTargets(in); !slices.Equal(got, want) {
+			t.Errorf("makeTargets(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestParseMakefile(t *testing.T) {
+	t.Parallel()
+	mk := parseMakefile([]byte(".PHONY: up down\nX := 1\nbuild: $(addprefix build/,a)\nbuild/%:\n\tgo build\n$(addsuffix /x,a): export Y := 1\n"))
+	for _, ok := range []string{"up", "down", "build", "build/tools"} {
+		if !mk.has(ok) {
+			t.Errorf("has(%q) = false", ok)
+		}
+	}
+	for _, no := range []string{"X", "build/", "export"} {
+		if mk.has(no) {
+			t.Errorf("has(%q) = true", no)
+		}
+	}
+}
+
+func TestWorkflowFileName(t *testing.T) {
+	t.Parallel()
+	tests := map[string]string{
+		"Sandbox · Static checks":                     "sandbox-static-checks.yaml",
+		"GitHub · Policies · Verify · Pinned Actions": "github-policies-verify-pinned-actions.yaml",
+		"Repository · Policy":                         "repository-policy.yaml",
+		"🚀 Release (v2.x)":                            "release-v2-x.yaml",
+	}
+	for in, want := range tests {
+		if got := workflowFileName(in); got != want {
+			t.Errorf("workflowFileName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestGlobs(t *testing.T) {
+	t.Parallel()
+	files := []string{"sandbox/modules/gateway/kong/suite.env", "tools/go.mod", "Tiltfile", "testsuite/jwt/jwt_test.go"}
+	tests := map[string]bool{
+		"sandbox/modules/**/suite.env": true,
+		"**/go.mod":                    true,
+		"Tiltfile":                     true,
+		"/Tiltfile":                    true,
+		"testsuite/**":                 true,
+		"{sandbox,tools}/*.mod":        true,
+		"{sandbox,tools}/*.sum":        false,
+		"{sandbox,tools}/go.{mod,sum}": true,
+		"*.go":                         false,
+		"testsuite/*/*_test.go":        true,
+	}
+	for glob, want := range tests {
+		if got := globMatchesAny(glob, files); got != want {
+			t.Errorf("globMatchesAny(%q) = %v, want %v", glob, got, want)
+		}
+	}
+}
+
+func TestWritePins(t *testing.T) {
+	t.Parallel()
+	r := fixture(t, validRepo())
+	if err := writePins(r); err != nil {
+		t.Fatal(err)
+	}
+	data, err := r.root.ReadFile(pinsDoc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "| `KIND_NODE_IMAGE` | docker | `kindest/node` | `sandbox/settings.env` |") {
+		t.Fatalf("pins page lacks the pin:\n%s", data)
+	}
+}

@@ -53,6 +53,7 @@ jobs:
         module:
           - sandboxserver
           - testsuite
+          - tools
     env:
       GO_MODULES: ${{ matrix.module }}
     steps:

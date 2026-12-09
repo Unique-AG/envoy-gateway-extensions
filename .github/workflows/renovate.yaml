@@ -1,4 +1,4 @@
-name: '[renovate] dependency updates 🔄'
+name: "Renovate"
 
 on:
   schedule:

@@ -125,6 +125,7 @@ jobs:
           cache-dependency-path: |
             sandboxserver/go.sum
             testsuite/go.sum
+            tools/go.sum
 
       - name: Install kind, Tilt, Helm and kubectl
         uses: ./.github/actions/sandbox-tools

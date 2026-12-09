@@ -21,3 +21,7 @@
 
 # Local sandbox state (kubeconfig, rendered kind config, Helm cache)
 .tools/
+
+# Local Claude Code files (the shared instructions are CLAUDE.md and .claude/rules)
+CLAUDE.local.md
+.claude/settings.local.json
