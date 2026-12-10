@@ -10,7 +10,7 @@ The role itself is described in [test/mock-services/README.md](../../../../test/
 | --- | --- |
 | `Tiltfile` | `setup(cfg, deps)`: the release `mock-idp` and `idp-ready` |
 | `values.yaml` | the one `roles` entry of this release, which `make sandbox/values` also reads for the endpoint, and `browserSignIn` |
-| `e2e.env` | the capability `mock-idp`: the tests that need a token the mock alone can mint run with this module only |
+| `e2e.env` | the capability `mock-idp`: the [tests that need a token the mock alone can mint](../../../../test/e2e/README.md#tests-that-need-the-mock-idp) run with this module only; the Service the node-level tests stop and probe |
 
 The release uses the chart of the workloads' mock services
 ([`workloads/mock-services`](../../workloads/mock-services/values.yaml)) with `values.yaml` replacing its roles, so the

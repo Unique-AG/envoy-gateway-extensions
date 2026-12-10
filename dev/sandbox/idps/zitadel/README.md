@@ -12,7 +12,7 @@ in with client credentials. Zitadel mints only valid tokens: the tests that need
 | `values.yaml` | the `roles` entry `make sandbox/values` reads, `browserSignIn`, the identities the setup run provisions, the dummy credentials and the Postgres pin |
 | `values-zitadel.yaml` | the values of the upstream Zitadel chart: the image pins, plain HTTP behind the gateway, placement and requests |
 | `chart/` | the module's own objects, in two parts: the database part (Postgres, Zitadel's masterkey, config and login session Secrets) and the setup part (the setup Job and the objects it writes) |
-| `e2e.env` | the keys this module adds to the e2e environment |
+| `e2e.env` | the keys this module adds to the e2e environment: no `mock-idp`, so the suite takes tokens by client credentials and skips the [tests that need the mock IdP](../../../../test/e2e/README.md#tests-that-need-the-mock-idp) |
 
 ## Chain
 

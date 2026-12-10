@@ -254,10 +254,13 @@ func PodByIP(pods []corev1.Pod, ip string) (corev1.Pod, bool) {
 	return corev1.Pod{}, false
 }
 
-// ServicePods finds the Service name in any namespace and returns it with its
-// Ready pods.
+// ServicePods finds the Service name in any namespace, or namespace/name, and returns it with its Ready pods.
 func ServicePods(ctx context.Context, cs kubernetes.Interface, name string) (corev1.Service, []corev1.Pod, error) {
-	svcs, err := cs.CoreV1().Services("").List(ctx, metav1.ListOptions{FieldSelector: "metadata.name=" + name})
+	namespace := ""
+	if ns, n, ok := strings.Cut(name, "/"); ok {
+		namespace, name = ns, n
+	}
+	svcs, err := cs.CoreV1().Services(namespace).List(ctx, metav1.ListOptions{FieldSelector: "metadata.name=" + name})
 	if err != nil {
 		return corev1.Service{}, nil, fmt.Errorf("finding Service %s: %w", name, err)
 	}

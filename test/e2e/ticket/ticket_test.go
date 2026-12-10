@@ -5,6 +5,7 @@ package ticket
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -180,8 +181,15 @@ func TestT10WebSocketLifetime(t *testing.T) {
 	env.Run(t, "T-10", func(r *sandbox.Recorder) {
 		const idle = 15*time.Minute + 30*time.Second
 		tr := sandbox.DefaultTokenRequest()
-		tr.Exp = time.Now().Add(2 * time.Minute).Unix()
+		mockIdP := env.Cfg.HasCapability(sandbox.CapabilityMockIdP)
+		if mockIdP {
+			tr.Exp = time.Now().Add(2 * time.Minute).Unix()
+		}
 		token := env.Token(r, tr)
+		exp, err := sandbox.TokenExpiry(token)
+		if err != nil {
+			r.Fatalf("token: %v", err)
+		}
 		conn, err := env.DialWS(r.Context(), env.Cfg.Hosts.Services, sandbox.WSEchoPath, sandbox.Bearer(token))
 		if err != nil {
 			r.Fatalf("opening the WebSocket: %v", err)
@@ -190,7 +198,10 @@ func TestT10WebSocketLifetime(t *testing.T) {
 		if _, _, err := conn.Read(r.Context()); err != nil {
 			r.Fatalf("reading the upgrade report: %v", err)
 		}
-		r.Logf("token expires at %s; staying idle for %s", time.Unix(tr.Exp, 0).Format(time.TimeOnly), idle)
+		r.Logf("token expires at %s; staying idle for %s", exp.Format(time.TimeOnly), idle)
+		if !mockIdP {
+			r.Logf("the token lifetime is the identity provider's: an expiry during the idle phase is not applicable")
+		}
 		start := time.Now()
 		closed := make(chan error, 1)
 		go func() {
@@ -199,8 +210,11 @@ func TestT10WebSocketLifetime(t *testing.T) {
 		}()
 		select {
 		case err := <-closed:
-			r.Findingf("the idle WebSocket closed after %s (token expired %s before): %v",
-				time.Since(start).Round(time.Second), time.Since(time.Unix(tr.Exp, 0)).Round(time.Second), err)
+			expiry := "token still valid"
+			if time.Now().After(exp) {
+				expiry = fmt.Sprintf("token expired %s before", time.Since(exp).Round(time.Second))
+			}
+			r.Findingf("the idle WebSocket closed after %s (%s): %v", time.Since(start).Round(time.Second), expiry, err)
 			return
 		case <-time.After(idle):
 		}
@@ -216,6 +230,8 @@ func TestT10WebSocketLifetime(t *testing.T) {
 		case <-time.After(10 * time.Second):
 			r.Fatalf("no echo within 10 s after %s idle", idle)
 		}
-		r.Logf("after token expiry the open socket kept working: no re-authentication of established sockets")
+		if time.Now().After(exp) {
+			r.Logf("after token expiry the open socket kept working: no re-authentication of established sockets")
+		}
 	})
 }

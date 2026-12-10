@@ -28,6 +28,7 @@ const rotationWithin = 30 * time.Second
 func TestT27SigningKeyRotation(t *testing.T) {
 	env := sandbox.Get(t)
 	env.Run(t, "T-27", func(r *sandbox.Recorder) {
+		env.RequireMockIdP(r, "T-27")
 		oldToken := env.ValidToken(r)
 		// Fresh connections spread over the gateway replicas, so every one of them caches the current key set.
 		if refused := refusedOf(env, r, oldToken); refused != "" {
@@ -81,13 +82,21 @@ func refusedOf(env *sandbox.Env, r *sandbox.Recorder, token string) string {
 
 // T-28: with the identity provider's key set or the app repository unreachable, stopped or black-holed, the gateway
 // refuses within 10 s. A request held longer is the only outcome that may be a known finding; one that reaches the
-// backend never is.
+// backend never is. The key-set outages need a key the gateway never fetched, which only the mock gets by a restart.
 func TestT28FailClosed(t *testing.T) {
 	sandbox.Long(t)
 	env := sandbox.Get(t)
 	env.Run(t, "T-28", func(r *sandbox.Recorder) {
-		idp := disruptable(env, r, sandbox.IdPService)
-		repo := disruptable(env, r, sandbox.AppRepoService)
+		var idp *dependency
+		switch {
+		case !env.MockIdP(r, "T-28 key-set outages"):
+		case env.Cfg.IdP.Service == "":
+			r.Logf("key-set cases not run: GATEWAY_IDP_SERVICE is not set")
+		default:
+			idp = disruptable(env, r, env.Cfg.IdP.Service, env.Cfg.IdP.HealthPath)
+			idp.idp = true
+		}
+		repo := disruptable(env, r, sandbox.AppRepoService, sandbox.MockHealthPath)
 		// No pods: connections are refused at once.
 		outages := []outage{{"stopped", (*dependency).stop, (*dependency).start}}
 		if env.Cfg.HasCapability(networkPolicyCapability) {
@@ -97,14 +106,16 @@ func TestT28FailClosed(t *testing.T) {
 			r.Logf("black-holed cases not run: E2E_CAPABILITIES lacks %s", networkPolicyCapability)
 		}
 		for _, outage := range outages {
-			// A valid token of a key the gateway has never fetched: only the unreachable key set can verify it.
-			idp.restart(r)
-			token := env.ValidToken(r)
-			outage.cut(idp, r)
-			expectRefusedInTime(env, r, "key set "+outage.name, sandbox.Request{
-				Host: env.Cfg.Hosts.Services, Path: sandbox.EchoPath + "/t28", Header: sandbox.Bearer(token),
-			}, token)
-			outage.end(idp, r)
+			if idp != nil {
+				// A valid token of a key the gateway has never fetched: only the unreachable key set can verify it.
+				idp.restart(r)
+				token := env.ValidToken(r)
+				outage.cut(idp, r)
+				expectRefusedInTime(env, r, "key set "+outage.name, sandbox.Request{
+					Host: env.Cfg.Hosts.Services, Path: sandbox.EchoPath + "/t28", Header: sandbox.Bearer(token),
+				}, token)
+				outage.end(idp, r)
+			}
 
 			// A key never validated before, so no cached answer of the app repository can decide it.
 			key := fmt.Sprintf("sandbox-outage-%d", time.Now().UnixNano())
@@ -151,11 +162,13 @@ type dependency struct {
 	name      string
 	replicas  int32
 	url       string // health endpoint of its Service, from inside the cluster
+	idp       bool   // the IdP mock service, probed with a token it mints
 }
 
-// disruptable finds the Deployment behind service and, since the test will stop or restart it, refuses any cluster
-// but the kind sandbox. Whatever the test leaves, the cleanup scales it back and waits until the gateway reaches it.
-func disruptable(env *sandbox.Env, r *sandbox.Recorder, service string) *dependency {
+// disruptable finds the Deployment behind service (name or namespace/name) and, since the test will stop or restart it,
+// refuses any cluster but the kind sandbox. Whatever the test leaves, the cleanup scales it back and waits until the
+// gateway reaches it. healthPath answers 200 on the Service's port.
+func disruptable(env *sandbox.Env, r *sandbox.Recorder, service, healthPath string) *dependency {
 	r.Helper()
 	cs := env.Kube(r)
 	if err := cluster.VerifySandbox(r.Context(), cs, env.Cfg.KubeContext); err != nil {
@@ -174,7 +187,7 @@ func disruptable(env *sandbox.Env, r *sandbox.Recorder, service string) *depende
 	if err != nil {
 		r.Fatalf("reading %s: %v", ref, err)
 	}
-	url := fmt.Sprintf("http://%s.%s.svc.cluster.local:%d%s", svc.Name, svc.Namespace, svc.Spec.Ports[0].Port, sandbox.MockHealthPath)
+	url := fmt.Sprintf("http://%s.%s.svc.cluster.local:%d%s", svc.Name, svc.Namespace, svc.Spec.Ports[0].Port, healthPath)
 	d := &dependency{env: env, namespace: ns, name: name, replicas: replicas, url: url}
 	onCleanup(r, "restoring "+ref, func() error {
 		ctx, cancel := context.WithTimeout(context.Background(), restoreTimeout+2*time.Minute)
@@ -285,13 +298,13 @@ func (d *dependency) reachable(ctx context.Context, throughAuth bool) error {
 	}
 }
 
-// probe sends one request through the gateway that needs the dependency: a token of the identity provider on a JWT
+// probe sends one request through the gateway that needs the dependency: a token of the IdP mock service on a JWT
 // route (only the mint unless throughAuth), or a valid key on an API-key route.
 func (d *dependency) probe(ctx context.Context, throughAuth bool) (int, error) {
 	env, client := d.env, d.env.FreshClient()
 	header := sandbox.APIKeyHeader(sandbox.APIKeyValid)
 	path := sandbox.VersionedEchoPath + "/ready"
-	if d.name == sandbox.IdPService {
+	if d.idp {
 		body, _ := json.Marshal(sandbox.DefaultTokenRequest())
 		resp, err := env.Do(ctx, sandbox.Request{
 			Method: http.MethodPost, Host: env.Cfg.Hosts.IdP, Path: sandbox.TokenPath, Client: client, Timeout: 5 * time.Second,

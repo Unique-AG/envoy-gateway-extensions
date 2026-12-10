@@ -21,9 +21,12 @@ func TestT34CrossNodeTraffic(t *testing.T) {
 	env := sandbox.Get(t)
 	env.Run(t, "T-34", func(r *sandbox.Recorder) {
 		n := setup(env, r, false)
-		svc, pods, err := cluster.ServicePods(r.Context(), n.cs, sandbox.IdPService)
+		if env.Cfg.IdP.Service == "" {
+			r.Skipf("GATEWAY_IDP_SERVICE is not set: the identity provider module's e2e.env names the Service to probe")
+		}
+		svc, pods, err := cluster.ServicePods(r.Context(), n.cs, env.Cfg.IdP.Service)
 		if err != nil || len(pods) == 0 {
-			r.Fatalf("IdP mock service pods: %v (found %d)", err, len(pods))
+			r.Fatalf("identity provider pods: %v (found %d)", err, len(pods))
 		}
 		target := pods[0]
 		probeNode := ""
@@ -37,8 +40,8 @@ func TestT34CrossNodeTraffic(t *testing.T) {
 			r.Fatalf("no worker other than %s for the probe pod", target.Spec.NodeName)
 		}
 		urls := map[string]string{
-			"pod IP":    fmt.Sprintf("http://%s:%d%s", target.Status.PodIP, targetPort(svc, target), sandbox.MockHealthPath),
-			"ClusterIP": fmt.Sprintf("http://%s:%d%s", svc.Spec.ClusterIP, svc.Spec.Ports[0].Port, sandbox.MockHealthPath),
+			"pod IP":    fmt.Sprintf("http://%s:%d%s", target.Status.PodIP, targetPort(svc, target), env.Cfg.IdP.HealthPath),
+			"ClusterIP": fmt.Sprintf("http://%s:%d%s", svc.Spec.ClusterIP, svc.Spec.Ports[0].Port, env.Cfg.IdP.HealthPath),
 		}
 		for kind, url := range urls {
 			ok, out, err := cluster.RunProbe(r.Context(), n.cs, cluster.ProbePod{Namespace: svc.Namespace, Node: probeNode, URL: url, Timeout: 10 * time.Second})

@@ -34,31 +34,36 @@ func TestT01JWTAccepted(t *testing.T) {
 	})
 }
 
-// T-02: forged, stale or ambiguous tokens are refused at the gateway with a generic body.
+// T-02: forged, stale or ambiguous tokens are refused at the gateway with a generic body. The suite forges the tokens a
+// real identity provider never mints from a valid one; expired, not-yet-valid and foreign-issuer tokens take the
+// identity provider's private key, so only the mock mints them.
 func TestT02JWTRejected(t *testing.T) {
 	env := sandbox.Get(t)
 	env.Run(t, "T-02", func(r *sandbox.Recorder) {
 		host := env.Cfg.Hosts.Services
 		path := sandbox.EchoPath + "/t02"
-		token := func(variant string) string {
-			tr := sandbox.DefaultTokenRequest()
-			tr.Variant = variant
-			return env.Token(r, tr)
-		}
-		cases := []struct {
+		valid := env.ValidToken(r)
+		type rejection struct {
 			name   string
-			header http.Header
-			query  string
 			secret string
-		}{
+		}
+		cases := []rejection{
 			{name: "no token"},
 			{name: "alg none", secret: env.UnsignedToken()},
-			{name: "HS256 signed with the public key", secret: token(sandbox.VariantHS256Public)},
-			{name: "expired", secret: token(sandbox.VariantExpired)},
-			{name: "not yet valid", secret: token(sandbox.VariantNotYetValid)},
-			{name: "unknown signing key", secret: token(sandbox.VariantUnknownKey)},
-			{name: "unknown issuer", secret: token(sandbox.VariantUnknownIss)},
+			{name: "HS256 signed with the public key", secret: env.HS256WithPublicKey(r, valid)},
+			{name: "unknown signing key", secret: env.UnknownKeyToken(r, valid)},
 			{name: "garbage", secret: "not-a-jwt"},
+		}
+		for _, mock := range []struct{ name, kase, variant string }{
+			{"expired", "T-02 expired token", sandbox.VariantExpired},
+			{"not yet valid", "T-02 not-yet-valid token", sandbox.VariantNotYetValid},
+			{"unknown issuer", "T-02 unknown issuer", sandbox.VariantUnknownIss},
+		} {
+			if env.MockIdP(r, mock.kase) {
+				tr := sandbox.DefaultTokenRequest()
+				tr.Variant = mock.variant
+				cases = append(cases, rejection{name: mock.name, secret: env.Token(r, tr)})
+			}
 		}
 		for _, c := range cases {
 			req := sandbox.Request{Host: host, Path: path}
@@ -68,9 +73,9 @@ func TestT02JWTRejected(t *testing.T) {
 			sandbox.ExpectRejected(r, c.name, env.MustDo(r, req), c.secret)
 		}
 		// Two different valid tokens in one request: header and query.
-		first, second := env.ValidToken(r), env.ValidToken(r, "admin")
+		first, second := valid, env.ValidToken(r, "admin")
 		if first == second {
-			r.Fatalf("the IdP mock service minted the same token twice; cannot test two tokens")
+			r.Fatalf("the identity provider issued the same token twice; cannot test two tokens")
 		}
 		resp := env.MustDo(r, sandbox.Request{Host: host, Path: path + "?token=" + second, Header: sandbox.Bearer(first)})
 		sandbox.ExpectRejected(r, "two tokens (header and ?token=)", resp, first)

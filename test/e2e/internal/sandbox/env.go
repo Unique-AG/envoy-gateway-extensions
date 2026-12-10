@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/x509"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -33,6 +32,10 @@ type Env struct {
 	kubeOnce sync.Once
 	kube     kubernetes.Interface
 	kubeErr  error
+
+	clientsOnce sync.Once
+	clients     map[string]string // client secret by client ID of the machine users
+	clientsErr  error
 }
 
 // Setup loads the config, the CA and the dial path, logs the path, and waits
@@ -99,11 +102,16 @@ func (e *Env) Kube(r *Recorder) kubernetes.Interface {
 	if e.Cfg.KubeContext == "" {
 		r.Skipf("%v: this test needs cluster access", ErrNoKubeContext)
 	}
-	e.kubeOnce.Do(func() { e.kube, e.kubeErr = KubeClient(e.Cfg.KubeContext) })
-	if e.kubeErr != nil {
-		r.Fatalf("kube client: %v", e.kubeErr)
+	cs, err := e.kubeClient()
+	if err != nil {
+		r.Fatalf("kube client: %v", err)
 	}
-	return e.kube
+	return cs
+}
+
+func (e *Env) kubeClient() (kubernetes.Interface, error) {
+	e.kubeOnce.Do(func() { e.kube, e.kubeErr = KubeClient(e.Cfg.KubeContext) })
+	return e.kube, e.kubeErr
 }
 
 // Client is the shared keep-alive client.
@@ -198,49 +206,6 @@ func (e *Env) MustEcho(r *Recorder, req Request) Echo {
 		r.Fatalf("%s%s: want 200 from the backend, got %d %s", req.Host, req.Path, resp.Status, Snippet(resp.Body))
 	}
 	return echo
-}
-
-// Token mints a token from the IdP mock service through the IdP host.
-func (e *Env) Token(r *Recorder, tr TokenRequest) string {
-	r.Helper()
-	body, err := json.Marshal(tr)
-	if err != nil {
-		r.Fatalf("token request: %v", err)
-	}
-	resp := e.MustDo(r, Request{
-		Method: http.MethodPost, Host: e.Cfg.Hosts.IdP, Path: TokenPath,
-		Header: http.Header{"Content-Type": {"application/json"}}, Body: bytes.NewReader(body),
-	})
-	var tok TokenResponse
-	if resp.Status != http.StatusOK || json.Unmarshal(resp.Body, &tok) != nil || tok.Token == "" {
-		r.Fatalf("minting a %s token: %d %s", tr.Variant, resp.Status, Snippet(resp.Body))
-	}
-	return tok.Token
-}
-
-// ValidToken mints a valid token for the sandbox user with the given roles.
-func (e *Env) ValidToken(r *Recorder, roles ...string) string {
-	r.Helper()
-	tr := DefaultTokenRequest()
-	tr.Roles = roles
-	return e.Token(r, tr)
-}
-
-// UnsignedToken builds an alg=none token with the claims of a valid token.
-func (e *Env) UnsignedToken() string {
-	enc := base64.RawURLEncoding
-	header, _ := json.Marshal(map[string]string{"alg": "none", "typ": "JWT"})
-	now := time.Now().Unix()
-	claims, _ := json.Marshal(map[string]any{
-		"iss":                                   "https://" + e.Cfg.Hosts.IdP,
-		"sub":                                   UserID,
-		"iat":                                   now,
-		"exp":                                   now + 3600,
-		"urn:zitadel:iam:user:resourceowner:id": CompanyID,
-		"urn:zitadel:iam:user:resourceowner:name":           CompanyName,
-		"urn:zitadel:iam:user:resourceowner:primary_domain": CompanyDomain,
-	})
-	return enc.EncodeToString(header) + "." + enc.EncodeToString(claims) + "."
 }
 
 // Bearer returns an Authorization header for token.

@@ -105,3 +105,49 @@ func TestParseKnownFindingsAllowsOnlyTestsWithADocumentedFinding(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestLoadConfigIdP(t *testing.T) {
+	t.Parallel()
+	base := map[string]string{"GATEWAY_DOMAIN": "example.test", "E2E_KUBE_CONTEXT": "kind-gateway-sandbox"}
+	with := func(extra map[string]string) func(string) string {
+		values := map[string]string{}
+		for k, v := range base {
+			values[k] = v
+		}
+		for k, v := range extra {
+			values[k] = v
+		}
+		return env(values)
+	}
+	cfg, err := LoadConfig(with(nil))
+	if err != nil || cfg.IdP != (IdPConfig{Issuer: "https://id.example.test"}) {
+		t.Fatalf("defaults: %+v, %v", cfg.IdP, err)
+	}
+	set := map[string]string{
+		"GATEWAY_IDP_ISSUER": "https://id.example.test:8443", "GATEWAY_IDP_SERVICE": "idp/zitadel",
+		"GATEWAY_IDP_HEALTH_PATH": "/debug/healthz", "GATEWAY_IDP_CLIENTS_SECRET": "idp/clients",
+		"GATEWAY_IDP_CLIENTS_FILE": "/tmp/clients.json",
+	}
+	cfg, err = LoadConfig(with(set))
+	want := IdPConfig{
+		Issuer: "https://id.example.test:8443", Service: "idp/zitadel", HealthPath: "/debug/healthz",
+		ClientsSecret: "idp/clients", ClientsFile: "/tmp/clients.json",
+	}
+	if err != nil || cfg.IdP != want {
+		t.Fatalf("overrides: %+v, %v", cfg.IdP, err)
+	}
+	for name, c := range map[string]struct {
+		values map[string]string
+		want   string
+	}{
+		"service not namespaced":   {map[string]string{"GATEWAY_IDP_SERVICE": "zitadel", "GATEWAY_IDP_HEALTH_PATH": "/healthz"}, "GATEWAY_IDP_SERVICE"},
+		"service without health":   {map[string]string{"GATEWAY_IDP_SERVICE": "idp/zitadel"}, "GATEWAY_IDP_HEALTH_PATH"},
+		"secret not namespaced":    {map[string]string{"GATEWAY_IDP_CLIENTS_SECRET": "clients"}, "GATEWAY_IDP_CLIENTS_SECRET"},
+		"secret outside kind":      {map[string]string{"GATEWAY_IDP_CLIENTS_SECRET": "idp/clients", "E2E_KUBE_CONTEXT": "aks-qa"}, "use GATEWAY_IDP_CLIENTS_FILE outside the kind sandbox"},
+		"secret without a context": {map[string]string{"GATEWAY_IDP_CLIENTS_SECRET": "idp/clients", "E2E_KUBE_CONTEXT": ""}, "use GATEWAY_IDP_CLIENTS_FILE outside the kind sandbox"},
+	} {
+		if _, err := LoadConfig(with(c.values)); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want an error with %q, got %v", name, c.want, err)
+		}
+	}
+}

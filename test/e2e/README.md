@@ -81,7 +81,11 @@ provider and the node-level disruptions.
 | `GATEWAY_METRICS_URL` | no | Prometheus endpoint of the gateway for T-25 |
 | `E2E_INGRESS_MODE` | no | `nodeport` (default) or `cilium-l2`, for the node-level skips |
 | `E2E_KNOWN_FINDINGS` | no | test IDs of known gateway gaps (see below) |
-| `E2E_CAPABILITIES` | no | for example `cilium-network-policy`, needed by T-26 and the black-holed cases of T-28 |
+| `E2E_CAPABILITIES` | no | for example `cilium-network-policy`, needed by T-26 and the black-holed cases of T-28, and `mock-idp`, which selects the token source (see below) |
+| `GATEWAY_IDP_ISSUER` | no | the `iss` of the identity provider's tokens, default `https://<IdP host>`; the alg-none token of T-02 carries it |
+| `GATEWAY_IDP_SERVICE`, `GATEWAY_IDP_HEALTH_PATH` | no | `namespace/name` of the identity provider's Service and a path that answers 200 on its port, for T-34 and the key-set cases of T-28 |
+| `GATEWAY_IDP_CLIENTS_SECRET` | no | kind sandbox only: `namespace/name` of the Secret whose `clients.json` key holds the machine users' client credentials. Refused unless `E2E_KUBE_CONTEXT` starts with `kind-`, as for `GATEWAY_CA_SECRET` |
+| `GATEWAY_IDP_CLIENTS_FILE` | no | the same JSON as a file, for any cluster other than the sandbox |
 | `E2E_KUBE_CONTEXT` | no | kube context for T-26, T-28, T-34 to T-38 and `GATEWAY_CA_SECRET` |
 | `GATEWAY_WORKLOAD` | no | `namespace/name` of the gateway Deployment (T-35 to T-38) |
 | `GATEWAY_POD_SELECTOR` | no | label selector of the gateway pods (T-34 to T-38) |
@@ -89,6 +93,18 @@ provider and the node-level disruptions.
 
 Without `GATEWAY_CA_SECRET` or `GATEWAY_CA_FILE` the system roots verify the
 gateway. There is no option to skip TLS verification.
+
+### Token source
+
+With the capability `mock-idp` the IdP mock service mints every token, the bad ones included. Without it the suite
+asks a real identity provider (Zitadel) for a token by client credentials at `<IdP host>/oauth/v2/token`, with the
+project audience, the project roles and the resource owner claims. Zitadel grants a user one role set per project, so
+each role set a test asks for belongs to a machine user of its own (`MachineUsers` in `internal/sandbox/contract.go`);
+the identity provider module provisions the same users. A token request that no machine user matches fails the test.
+
+The suite forges the tokens a real identity provider never mints from a valid one: HS256 keyed with the published
+key, a signature by a key it never published, and alg none. The cases that need the identity provider's private key
+or its cooperation run only with the mock (next section).
 
 ### Dial path
 
@@ -168,6 +184,22 @@ and the skip message names it.
 - T-28 stops each dependency (refused at once) and, with
   `cilium-network-policy`, black-holes it with a NetworkPolicy; the gateway
   must refuse a credential only that dependency can decide within 10 s.
+- T-10 sets a 2-minute token lifetime with the mock; a real identity provider sets its own, so the expiry during the
+  idle phase is logged as not applicable there.
+
+## Tests that need the mock IdP
+
+Without the capability `mock-idp` these cases skip, the whole test or the named part, with
+`<case> needs the mock IdP (E2E_CAPABILITIES lacks mock-idp): <reason>`. A skip of any other case through the
+helper fails the test, and a unit test keeps this table equal to `MockIdPOnly` in `internal/sandbox/contract.go`.
+
+| Case | Why only the mock |
+| --- | --- |
+| T-02 expired token | a real identity provider mints no expired token, and forging one takes its private key |
+| T-02 not-yet-valid token | a real identity provider mints no token that becomes valid later, and forging one takes its private key |
+| T-02 unknown issuer | a valid signature on a foreign issuer takes the trusted identity provider's private key |
+| T-27 | rotates the signing key on request, which only the mock offers |
+| T-28 key-set outages | need a signing key the gateway never fetched, which the mock gets by a restart |
 
 ## Where the test catalogue and the measured behaviour differ
 
@@ -222,7 +254,6 @@ pod on the L2 lease holder only (`externalTrafficPolicy: Local`):
 Set `GATEWAY_DOMAIN` to the environment's domain, `GATEWAY_CA_FILE` only when
 the certificates are not publicly trusted, and leave `E2E_KUBE_CONTEXT`
 unset there. T-36 to T-38 refuse any cluster other than the kind sandbox, and
-`GATEWAY_CA_SECRET` refuses any context other than a kind one. The tests that mint tokens and API
-keys rely on the sandbox mock services (`id.<domain>/sandbox/token` and the
-fixture keys); an environment without them fails those tests at the token
-request with that path in the message.
+`GATEWAY_CA_SECRET` refuses any context other than a kind one. Without `mock-idp` the token tests need the machine
+users of `MachineUsers` in that environment's identity provider and their credentials in `GATEWAY_IDP_CLIENTS_FILE`.
+The API-key tests rely on the fixture keys of the sandbox app repository.

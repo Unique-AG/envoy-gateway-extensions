@@ -75,15 +75,56 @@ var ProbePaths = []string{EchoProbePath, EchoV2ProbePath, StreamProbePath}
 // ReadyPath is the probe route the readiness wait polls.
 const ReadyPath = EchoProbePath
 
-// Identity and roles minted by the IdP mock service. The roles claim uses the
-// project ID of the sandbox plugin config.
+// Identity and roles of the tokens, minted by the IdP mock service or provisioned at a real identity provider. The
+// roles claim uses the project ID of the sandbox plugin config.
 const (
 	UserID        = "sandbox-user-1"
 	CompanyID     = "sandbox-company"
 	CompanyName   = "Sandbox Company"
 	CompanyDomain = "sandbox.test"
 	OtherUserID   = "sandbox-user-2"
+	ProjectID     = "000000000000000001"
 )
+
+// CapabilityMockIdP in E2E_CAPABILITIES says the identity provider is the IdP mock service, which mints any token on
+// request, bad ones included. Without it the suite takes tokens from a real identity provider.
+const CapabilityMockIdP = "mock-idp"
+
+// TokenEndpointPath is the OAuth token endpoint of a real identity provider (Zitadel), on the IdP host.
+const TokenEndpointPath = "/oauth/v2/token"
+
+// MachineUser is an identity a real identity provider holds for the suite. Zitadel grants a user one role set per
+// project, so every role set a test asks for has a user of its own; the IdP module's setup run provisions the same list.
+type MachineUser struct {
+	ID    string   // user ID, so the token's sub, and the client ID of its client credentials
+	Sub   string   // the user a test asks for
+	Roles []string // the role set a test asks for, sorted
+}
+
+// MachineUsers are the only identities a test may ask a real identity provider for. Only the users without extra role
+// sets carry the contract's user IDs, so a test that checks x-user-id asks for one of those.
+var MachineUsers = []MachineUser{
+	{ID: UserID, Sub: UserID},
+	{ID: OtherUserID, Sub: OtherUserID, Roles: []string{"viewer"}},
+	{ID: "sandbox-user-admin", Sub: UserID, Roles: []string{"admin"}},
+	{ID: "sandbox-user-all-roles", Sub: UserID, Roles: []string{"admin", "chat.user", "viewer"}},
+}
+
+// MockIdPCase is a test, or a part of one, that only the IdP mock service can run.
+type MockIdPCase struct {
+	Case   string
+	Reason string
+}
+
+// MockIdPOnly are the only cases that may skip without the mock; the table "Tests that need the mock IdP" of the
+// suite's README lists the same.
+var MockIdPOnly = []MockIdPCase{
+	{"T-02 expired token", "a real identity provider mints no expired token, and forging one takes its private key"},
+	{"T-02 not-yet-valid token", "a real identity provider mints no token that becomes valid later, and forging one takes its private key"},
+	{"T-02 unknown issuer", "a valid signature on a foreign issuer takes the trusted identity provider's private key"},
+	{"T-27", "rotates the signing key on request, which only the mock offers"},
+	{"T-28 key-set outages", "need a signing key the gateway never fetched, which the mock gets by a restart"},
+}
 
 // Token variants of POST /sandbox/token.
 const (

@@ -55,6 +55,16 @@ type Config struct {
 	Workload      string // namespace/name of the gateway Deployment
 	PodSelector   string // label selector of the gateway pods
 	ReadyTimeout  time.Duration
+	IdP           IdPConfig
+}
+
+// IdPConfig is what the suite needs of the identity provider beyond its host.
+type IdPConfig struct {
+	Issuer        string // GATEWAY_IDP_ISSUER: the iss of its tokens, https://<IdP host> by default
+	Service       string // GATEWAY_IDP_SERVICE: namespace/name of its Service, for the tests that stop and watch it
+	HealthPath    string // GATEWAY_IDP_HEALTH_PATH: answers 200 on that Service's port
+	ClientsSecret string // GATEWAY_IDP_CLIENTS_SECRET: namespace/name of the machine users' client credentials (kind only)
+	ClientsFile   string // GATEWAY_IDP_CLIENTS_FILE: the same JSON as a file, for any other cluster
 }
 
 // LoadConfig reads the environment through getenv (os.Getenv in tests).
@@ -83,6 +93,13 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		Workload:     strings.TrimSpace(getenv("GATEWAY_WORKLOAD")),
 		PodSelector:  strings.TrimSpace(getenv("GATEWAY_POD_SELECTOR")),
 		ReadyTimeout: defaultReady,
+	}
+	cfg.IdP = IdPConfig{
+		Issuer:        or(getenv("GATEWAY_IDP_ISSUER"), "https://"+cfg.Hosts.IdP),
+		Service:       strings.TrimSpace(getenv("GATEWAY_IDP_SERVICE")),
+		HealthPath:    strings.TrimSpace(getenv("GATEWAY_IDP_HEALTH_PATH")),
+		ClientsSecret: strings.TrimSpace(getenv("GATEWAY_IDP_CLIENTS_SECRET")),
+		ClientsFile:   strings.TrimSpace(getenv("GATEWAY_IDP_CLIENTS_FILE")),
 	}
 	var errs []error
 	if p := strings.TrimSpace(getenv("GATEWAY_PORT")); p != "" {
@@ -113,6 +130,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 				"reading a Secret returns every key, so use GATEWAY_CA_FILE outside the kind sandbox", cfg.KubeContext))
 		}
 	}
+	errs = append(errs, cfg.IdP.validate(cfg.KubeContext)...)
 	if cfg.Workload != "" {
 		if _, _, err := SplitNamespaced(cfg.Workload); err != nil {
 			errs = append(errs, fmt.Errorf("GATEWAY_WORKLOAD: %w", err))
@@ -152,6 +170,29 @@ func ParseKnownFindings(value string) (map[string]bool, error) {
 			strings.Join(bad, ", "), strings.Join(AllowedKnownFindings, ", "))
 	}
 	return ids, nil
+}
+
+func (c IdPConfig) validate(kubeContext string) []error {
+	var errs []error
+	if c.Service != "" {
+		if _, _, err := SplitNamespaced(c.Service); err != nil {
+			errs = append(errs, fmt.Errorf("GATEWAY_IDP_SERVICE: %w", err))
+		}
+		if !strings.HasPrefix(c.HealthPath, "/") {
+			errs = append(errs, fmt.Errorf("GATEWAY_IDP_HEALTH_PATH=%q: GATEWAY_IDP_SERVICE needs a health path starting with /", c.HealthPath))
+		}
+	}
+	if c.ClientsSecret != "" {
+		if _, _, err := SplitNamespaced(c.ClientsSecret); err != nil {
+			errs = append(errs, fmt.Errorf("GATEWAY_IDP_CLIENTS_SECRET: %w", err))
+		}
+		// As for the CA: a Secret is read whole, so outside the sandbox it could hold real credentials.
+		if !strings.HasPrefix(kubeContext, "kind-") {
+			errs = append(errs, fmt.Errorf("GATEWAY_IDP_CLIENTS_SECRET needs a kind E2E_KUBE_CONTEXT, got %q: "+
+				"use GATEWAY_IDP_CLIENTS_FILE outside the kind sandbox", kubeContext))
+		}
+	}
+	return errs
 }
 
 // HasCapability reports whether E2E_CAPABILITIES names the capability.
