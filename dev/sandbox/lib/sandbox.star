@@ -5,18 +5,20 @@
 # A resource without after= waits for the one declared before it (the first: the stage's deps), so a list reads as the
 # install order. cni_module() and gateway_module() wrap stage() with the module contract: they fail for an ingress mode
 # the module does not support and return the one resource the next stage waits for. capped_replicas() and
-# sources_checksum() derive values a module needs before it declares its releases.
+# sources_checksum() derive values a module needs before it declares its releases. What serves one stage only (the
+# application releases of the workloads) lives in that stage's folder.
 load('ext://helm_resource', 'helm_resource', 'helm_repo')
 
 # wait= of release(): pods waits until every pod of the release is ready, none for charts that create no pods (Tilt
 # would wait for them forever).
 _POD_READINESS = {'pods': 'wait', 'none': 'ignore'}
 
-# Kinds without a namespace; manifests() puts every other object that has none into its namespace argument.
+# Kinds without a namespace; manifests() puts every other object that has none into its namespace argument. A module
+# adds the cluster-scoped kinds of its own CRDs with cluster_kinds=.
 _CLUSTER_KINDS = ['ClusterIssuer', 'ClusterRole', 'ClusterRoleBinding', 'CustomResourceDefinition', 'GatewayClass',
-                  'KongClusterPlugin', 'Namespace']
+                  'Namespace']
 
-# The registry of the application charts the workloads install.
+# The registry of the application charts; oci:// references are CHART_REGISTRY + the chart name.
 CHART_REGISTRY = 'oci://ghcr.io/unique-ag/helm-charts/'
 
 def _path(base, path):
@@ -69,9 +71,10 @@ def release(name, chart, namespace, version=None, values=[], set={}, set_string=
 
     return struct(name=name, after=after, register=register)
 
-def manifests(name, files, namespace=None, after=None):
+def manifests(name, files, namespace=None, cluster_kinds=[], after=None):
     """The objects of the YAML files (relative to the stage's folder) as one resource, selected by
-    name:kind[:namespace]. With namespace, a namespaced object without one is applied into it."""
+    name:kind[:namespace]. With namespace, a namespaced object without one is applied into it; cluster_kinds names the
+    kinds of the files that have no namespace besides those of _CLUSTER_KINDS."""
     if not files:
         fail('manifests %s: files are required' % name)
 
@@ -82,7 +85,7 @@ def manifests(name, files, namespace=None, after=None):
         objects = []
         for doc in docs:
             meta = doc['metadata']
-            if namespace and not meta.get('namespace') and doc['kind'] not in _CLUSTER_KINDS:
+            if namespace and not meta.get('namespace') and doc['kind'] not in _CLUSTER_KINDS and doc['kind'] not in cluster_kinds:
                 meta['namespace'] = namespace
             selector = '%s:%s' % (meta['name'], doc['kind'].lower())
             if meta.get('namespace'):
@@ -93,9 +96,9 @@ def manifests(name, files, namespace=None, after=None):
 
     return struct(name=name, after=after, register=register)
 
-def ready_http(name, url, host=None, port=None, after=None):
-    """A curl check of one URL or a list of URLs that must all answer 2xx or 3xx. --connect-to dials host:port
-    (default: cfg.host_ip and cfg.host_port), so it needs no DNS; the suite verifies the certificate chain. Every URL
+def ready_http(name, url, after=None):
+    """A curl check of one URL or a list of URLs that must all answer 2xx or 3xx. --connect-to dials cfg.host_ip and
+    cfg.host_port, so it needs no DNS; the suite verifies the certificate chain. Every URL
     retries while the gateway still answers 503, which it does for a few seconds after its Gateway is Programmed.
     Several URLs run as one curl with --fail-early: without it only the last transfer sets curl's exit status."""
     urls = [url] if type(url) == 'string' else url
@@ -103,7 +106,7 @@ def ready_http(name, url, host=None, port=None, after=None):
         fail('ready_http %s: url is required' % name)
 
     def register(cfg, label, resource_deps):
-        address = '::%s:%d' % (host or cfg.host_ip, port or cfg.host_port)
+        address = '::%s:%d' % (cfg.host_ip, cfg.host_port)
         cmd = ['curl'] + (['--fail-early'] if len(urls) > 1 else [])
         for i, u in enumerate(urls):
             cmd += (['--next'] if i else []) + [
@@ -134,7 +137,8 @@ def _check_modes(cfg, modes):
 
 def cni_module(cfg, modes, releases):
     """The setup(cfg) of a CNI module: fails for an ingress mode not in modes, registers the releases as stage
-    cni and returns the last one, whose readiness means that pods can network."""
+    cni and returns the last one. A release waits for its pods, so the CNI is ready when its agents and operator are;
+    node readiness and the announced LB IP are not awaited (the L2 release only applies objects)."""
     _check_modes(cfg, modes)
     return stage(cfg, 'cni', releases)
 
@@ -163,35 +167,3 @@ def sources_checksum(cfg, files, extra=[]):
     paths = [_path(cfg.module_dir, f) for f in files]
     sums = str(local(['shasum', '-a', '256'] + paths, quiet=True, echo_off=True)).strip().split('\n')
     return '-'.join([line.split(' ')[0][:16] for line in sums] + extra)
-
-def _spread(release_name):
-    """Spreads the replicas of a release over the workers, with a mild preference for the apps pool. Only the pods of
-    the current revision count (pod-template-hash): when the old pods counted, a rollout found them on both workers
-    and put both new replicas on the apps worker, and a drain of that worker took every replica. The chart's schema
-    takes no topology spread constraints, and a required anti-affinity would leave a drained replica Pending with two
-    workers; the node-level tests check the spread before a drain and restore it after one (cluster.Rebalance)."""
-    return encode_json({
-        'nodeAffinity': {
-            'preferredDuringSchedulingIgnoredDuringExecution': [{
-                'weight': 50,
-                'preference': {'matchExpressions': [{'key': 'sandbox.unique.test/pool', 'operator': 'In', 'values': ['apps']}]},
-            }],
-        },
-        'podAntiAffinity': {
-            'preferredDuringSchedulingIgnoredDuringExecution': [{
-                'weight': 100,
-                'podAffinityTerm': {
-                    'topologyKey': 'kubernetes.io/hostname',
-                    'labelSelector': {'matchLabels': {'app.kubernetes.io/instance': release_name}},
-                    'matchLabelKeys': ['pod-template-hash'],
-                },
-            }],
-        },
-    })
-
-def backend_service(name, values, host, version, after, image, chart='backend-service'):
-    """A release of an application chart of CHART_REGISTRY in apps: the Tilt image, its routes on host,
-    its replicas spread over the workers."""
-    return release(name, CHART_REGISTRY + chart, 'apps', version=version, values=values,
-                   set={'routes.hostname': host}, extra=['--set-json=affinity=' + _spread(name)],
-                   image=image, after=after)

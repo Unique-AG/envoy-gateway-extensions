@@ -28,6 +28,17 @@ HELM_CHARTS := $(patsubst %/Chart.yaml,%,$(shell find dev/sandbox -name Chart.ya
 KIND_CHART := dev/sandbox/platform/kind
 KIND_NETWORKING_FILES := $(sort $(wildcard dev/sandbox/cni/*/kind-networking.yaml))
 MODULE_CHARTS := $(filter dev/sandbox/cni/% dev/sandbox/gateways/%,$(HELM_CHARTS))
+# The upstream charts the Tiltfiles install, rendered with the sandbox values. The repository URLs repeat those of the
+# Tiltfiles and CHART_REGISTRY that of lib/sandbox.star.
+CILIUM_REPO := https://helm.cilium.io
+KONG_REPO := https://charts.konghq.com
+CHART_REGISTRY := oci://ghcr.io/unique-ag/helm-charts
+KONG_DIR := dev/sandbox/gateways/kong
+WORKLOADS_DIR := dev/sandbox/workloads
+# The application charts render routes and Cilium network policies only when the cluster serves those APIs, which the
+# sandbox installs before them (the Gateway API CRDs, Cilium).
+APP_API_VERSIONS := --api-versions gateway.networking.k8s.io/v1 --api-versions gateway.networking.k8s.io/v1/HTTPRoute \
+	--api-versions cilium.io/v2 --api-versions cilium.io/v2/CiliumNetworkPolicy
 # Plain manifests applied by the Tiltfiles: the YAML of the modules without Helm templates, values files, charts and the
 # kind networking files (the values files and the Envoy config are not Kubernetes objects).
 MANIFESTS := $(shell find dev/sandbox/cni dev/sandbox/gateways -name '*.yaml' -not -name 'values*.yaml' -not -name Chart.yaml \
@@ -67,23 +78,41 @@ static/helm: tools/install ## helm lint of the local charts
 
 # Renders what the Tiltfiles install: the kind config of every CNI, the charts of the modules and the other local charts
 # with the values the Tiltfiles set (both parts of the base chart in one file, the untagged mock-services image) and
-# cert-manager with the sandbox values.
+# the upstream charts (cert-manager, Cilium, Kong in both ingress modes, kong-plugins, the backend-service and web-app
+# releases) with the sandbox values. helm template fetches the remote charts but needs no cluster. Left out are what
+# Tilt computes while it runs: the pod-template checksums of Kong, the affinity of the backend releases and the image
+# tag of the Tilt build.
 static/render: tools/install ## Render the charts and manifests the Tiltfiles apply into .tools/static
 	@mkdir -p $(STATIC)
 	$(foreach f,$(KIND_NETWORKING_FILES),$(HELM) template sandbox-kind $(KIND_CHART) --set workers=$(WORKER_NODES) -f $(f) > $(STATIC)/kind-config-$(notdir $(patsubst %/,%,$(dir $(f)))).yaml &&) true
 	$(foreach c,$(MODULE_CHARTS),$(HELM) template $(subst /,-,$(patsubst dev/sandbox/%,%,$(c))) $(c) --set lbIP=$(LB_IP) --set domain=$(NIP_DOMAIN) > $(STATIC)/module-$(subst /,-,$(patsubst dev/sandbox/%,%,$(c))).yaml &&) true
 	$(HELM) template cert-manager oci://quay.io/jetstack/charts/cert-manager --version $(CERT_MANAGER_CHART_VERSION) --namespace cert-manager -f dev/sandbox/platform/certs/values.yaml > $(STATIC)/cert-manager.yaml
+	$(HELM) template cilium cilium --repo $(CILIUM_REPO) --version $(CILIUM_CHART_VERSION) --namespace kube-system \
+		-f dev/sandbox/cni/cilium/values.yaml --set k8sServiceHost=$(SANDBOX_CLUSTER)-control-plane > $(STATIC)/upstream-cilium.yaml
+	$(foreach m,nodeport cilium-l2,$(HELM) template kong ingress --repo $(KONG_REPO) --version $(KONG_CHART_VERSION) --namespace system \
+		-f $(KONG_DIR)/base/kong/values.yaml -f $(KONG_DIR)/overlays/kind/values-kind.yaml -f $(KONG_DIR)/overlays/kind/values-$(m).yaml \
+		--set gateway.replicaCount=$(GATEWAY_REPLICAS) $(if $(filter 1,$(GATEWAY_REPLICAS)),--set gateway.podDisruptionBudget.enabled=false) \
+		$(if $(filter cilium-l2,$(m)),--set-string 'gateway.proxy.annotations.lbipam\.cilium\.io/ips=$(LB_IP)') > $(STATIC)/upstream-kong-$(m).yaml &&) true
+	$(HELM) template kong-plugins $(CHART_REGISTRY)/kong-plugins --version $(KONG_PLUGINS_CHART_VERSION) --namespace system \
+		-f $(KONG_DIR)/base/plugins/values.yaml > $(STATIC)/upstream-kong-plugins.yaml
+	$(foreach r,echo echo-v2 stream,$(HELM) template sandbox-$(r) $(CHART_REGISTRY)/backend-service --version $(BACKEND_SERVICE_CHART_VERSION) --namespace apps $(APP_API_VERSIONS) \
+		-f $(WORKLOADS_DIR)/values-backend.yaml -f $(WORKLOADS_DIR)/values-$(r).yaml --set routes.hostname=gateway.$(NIP_DOMAIN) \
+		--set image.repository=$(MOCK_SERVICES_IMAGE) > $(STATIC)/upstream-sandbox-$(r).yaml &&) true
+	$(HELM) template sandbox-web $(CHART_REGISTRY)/web-app --version $(WEB_APP_CHART_VERSION) --namespace apps $(APP_API_VERSIONS) -f $(WORKLOADS_DIR)/values-web.yaml \
+		--set routes.hostname=next.$(NIP_DOMAIN) --set image.repository=$(MOCK_SERVICES_IMAGE) > $(STATIC)/upstream-sandbox-web.yaml
 	$(HELM) template sandbox-base dev/sandbox/platform/base --namespace default --set domain=$(NIP_DOMAIN) > $(STATIC)/platform-base.yaml
 	$(HELM) template mock-services dev/sandbox/workloads/mock-services --namespace apps --set domain=$(NIP_DOMAIN) \
 		--set image.repository=$(MOCK_SERVICES_IMAGE) > $(STATIC)/workloads-mock-services.yaml
 
-# The Kubernetes schemas are those of the kind node image's version.
+# The Kubernetes schemas are those of the kind node image's version. The web-app render is not schema-checked: the chart
+# emits the annotation konghq.com/plugins twice on one route (its own and the extraAnnotations of values-web.yaml), which
+# Helm accepts (the last one wins) and kubeconform's strict YAML parser rejects.
 static/kubeconform: static/render ## Schema check of the rendered and plain manifests
 	$(TOOLS_RUN) kubeconform -strict -summary -kubernetes-version $(patsubst v%,%,$(word 2,$(subst :, ,$(word 1,$(subst @, ,$(KIND_NODE_IMAGE)))))) \
 		-schema-location default -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/$(CRDS_CATALOG_REF)/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
-		-skip $(KUBECONFORM_SKIP) $(abspath $(wildcard $(STATIC)/*.yaml) $(MANIFESTS))
+		-skip $(KUBECONFORM_SKIP) $(abspath $(filter-out $(STATIC)/upstream-sandbox-web.yaml,$(wildcard $(STATIC)/*.yaml)) $(MANIFESTS))
 
-# The sandbox's own manifests; the upstream cert-manager chart is schema-checked by kubeconform only.
+# The sandbox's own manifests; the upstream charts (upstream-*.yaml) are schema-checked by kubeconform only.
 static/kube-linter: static/render ## kube-linter of the sandbox's own manifests
 	$(TOOLS_RUN) kube-linter lint --config $(CURDIR)/.kube-linter.yaml $(abspath $(wildcard $(STATIC)/module-*.yaml) $(STATIC)/platform-base.yaml $(STATIC)/workloads-mock-services.yaml $(MANIFESTS))
 

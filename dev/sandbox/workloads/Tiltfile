@@ -6,7 +6,39 @@
 #   sandbox-echo, sandbox-echo-v2, sandbox-stream            releases of the real backend-service chart
 #   sandbox-web                                              release of the real web-app chart
 #   apps-ready      every route the suite depends on answers through the gateway
-load('../lib/sandbox.star', 'backend_service', 'ready_http', 'release', 'stage')
+load('../lib/sandbox.star', 'CHART_REGISTRY', 'ready_http', 'release', 'stage')
+
+def _spread(release_name):
+    """Spreads the replicas of a release over the workers, with a mild preference for the apps pool. Only the pods of
+    the current revision count (pod-template-hash): when the old pods counted, a rollout found them on both workers
+    and put both new replicas on the apps worker, and a drain of that worker took every replica. The chart's schema
+    takes no topology spread constraints, and a required anti-affinity would leave a drained replica Pending with two
+    workers; the node-level tests check the spread before a drain and restore it after one (cluster.Rebalance)."""
+    return encode_json({
+        'nodeAffinity': {
+            'preferredDuringSchedulingIgnoredDuringExecution': [{
+                'weight': 50,
+                'preference': {'matchExpressions': [{'key': 'sandbox.unique.test/pool', 'operator': 'In', 'values': ['apps']}]},
+            }],
+        },
+        'podAntiAffinity': {
+            'preferredDuringSchedulingIgnoredDuringExecution': [{
+                'weight': 100,
+                'podAffinityTerm': {
+                    'topologyKey': 'kubernetes.io/hostname',
+                    'labelSelector': {'matchLabels': {'app.kubernetes.io/instance': release_name}},
+                    'matchLabelKeys': ['pod-template-hash'],
+                },
+            }],
+        },
+    })
+
+def backend_service(name, values, host, version, after, image, chart='backend-service'):
+    """A release of an application chart of CHART_REGISTRY in apps: the Tilt image, its routes on host,
+    its replicas spread over the workers."""
+    return release(name, CHART_REGISTRY + chart, 'apps', version=version, values=values,
+                   set={'routes.hostname': host}, extra=['--set-json=affinity=' + _spread(name)],
+                   image=image, after=after)
 
 def setup(cfg, deps):
     domain = cfg.domain

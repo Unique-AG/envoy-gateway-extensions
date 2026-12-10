@@ -1,7 +1,7 @@
 # Gateway module (contract: ../../README.md#module-contract). Install order: kong-plugins (base/plugins) -> kong-env
 # -> kong (base/kong and overlays/kind) -> kong-config (base/routing and the kind policies) -> kong-ready. The folder
 # names carry no order.
-load('../../lib/sandbox.star', 'capped_replicas', 'gateway_module', 'manifests', 'release', 'sources_checksum')
+load('../../lib/sandbox.star', 'CHART_REGISTRY', 'capped_replicas', 'gateway_module', 'manifests', 'release', 'sources_checksum')
 
 def setup(cfg, deps):
     mode = cfg.ingress_mode
@@ -25,7 +25,7 @@ def setup(cfg, deps):
 
     return gateway_module(cfg, ['nodeport', 'cilium-l2'], [
         # The chart only creates ConfigMaps: no pods to wait for.
-        release('kong-plugins', 'oci://ghcr.io/unique-ag/helm-charts/kong-plugins', 'system',
+        release('kong-plugins', CHART_REGISTRY + 'kong-plugins', 'system',
                 version=cfg.pin('KONG_PLUGINS_CHART_VERSION'), values=[plugins_values], wait='none'),
         # The environment ConfigMaps must exist before the Kong pods start, or helm --wait never finishes.
         manifests('kong-env', [env_file], namespace='system'),
@@ -45,6 +45,6 @@ def setup(cfg, deps):
             'overlays/kind/networkpolicy-webhook.yaml',
             'overlays/kind/networkpolicy-metrics.yaml',
             'overlays/kind/metrics-nodeport.yaml',
-        ], namespace='system'),
+        ], namespace='system', cluster_kinds=['KongClusterPlugin']),
     # The docs redirect needs no backend: a 301 shows that the listener, the route and the gateway work.
     ], 'https://docs.%s:%d/' % (cfg.domain, cfg.host_port), deps)
