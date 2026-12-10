@@ -29,4 +29,4 @@ Judgment rules:
 Left to the tools:
 
 - Charts and manifests: `make static`.
-- The whole chain and the suite: `make sandbox/e2e` and `make test/e2e`; in CI the Sandbox · E2E workflow (labels for depth).
+- The whole chain and the suite: `make sandbox/start` and `make test/e2e`; in CI the Sandbox · E2E workflow (labels for depth).

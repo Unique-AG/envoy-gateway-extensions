@@ -30,4 +30,4 @@ Left to the tools:
 
 - A known finding that starts passing fails the suite (`remove T-xx from the known findings`), so the list cannot rot.
 - Unit tests of the helpers: `make test/unit GO_MODULES=test/e2e` (reruns are reported), `make test/cover`.
-- The suite itself: `make test/e2e` against a running sandbox, `make sandbox/e2e` for the whole chain.
+- The suite itself: `make test/e2e` against a running sandbox, `make sandbox/start` for the whole chain.

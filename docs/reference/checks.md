@@ -28,7 +28,7 @@ under `.github/workflows/`. The rules a contributor follows are in [CONTRIBUTING
 | Markdown structure | `make policy/markdown` |
 | Actions are pinned to a commit SHA | none: the pinned-actions workflow |
 | The pull request title is a Conventional Commit with a scope | none: the `Gatekeeper` workflow |
-| Gateway behaviour in a real sandbox | `make sandbox/e2e`, `make test/e2e` |
+| Gateway behaviour in a real sandbox | `make sandbox/start`, `make test/e2e` |
 
 `make check` runs every target above that needs no cluster, image build or long run; its prerequisites in the root
 `Makefile` are the authoritative list. `make policy/pins` regenerates the [pins reference](pins.md), which

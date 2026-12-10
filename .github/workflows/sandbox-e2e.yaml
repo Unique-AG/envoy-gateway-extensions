@@ -150,11 +150,11 @@ jobs:
       - name: Create cluster
         run: make sandbox/cluster
 
-      # The suite runs once, in the next step, with its own log; Tilt runs the chain up to apps-ready.
+      # The suite runs in the next step with its own log; this step only installs the chain.
       - name: Install the sandbox (tilt ci)
         run: |
           mkdir -p "$CI_DIR"
-          make sandbox/e2e E2E_DEPTH=off TILT_CI_FLAGS="--output-snapshot-on-exit $CI_DIR/tilt-snapshot.json" 2>&1 | tee "$CI_DIR/tilt.log"
+          make sandbox/start TILT_CI_FLAGS="--output-snapshot-on-exit $CI_DIR/tilt-snapshot.json" 2>&1 | tee "$CI_DIR/tilt.log"
 
       # Short skips the long tests (those that skip under -short). Full adds them, among them the disruptive
       # node-level tests. The node-level package always runs on its own and last. The suite itself skips what a topology

@@ -10,7 +10,7 @@ The suite knows nothing gateway-specific. It needs only environment
 variables, so the same `go test` runs against the kind sandbox, AKS or QA.
 
 The module has two test levels: the unit tests of its helpers (`make test/unit`,
-no cluster) and the e2e tests themselves (`make sandbox/e2e` for the whole chain,
+no cluster) and the e2e tests themselves (`make sandbox/start` for the whole chain,
 `make test/e2e` against a running sandbox).
 
 ## Layout

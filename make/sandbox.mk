@@ -1,5 +1,5 @@
 # The kind sandbox: plain kind creates the cluster, Tilt installs everything inside it (see dev/sandbox/README.md).
-.PHONY: sandbox/modules sandbox/values sandbox/values-files sandbox/network sandbox/cluster sandbox/up sandbox/e2e sandbox/e2e-changed sandbox/restore
+.PHONY: sandbox/modules sandbox/values sandbox/values-files sandbox/network sandbox/cluster sandbox/up sandbox/start sandbox/e2e sandbox/e2e-changed sandbox/restore
 .PHONY: sandbox/forwarder/config sandbox/forwarder/up sandbox/forwarder/run sandbox/forwarder/serve sandbox/forwarder/down
 .PHONY: sandbox/lb-ip sandbox/default-setup sandbox/down sandbox/doctor sandbox/diagnostics
 
@@ -64,8 +64,12 @@ sandbox/up: sandbox/cluster ## Create the cluster and run Tilt with its UI, with
 # Everything is printed (about 1000 lines): --log-source build is shorter (about 300) but drops the error
 # text of a failing local resource, and --log-level warn drops the output of a failing release.
 TILT_CI_FLAGS ?=
-# The whole chain: about 10 minutes before the e2e tests, then the short run (a few minutes) or the full one (up to 20).
-CI_TIMEOUT ?= $(if $(filter full,$(E2E_DEPTH)),50m,20m)
+# The chain alone takes about 10 minutes; the e2e tests add a few (short) or up to 20 (full).
+START_TIMEOUT ?= 20m
+CI_TIMEOUT ?= $(if $(filter full,$(E2E_DEPTH)),50m,$(START_TIMEOUT))
+
+sandbox/start: sandbox/cluster ## Create the cluster and bring it up without UI and without the e2e tests (CI)
+	$(TILT) ci --timeout $(START_TIMEOUT) $(TILT_CI_FLAGS) $(TILT_UP_ARGS)
 
 sandbox/e2e: sandbox/cluster ## Create the cluster, bring it up without UI and run the e2e tests (E2E_DEPTH)
 	$(TILT) ci --timeout $(CI_TIMEOUT) $(TILT_CI_FLAGS) $(TILT_ARGS)

@@ -24,7 +24,7 @@ are modules under `dev/sandbox/cni/` and `dev/sandbox/gateways/`: a folder with 
 
 ## Consequences
 
-- A green `make sandbox/e2e` proves the chain, and the same chain runs locally and in CI.
+- A green `make sandbox/start` proves the chain, and the same chain runs locally and in CI.
 - The suite can exercise scheduling, drains and network policy on a multi-node cluster.
 - A new gateway is a folder that satisfies the contract in [dev/sandbox/README.md](../../dev/sandbox/README.md#module-contract),
   so a comparison needs no change to the shared parts.

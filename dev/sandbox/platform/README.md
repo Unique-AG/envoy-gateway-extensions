@@ -73,8 +73,8 @@ forwarder of `make test/e2e` (`--restart unless-stopped`) comes back on its own.
 1. `docker ps -a --filter name=gateway-sandbox` lists the nodes (and the forwarder in `cilium-l2` mode); start any
    that is `Exited` with `docker start`.
 2. `kubectl --kubeconfig .tools/kubeconfig get nodes` shows all nodes Ready within a few minutes.
-3. `make sandbox/e2e` finishes green without recreating the cluster; if not, `make sandbox/down && make sandbox/cluster && make sandbox/e2e`.
-4. In `cilium-l2` mode with `FORWARDER=on`, the forwarder Tilt ran during `make sandbox/e2e` ended with it: start the
+3. `make sandbox/start` finishes green without recreating the cluster; if not, `make sandbox/down && make sandbox/start`.
+4. In `cilium-l2` mode with `FORWARDER=on`, the forwarder Tilt ran during `make sandbox/start` ended with it: start the
    persistent one with `make sandbox/forwarder/up` (same `INGRESS_MODE` and forwarder ports). Then the curl to
    the docs host (`SANDBOX_HOST_DOCS`) answers 301 again.
 
@@ -84,7 +84,7 @@ Every sandbox host is a name under `SANDBOX_DOMAIN`. Its default, `127.0.0.1.nip
 through the public wildcard DNS service nip.io, without root or `/etc/hosts` lines. Public DNS needs internet access,
 and corporate DNS or router DNS-rebind protection can block answers that point at 127.0.0.1. The e2e tests then dial
 `GATEWAY_FALLBACK_ADDR` (127.0.0.1 and the mode's port) with the requested Host header and TLS server name and log the
-path they used; the readiness checks never resolve the names. A domain without public DNS (`SANDBOX_DOMAIN=sandbox.example.test make sandbox/e2e`)
+path they used; the readiness checks never resolve the names. A domain without public DNS (`SANDBOX_DOMAIN=sandbox.example.test make sandbox/start`)
 takes the same path. A browser needs `/etc/hosts` lines (root) or another resolver in either case.
 
 Pods never ask public DNS: inside a pod 127.0.0.1 is the pod itself. CoreDNS answers every name under `SANDBOX_DOMAIN` with

@@ -8,7 +8,7 @@ fit; the component READMEs hold the details and are linked where a topic ends.
 ```mermaid
 flowchart LR
     dev([Developer or CI]) -->|make sandbox/cluster| cluster
-    dev -->|make sandbox/up or make sandbox/e2e| tilt[Tilt]
+    dev -->|make sandbox/up or make sandbox/start| tilt[Tilt]
     dev -->|make test/e2e| gotest[go test]
     tilt -->|helm upgrade --install| cluster
     tilt --> e2e[E2E stage]
@@ -23,7 +23,7 @@ flowchart LR
 ## Why kind and Tilt
 
 `make sandbox/cluster` only creates the Docker network and the kind cluster. Everything inside it is a Tilt resource, mostly a
-real `helm upgrade --install --wait` release, so a stage starts only after the previous one is ready. A green `make sandbox/e2e`
+real `helm upgrade --install --wait` release, so a stage starts only after the previous one is ready. A green `make sandbox/start`
 therefore means the whole chain works, not just that manifests were applied. The reasoning is in
 [decision 0002](../decisions/0002-sandbox-on-kind-and-tilt-with-modules.md).
 
