@@ -44,7 +44,7 @@ def certificates(cfg, deps):
     return 'certs-ready'
 
 def platform(cfg, deps):
-    """gateway-api-crds -> sandbox-namespaces -> cert-manager -> sandbox-certs -> certs-ready; returns certs-ready."""
+    """The platform resources in install order; returns certs-ready."""
     cfg = with_dir(cfg, 'platform')
     ready = gateway_api_crds(cfg, deps)
     ready = namespaces(cfg, [ready])

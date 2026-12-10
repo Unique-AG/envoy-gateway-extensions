@@ -7,8 +7,7 @@ and deletes the cluster and calls Tilt; everything inside the cluster is declare
 
 ```text
 make sandbox/cluster   Docker network + kind cluster (nodes stay NotReady until the CNI is installed)
-tilt: cni (cilium) -> platform (gateway-api-crds -> sandbox-namespaces -> cert-manager -> sandbox-certs -> certs-ready)
-      -> gateway (kong-plugins -> kong-env -> kong -> kong-config -> (forwarder) -> kong-ready) -> workloads -> e2e
+tilt: cni module -> platform -> gateway module -> workloads -> e2e
 ```
 
 Every stage starts only after the previous gate holds, so a green `make sandbox/e2e` means the whole chain works.
@@ -18,20 +17,20 @@ Every stage starts only after the previous gate holds, so a green `make sandbox/
 | Path | Content |
 | --- | --- |
 | `Tiltfile` | reads the settings and composes the stages; nothing else |
-| `lib/` | the [function library](#function-library) of the stages and modules, the settings, guards, platform, forwarder and e2e stage |
+| `lib/` | the [function library](#function-library) of the stages and modules, and the composition steps of the `Tiltfile` |
 | `config/` | `settings.env` (every switch and version) and `tools.env` (the pinned CLIs) |
-| `platform/` | what every gateway needs: the kind config chart, the base chart (namespaces, dummy Secrets, certificates), the forwarder ([README](platform/README.md)) |
-| `cni/<name>/` | a CNI module, selected by `CNI` ([cilium](cni/cilium/README.md)) |
-| `gateways/<name>/` | a gateway module, selected by `GATEWAY` ([kong](gateways/kong/README.md)) |
+| `platform/` | what every gateway needs ([README](platform/README.md)) |
+| `cni/<name>/` | a CNI module, selected by `CNI`, with its own README |
+| `gateways/<name>/` | a gateway module, selected by `GATEWAY`, with its own README |
 | `workloads/` | the mock services chart and the backend releases every gateway is tested with ([README](workloads/README.md)) |
 
 ## Running it
 
-Docker with at least 12 GB of memory for the default topology (three nodes, two gateway replicas); smaller machines use
-`WORKER_NODES=1 GATEWAY_REPLICAS=1`, which skips the node-level tests. Tools: `docker`, `python3` (used by Tilt's Helm
-extension), `go`, `curl`, `git`, `shasum`; `make sandbox/doctor` names a missing one. `kind`, `tilt`, `helm` and `kubectl`
-come from `make tools/install`, which downloads the versions of `config/tools.env` into `.tools/bin`, each checked against
-the checksum its project publishes; every target that needs them runs it first. `eval "$(make -s tools/env)"` puts them
+Docker with at least 12 GB of memory for the default topology; smaller machines use
+`WORKER_NODES=1 GATEWAY_REPLICAS=1`, which skips the node-level tests. A few host tools (`python3` is used by Tilt's
+Helm extension); `make sandbox/doctor` names a missing one. The sandbox CLIs come from `make tools/install`, which
+downloads the versions of `config/tools.env` into `.tools/bin`, each checked against the checksum its project
+publishes; every target that needs them runs it first. `eval "$(make -s tools/env)"` puts them
 on your own `PATH`. macOS and Linux on amd64 and arm64 only.
 
 | Target | Does |
@@ -39,7 +38,7 @@ on your own `PATH`. macOS and Linux on amd64 and arm64 only.
 | `make sandbox/doctor` | checks the tools, installs the pinned ones and prints their versions (and checks the forwarder ports in `cilium-l2` mode) |
 | `make sandbox/cluster` | Docker network, kind cluster (a no-op when it exists), kube config in `.tools/` (restored when deleted) |
 | `make sandbox/up` | `sandbox/cluster`, then `tilt up` on `SANDBOX_TILT_PORT` |
-| `make sandbox/e2e` | `sandbox/cluster`, then `tilt ci` with `CI_TIMEOUT` (20m, 50m for `E2E_DEPTH=full`); exits non-zero on the first failed resource |
+| `make sandbox/e2e` | `sandbox/cluster`, then `tilt ci` with `CI_TIMEOUT`; exits non-zero on the first failed resource |
 | `make test/e2e` | the suite as plain `go test` against the running sandbox, the node-level package last and on its own (what Tilt's `e2e` resource runs); `GO_TEST_FLAGS=-short` for the short run |
 | `make sandbox/restore` | after a killed node-level run: uncordons every worker and waits until every Deployment is Available |
 | `make sandbox/down` | `tilt down`, the forwarder, the cluster and the Docker network |
@@ -59,17 +58,19 @@ passes it to every stage as `cfg`. No module hard-codes a version, cluster name 
    `make sandbox/up GATEWAY_REPLICAS=1`, `make sandbox/up INGRESS_MODE=cilium-l2`.
 3. The default in `config/settings.env`.
 
-| Knob | Default | Takes effect |
-| --- | --- | --- |
-| `CNI`, `GATEWAY` | `cilium`, `kong` | the module folders `cni/$CNI` and `gateways/$GATEWAY`; `CNI` at `make sandbox/cluster` only |
-| `E2E_DEPTH` | `short` | `short` skips the long tests (T-10, T-16 to T-18, T-36 to T-38), `full` adds them, among them the disruptive node-level tests, `off` stops after the workloads |
-| `WORKER_NODES` | `2` (1 to 4) | at `make sandbox/cluster` only |
-| `GATEWAY_REPLICAS` | `2`, capped at `WORKER_NODES` | on the next `make sandbox/up` |
-| `INGRESS_MODE` | `nodeport` | on the next `make sandbox/up`, see [Ingress modes](#ingress-modes) |
-| `FORWARDER` | `on` | `off` (Linux only) dials the LB IP directly in `cilium-l2` mode |
+The defaults are in `config/settings.env`.
 
-Cluster-shape keys (`CNI`, `SANDBOX_CLUSTER`, `KIND_NODE_IMAGE`, `WORKER_NODES`, `DOCKER_NETWORK`, `DOCKER_SUBNET`, the
-host ports) take effect at `make sandbox/cluster` only; changing them needs `make sandbox/down` first. The `Tiltfile`
+| Knob | Takes effect |
+| --- | --- |
+| `CNI`, `GATEWAY` | the module folders `cni/$CNI` and `gateways/$GATEWAY`; `CNI` at `make sandbox/cluster` only |
+| `E2E_DEPTH` | `short` skips the long tests (those that skip under `-short`), `full` adds them, among them the disruptive node-level tests, `off` stops after the workloads |
+| `WORKER_NODES` | 1 to 4, at `make sandbox/cluster` only |
+| `GATEWAY_REPLICAS` | capped at `WORKER_NODES`, on the next `make sandbox/up` |
+| `INGRESS_MODE` | on the next `make sandbox/up`, see [Ingress modes](#ingress-modes) |
+| `FORWARDER` | `off` (Linux only) dials the LB IP directly in `cilium-l2` mode |
+
+Cluster-shape keys (marked in `config/settings.env`) take effect at `make sandbox/cluster` only; changing them needs
+`make sandbox/down` first. The `Tiltfile`
 reads the shape from the node labels and fails with "cluster has N workers and CNI X, run make sandbox/down first" when
 they differ. The domain is fixed: the Kong configuration names `127.0.0.1.nip.io`, so `make` and the `Tiltfile` refuse
 another `NIP_DOMAIN` (the local charts take it as their `domain` value).
@@ -82,7 +83,7 @@ shared network.
 | Node | Labels | Runs |
 | --- | --- | --- |
 | control-plane | `sandbox.unique.test/cni` | API server, CNI agent; keeps its NoSchedule taint, no workloads |
-| worker 1 | `sandbox.unique.test/ingress=true`, `.../pool=gateway` | host port mappings (8443 and 18100), one gateway replica; never disrupted |
+| worker 1 | `sandbox.unique.test/ingress=true`, `.../pool=gateway` | host port mappings, one gateway replica; never disrupted |
 | worker 2 | `.../pool=apps` | second gateway replica, backend and mock services |
 | worker 3, 4 | pool alternates `gateway`, `apps` | more replicas or apps |
 
@@ -122,9 +123,8 @@ module folder has the same shape:
 | Ready means | the last release of the CNI is deployed with its pods ready: pods can network (the `cilium-l2` release applies the LB IP pool and policy and does not wait for them) | Gateway `sandbox-gateway` in `system` is Programmed and answers HTTPS on the mode's host port, checked by a curl resource with retries |
 
 The `Tiltfile` expects nothing else by name: the ready resource a module returns is the only resource the next stage
-waits for. Module resources carry the label `cni` or `gateway` and must not reuse the names of the platform
-(`gateway-api-crds`, `sandbox-namespaces`, `cert-manager`, `sandbox-certs`, `certs-ready`, `forwarder`), the workloads
-or `e2e`. `setup` fails for an ingress mode the module does not support. A gateway module uses the Gateway API CRDs of
+waits for. Module resources carry the label `cni` or `gateway` and must not reuse a resource name of the platform, the
+workloads or the e2e stage. `setup` fails for an ingress mode the module does not support. A gateway module uses the Gateway API CRDs of
 the platform (never its own) and the listener Secrets of `platform/base/` in `system`; per mode it serves `nodeport` as
 NodePort 30443 with `externalTrafficPolicy: Cluster` and `cilium-l2` as `type: LoadBalancer` pinned to `cfg.lb_ip`
 (annotation `lbipam.cilium.io/ips`) with `externalTrafficPolicy: Local`, optionally metrics on NodePort 30100, and runs
@@ -141,12 +141,11 @@ NodePort 30443 with `externalTrafficPolicy: Cluster` and `cilium-l2` as `type: L
 | `ingress_mode`, `lb_ip`, `host_port` | the mode, the announced address, the host port of the mode |
 | `host_ip` | the address the host dials: `127.0.0.1`, or `lb_ip` in `cilium-l2` mode with `FORWARDER=off` |
 | `worker_nodes`, `gateway_replicas` | counts |
-| `helm_flags` | `--wait`, `--timeout=5m`, `--create-namespace`: every `helm_resource` uses them |
+| `helm_flags` | the Helm flags every `helm_resource` uses (waiting, a timeout, namespace creation) |
 | `host_path` | function: `cfg.host_path(deps)` returns the resources a readiness check must wait for (adds the forwarder in `cilium-l2` mode unless `FORWARDER=off`) |
 
-The e2e tests get `GATEWAY_DOMAIN`, `GATEWAY_PORT`, `GATEWAY_FALLBACK_ADDR`, `E2E_INGRESS_MODE`, `GATEWAY_CA_SECRET`,
-`E2E_KUBE_CONTEXT` and `GATEWAY_METRICS_URL`, merged with both modules' `e2e.env` (comma lists are joined, other keys:
-the gateway wins). `make/test.mk` computes them once: Tilt's `e2e` resource runs `make test/e2e`, so the tests run
+The e2e tests get the environment that `make/test.mk` derives from the settings, merged with both modules' `e2e.env`
+(comma lists are joined, other keys: the gateway wins). It is computed once: Tilt's `e2e` resource runs `make test/e2e`, so the tests run
 identically inside and outside Tilt, the node-level package on its own after the others. The resource fails when a
 module has no `e2e.env`.
 
@@ -162,41 +161,21 @@ one-line reason in its README.
 ## Function library
 
 `lib/sandbox.star` holds what every stage and module declares its resources with; its header and each function's
-docstring state the contract. `release()`, `manifests()` and `ready_http()` each describe one resource and register
-nothing; `stage(cfg, label, resources, deps)` registers them in order with one label, every path relative to
+docstring state the contract, so this README does not repeat the signatures. Its functions each describe one resource
+and register nothing, and one function registers a list of them in order with one label, every path relative to
 `cfg.module_dir` and every release with `cfg.helm_flags`. A resource without `after=` waits for the one declared before
-it, the first for `deps`, so a list reads as the install order.
-
-| Function | Declares |
-| --- | --- |
-| `release(name, chart, namespace, version=, values=, set=, set_string=, extra=, deps=, repo=, image=, wait=, when=, after=)` | a Helm release: an `oci://` chart, `name/chart` with `repo=` (adds `helm-repo-<name>`) or a local chart folder; `wait='pods'` or `'none'` for charts without pods; `when=False` drops it |
-| `manifests(name, files, namespace=, cluster_kinds=, after=)` | the objects of YAML files as one resource; `namespace` fills in namespaced objects that have none, `cluster_kinds` names the cluster-scoped kinds of the module's own CRDs |
-| `ready_http(name, url, after=)` | a curl check with retries of one URL or a list, dialling the host port without DNS |
-| `cni_module(cfg, modes, releases)` | a CNI module's `setup`: fails for an unsupported ingress mode, returns the last release |
-| `gateway_module(cfg, modes, releases, ready_url, deps)` | a gateway module's `setup`: the releases after `deps`, then `<module>-ready` through `cfg.host_path`, which it returns |
-| `capped_replicas(cfg)`, `sources_checksum(cfg, files, extra=)` | the gateway replicas capped at the workers; a pod-template checksum that rolls pods when their ConfigMaps change |
-
-`backend_service()`, the release of an application chart, lives in `workloads/Tiltfile`, the only stage that uses it. The
-other files of `lib/` hold the composition steps of the `Tiltfile`: `config.star` (settings, `cfg`), `guards.star`,
-`modules.star`, `platform.star`, `forwarder.star` and `e2e.star`. A module that does not fit the library may call
-`helm_resource` directly, with `cfg.helm_flags`.
+it, the first for `deps`, so a list reads as the install order. What serves one stage only lives in that stage's
+folder, and the other files of `lib/` hold the composition steps of the `Tiltfile`. A module that does not fit the
+library may call `helm_resource` directly, with `cfg.helm_flags`.
 
 ## CI
 
-The workflows run the same make targets as a developer, on `ubuntu-latest`, with the CLIs from `make tools/install`
-(`.github/actions/sandbox-tools`). They cache what costs time to fetch, each keyed on what it was built from:
-`.tools/bin` on the runner platform and `config/tools.env`, the Python venv on the pinned tool versions, the Trivy
-database per day, and the Go caches on the `go.sum` files of the job. Caches are restored only in jobs that read the
-repository and nothing more; the image publishing job uses none.
+The workflows run the same make targets as a developer, with the CLIs from `make tools/install`. They cache what costs
+time to fetch, each keyed on what it was built from. Caches are restored only in jobs that read the repository and
+nothing more; the image publishing job uses none. The target behind every quality bar is in
+[docs/reference/checks.md](../../docs/reference/checks.md).
 
-| Workflow | When | Runs |
-| --- | --- | --- |
-| `Sandbox · E2E` | pull requests (see the labels below), the merge queue and on demand | per leg: `make sandbox/doctor sandbox/cluster`, `make sandbox/e2e E2E_DEPTH=off`, `make test/e2e` (with `GO_TEST_FLAGS=-short` for the short suite); the aggregate job `Sandbox e2e` reports the result |
-| `Sandbox · Static checks` | pull requests touching manifests, charts, workflows or `dev/tools/` | `make image/multiarch static/helm static/kubeconform static/kube-linter static/yaml static/workflows policy/renovate` |
-
-The other workflows and the target behind every quality bar are in [docs/reference/checks.md](../../docs/reference/checks.md).
-
-`Sandbox · E2E` has two independent axes. The suite is `short` (skips the long tests T-10, T-16 to T-18 and T-36 to T-38) or
+The end-to-end workflow has two independent axes. The suite is `short` (skips the long tests) or
 `full` (adds them, among them the node-level tests that restart, kill and drain pods). The setups are `default` (`nodeport`, 2 workers) or `all`
 (`nodeport` and `cilium-l2` with `FORWARDER=off`, each with 1 and 2 workers). A leg is named
 `Sandbox e2e · <ingress mode> · workers <n>`; the suite is not part of the name.
@@ -216,10 +195,4 @@ of the labels is set. Otherwise the plan job reports that no cluster was needed;
 cases, so a required check never stays pending. The labels survive pushes, and a label change replaces the running
 check. The workflow reads no secrets and must keep it that way, because a merge group runs in the context of the base
 repository. A failed run uploads the Tilt and suite logs plus nodes, pods, events and the logs of every pod that is not
-ready (`.github/actions/sandbox-diagnostics`); `make sandbox/down` always runs.
-
-`make static` runs the static checks locally: image pins (`make image/multiarch`), `helm lint` on the local charts, `helm template` of the local and the upstream charts (Cilium, Kong in both ingress
-modes, kong-plugins and the app charts; the Tilt-computed values are left out),
-`kubeconform` (strict, schemas of the `KIND_NODE_IMAGE` Kubernetes version plus the CRD catalog pinned by
-`CRDS_CATALOG_REF`) and `kube-linter` (`.kube-linter.yaml`, per-object exclusions as annotations with a reason) on the
-rendered manifests in `.tools/static/` (the web-app render is not schema-checked), `yamllint` and `actionlint`.
+ready; `make sandbox/down` always runs.

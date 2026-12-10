@@ -20,8 +20,9 @@ Judgment rules:
   managers of `.github/renovate.json5` read only that shape. Then run `make policy/pins`.
 - An image is pinned as `name:tag@sha256:<digest>`, and the digest is the multi-platform index, not one platform's
   manifest (`docker buildx imagetools inspect <image>` shows it).
-- A Go developer tool goes into `dev/tools/go.mod` as a `tool` line; a CLI the sandbox needs (kind, Tilt, Helm,
-  kubectl) goes into `dev/sandbox/config/tools.env`, which `make tools/install` installs with checksum verification.
+- A Go developer tool goes into `dev/tools/go.mod` as a `tool` line; a CLI the sandbox needs goes into
+  `dev/sandbox/config/tools.env`, which `make tools/install` installs with checksum verification. Neither file's header
+  lists the tools it pins, and no other file repeats that list.
 - A pin that cannot carry an annotation, such as `GATEWAY_API_CRDS_SHA256`, says next to it what updates it together
   with its partner.
 - A new Renovate custom manager or package rule gets a `description` that says why it exists.

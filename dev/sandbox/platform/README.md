@@ -3,13 +3,12 @@
 What every gateway module needs, whatever the CNI and the gateway: the kind cluster, the Gateway API CRDs, the
 namespaces, the dummy Secrets, the sandbox CA with the listener certificates and, in `cilium-l2` mode, the forwarder.
 This folder holds the data; the stage is `platform()` in [`lib/platform.star`](../lib/platform.star), which installs the
-resources below and returns `certs-ready`. The cluster guards are in `lib/guards.star`, the forwarder in
-`lib/forwarder.star`.
+resources below and returns `certs-ready`.
 
 | Path | Content |
 | --- | --- |
 | `kind/` | Helm chart that renders the kind config from `WORKER_NODES`, the ports and the CNI's networking block |
-| `base/` | Helm chart of the namespaces (`system`, `apps`, `cache`, `cert-manager`, `ops`), the dummy Secrets (dummy values under the names, namespaces and keys the Kong configuration and Redis read, not secrets), the CA issuers and one Certificate per entry of `listeners` |
+| `base/` | Helm chart of the namespaces, the dummy Secrets (dummy values under the names, namespaces and keys the Kong configuration and Redis read, not secrets), the CA issuers and one Certificate per entry of `listeners` |
 | `certs/` | values of the cert-manager chart |
 | `forwarder/` | `envoy.yaml` of the `cilium-l2` ingress mode |
 
@@ -34,10 +33,9 @@ The sandbox never reads or writes your kube config or Helm configuration. `make`
 passes `--kubeconfig` to every kind call; Helm repositories, cache and registry credentials live in `.tools/helm`.
 The `Tiltfile` refuses any other kube config or context. Tilt extensions are pinned by commit (`TILT_EXTENSIONS_REF`), the
 Gateway API CRD bundle by its sha256 (`GATEWAY_API_CRDS_SHA256`, update it with `GATEWAY_API_VERSION`). Renovate
-updates the annotated pins of `config/settings.env` and `make/*.mk`, the image digests of the manifests, Helm values and
-the e2e tests, the Dockerfile and the Go lines of `go.work`; its pull request for `GATEWAY_API_VERSION` carries a note to
-update the checksum. Every image pinned by digest must be a multi-platform index with linux/amd64 and linux/arm64
-(`make image/multiarch`, part of `make static`).
+updates every pin ([pins reference](../../../docs/reference/pins.md)); its pull request for `GATEWAY_API_VERSION`
+carries a note to update the checksum. Every image pinned by digest must be a multi-platform index
+(`make image/multiarch`).
 
 ## Certificates
 
@@ -51,14 +49,14 @@ names adds entries to `listeners` in `base/values.yaml` (DNS names relative to t
 ## Forwarder
 
 In `cilium-l2` mode Cilium announces `LB_IP` on the sandbox network and one Envoy container, `gateway-sandbox-fwd`,
-forwards the host ports `FORWARDER_HTTP_PORT` and `FORWARDER_HTTPS_PORT` (80 and 443, bound to 127.0.0.1 only, like the
+forwards the host ports `FORWARDER_HTTP_PORT` and `FORWARDER_HTTPS_PORT` (bound to 127.0.0.1 only, like the
 kind port mappings) to it, because Docker Desktop's VM network is not routable from the Mac. The forwarder is a Tilt
 resource while Tilt runs (it serves the container through `make sandbox/forwarder/serve`); `make test/e2e` reuses a running forwarder or starts the same container itself, detached with
 `--restart unless-stopped` (`make sandbox/forwarder/up`, which calls `make sandbox/forwarder/run`; `make sandbox/forwarder/down`). `make sandbox/doctor` checks
 that ports 80 and 443 are free or held by the forwarder; otherwise it prints `FORWARDER_HTTP_PORT=19480
 FORWARDER_HTTPS_PORT=19443` to export. `LB_IP` must lie inside `DOCKER_SUBNET`, outside the node addresses, and appear
-in `forwarder/envoy.yaml`; the `Tiltfile` fails at load when it does not. If `172.30.0.0/16` clashes with a VPN, change
-`DOCKER_SUBNET`, `LB_IP` and `envoy.yaml` together.
+in `forwarder/envoy.yaml`; the `Tiltfile` fails at load when it does not. If `DOCKER_SUBNET` clashes with a VPN,
+change it, `LB_IP` and `envoy.yaml` together.
 
 `FORWARDER=off` (Linux only) skips the forwarder: the host routes the sandbox subnet through its Docker bridge, so it
 dials `LB_IP:443` directly. Tilt's readiness checks connect to `LB_IP`, and `make test/e2e` exports
@@ -70,7 +68,7 @@ not been run on a developer machine. On macOS keep the default `FORWARDER=on`.
 A Docker Desktop restart stops every container. kind nodes have restart policy `on-failure`, so they may stay down; the
 forwarder of `make test/e2e` (`--restart unless-stopped`) comes back on its own.
 
-1. `docker ps -a --filter name=gateway-sandbox` lists the three nodes (and the forwarder in `cilium-l2` mode); start any
+1. `docker ps -a --filter name=gateway-sandbox` lists the nodes (and the forwarder in `cilium-l2` mode); start any
    that is `Exited` with `docker start`.
 2. `kubectl --kubeconfig .tools/kubeconfig get nodes` shows all nodes Ready within a few minutes.
 3. `make sandbox/e2e` finishes green without recreating the cluster; if not, `make sandbox/down && make sandbox/cluster && make sandbox/e2e`.

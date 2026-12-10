@@ -1,11 +1,7 @@
 # Workloads stage: setup(cfg, deps) returns the name of the resource whose readiness means the apps answer through
-# system/sandbox-gateway. Everything attaches to that Gateway, so the stage never depends on the gateway choice.
-#
-#   mock-services   the image built from test/mock-services/ and loaded into kind by Tilt, and the release of the
-#                   chart mock-services/: the mock services on the Service names the plugins call, the IdP route
-#   sandbox-echo, sandbox-echo-v2, sandbox-stream            releases of the real backend-service chart
-#   sandbox-web                                              release of the real web-app chart
-#   apps-ready      every route the suite depends on answers through the gateway
+# system/sandbox-gateway. Everything attaches to that Gateway, so the stage never depends on the gateway choice. It
+# builds the mock services image, installs their chart and the real application charts, then checks every route the
+# suite depends on.
 load('../lib/sandbox.star', 'CHART_REGISTRY', 'ready_http', 'release', 'stage')
 
 def _spread(release_name):

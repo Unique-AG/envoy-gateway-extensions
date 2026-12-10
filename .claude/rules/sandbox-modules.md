@@ -22,8 +22,10 @@ Judgment rules:
 - Dummy credentials go into `dummySecrets` of `dev/sandbox/platform/base/values.yaml`, and the value says it is not real.
 - Cluster-shape keys take effect only at `make sandbox/cluster`; say so when you change one (`make sandbox/down` first).
 - Isolation: the kube config and Helm repositories stay under `.tools/`; never write the global ones.
+- A README or header states purpose, contract and measured facts; it does not copy resource names, ports, versions or
+  file lists that the settings and the files already show.
 
 Left to the tools:
 
-- Charts and manifests: `make static` (helm lint, kubeconform, kube-linter, yamllint, image pins).
+- Charts and manifests: `make static`.
 - The whole chain and the suite: `make sandbox/e2e` and `make test/e2e`; in CI the Sandbox · E2E workflow (labels for depth).

@@ -1,6 +1,5 @@
-// Pinned developer tools, run with go tool -modfile=dev/tools/go.mod (see make/go.mk), and the repository's own
-// programs (repo-check, sandbox-tools); kept out of go.work so their dependencies never change the versions the sandbox modules
-// build with.
+// Pinned developer tools, run with go tool -modfile=dev/tools/go.mod, and the repository's own programs; kept out of
+// go.work so their dependencies never change the versions the other modules build with.
 module github.com/Unique-AG/envoy-gateway-extensions/dev/tools
 
 go 1.27.0

@@ -1,8 +1,7 @@
 name: "Repository · Policy"
 
-# Rules that hold for every file of the repository, through the make targets a developer runs: references in the
-# Markdown and the Claude Code files (repo-check), secrets (gitleaks), editor settings (editorconfig-checker) and
-# Markdown structure (markdownlint). No path filter: docs and agent files can change anywhere.
+# Rules that hold for every file of the repository, through the make targets a developer runs. No path filter: docs
+# and agent files can change anywhere.
 
 on:
   pull_request:

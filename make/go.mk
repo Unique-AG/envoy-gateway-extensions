@@ -1,9 +1,8 @@
 # Go checks of every module (go/lint) or of one, named by its path (go/lint/test/e2e). A Go module is a directory up to
 # three levels deep with a go.mod; its optional module.mk sets UNIT_PKGS, COVER_FLOOR and FUZZ_TARGETS. The workflow
-# that checks a module runs these targets with GO_MODULES=<module>. golangci-lint, gotestsum and govulncheck are pinned
-# in dev/tools/go.mod and run with go tool, so nothing is installed globally. Every per-module target runs with
-# GOWORK=off: go tool -modfile refuses workspace mode, and the Docker build of a module is standalone. The unit tests
-# are in test.mk.
+# that checks a module runs these targets with GO_MODULES=<module>. The Go tools are pinned in dev/tools/go.mod and run
+# with go tool, so nothing is installed globally. Every per-module target runs with GOWORK=off: go tool -modfile refuses
+# workspace mode, and the Docker build of a module is standalone.
 .PHONY: go/build go/vet go/lint go/lint-fix go/fmt go/vuln go/tidy-check go/summary
 
 GO_MODULES_ALL := $(sort $(patsubst %/go.mod,%,$(foreach f,$(wildcard */go.mod */*/go.mod */*/*/go.mod),$(if $(filter .tools vendor node_modules,$(subst /, ,$(f))),,$(f)))))

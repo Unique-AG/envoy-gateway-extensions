@@ -6,22 +6,17 @@ Thank you for your interest in `envoy-gateway-extensions`. This document describ
 
 The repository contains extensions for Envoy Gateway. The first extension is an external authorization service written in Go. Test your changes before you request a review. GitHub Actions run the repository checks on every pull request.
 
-Run `make check` before you push: it runs every check that needs no cluster, the ones CI runs on a pull request. Individual checks:
-
-- Go code: `make go/lint go/vet test/unit test/cover go/vuln go/tidy-check`. `make go/lint-fix` applies the formatters.
-- Sandbox, charts, manifests or workflows: `make static`.
-- Markdown, secrets, editor settings and the Claude Code files: `make policy/repo policy/secrets policy/editorconfig policy/markdown`.
-- Whether a change starts the end-to-end run: `make sandbox/e2e-changed BASE=origin/main`.
+Run `make check` before you push: it runs every check that needs no cluster, the ones CI runs on a pull request. `make help` lists the individual targets by domain.
 
 A new Go module needs no change to a shared file. Create a directory with its `go.mod`, at most three levels deep (`services/<name>/`, `test/<name>/`, `dev/<name>/`), and add it to `go.work` unless it must stay outside the workspace, as `dev/tools/` does (`go.work` is for editors only: every per-module make target runs with `GOWORK=off`); when it needs more than the defaults, add a `module.mk` copied from [test/mock-services/module.mk](./test/mock-services/module.mk). Then run its checks in exactly one workflow: a module that belongs to a service gets a `Go (<name>)` job with the action `.github/actions/go-module` in that service's workflow (as `test/mock-services` in `mock-services.yaml`); any other module gets a copy of `.github/workflows/go-tools.yaml` with name `Go · <name>`, file `go-<name>.yaml` (`<name>` is the last segment of the module path), its own paths and `module: <module path>`. `make policy/repo` fails while a module has no workflow, has two, or a workflow names a module that does not exist.
 
-Do not lower a coverage floor or add a linter exclusion without a reason. A linter exclusion carries its reason in a comment next to it (`.golangci.yml`, `.kube-linter.yaml` annotations, `.yamllint.yaml`, `.gitleaks.toml`, `.markdownlint-cli2.yaml`).
+Do not lower a coverage floor or add a linter exclusion without a reason. A linter exclusion carries its reason in a comment next to it, in the linter's configuration or annotation.
 
 Change the documentation in the same pull request as the behaviour it describes. `make policy/repo` fails on a make target, path, link or anchor in any Markdown file that no longer exists, and on a stale [pins reference](./docs/reference/pins.md): run `make policy/pins` after you change a pin. The documentation is indexed in [docs/README.md](./docs/README.md). A choice that is costly to reverse gets a [decision record](./docs/decisions/README.md).
 
 ### Running the sandbox
 
-The sandbox needs Docker, `python3`, `go`, `curl`, `git` and `shasum`; `make sandbox/doctor` names a missing tool and installs the pinned `kind`, `tilt`, `helm` and `kubectl` into `.tools/bin`. A change to the sandbox, a module, the mock services or the suite needs a run of the sandbox:
+`make sandbox/doctor` names a missing host tool and installs the pinned sandbox CLIs into `.tools/bin`. A change to the sandbox, a module, the mock services or the suite needs a run of the sandbox:
 
 - `make sandbox/cluster` creates the cluster, `make sandbox/e2e` installs everything and runs the short suite, `make test/e2e` runs the full suite against the running sandbox, and `make sandbox/down` deletes everything.
 - `make sandbox/up` opens the Tilt UI instead of running the chain once.
@@ -29,13 +24,7 @@ The sandbox needs Docker, `python3`, `go`, `curl`, `git` and `shasum`; `make san
 
 ### What CI checks
 
-Every quality bar has a make target, and the workflows call those targets, so `make check` predicts the result. [docs/reference/checks.md](./docs/reference/checks.md) lists each bar with its target and workflow. In short, a pull request runs:
-
-- the checks of each service and Go module: `Mock services` (its Go checks, fuzz targets and image), `Go · e2e` and `Go · tools`,
-- the static checks of the sandbox, the charts, the workflows and the Renovate configuration (`Sandbox · Static checks`),
-- the repository policy: references in the Markdown, the Claude Code files, secrets, editor settings and Markdown structure (`Repository · Policy`),
-- the pinned actions and the title check,
-- the sandbox end-to-end run when a path the sandbox depends on changed (`Sandbox · E2E`).
+Every quality bar has a make target, and the workflows call those targets, so `make check` predicts the result. [docs/reference/checks.md](./docs/reference/checks.md) lists each bar with its target. The sandbox end-to-end run starts only when a path the sandbox depends on changed or a label asks for it.
 
 ## Pull requests
 
@@ -61,7 +50,7 @@ its own axis:
 | `e2e/setups-all` | every setup: `nodeport` and `cilium-l2`, each with 1 and 2 workers |
 
 Use `e2e/tests-full` for a change to the tests or to what they exercise, and `e2e/setups-all` for a change to a topology or
-to the Cilium setup. Set both labels for the full run, the one the merge queue does: the full suite on all four setups.
+to the Cilium setup. Set both labels for the full run, the one the merge queue does: the full suite on every setup.
 Locally, `make test/e2e` runs the full suite against the running sandbox, and `INGRESS_MODE` and `WORKER_NODES` select the setup
 (see [variables and precedence](./dev/sandbox/README.md#variables-and-precedence)). The labels stay on the pull request, so every push runs what they ask for; remove them to go back to the
 short run. The merge queue always runs both axes on the combined commit before a pull request merges, so a pull request can
@@ -100,7 +89,7 @@ For maintainers with admin access. The merge queue, the required checks and the 
 
 ## Claude Code
 
-Claude Code reads [CLAUDE.md](./CLAUDE.md) at the start of a session and the files of `.claude/rules/` only when it reads or edits a matching file. `.claude/settings.json` is the one shared setting: it denies a few destructive commands (Docker prune, deleting all kind clusters, a forced push). `make policy/repo` keeps these files short and their shape fixed; the reasoning is in [decision 0003](./docs/decisions/0003-claude-code-instructions-over-enforced-checks.md).
+Claude Code reads [CLAUDE.md](./CLAUDE.md) at the start of a session and the files of `.claude/rules/` only when it reads or edits a matching file. `.claude/settings.json` is the one shared setting: it denies a few destructive commands. `make policy/repo` keeps these files short and their shape fixed; the reasoning is in [decision 0003](./docs/decisions/0003-claude-code-instructions-over-enforced-checks.md).
 
 Keep personal files local: `CLAUDE.local.md` and `settings.local.json` in `.claude/` are git-ignored, and your own permissions and preferences belong there. A rule that a tool can check belongs in a make target and CI, not in these files.
 

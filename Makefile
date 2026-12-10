@@ -13,7 +13,7 @@ endef
 $(foreach kv,$(shell grep -E '^[A-Z][A-Z0-9_]*=' $(SETTINGS)),$(call set_default,$(kv)))
 export $(shell sed -n 's/^\([A-Z][A-Z0-9_]*\)=.*/\1/p' $(SETTINGS))
 
-# kind, Tilt, Helm and kubectl come from .tools/bin (make tools/install), never from a global install. Recipes name
+# The sandbox CLIs come from .tools/bin (make tools/install), never from a global install. Recipes name
 # them by path because make runs a plain command line through the PATH it started with; PATH serves Tilt and shell lines.
 TOOLS_BIN := $(CURDIR)/.tools/bin
 export PATH := $(TOOLS_BIN):$(PATH)
@@ -39,6 +39,6 @@ help: ## List the targets by domain
 		if (d != last) { printf "%s%s\n", (last == "" ? "" : "\n"), d; last = d } printf "  %-26s %s\n", t, h }' $(HELP_FILES)
 
 # Every check that needs no cluster, as CI runs them; "done" means this passes. The sandbox itself: make sandbox/e2e.
-check: ## Every check that needs no cluster (all but test/fuzz, image/scan and image/scan-platforms)
+check: ## Every check that needs no cluster, image build or long run
 check: policy/repo policy/secrets policy/editorconfig policy/markdown go/build go/vet go/lint test/unit test/cover \
 	go/vuln go/tidy-check static image/lint policy/renovate

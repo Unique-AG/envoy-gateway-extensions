@@ -3,7 +3,7 @@
 A sandbox Kong configuration modelled on a typical production setup (the versions are `KONG_CHART_VERSION` and
 `KONG_PLUGINS_CHART_VERSION` in `settings.env`, and the images in `base/kong/values.yaml`): two controller replicas, an autoscaled gateway behind a `LoadBalancer`
 Service with `externalTrafficPolicy: Local`, Cilium network policies, the JWT and app-repository plugins of `kong-plugins`,
-CORS, WebSocket tickets in Redis and 14 HTTPS listeners. Everything runs from public images and charts; no registry login
+CORS, WebSocket tickets in Redis and the HTTPS listeners of a production Gateway. Everything runs from public images and charts; no registry login
 is needed.
 
 The base configuration sits in `base/`. The changes kind needs live in `overlays/kind/` and are passed after it (Helm values) or
@@ -57,15 +57,9 @@ new leader syncs (see BASELINE.md, Notes), and T-38 would measure that hand-over
 | `base/kong/kong-extras-networkpolicy.yaml` | Cilium policies `kong-gateway` and `kong-controller` | none; the two additive policies in `overlays/kind/` cover what kind needs (see below). |
 | `base/routing/global-plugins.yaml` | header clean-up, app-repository auth, route blocking, route metrics, `unique-strip-upgrade` | none (`app_repository_url` points at the mock service `node-app-repository` in `apps`). |
 | `base/routing/cluster-plugins.yaml` | CORS origins, `unique-jwt-auth` with issuer, JWKS, project ID, WebSocket tickets and Redis | none; hostnames use the sandbox suffix `127.0.0.1.nip.io`, the JWKS and Redis endpoints are mock services, `zitadel_project_id` is a neutral sandbox value. |
-| `base/routing/gateway.yaml` | Gateway `sandbox-gateway`, 14 HTTPS listeners | No `cert-manager.io/cluster-issuer` annotation: ACME cannot reach kind, so the sandbox creates explicit Certificates with the same Secret names from its CA issuer. |
+| `base/routing/gateway.yaml` | Gateway `sandbox-gateway` and its HTTPS listeners | No `cert-manager.io/cluster-issuer` annotation: ACME cannot reach kind, so the sandbox creates explicit Certificates with the same Secret names from its CA issuer. |
 | `base/routing/routes.yaml` | `docs-redirect` in namespace `ops`, 301 to an external documentation site | none; it doubles as the `kong-ready` check. `dev/sandbox/platform/base/` creates `ops`. |
 | Gateway API CRDs | standard channel, `GATEWAY_API_VERSION` in `settings.env` | The CRD stage applies the upstream standard-install release file of that version by URL. |
-
-Listeners (hostname with the sandbox suffix, Secret name): `next` `web-gateway-tls`, `gateway` `services-gateway-tls`,
-`api.sandbox` `api-gateway-tls`, `api` `api-extra-gateway-tls`, `id` `zitadel-gateway-tls`, `s` `shorturl-gateway-tls`,
-`www.sandbox` `www-gateway-tls`, `sandbox` `root-gateway-tls`, `www` `www-extra-gateway-tls`, the apex `root-extra-gateway-tls`,
-`sidebar-backend` `sidebar-backend-gateway-tls`, `sidebar` `sidebar-gateway-tls`, `docs` `docs-gateway-tls`,
-`*.mcp` `wildcard-mcp-gateway-tls`.
 
 ## Known behaviour on kind
 

@@ -127,14 +127,14 @@
       groupName: "kubernetes go modules",
     },
     {
-      description: "Group the Go developer tools of dev/tools/go.mod (golangci-lint, gotestsum, govulncheck, kubeconform, kube-linter, gitleaks, editorconfig-checker)",
+      description: "Group the Go developer tools of dev/tools/go.mod",
       matchManagers: ["gomod"],
       matchFileNames: ["dev/tools/go.mod"],
       matchDepTypes: ["require", "indirect"],
       groupName: "go tools",
     },
     {
-      description: "Group the CLI tools that make tools/install installs (kind, Tilt, Helm, kubectl)",
+      description: "Group the CLI tools that make tools/install installs",
       matchFileNames: ["dev/sandbox/config/tools.env"],
       matchDepNames: ["kubernetes-sigs/kind", "tilt-dev/tilt", "helm/helm", "kubernetes/kubernetes"],
       groupName: "sandbox cli tools",

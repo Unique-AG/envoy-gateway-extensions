@@ -58,14 +58,13 @@ The node-level tests restart, kill and drain gateway and backend pods, so run
 them after the other packages and never in parallel with them (`go test ./...`
 runs packages concurrently). The full suite took 7 minutes against Kong; a
 gateway that keeps T-10's idle WebSocket open makes it about 20, because T-10
-then waits 15.5 minutes. `make test/e2e` gives each `go test` 60 minutes and
-`make sandbox/e2e E2E_DEPTH=full` the whole chain 50.
+then waits 15.5 minutes.
 
-`-short` skips the long tests T-10, T-16, T-17, T-18, T-36, T-37 and T-38.
+`-short` skips the long tests; each says so in its skip message.
 
 The unit tests of the helpers need no cluster: `go test ./internal/... ./kindconfig/`, or from the repository root
-`make test/unit GO_MODULES=test/e2e` (race detector, shuffled order, JUnit report in `.tools/reports/`) and
-`make test/cover GO_MODULES=test/e2e` (coverage of the same packages against its floor, both set in `module.mk`). The unit
+`make test/unit GO_MODULES=test/e2e` and `make test/cover GO_MODULES=test/e2e` (packages and floor set in
+`module.mk`). The unit
 tests run in parallel (`t.Parallel()`); the black-box tests stay serial, because they share one gateway, one identity
 provider and the node-level disruptions.
 

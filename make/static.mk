@@ -12,7 +12,7 @@ TRIVY_IMAGE := aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5
 ACTIONLINT_IMAGE := rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
 # renovate: datasource=pypi depName=yamllint
 YAMLLINT_VERSION := 1.38.0
-# JSON schemas of the CRDs (cert-manager, Cilium, Gateway API, Kong), pinned by commit.
+# JSON schemas of the CRDs the sandbox installs, pinned by commit.
 # renovate: datasource=git-refs depName=https://github.com/datreeio/CRDs-catalog currentValue=main
 CRDS_CATALOG_REF := b47880ea17febcd167ee477066b2dee882a5c37a
 IMAGE ?= $(MOCK_SERVICES_IMAGE):local
@@ -22,8 +22,7 @@ STATIC := .tools/static
 # One environment per version, so an environment never holds another version than its name says.
 PY := .tools/py-yamllint-$(YAMLLINT_VERSION)
 PY_TOOLS := $(PY)/installed
-# The charts under dev/sandbox: the kind config chart (platform/kind, rendered once per CNI networking file), the charts
-# of the modules (cni/*, gateways/*) and the other local charts. A new module's files are picked up without an edit.
+# The local charts under dev/sandbox; a new module's charts and files are picked up without an edit.
 HELM_CHARTS := $(patsubst %/Chart.yaml,%,$(shell find dev/sandbox -name Chart.yaml | sort))
 KIND_CHART := dev/sandbox/platform/kind
 KIND_NETWORKING_FILES := $(sort $(wildcard dev/sandbox/cni/*/kind-networking.yaml))
@@ -47,7 +46,7 @@ MANIFESTS := $(shell find dev/sandbox/cni dev/sandbox/gateways -name '*.yaml' -n
 # schema catalog publishes no CustomResourceDefinition schema for 1.37 (the cert-manager chart ships its CRDs).
 KUBECONFORM_SKIP := kind.x-k8s.io/v1alpha4/Cluster,apiextensions.k8s.io/v1/CustomResourceDefinition
 
-static: image/multiarch static/helm static/kubeconform static/kube-linter static/yaml static/workflows ## Every static check: image pins, Helm, kubeconform, kube-linter, yamllint, actionlint
+static: image/multiarch static/helm static/kubeconform static/kube-linter static/yaml static/workflows ## Every static check and the image pin check
 
 image/build: ## Build the mock-services image as IMAGE
 	docker build -t $(IMAGE) test/mock-services
@@ -76,12 +75,9 @@ static/helm: tools/install ## helm lint of the local charts
 	$(foreach f,$(KIND_NETWORKING_FILES),$(HELM) lint $(KIND_CHART) -f $(f) &&) true
 	$(foreach c,$(filter-out $(KIND_CHART),$(HELM_CHARTS)),$(HELM) lint --strict $(c) --set lbIP=$(LB_IP) --set domain=$(NIP_DOMAIN) &&) true
 
-# Renders what the Tiltfiles install: the kind config of every CNI, the charts of the modules and the other local charts
-# with the values the Tiltfiles set (both parts of the base chart in one file, the untagged mock-services image) and
-# the upstream charts (cert-manager, Cilium, Kong in both ingress modes, kong-plugins, the backend-service and web-app
-# releases) with the sandbox values. helm template fetches the remote charts but needs no cluster. Left out are what
-# Tilt computes while it runs: the pod-template checksums of Kong, the affinity of the backend releases and the image
-# tag of the Tilt build.
+# Renders what the Tiltfiles install, local and upstream charts, with the values the Tiltfiles set (both parts of the
+# base chart in one file, the untagged mock-services image). helm template fetches the remote charts but needs no
+# cluster. Left out is what Tilt computes while it runs: pod-template checksums, affinities and the image tag.
 static/render: tools/install ## Render the charts and manifests the Tiltfiles apply into .tools/static
 	@mkdir -p $(STATIC)
 	$(foreach f,$(KIND_NETWORKING_FILES),$(HELM) template sandbox-kind $(KIND_CHART) --set workers=$(WORKER_NODES) -f $(f) > $(STATIC)/kind-config-$(notdir $(patsubst %/,%,$(dir $(f)))).yaml &&) true

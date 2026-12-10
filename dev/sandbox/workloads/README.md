@@ -3,16 +3,15 @@
 The mock services and the backend releases every gateway is tested with. Every route attaches to the Gateway
 `system/sandbox-gateway`, so this stage never depends on the gateway module. `Tiltfile` builds the image `mock-services`
 from `test/mock-services/` (Tilt loads it into kind) and installs, in this order: the mock services (release of the
-local chart `mock-services/`, one entry of `roles` in its `values.yaml` per mock service), then four releases of the
-real application charts `backend-service` and `web-app` from the Unique GHCR chart registry
-(`BACKEND_SERVICE_CHART_VERSION`, `WEB_APP_CHART_VERSION`, values in `values-*.yaml`), then `apps-ready`, the resource
+local chart `mock-services/`, one entry of `roles` in its `values.yaml` per mock service), then the releases of the
+real application charts from the Unique GHCR chart registry (values in `values-*.yaml`), then `apps-ready`, the resource
 `setup(cfg, deps)` returns. The resources carry the label `apps`.
 
 | Resource | What | Where |
 | --- | --- | --- |
 | `mock-services` | `zitadel`: identity provider mock service on the Service name the JWT plugin calls, with its route on `id.<NIP_DOMAIN>`; one replica (its signing key is generated at start) | `system`, worker 1 |
 | | `node-app-repository`: app-repository mock service (API keys), 2 replicas | `apps` |
-| | `redis-replication-master`: Redis 8 for the WebSocket tickets (`role: none`, the upstream image), password from the dummy Secret | `cache`, worker 1 |
+| | `redis-replication-master`: Redis for the WebSocket tickets (`role: none`, the upstream image), password from the dummy Secret | `cache`, worker 1 |
 | `sandbox-echo` | `backend-service`: default JWT route with block list, versioned (API key), scoped and probe routes, Cilium network policy that admits only the gateway pods | `gateway.<NIP_DOMAIN>/sandbox-echo`, 2 replicas |
 | `sandbox-echo-v2` | `backend-service`: probe route and an extra route on `/public/sandbox-echo` selected by `x-api-version: 2026-03-01` | 1 replica |
 | `sandbox-stream` | `backend-service`: default JWT route with a one-hour read timeout, probe route | 2 replicas |

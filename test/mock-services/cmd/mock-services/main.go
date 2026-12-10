@@ -1,5 +1,4 @@
-// Command mock-services runs one of the sandbox roles chosen by SANDBOX_ROLE:
-// backend, idp or apprepo.
+// Command mock-services runs the sandbox role chosen by SANDBOX_ROLE.
 package main
 
 import (

@@ -1,4 +1,4 @@
-# The CLIs of the sandbox (kind, Tilt, Helm, kubectl), pinned in dev/sandbox/config/tools.env and installed into .tools/bin.
+# The CLIs of the sandbox, pinned in dev/sandbox/config/tools.env and installed into .tools/bin.
 .PHONY: tools/install tools/env
 
 TOOLS_PINS := dev/sandbox/config/tools.env

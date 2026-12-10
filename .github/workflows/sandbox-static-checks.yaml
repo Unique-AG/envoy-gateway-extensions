@@ -1,8 +1,7 @@
 name: "Sandbox · Static checks"
 
-# Charts, manifests, workflows and image pins without a cluster: every image pinned by digest is a multi-platform index
-# with linux/amd64 and linux/arm64, helm lint and template, kubeconform against the Kubernetes and CRD schemas,
-# kube-linter, yamllint, actionlint and the Renovate config, through the make targets a developer runs.
+# The static checks of the charts, manifests, workflows, image pins and Renovate config, without a cluster, through
+# the make targets a developer runs.
 
 on:
   # Also on main, so the tool and venv caches are saved for the default branch, where every pull request can read them.
@@ -75,7 +74,7 @@ jobs:
           go-version-file: dev/tools/go.mod
           cache-dependency-path: dev/tools/go.sum
 
-      - name: Install kind, Tilt, Helm and kubectl
+      - name: Install the sandbox CLIs
         uses: ./.github/actions/sandbox-tools
 
       - name: Pinned images are multi-platform (images-multiarch)

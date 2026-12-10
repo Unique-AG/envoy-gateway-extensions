@@ -1,9 +1,9 @@
 name: "Mock services"
 
 # Everything about the mock services the sandbox runs: the Go checks of the mock-services module
-# (steps in .github/actions/go-module) and its fuzz targets, then the image. Pull requests build the image for
-# linux/amd64 and linux/arm64 without pushing, lint the Dockerfile and fail on HIGH or CRITICAL findings that have a fix
-# in either platform. Push to main: the same checks, then publish one multi-platform index to GHCR with build provenance
+# (steps in .github/actions/go-module) and its fuzz targets, then the image. Pull requests build the image for every
+# platform without pushing, lint the Dockerfile and fail on HIGH or CRITICAL findings that have a fix in any
+# platform. Push to main: the same checks, then publish one multi-platform index to GHCR with build provenance
 # and an SBOM attestation on the index digest, only while the repository variable PUBLISH_MOCK_SERVICES_IMAGE is 'true'. The
 # Go binary is cross-compiled on the runner's platform, so no step runs emulated. dev/tools/** is in the paths because
 # dev/tools/go.mod pins the linters the Go checks run.

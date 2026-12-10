@@ -1,4 +1,4 @@
-# One configuration for every Go module (test/mock-services/, test/e2e/, dev/tools/); make go/lint runs it per module.
+# One configuration for every Go module; make go/lint runs it per module.
 # The golangci-lint version is pinned in dev/tools/go.mod.
 version: "2"
 

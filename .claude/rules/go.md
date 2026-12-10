@@ -9,11 +9,12 @@ paths:
 
 # Go
 
-A Go module is a directory up to three levels deep with a `go.mod` (`test/e2e`, `dev/tools`), named by its path;
-`make/go.mk` finds it, so nothing lists module names. A module either joins `go.work` (for editors only: every per-module make target runs with `GOWORK=off`) or stays
+A Go module is a directory up to three levels deep with a `go.mod`, named by its path; `make/go.mk` finds it, so
+nothing lists module names, and a `go.mod` header or package comment states the purpose, never the tools, programs or
+packages it holds. A module either joins `go.work` (for editors only: every per-module make target runs with `GOWORK=off`) or stays
 outside it like `dev/tools/`, whose pinned tools must never change the versions the workspace builds with. A new developer tool goes
 into `dev/tools/go.mod` as a `tool` line and runs through `go tool`; a new repository program goes into its own
-directory under `dev/tools/`, beside `dev/tools/repo-check/`.
+directory under `dev/tools/`.
 
 A module's `module.mk` sets `UNIT_PKGS` (default `./...`), `COVER_FLOOR` (default `COVER_FLOOR_DEFAULT` of
 `make/go.mk`) and `FUZZ_TARGETS` (default none), as in `test/mock-services/module.mk`. Exactly one workflow runs the

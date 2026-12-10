@@ -1,6 +1,5 @@
-# Gateway module (contract: ../../README.md#module-contract). Install order: kong-plugins (base/plugins) -> kong-env
-# -> kong (base/kong and overlays/kind) -> kong-config (base/routing and the kind policies) -> kong-ready. The folder
-# names carry no order.
+# Gateway module (contract: ../../README.md#module-contract). The install order is the order of the releases below;
+# the folder names carry no order.
 load('../../lib/sandbox.star', 'CHART_REGISTRY', 'capped_replicas', 'gateway_module', 'manifests', 'release', 'sources_checksum')
 
 def setup(cfg, deps):

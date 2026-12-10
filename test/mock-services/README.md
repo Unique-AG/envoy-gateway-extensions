@@ -2,8 +2,8 @@
 
 One Go binary, `mock-services`, that stands in for the backends of the gateway sandbox.
 The role is chosen by `SANDBOX_ROLE`; the image is built from `Dockerfile` with this
-directory as the build context, for linux/amd64 and linux/arm64 (the binary is cross-compiled on the build platform,
-the base images are pinned to multi-platform index digests).
+directory as the build context, for every platform the sandbox supports (the binary is cross-compiled on the build
+platform, the base images are pinned to multi-platform index digests).
 
 | Variable | Default | Meaning |
 | --- | --- | --- |

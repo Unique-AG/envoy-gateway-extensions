@@ -1,6 +1,6 @@
 name: Sandbox tools
 description: >-
-  Installs kind, Tilt, Helm and kubectl at the versions pinned in dev/sandbox/config/tools.env into .tools/bin through make
+  Installs the sandbox CLIs at the versions pinned in dev/sandbox/config/tools.env into .tools/bin through make
   tools (each checked against the checksum its project publishes); every make target finds them there. Needs Go
   (actions/setup-go).
 
@@ -16,6 +16,6 @@ runs:
         path: .tools/bin
         key: sandbox-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('dev/sandbox/config/tools.env') }}
 
-    - name: Install kind, Tilt, Helm and kubectl
+    - name: Install the sandbox CLIs
       shell: bash
       run: make tools/install

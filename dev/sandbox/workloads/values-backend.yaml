@@ -1,4 +1,4 @@
-# Shared by the three backend-service releases (sandbox-echo, sandbox-echo-v2, sandbox-stream).
+# Shared by every backend-service release of the workloads stage.
 # The image, the hostname and the affinity come from the Tiltfile.
 env:
   SANDBOX_ROLE: backend

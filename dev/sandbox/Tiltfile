@@ -1,6 +1,5 @@
 # Gateway sandbox on kind. The cluster exists before Tilt starts (make sandbox/cluster); this file composes the stages
-# in one strict chain: cni -> platform (Gateway API CRDs, namespaces, dummy Secrets, cert-manager, CA, listener
-# Certificates) -> gateway -> workloads -> e2e. Module contract and function library: README.md.
+# in one strict chain: cni -> platform -> gateway -> workloads -> e2e. Module contract and function library: README.md.
 version_settings(constraint='>=0.37.8', check_updates=False)
 
 # Tilt resolves relative paths against this file's directory, also in the functions of the files loaded below;

@@ -1,49 +1,27 @@
 # envoy-gateway-extensions
 
 Extensions for Envoy Gateway, starting with an external authorization service in Go (no service code yet). Today the
-repository holds a kind sandbox with pluggable CNI and gateway modules (`dev/sandbox/cni/`, `dev/sandbox/gateways/`), the mock services
-(`test/mock-services/`) and the e2e suite, black-box tests of the gateway's behaviour (`test/e2e/`).
+repository holds a kind sandbox with pluggable CNI and gateway modules, the mock services it runs and the e2e suite,
+black-box tests of the gateway's behaviour.
 
 ## Layout
 
-Deliverables first: `services/` and `charts/` (planned, not created yet). Then `test/e2e/` (e2e suite),
-`test/mock-services/` (mock services), `dev/sandbox/` (kind sandbox, entry point `dev/sandbox/Tiltfile`), `dev/tools/`
-(pinned Go tools and repository programs, outside `go.work`) and `docs/`. A Go module is named by its path in every
-target (`make go/lint/test/e2e`, `GO_MODULES=test/e2e`).
+Deliverables first: `services/` and `charts/` (planned, not created yet). Then `test/` (the e2e suite and the mock
+services), `dev/sandbox/` (kind sandbox, entry point `dev/sandbox/Tiltfile`), `dev/tools/` (pinned Go tools and
+repository programs, outside `go.work`) and `docs/`. A Go module is named by its path in every target
+(`make go/lint/test/e2e`, `GO_MODULES=test/e2e`).
 
 ## Commands
 
-Everything runs through make; nothing is installed globally. kind, Tilt, Helm and kubectl come from `.tools/bin`, Go
-tools from `dev/tools/go.mod` through `go tool`, the other linters from images pinned by digest. Targets are named
-`<domain>/<action>`, one file per domain in `make/`; `make help` lists them.
+Everything runs through make; nothing is installed globally. The sandbox CLIs come from `.tools/bin`, Go tools from
+`dev/tools/go.mod` through `go tool`, the other linters from images pinned by digest. Targets are named
+`<domain>/<action>`, one file per domain in `make/`; `make help` lists every target with what it does.
 
-Tools:
-
-- `make tools/install`: install the CLI versions pinned in `dev/sandbox/config/tools.env` into `.tools/bin`.
-- `make tools/env`: print the line that puts them first on `PATH` (`eval "$(make -s tools/env)"`).
-- `make sandbox/doctor`: check the required tools and show the pinned versions.
-
-Sandbox (Docker; the defaults are in `dev/sandbox/config/settings.env`, override as `make sandbox/up KEY=value`):
-
-- `make sandbox/cluster`: Docker network and kind cluster.
-- `make sandbox/up`: Tilt with its UI; `make sandbox/e2e`: the same chain without UI, fails on the first error.
-- `make test/e2e`: the full e2e suite against a running sandbox, node-level tests last.
-- `make sandbox/restore`: uncordon the workers after a killed node-level run.
-- `make sandbox/down`: delete the cluster, the Docker network and the forwarder.
-
-Checks (no cluster needed):
-
-- `make check`: every check below that needs no image build or long run (all but `make test/fuzz`, `make image/scan` and `make image/scan-platforms`).
-- `make go/lint`, `make go/lint-fix`: gofmt and golangci-lint per module (`make go/lint/test/e2e` for one).
-- `make test/unit`, `make test/cover`: unit tests with one rerun on failure, coverage against the floors.
-- `make go/vuln`, `make go/tidy-check`, `make test/fuzz`: govulncheck, go.mod hygiene, the fuzz targets of each module.
-- `make static`: image pins, Helm, kubeconform, kube-linter, yamllint, actionlint.
-- `make image/lint`, `make image/scan`: hadolint, Trivy on the built image.
-- `make static/workflows`: actionlint alone.
-- `make policy/repo`: Markdown references, Claude Code files, shell scripts, the pins page, decision records, workflow shape, workflow names and module workflows.
-- `make policy/pins`: regenerate `docs/reference/pins.md`.
-- `make policy/secrets`, `make policy/editorconfig`, `make policy/markdown`, `make policy/renovate`.
-- `make sandbox/e2e-changed BASE=origin/main`: whether a change starts the sandbox end-to-end run.
+- `make check`: every check that needs no cluster, image build or long run, as CI runs them.
+- `make sandbox/up` (Tilt UI) or `make sandbox/e2e` (same chain, no UI, fails on the first error), then
+  `make test/e2e`; `make sandbox/down` deletes everything. Defaults in `dev/sandbox/config/settings.env`, override as
+  `make sandbox/up KEY=value`.
+- `eval "$(make -s tools/env)"` puts the pinned CLIs first on your `PATH`.
 
 ## Done means
 
@@ -72,15 +50,17 @@ Checks (no cluster needed):
 
 - The pull request title is a Conventional Commit with a scope (checked); the squash merge makes it the commit on main.
 - Comments are one or two lines and give only the non-obvious why; detail belongs in the README or docs.
+- References go stale: in comments, headers, help texts, READMEs and docs, write no names, lists, counts or locations
+  of other parts of the repository (targets, workflows, jobs, modules, tools, files, rule numbers, test IDs, versions,
+  line numbers) unless the reader needs them or a check validates them; describe the purpose instead. A needed
+  reference points to one canonical source (`make help`, the file itself, one doc) as inline code or a link, so
+  `make policy/repo` checks it. go.mod headers, Makefile help texts and comment headers never enumerate the modules,
+  tools or targets they contain.
 - Area rules load on their own from `.claude/rules/` when you touch matching files.
 
 ## Docs map
 
-- [docs/README.md](docs/README.md): index of all documentation by audience and kind.
-- [docs/concepts/sandbox-architecture.md](docs/concepts/sandbox-architecture.md): how kind, Tilt, modules, ingress and the suite fit.
-- [docs/reference/checks.md](docs/reference/checks.md): quality bar, make target and workflow; [docs/reference/pins.md](docs/reference/pins.md) is generated.
-- [docs/decisions/README.md](docs/decisions/README.md): decision records and their convention.
-- [README.md](README.md): overview, quick start. [CONTRIBUTING.md](CONTRIBUTING.md): pull requests, labels, settings.
+- [docs/README.md](docs/README.md): index of all documentation and the component READMEs, by audience and kind.
+- [CONTRIBUTING.md](CONTRIBUTING.md): pull requests, labels, workflow requirements, repository settings.
 - [dev/sandbox/README.md](dev/sandbox/README.md): module contract, settings, ingress modes, CI runs.
 - [test/e2e/README.md](test/e2e/README.md): test IDs, environment, known findings, node-level tests.
-- [test/mock-services/README.md](test/mock-services/README.md): the mock services and their contract.

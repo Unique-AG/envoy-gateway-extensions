@@ -1,7 +1,7 @@
 # Settings and cfg, the one object every stage and module gets (README.md#module-contract).
 load('forwarder.star', 'forwarder')
 
-# Tilt flags for the switches: --cni, --gateway, --depth.
+# Tilt flags for the switches, by flag name.
 _SWITCHES = {'cni': 'CNI', 'gateway': 'GATEWAY', 'depth': 'E2E_DEPTH'}
 
 def read_env(path):

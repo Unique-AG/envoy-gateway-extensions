@@ -1,5 +1,4 @@
-# The test levels: unit tests of every Go module (test/unit, or test/unit/<module> for one) and the e2e tests against
-# a running sandbox (test/e2e). The module settings come from go.mk; sandbox/e2e runs the e2e tests through Tilt.
+# Unit tests of the Go modules and the e2e tests against a running sandbox. The module settings come from go.mk.
 .PHONY: test/unit test/cover test/fuzz test/e2e
 
 UNIT_FLAGS := -race -shuffle=on -count=1 -timeout=5m

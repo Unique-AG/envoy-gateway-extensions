@@ -31,15 +31,12 @@ therefore means the whole chain works, not just that manifests were applied. The
 
 ```mermaid
 flowchart LR
-    cni[CNI module] --> crds[gateway-api-crds] --> ns[sandbox-namespaces] --> cm[cert-manager]
-    cm --> certs[sandbox-certs] --> ready[certs-ready] --> gw[Gateway module]
+    cni[CNI module] --> platform[Platform: CRDs, namespaces, certificates] --> gw[Gateway module]
     gw --> workloads --> e2e
 ```
 
-`dev/sandbox/Tiltfile` reads `dev/sandbox/config/settings.env`, runs the cluster guards (`lib/guards.star`) and composes
-the stages in this order: the CNI module
-(`cni/`), the platform (`platform/`: the Gateway API CRDs, namespaces, dummy Secrets and
-certificates), the gateway module (`gateways/`), the workloads (`workloads/`) and the e2e stage. Both make and the
+`dev/sandbox/Tiltfile` reads `dev/sandbox/config/settings.env`, runs the cluster guards and composes the stages in
+this order: the CNI module, the platform every gateway needs, the gateway module, the workloads and the e2e stage. Both make and the
 `Tiltfile` take their settings from the same file, so `make test/e2e` computes the same e2e environment as the Tilt e2e
 stage.
 
@@ -82,7 +79,7 @@ T-ID; the packages and the environment are listed in [test/e2e/README.md](../../
 
 Two kinds of test run against the sandbox:
 
-- The black-box tests (JWT, tickets, API keys, streaming, limits, CORS, probes, metrics, network policy).
+- The black-box tests, one package per area of gateway behaviour.
 - The node-level tests (`nodelevel`), which restart, kill and drain pods and run last and on their own. The ones that
   disrupt the cluster refuse any cluster that is not the kind sandbox.
 
@@ -95,10 +92,8 @@ rules are in [Known findings](../../test/e2e/README.md#known-findings).
 
 ## Mock services
 
-`test/mock-services/` builds one binary, `mock-services`, with three roles that stand in for what the gateway talks to:
-`backend` (an echo service with the endpoints the tests need), `idp` (an identity provider that signs tokens and
-publishes its keys) and `apprepo` (the API key store). The real application charts `backend-service` and `web-app` are
-installed next to them. Every route attaches to the Gateway `system/sandbox-gateway`, so the apps never depend on the
+`test/mock-services/` builds one binary whose roles stand in for the services the gateway talks to; real application
+charts are installed next to them. Every route attaches to the Gateway `system/sandbox-gateway`, so the apps never depend on the
 gateway module. See [test/mock-services/README.md](../../test/mock-services/README.md) for the roles and endpoints.
 
 ## What an Envoy Gateway module provides
@@ -112,11 +107,11 @@ A gateway module has the same obligations whatever it installs. The Kong module 
 | Ready means | Gateway `sandbox-gateway` in `system` is Programmed and answers HTTPS on the host port of the mode | the same, checked by a curl resource with retries |
 | Gateway API CRDs | uses the ones `dev/sandbox/lib/platform.star` installs | the same, never its own |
 | Gateway class and data plane | `GatewayClass` `kong`; Kong's chart creates the proxy Service | its own `GatewayClass` and the Envoy Gateway chart; the Service shape per mode is set through the controller's proxy configuration, because the controller creates the Service |
-| Service per mode | `nodeport`: NodePort 30443, policy `Cluster`; `cilium-l2`: `LoadBalancer` on `cfg.lb_ip`, policy `Local` | the same result |
+| Service per mode | as the [module contract](../../dev/sandbox/README.md#module-contract) defines it per ingress mode | the same result |
 | Replicas | `gateway_replicas` pods, one per worker | the same |
 | Listener Secrets | issued in `system` by the `listeners` of `dev/sandbox/platform/base/values.yaml` | the same; another Secret name means another entry there |
 | Behaviour under test | implemented by the `kong-plugins` chart against the mock services | implemented with Envoy Gateway's resources and this repository's external authorization service |
-| `e2e.env` | `E2E_KNOWN_FINDINGS`, `E2E_CAPABILITIES`, `GATEWAY_WORKLOAD`, `GATEWAY_POD_SELECTOR`, `GATEWAY_METRICS_PATH` | the same keys, with its own gaps listed and explained |
+| `e2e.env` | the keys of the module contract, with Kong's gaps listed and explained | the same keys, with its own gaps listed and explained |
 | `README.md` | module resources, deviations from a production setup, known gaps | the same |
 
 Which behaviour belongs to the external authorization service and which to Envoy Gateway's own features is not settled
