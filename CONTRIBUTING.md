@@ -19,7 +19,7 @@ Change the documentation in the same pull request as the behaviour it describes.
 `make sandbox/doctor` names a missing host tool and installs the pinned sandbox CLIs into `.tools/bin`. A change to the sandbox, a module, the mock services or the suite needs a run of the sandbox:
 
 - `make sandbox/cluster` creates the cluster, `make sandbox/e2e` installs everything and runs the short suite, `make test/e2e` runs the full suite against the running sandbox, and `make sandbox/down` deletes everything.
-- `make sandbox/up` opens the Tilt UI instead of running the chain once.
+- `make sandbox/up` opens the Tilt UI instead of running the chain once; it never runs the e2e tests.
 - The module contract, the settings and the ingress modes are in [dev/sandbox/README.md](./dev/sandbox/README.md); how the parts fit together is in the [sandbox architecture](./docs/concepts/sandbox-architecture.md).
 
 ### What CI checks

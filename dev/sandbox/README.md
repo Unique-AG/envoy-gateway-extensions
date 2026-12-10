@@ -38,7 +38,7 @@ on your own `PATH`. macOS and Linux on amd64 and arm64 only.
 | --- | --- |
 | `make sandbox/doctor` | checks the tools, installs the pinned ones and prints their versions (and checks the forwarder ports in `cilium-l2` mode) |
 | `make sandbox/cluster` | Docker network, kind cluster (a no-op when it exists), kube config in `.tools/` (restored when deleted) |
-| `make sandbox/up` | `sandbox/cluster`, then `tilt up` on `SANDBOX_TILT_PORT` |
+| `make sandbox/up` | `sandbox/cluster`, then `tilt up` on `SANDBOX_TILT_PORT`, always without the e2e stage (`make test/e2e` runs the tests) |
 | `make sandbox/e2e` | `sandbox/cluster`, then `tilt ci` with `CI_TIMEOUT`; exits non-zero on the first failed resource |
 | `make test/e2e` | the suite as plain `go test` against the running sandbox, the node-level package last and on its own (what Tilt's `e2e` resource runs); `GO_TEST_FLAGS=-short` for the short run |
 | `make sandbox/restore` | after a killed node-level run: uncordons every worker and waits until every Deployment is Available |
@@ -65,7 +65,7 @@ The defaults are in `config/settings.env`.
 | Knob | Takes effect |
 | --- | --- |
 | `CNI`, `GATEWAY` | the module folders `cni/$CNI` and `gateways/$GATEWAY`; `CNI` at `make sandbox/cluster` only |
-| `E2E_DEPTH` | `short` skips the long tests (those that skip under `-short`), `full` adds them, among them the disruptive node-level tests, `off` stops after the workloads |
+| `E2E_DEPTH` | `short` skips the long tests (those that skip under `-short`), `full` adds them, among them the disruptive node-level tests, `off` stops after the workloads; applies to `make sandbox/e2e` only, `make sandbox/up` never runs the tests (`tilt args -- --depth=short` on the running session adds them) |
 | `WORKER_NODES` | 1 to 4, at `make sandbox/cluster` only |
 | `GATEWAY_REPLICAS` | capped at `WORKER_NODES`, on the next `make sandbox/up` |
 | `INGRESS_MODE` | on the next `make sandbox/up`, see [Ingress modes](#ingress-modes) |

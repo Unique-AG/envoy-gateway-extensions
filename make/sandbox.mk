@@ -13,8 +13,12 @@ KIND_VALUES := --set clusterName=$(SANDBOX_CLUSTER) --set cni=$(CNI) --set worke
 	--set metricsHostPort=$(SANDBOX_METRICS_HOST_PORT) --set nodePort=$(SANDBOX_NODE_PORT) --set metricsNodePort=$(SANDBOX_METRICS_NODE_PORT)
 # Tilt resolves every path of the Tiltfiles against the directory of this file.
 TILTFILE := dev/sandbox/Tiltfile
-TILT_FLAGS := -- --cni=$(CNI) --gateway=$(GATEWAY) --depth=$(E2E_DEPTH)
-TILT_ARGS := --file $(TILTFILE) --port $(SANDBOX_TILT_PORT) --context $(CONTEXT) $(TILT_FLAGS)
+TILT_BASE := --file $(TILTFILE) --port $(SANDBOX_TILT_PORT) --context $(CONTEXT)
+TILT_MODULES := --cni=$(CNI) --gateway=$(GATEWAY)
+TILT_FLAGS := -- $(TILT_MODULES) --depth=$(E2E_DEPTH)
+TILT_ARGS := $(TILT_BASE) $(TILT_FLAGS)
+# sandbox/up never registers the e2e stage, whatever E2E_DEPTH says.
+TILT_UP_ARGS := $(TILT_BASE) -- $(TILT_MODULES) --depth=off
 
 # cilium-l2 with FORWARDER=off (Linux): the e2e tests dial LB_IP:443 on the sandbox network, no forwarder runs.
 L2_DIRECT := $(and $(filter cilium-l2,$(INGRESS_MODE)),$(filter off,$(FORWARDER)))
@@ -54,8 +58,8 @@ sandbox/cluster: tools/install sandbox/modules sandbox/network ## Create the Doc
 	$(KIND) get clusters | grep -qx $(SANDBOX_CLUSTER) || { $(HELM) template sandbox-kind dev/sandbox/platform/kind $(KIND_VALUES) $(addprefix -f ,$(KIND_NETWORKING)) > .tools/kind-config.yaml && $(KIND) create cluster --name $(SANDBOX_CLUSTER) --image $(KIND_NODE_IMAGE) --config .tools/kind-config.yaml --kubeconfig $(KUBECONFIG); }
 	$(KIND) export kubeconfig --name $(SANDBOX_CLUSTER) --kubeconfig $(KUBECONFIG)
 
-sandbox/up: sandbox/cluster ## Create the cluster and run Tilt with its UI
-	$(TILT) up $(TILT_ARGS)
+sandbox/up: sandbox/cluster ## Create the cluster and run Tilt with its UI, without the e2e tests (make test/e2e runs them)
+	$(TILT) up $(TILT_UP_ARGS)
 
 # Everything is printed (about 1000 lines): --log-source build is shorter (about 300) but drops the error
 # text of a failing local resource, and --log-level warn drops the output of a failing release.
