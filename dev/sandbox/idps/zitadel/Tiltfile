@@ -1,0 +1,52 @@
+# IdP module: the official Zitadel with its login UI (contract: ../../README.md#module-contract). Both ingress modes
+# work: Zitadel is a plain Service behind the sandbox Gateway, and its issuer follows the browser port of the mode.
+load('../../lib/modules.star', 'idp_module')
+load('../../lib/resources.star', 'release')
+
+# The release name of the Zitadel chart, which names its Service: values.yaml publishes that Service as the endpoint.
+ZITADEL_RELEASE = 'zitadel'
+
+def setup(cfg, deps):
+    idp = cfg.sandbox['idp']
+    if idp['name'] != ZITADEL_RELEASE:
+        fail('values.yaml: the roles entry with endpoint idp must name the Service %s (ZITADEL_RELEASE)' % ZITADEL_RELEASE)
+    module = decode_yaml(read_file(cfg.module_dir + '/values.yaml'))
+    names = module['names']
+    namespace = idp['namespace']
+    host = cfg.hosts.idp
+    # host[:port] of the issuer: Zitadel builds its issuer and the login UI its redirects from this header, and both
+    # would leave the port out otherwise, because the gateway forwards the host without it (README.md).
+    public_host = idp['issuer'].split('://', 1)[1]
+    port = int(public_host.split(':')[1]) if ':' in public_host else 443
+    gateway = cfg.sandbox['gateway']
+    parents = [{'name': gateway['name'], 'namespace': gateway['namespace']}]
+    public_host_filter = [{'type': 'RequestHeaderModifier', 'requestHeaderModifier': {
+        'set': [{'name': 'X-Zitadel-Public-Host', 'value': public_host}]}}]
+    routes = {
+        'gateway.httpRoute.hostnames': [host], 'gateway.httpRoute.parentRefs': parents,
+        'gateway.httpRoute.filters': public_host_filter,
+        'login.gateway.httpRoute.hostnames': [host], 'login.gateway.httpRoute.parentRefs': parents,
+        'login.gateway.httpRoute.filters': public_host_filter,
+    }
+    zitadel_set = ['--set-json=%s=%s' % (k, encode_json(v)) for k, v in routes.items()]
+    zitadel_set_string = {
+        'zitadel.configmapConfig.ExternalDomain': host,
+        'zitadel.masterkeySecretName': names['masterkey'],
+        'zitadel.configSecretName': names['config'],
+        'zitadel.configmapConfig.FirstInstance.Org.Machine.Machine.Username': names['adminUser'],
+        'login.sessionCookieSecretName': names['loginSession'],
+    }
+
+    return idp_module(cfg, ['nodeport', 'cilium-l2'], [
+        # Postgres and the credentials before Zitadel, which reads them at its first start.
+        release('zitadel-database', 'chart', namespace, values=['values.yaml'], set={'parts': '{database}'}),
+        release(ZITADEL_RELEASE, 'zitadel/zitadel', namespace, repo=cfg.pin('ZITADEL_CHART_REPO'),
+                version=cfg.pin('ZITADEL_CHART_VERSION'), values=['values-zitadel.yaml'],
+                set={'zitadel.configmapConfig.ExternalPort': port}, set_string=zitadel_set_string, extra=zitadel_set),
+        # The setup run is a Helm hook Helm waits for; the release creates no pods to wait for.
+        release('zitadel-setup', 'chart', namespace, values=['values.yaml'], set={'parts': '{setup}'},
+                image=cfg.pin('MOCK_SERVICES_IMAGE'), wait='none'),
+    # The setup run proved the issuer and a token through the gateway inside the cluster; this proves discovery and
+    # the key set on the host path.
+    ], ['https://%s:%d/.well-known/openid-configuration' % (host, cfg.host_port),
+        'https://%s:%d/oauth/v2/keys' % (host, cfg.host_port)], deps)

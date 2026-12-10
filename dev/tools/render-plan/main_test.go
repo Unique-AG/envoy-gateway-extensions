@@ -129,16 +129,20 @@ func TestFileName(t *testing.T) {
 	t.Parallel()
 	local := release{Name: "base", Local: true}
 	remote := release{Name: "kong"}
-	one := []variant{{local, combo{"cilium", "kong", "nodeport"}}}
+	one := []variant{{local, combo{"cilium", "kong", "mock", "nodeport"}}}
 	if got := fileName(one[0], one); got != "local-base.yaml" {
 		t.Fatalf("got %q", got)
 	}
-	byMode := []variant{{remote, combo{"cilium", "kong", "nodeport"}}, {remote, combo{"cilium", "kong", "cilium-l2"}}}
+	byMode := []variant{{remote, combo{"cilium", "kong", "mock", "nodeport"}}, {remote, combo{"cilium", "kong", "mock", "cilium-l2"}}}
 	if got := fileName(byMode[1], byMode); got != "upstream-kong-cilium-l2.yaml" {
 		t.Fatalf("got %q", got)
 	}
-	byGateway := []variant{{remote, combo{"cilium", "kong", "nodeport"}}, {remote, combo{"cilium", "other", "cilium-l2"}}}
+	byGateway := []variant{{remote, combo{"cilium", "kong", "mock", "nodeport"}}, {remote, combo{"cilium", "other", "mock", "cilium-l2"}}}
 	if got := fileName(byGateway[1], byGateway); got != "upstream-kong-other-cilium-l2.yaml" {
+		t.Fatalf("got %q", got)
+	}
+	byIdP := []variant{{local, combo{"cilium", "kong", "mock", "nodeport"}}, {local, combo{"cilium", "kong", "zitadel", "nodeport"}}}
+	if got := fileName(byIdP[1], byIdP); got != "local-base-zitadel.yaml" {
 		t.Fatalf("got %q", got)
 	}
 }
@@ -148,7 +152,7 @@ func TestVariants(t *testing.T) {
 	a := release{Name: "a", Args: []string{"1"}}
 	b1 := release{Name: "b", Args: []string{"nodeport"}}
 	b2 := release{Name: "b", Args: []string{"cilium-l2"}}
-	c1, c2 := combo{"c", "g", "nodeport"}, combo{"c", "g", "cilium-l2"}
+	c1, c2 := combo{"c", "g", "i", "nodeport"}, combo{"c", "g", "i", "cilium-l2"}
 	got := variants(map[combo][]release{c1: {a, b1}, c2: {a, b2}}, []combo{c1, c2})
 	if len(got["a"]) != 1 || len(got["b"]) != 2 {
 		t.Fatalf("got %d variants of a and %d of b, want 1 and 2", len(got["a"]), len(got["b"]))
@@ -166,7 +170,7 @@ func fakeConfig(t *testing.T) config {
 	}
 	return config{
 		tilt: exe, helm: exe, tiltfile: "Tiltfile", out: filepath.Join(t.TempDir(), "out"),
-		cnis: []string{"c"}, gateways: []string{"g"}, modes: []string{"nodeport", "cilium-l2"}, apiVersions: []string{"x/v1"},
+		cnis: []string{"c"}, gateways: []string{"g"}, idps: []string{"i"}, modes: []string{"nodeport", "cilium-l2"}, apiVersions: []string{"x/v1"},
 	}
 }
 

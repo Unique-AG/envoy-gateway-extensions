@@ -10,8 +10,8 @@ Read it before you change a Tiltfile or a module; link to it instead of restatin
 
 Judgment rules:
 
-- A new CNI or gateway is a new folder under `dev/sandbox/cni/` or `dev/sandbox/gateways/` with the
-  contract files. `dev/sandbox/Tiltfile` and the Makefile do not change for a module.
+- A new CNI, gateway or identity provider is a new folder under `dev/sandbox/cni/`, `dev/sandbox/gateways/` or
+  `dev/sandbox/idps/` with the contract files. `dev/sandbox/Tiltfile` and the Makefile do not change for a module.
 - A module supports both ingress modes (`nodeport` and `cilium-l2`) or fails clearly in `setup` for the one it lacks.
 - Every switch, chart version, tool pin, and port or name the whole sandbox shares goes into
   `dev/sandbox/config/settings.env` (one `KEY=VALUE` per line, no quotes); no module hard-codes one of them. An image is pinned
@@ -20,7 +20,8 @@ Judgment rules:
   a failed release fails the chain.
 - Each stage gates the next on a readiness check that proves the behaviour (Programmed and answering HTTPS), not on
   pods merely running.
-- Dummy credentials go into `dummySecrets` of `dev/sandbox/platform/base/values.yaml`, and the value says it is not real.
+- Dummy credentials go into `dummySecrets` of `dev/sandbox/platform/base/values.yaml`, or, when only one module uses
+  them, into that module's `values.yaml`; either way the value says it is not real.
 - Cluster-shape keys take effect only at `make sandbox/cluster`; say so when you change one (`make sandbox/down` first).
 - Isolation: the kube config and Helm repositories stay under `.tools/`; never write the global ones.
 - A README or header states purpose, contract and measured facts; it does not copy resource names, ports, versions or

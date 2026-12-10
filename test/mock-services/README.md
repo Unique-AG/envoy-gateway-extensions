@@ -1,16 +1,17 @@
 # mock-services
 
 One Go binary, `mock-services`, that stands in for the backends, the identity provider and the app repository
-in gateway tests; the dev sandbox deploys it. The role is chosen by `MOCK_ROLE`; the image is built from
-`Dockerfile` with this directory as the build context, as a multi-platform image (the binary is cross-compiled
-on the build platform, the base images are pinned to multi-platform index digests).
+in gateway tests, and provisions a real identity provider for the sandbox; the dev sandbox deploys it. The role is
+chosen by `MOCK_ROLE`; the image is built from `Dockerfile` with this directory as the build context, as a
+multi-platform image (the binary is cross-compiled on the build platform, the base images are pinned to multi-platform
+index digests).
 
 Every setting that depends on the deployment comes from a `MOCK_` variable; the binary checks them at start and
 exits with a message naming the variable that is missing or malformed. The sandbox chart sets them.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `MOCK_ROLE` | none, required | `backend`, `idp` or `apprepo` |
+| `MOCK_ROLE` | none, required | `backend`, `idp`, `apprepo` or `idp-setup` |
 | `MOCK_PORT` | 8080 (backend, idp), 8088 (apprepo) | listen port |
 | `MOCK_INSTANCE` | hostname | name reported by the backend in its answers (use the pod name) |
 | `MOCK_UPLOAD_LIMIT` | 536870912 | largest `PUT /upload` body in bytes (backend) |
@@ -18,8 +19,9 @@ exits with a message naming the variable that is missing or malformed. The sandb
 | `MOCK_ROUTE_PREFIXES` | none | comma-separated path prefixes the gateway routes keep, such as `/public,/scoped`; the backend answers under each as under `/` |
 | `MOCK_IDP_ISSUER` | none, required (idp) | `iss` claim and discovery base, an `http(s)` URL without trailing slash; the `unknown-issuer` token uses the same URL with the first host label replaced by `unknown-issuer` |
 | `MOCK_IDP_PROJECT_ID` | none, required (idp) | project of the roles claim and the `aud` claim |
+| `MOCK_SETUP_CONFIG` | none, required (idp-setup) | path of the JSON file that says what to provision and where to publish it ([idp-setup](#idp-setup)) |
 
-Every role also answers `GET /healthz`. After SIGTERM the server keeps answering for 3 s before it closes its listener, so a gateway that has not yet dropped the pod from its targets does not hit a refused connection when a drain or a deploy stops it; it then exits only after the requests in flight finished (at most 5 s more).
+Every serving role also answers `GET /healthz`. After SIGTERM the server keeps answering for 3 s before it closes its listener, so a gateway that has not yet dropped the pod from its targets does not hit a refused connection when a drain or a deploy stops it; it then exits only after the requests in flight finished (at most 5 s more).
 
 ## backend
 
@@ -73,3 +75,17 @@ the fixture has them (left out when it has none), or 401. The keys are the commi
 | `sandbox-unusable-roles-key` | `sandbox-company` | 200, `roles` an object instead of a list |
 
 Any other key gives 401; a missing parameter gives 400.
+
+## idp-setup
+
+A one-shot run, not a server: it provisions the identities of the sandbox in a real Zitadel instance and exits 0 when
+they match the config, non-zero otherwise. The fields of the config file are documented on `Config` in
+`internal/idpsetup/config.go`; the Zitadel module renders the file from its values
+([module README](../../dev/sandbox/idps/zitadel/README.md)).
+
+Every object has a fixed ID or name, so the run finds or creates each one and corrects what drifted (role grants,
+redirect URIs); a second run against the same instance writes nothing. It authenticates with the token of the
+instance's first machine user, read from a file. It then publishes, through the Kubernetes API of its own namespace, a
+ConfigMap with the issuer, project ID, client ID and scope, and a Secret with the client credentials of the machine
+users (a secret is created only once and kept afterwards). Last, it checks through the sandbox Gateway that discovery
+names the configured issuer and that a client-credentials token carries it. A SIGTERM ends the run early with an error.

@@ -1,0 +1,5 @@
+apiVersion: v2
+name: sandbox-zitadel
+description: Database, credentials and the setup run of the Zitadel identity provider module of the gateway sandbox
+type: application
+version: 0.1.0

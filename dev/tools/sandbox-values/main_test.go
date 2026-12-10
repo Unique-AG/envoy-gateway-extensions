@@ -168,7 +168,7 @@ func TestRepositoryFiles(t *testing.T) {
 	t.Parallel()
 	out, err := run("system/main-gateway", "cert-manager/sandbox-ca", testEnv(nil),
 		[]string{"../../sandbox/workloads/mock-services/values.yaml"}, "../../sandbox/idps/mock/values.yaml",
-		"../../sandbox/gateways/kong/chart/values.yaml", 8443)
+		"../../sandbox/gateways/kong/chart/values.yaml", 8443, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,6 +178,20 @@ func TestRepositoryFiles(t *testing.T) {
 	}
 	if v.Hosts.IdP == "" || v.IdP.ProjectID == "" || v.IdP.Issuer == "" || len(v.Listeners) == 0 {
 		t.Fatalf("incomplete object: %s", out)
+	}
+}
+
+// An identity provider with browser sign-in has the browser port in its issuer; -issuer prints that alone.
+func TestRepositoryFilesBrowserSignIn(t *testing.T) {
+	t.Parallel()
+	out, err := run("system/main-gateway", "cert-manager/sandbox-ca", testEnv(nil),
+		[]string{"../../sandbox/workloads/mock-services/values.yaml"}, "../../sandbox/idps/zitadel/values.yaml",
+		"../../sandbox/gateways/kong/chart/values.yaml", 8443, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(out, "https://") || !strings.HasSuffix(out, ":8443") {
+		t.Fatalf("issuer %q, want an https URL with the browser port", out)
 	}
 }
 
@@ -191,7 +205,7 @@ func TestRunMissingFile(t *testing.T) {
 		{nil, "nope.yaml", "nope.yaml", "read idp"},
 		{nil, "../../sandbox/idps/mock/values.yaml", "nope.yaml", "read listeners"},
 	} {
-		if _, err := run("system/g", "cert-manager/ca", testEnv(nil), tt.roles, tt.idp, tt.listeners, 8443); err == nil || !strings.Contains(err.Error(), tt.err) {
+		if _, err := run("system/g", "cert-manager/ca", testEnv(nil), tt.roles, tt.idp, tt.listeners, 8443, false); err == nil || !strings.Contains(err.Error(), tt.err) {
 			t.Fatalf("run = %v, want a %s error", err, tt.err)
 		}
 	}

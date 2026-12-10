@@ -16,6 +16,7 @@ import (
 	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/apprepo"
 	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/backend"
 	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/idp"
+	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/idpsetup"
 )
 
 // connHooks is a handler that follows its connections (the backend's idle expiry).
@@ -35,6 +36,9 @@ func main() {
 
 func run() error {
 	role := os.Getenv("MOCK_ROLE")
+	if role == "idp-setup" {
+		return runSetup(os.Getenv)
+	}
 	handler, port, err := newHandler(role, os.Getenv)
 	if err != nil {
 		return err
@@ -60,6 +64,20 @@ func run() error {
 	//nolint:gosec // G706: %q quotes the environment values, so they cannot forge log lines.
 	log.Printf("role %q listening on %q", role, srv.Addr)
 	return serve(ctx, srv, ln, shutdownDelay)
+}
+
+// runSetup is the one-shot role: it provisions the identity provider named by the config file and exits.
+func runSetup(getenv env) error {
+	path, err := required(getenv, "MOCK_SETUP_CONFIG")
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	if err := idpsetup.Run(ctx, path); err != nil {
+		return fmt.Errorf("idp-setup: %w", err)
+	}
+	return nil
 }
 
 // serve answers on ln until ctx ends, keeps answering for delay (a gateway learns of a stopped pod a second or two
@@ -109,7 +127,7 @@ func newHandler(role string, getenv env) (http.Handler, string, error) {
 		}
 		handler, defaultPort = srv, "8088"
 	default:
-		return nil, "", fmt.Errorf("MOCK_ROLE must be backend, idp or apprepo, got %q", role)
+		return nil, "", fmt.Errorf("MOCK_ROLE must be backend, idp, apprepo or idp-setup, got %q", role)
 	}
 	port, err := listenPort(getenv, defaultPort)
 	if err != nil {

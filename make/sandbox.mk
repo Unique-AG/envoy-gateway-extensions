@@ -47,8 +47,10 @@ sandbox/lb-ip: ## Check that LB_IP lies inside DOCKER_SUBNET (cilium-l2 mode)
 SANDBOX_ROLES := dev/sandbox/workloads/mock-services/values.yaml
 SANDBOX_IDP := dev/sandbox/idps/$(IDP)/values.yaml
 SANDBOX_LISTENERS := dev/sandbox/gateways/$(GATEWAY)/chart/values.yaml
+# A recipe line, which sees the host labels and the domain make exports; test.mk asks it for the issuer alone (-issuer).
+SANDBOX_VALUES = cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./sandbox-values -gateway-ref $(GATEWAY_REF) -ca-secret $(SANDBOX_CA_SECRET) -roles $(CURDIR)/$(SANDBOX_ROLES) -idp $(CURDIR)/$(SANDBOX_IDP) -listeners $(CURDIR)/$(SANDBOX_LISTENERS) -browser-port $(BROWSER_PORT)
 sandbox/values: ## Print the sandbox object of the local charts as JSON
-	@cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./sandbox-values -gateway-ref $(GATEWAY_REF) -ca-secret $(SANDBOX_CA_SECRET) -roles $(CURDIR)/$(SANDBOX_ROLES) -idp $(CURDIR)/$(SANDBOX_IDP) -listeners $(CURDIR)/$(SANDBOX_LISTENERS) -browser-port $(BROWSER_PORT)
+	@$(SANDBOX_VALUES)
 
 sandbox/values-files: ## Print the files the sandbox object is derived from
 	@echo $(SANDBOX_ROLES) $(SANDBOX_IDP) $(SANDBOX_LISTENERS)

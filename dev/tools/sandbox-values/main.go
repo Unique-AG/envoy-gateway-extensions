@@ -7,7 +7,8 @@
 // The four test host labels and the domain come from the environment (SANDBOX_HOST_*, SANDBOX_DOMAIN), where make
 // exports every setting; the port browsers dial is derived once by make and passed as -browser-port.
 // Usage: go run ./sandbox-values -gateway-ref <namespace/name> -ca-secret <namespace/name> -roles <values file>
-// [-roles <values file>] -idp <values file> -listeners <values file> -browser-port <port>
+// [-roles <values file>] -idp <values file> -listeners <values file> -browser-port <port> [-issuer]
+// -issuer prints only the identity provider's issuer, for the e2e environment.
 package main
 
 import (
@@ -293,7 +294,7 @@ func readFile(what, path string) ([]byte, error) {
 	return b, nil
 }
 
-func run(gatewayRef, caRef string, getenv func(string) string, rolesPaths []string, idpPath, listenersPath string, browserPort int) (string, error) {
+func run(gatewayRef, caRef string, getenv func(string) string, rolesPaths []string, idpPath, listenersPath string, browserPort int, issuerOnly bool) (string, error) {
 	var in files
 	var err error
 	for _, p := range rolesPaths {
@@ -312,6 +313,9 @@ func run(gatewayRef, caRef string, getenv func(string) string, rolesPaths []stri
 	v, err := build(gatewayRef, caRef, getenv, in, browserPort)
 	if err != nil {
 		return "", err
+	}
+	if issuerOnly {
+		return v.IdP.Issuer, nil
 	}
 	out, err := json.Marshal(v)
 	if err != nil {
@@ -334,8 +338,9 @@ func main() {
 	idpPath := flag.String("idp", "", "values file of the selected identity provider module")
 	listenersPath := flag.String("listeners", "", "chart values file of the gateway module")
 	browserPort := flag.Int("browser-port", 0, "the port browsers dial the sandbox on")
+	issuerOnly := flag.Bool("issuer", false, "print only the identity provider's issuer")
 	flag.Parse()
-	out, err := run(*gatewayRef, *caRef, os.Getenv, rolesPaths, *idpPath, *listenersPath, *browserPort)
+	out, err := run(*gatewayRef, *caRef, os.Getenv, rolesPaths, *idpPath, *listenersPath, *browserPort, *issuerOnly)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sandbox-values:", err)
 		os.Exit(1)

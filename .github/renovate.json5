@@ -65,7 +65,7 @@
       datasourceTemplate: "docker",
     },
     {
-      description: "Images of Helm values pinned as repository, then tag@digest (the Kong images of the Kong gateway module)",
+      description: "Images of Helm values pinned as repository, then tag@digest (the images of the modules' Helm values)",
       customType: "regex",
       managerFilePatterns: ["/^dev/sandbox/.+\\.ya?ml$/"],
       matchStrings: [
@@ -143,6 +143,11 @@
       description: "Group the image and static check tools pinned in make/*.mk",
       matchFileNames: ["Makefile", "make/*.mk"],
       groupName: "static check tools",
+    },
+    {
+      description: "Group the Zitadel chart with its server and login images: the chart expects the images of its own release",
+      matchDepNames: ["zitadel", "ghcr.io/zitadel/zitadel", "ghcr.io/zitadel/zitadel-login"],
+      groupName: "zitadel",
     },
     {
       description: "The Gateway API CRD bundle is applied only when its checksum matches",

@@ -1,10 +1,10 @@
 // Command render-plan renders every Helm release the sandbox Tiltfile installs, with the values Tilt passes, into one
 // YAML file per release. It evaluates the Tiltfile offline (tilt alpha tiltfile-result in render-plan mode, where
-// release() writes its releases to a plan file) for every combination of CNI module, gateway module and ingress mode,
+// release() writes its releases to a plan file) for every combination of CNI module, gateway module, identity provider module and ingress mode,
 // so the static checks cover what the sandbox installs and no second list of releases exists. The plan is checked
 // against the releases Tilt itself reports: a release that Tilt installs and the plan lacks fails the run.
 // Usage: go run ./render-plan -tilt <tilt> -helm <helm> -tiltfile <Tiltfile> -out <dir> -cni <a,b> -gateway <a,b>
-// -modes <a,b> [-api-versions <a,b>]; the paths are absolute or relative to the working directory.
+// -idp <a,b> -modes <a,b> [-api-versions <a,b>]; the paths are absolute or relative to the working directory.
 package main
 
 import (
@@ -34,7 +34,7 @@ type release struct {
 
 // combo is one evaluation of the Tiltfile.
 type combo struct {
-	cni, gateway, mode string
+	cni, gateway, idp, mode string
 }
 
 // variant is one distinct release content, and the first combination that produced it.
@@ -44,9 +44,9 @@ type variant struct {
 }
 
 type config struct {
-	tilt, helm, tiltfile, out string
-	cnis, gateways, modes     []string
-	apiVersions               []string
+	tilt, helm, tiltfile, out   string
+	cnis, gateways, idps, modes []string
+	apiVersions                 []string
 }
 
 // tiltResult is the part of the output of tilt alpha tiltfile-result that names the Helm releases: the helm_resource
@@ -134,10 +134,10 @@ func helmArgs(r release, apiVersions []string) []string {
 
 // planFor evaluates the Tiltfile for one combination and returns its plan, checked against Tilt's own releases.
 func planFor(ctx context.Context, cfg config, c combo, dir string) ([]release, error) {
-	planFile := filepath.Join(dir, fmt.Sprintf("%s-%s-%s.json", c.cni, c.gateway, c.mode))
+	planFile := filepath.Join(dir, fmt.Sprintf("%s-%s-%s-%s.json", c.cni, c.gateway, c.idp, c.mode))
 	//nolint:gosec // G204: the tool paths and flags are the arguments of this program, no shell runs.
 	cmd := exec.CommandContext(ctx, cfg.tilt, "alpha", "tiltfile-result", "--file", cfg.tiltfile, "--",
-		"--cni="+c.cni, "--gateway="+c.gateway, "--depth=off", "--render-plan="+planFile)
+		"--cni="+c.cni, "--gateway="+c.gateway, "--idp="+c.idp, "--depth=off", "--render-plan="+planFile)
 	cmd.Env = append(os.Environ(), "INGRESS_MODE="+c.mode)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -164,7 +164,7 @@ func planFor(ctx context.Context, cfg config, c combo, dir string) ([]release, e
 }
 
 func (c combo) String() string {
-	return fmt.Sprintf("cni %s, gateway %s, mode %s", c.cni, c.gateway, c.mode)
+	return fmt.Sprintf("cni %s, gateway %s, idp %s, mode %s", c.cni, c.gateway, c.idp, c.mode)
 }
 
 // variants groups the releases of every combination by name; a release that is the same in two combinations is one
@@ -208,6 +208,9 @@ func fileName(v variant, all []variant) string {
 		if differs(func(c combo) string { return c.gateway }) {
 			parts = append(parts, v.first.gateway)
 		}
+		if differs(func(c combo) string { return c.idp }) {
+			parts = append(parts, v.first.idp)
+		}
 		if differs(func(c combo) string { return c.mode }) {
 			parts = append(parts, v.first.mode)
 		}
@@ -248,19 +251,13 @@ func run(ctx context.Context, cfg config) error {
 	}
 
 	plans := map[combo][]release{}
-	var order []combo
-	for _, cni := range cfg.cnis {
-		for _, gateway := range cfg.gateways {
-			for _, mode := range cfg.modes {
-				c := combo{cni, gateway, mode}
-				plan, err := planFor(ctx, cfg, c, tmp)
-				if err != nil {
-					return err
-				}
-				plans[c] = plan
-				order = append(order, c)
-			}
+	order := combos(cfg)
+	for _, c := range order {
+		plan, err := planFor(ctx, cfg, c, tmp)
+		if err != nil {
+			return err
 		}
+		plans[c] = plan
 	}
 	byName := variants(plans, order)
 	names := make([]string, 0, len(byName))
@@ -278,6 +275,21 @@ func run(ctx context.Context, cfg config) error {
 	return nil
 }
 
+// combos lists every combination of the modules and modes of cfg, in a fixed order.
+func combos(cfg config) []combo {
+	out := make([]combo, 0, len(cfg.cnis)*len(cfg.gateways)*len(cfg.idps)*len(cfg.modes))
+	for _, cni := range cfg.cnis {
+		for _, gateway := range cfg.gateways {
+			for _, idp := range cfg.idps {
+				for _, mode := range cfg.modes {
+					out = append(out, combo{cni, gateway, idp, mode})
+				}
+			}
+		}
+	}
+	return out
+}
+
 func splitList(s string) []string {
 	var out []string
 	for _, item := range strings.Split(s, ",") {
@@ -290,19 +302,21 @@ func splitList(s string) []string {
 
 func main() {
 	cfg := config{}
-	var cnis, gateways, modes, apis string
+	var cnis, gateways, idps, modes, apis string
 	flag.StringVar(&cfg.tilt, "tilt", "tilt", "the tilt binary")
 	flag.StringVar(&cfg.helm, "helm", "helm", "the helm binary")
 	flag.StringVar(&cfg.tiltfile, "tiltfile", "", "the sandbox Tiltfile")
 	flag.StringVar(&cfg.out, "out", "", "the directory the rendered manifests go to")
 	flag.StringVar(&cnis, "cni", "", "CNI modules, comma-separated")
 	flag.StringVar(&gateways, "gateway", "", "gateway modules, comma-separated")
+	flag.StringVar(&idps, "idp", "", "identity provider modules, comma-separated")
 	flag.StringVar(&modes, "modes", "", "ingress modes, comma-separated")
 	flag.StringVar(&apis, "api-versions", "", "API versions the cluster serves when the charts are installed, comma-separated")
 	flag.Parse()
-	cfg.cnis, cfg.gateways, cfg.modes, cfg.apiVersions = splitList(cnis), splitList(gateways), splitList(modes), splitList(apis)
-	if cfg.tiltfile == "" || cfg.out == "" || len(cfg.cnis) == 0 || len(cfg.gateways) == 0 || len(cfg.modes) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: render-plan -tilt <tilt> -helm <helm> -tiltfile <Tiltfile> -out <dir> -cni <a,b> -gateway <a,b> -modes <a,b> [-api-versions <a,b>]")
+	cfg.cnis, cfg.gateways, cfg.idps, cfg.modes = splitList(cnis), splitList(gateways), splitList(idps), splitList(modes)
+	cfg.apiVersions = splitList(apis)
+	if cfg.tiltfile == "" || cfg.out == "" || len(cfg.cnis) == 0 || len(cfg.gateways) == 0 || len(cfg.idps) == 0 || len(cfg.modes) == 0 {
+		fmt.Fprintln(os.Stderr, "usage: render-plan -tilt <tilt> -helm <helm> -tiltfile <Tiltfile> -out <dir> -cni <a,b> -gateway <a,b> -idp <a,b> -modes <a,b> [-api-versions <a,b>]")
 		os.Exit(2)
 	}
 	if err := run(context.Background(), cfg); err != nil {

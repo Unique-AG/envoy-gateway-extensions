@@ -31,6 +31,26 @@ func TestNewHandlerPicksRoleAndPort(t *testing.T) {
 	}
 }
 
+func TestRunSetupFailsOnBadSettings(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		vars map[string]string
+		want string
+	}{
+		"config missing":    {map[string]string{}, "MOCK_SETUP_CONFIG is required"},
+		"config unreadable": {map[string]string{"MOCK_SETUP_CONFIG": t.TempDir() + "/absent.json"}, "absent.json"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			err := runSetup(mapEnv(tc.vars))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("error %v, want one naming %s", err, tc.want)
+			}
+		})
+	}
+}
+
 func TestNewHandlerFailsOnBadSettings(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {
