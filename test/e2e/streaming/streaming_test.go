@@ -5,6 +5,7 @@ package streaming
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -99,28 +100,47 @@ func TestT16LongCalls(t *testing.T) {
 	})
 }
 
-// T-17: a request after 80 s without traffic does not hit a stale upstream connection.
+// T-17: no request after a long idle phase goes out on an upstream connection the backend has given up. The sandbox
+// backend resets a keep-alive connection reused after more than the services' 75 s idle, without closing it before, so a
+// gateway that keeps idle upstream connections longer answers 502.
 func TestT17UpstreamKeepAlive(t *testing.T) {
 	sandbox.Long(t)
 	env := sandbox.Get(t)
 	env.Run(t, "T-17", func(r *sandbox.Recorder) {
-		const idle = 80 * time.Second
+		// Longer than the backend's keep-alive, shorter than a gateway upstream idle timeout that is too long.
+		const idle, requests, parallel = 80 * time.Second, 64, 16
 		token := env.ValidToken(r)
-		send := func(phase string, n int) {
-			for i := 0; i < n; i++ {
-				resp := env.MustDo(r, sandbox.Request{Host: env.Cfg.Hosts.Services, Path: sandbox.EchoPath + "/t17", Header: sandbox.Bearer(token)})
-				switch {
-				case resp.Status == http.StatusOK:
-				case phase == "after idle" && resp.Status == http.StatusBadGateway:
-					// A stale upstream connection is the only outcome that may be a known finding.
-					r.Findingf("%s request %d: 502, the gateway reused a stale upstream connection", phase, i+1)
-				default:
-					r.Errorf("%s request %d: status %d, want 200", phase, i+1, resp.Status)
-				}
+		burst := func(phase string) {
+			// New client connections spread the requests over every gateway replica and worker; parallel requests open
+			// several upstream connections in each.
+			client := env.FreshClient()
+			slots := make(chan struct{}, parallel)
+			var wg sync.WaitGroup
+			for i := range requests {
+				wg.Go(func() {
+					slots <- struct{}{}
+					defer func() { <-slots }()
+					// POST: a gateway may retry an idempotent request on a new connection, which hides the 502.
+					resp, err := env.Do(r.Context(), sandbox.Request{
+						Method: http.MethodPost, Host: env.Cfg.Hosts.Services, Path: sandbox.EchoPath + "/t17",
+						Header: sandbox.Bearer(token), Body: strings.NewReader("t17"), Client: client,
+					})
+					switch {
+					case err != nil:
+						r.Errorf("%s request %d: %v", phase, i+1, err)
+					case resp.Status == http.StatusOK:
+					case resp.Status == http.StatusBadGateway:
+						// A stale upstream connection is the only outcome that may be a known finding.
+						r.Findingf("%s request %d: 502, the gateway reused an upstream connection the backend had expired", phase, i+1)
+					default:
+						r.Errorf("%s request %d: status %d, want 200", phase, i+1, resp.Status)
+					}
+				})
 			}
+			wg.Wait()
 		}
-		send("warm-up", 10)
+		burst("warm-up")
 		time.Sleep(idle)
-		send("after idle", 10)
+		burst("after idle")
 	})
 }

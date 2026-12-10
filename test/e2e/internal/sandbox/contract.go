@@ -14,10 +14,14 @@ const (
 	StreamApp  = "sandbox-stream"
 	WebApp     = "sandbox-web"
 	IdPService = "zitadel"
+	// AppRepoService is the app repository the API-key plugin calls.
+	AppRepoService = "node-app-repository"
 	// GatewayNamespace holds the gateway pods; backends admit app.kubernetes.io/name=gateway from it only.
 	GatewayNamespace = "system"
 	IdPPort          = 8080
 	IdPKeysPath      = "/oauth/v2/keys"
+	// MockHealthPath answers on every mock service whatever the host, unlike the key set.
+	MockHealthPath = "/healthz"
 
 	// sandbox-echo default route: JWT plugin, strip-path.
 	EchoPath       = "/sandbox-echo/echo"
@@ -49,6 +53,8 @@ const (
 
 	// IdP mock service, reached through the IdP host without plugins.
 	TokenPath = "/sandbox/token"
+	// POST signs with a new key from then on and keeps the replaced one published, without a restart.
+	RotateKeyPath = "/sandbox/rotate-key"
 
 	// Body of the backend's /metrics: seeing it proves the block route failed.
 	BackendMetricsMarker = "sandbox-backend-metrics-reached"
@@ -98,6 +104,9 @@ const (
 	APIKeyOtherCompany = "sandbox-other-company-key"
 	APIKeyUnknown      = "sandbox-unknown-key"
 	APIKeyRolesHeader  = "api.read,api.write"
+	// Valid keys whose answer carries no roles, or roles in a shape the gateway cannot use: x-user-roles stays unset.
+	APIKeyNoRoles       = "sandbox-no-roles-key"
+	APIKeyUnusableRoles = "sandbox-unusable-roles-key"
 )
 
 // IdentityHeaders are the headers the gateway sets from a token, ticket or API key.

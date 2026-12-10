@@ -127,7 +127,8 @@ func TestT04SpoofedServiceID(t *testing.T) {
 	})
 }
 
-// T-05: client copies of the identity headers never reach a backend. A leak on the JWT route is never a known finding.
+// T-05: client copies of the identity headers never reach a backend. A leak on the JWT route, and of x-user-roles on the
+// API-key route, is never a known finding.
 func TestT05SpoofedIdentityHeaders(t *testing.T) {
 	env := sandbox.Get(t)
 	env.Run(t, "T-05", func(r *sandbox.Recorder) {
@@ -140,12 +141,14 @@ func TestT05SpoofedIdentityHeaders(t *testing.T) {
 			Host: env.Cfg.Hosts.Services, Path: sandbox.EchoPath + "/t05",
 			Header: sandbox.SpoofHeaders(sandbox.Bearer(env.ValidToken(r)), all...),
 		}, false, all...)
-		// x-user-id and x-company-id are validated inputs of the API-key check.
-		apiOnly := []string{"x-company-name", "x-company-domain", "x-user-roles"}
-		check("API-key route", sandbox.Request{
+		// x-user-id and x-company-id are validated inputs of the API-key check. x-user-roles comes from the key only, so a
+		// client copy there is never a known finding.
+		apiKey := env.MustDo(r, sandbox.Request{
 			Host: env.Cfg.Hosts.Services, Path: sandbox.VersionedEchoPath + "/t05",
-			Header: sandbox.SpoofHeaders(sandbox.APIKeyHeader(sandbox.APIKeyValid), apiOnly...),
-		}, true, apiOnly...)
+			Header: sandbox.SpoofHeaders(sandbox.APIKeyHeader(sandbox.APIKeyValid), "x-company-name", "x-company-domain", "x-user-roles"),
+		})
+		sandbox.ExpectSpoofedHeadersDropped(r, "API-key route", apiKey, false, "x-user-roles")
+		sandbox.ExpectSpoofedHeadersDropped(r, "API-key route", apiKey, true, "x-company-name", "x-company-domain")
 		check("scoped route", sandbox.Request{
 			Host: env.Cfg.Hosts.Services, Path: sandbox.ScopedEchoPath,
 			Header: sandbox.SpoofHeaders(nil, all...),

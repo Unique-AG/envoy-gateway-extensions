@@ -1,6 +1,10 @@
 # sandbox-echo: the app most tests use. Every route kind of the backend-service chart is on:
 # default (JWT plugin, block list /metrics), versioned (API-key plugin, /public kept by the rewrite),
 # scoped (no auth, exact allow list) and the probe route.
+# The keep-alive of the services: a gateway that reuses an upstream connection idle for longer gets a reset (T-17).
+env:
+  MOCK_IDLE_TIMEOUT: 75s
+
 routes:
   paths:
     default:

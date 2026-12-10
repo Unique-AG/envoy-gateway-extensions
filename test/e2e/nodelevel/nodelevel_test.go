@@ -37,8 +37,8 @@ func TestT34CrossNodeTraffic(t *testing.T) {
 			r.Fatalf("no worker other than %s for the probe pod", target.Spec.NodeName)
 		}
 		urls := map[string]string{
-			"pod IP":    fmt.Sprintf("http://%s:%d%s", target.Status.PodIP, targetPort(svc, target), sandbox.IdPKeysPath),
-			"ClusterIP": fmt.Sprintf("http://%s:%d%s", svc.Spec.ClusterIP, svc.Spec.Ports[0].Port, sandbox.IdPKeysPath),
+			"pod IP":    fmt.Sprintf("http://%s:%d%s", target.Status.PodIP, targetPort(svc, target), sandbox.MockHealthPath),
+			"ClusterIP": fmt.Sprintf("http://%s:%d%s", svc.Spec.ClusterIP, svc.Spec.Ports[0].Port, sandbox.MockHealthPath),
 		}
 		for kind, url := range urls {
 			ok, out, err := cluster.RunProbe(r.Context(), n.cs, cluster.ProbePod{Namespace: svc.Namespace, Node: probeNode, URL: url, Timeout: 10 * time.Second})

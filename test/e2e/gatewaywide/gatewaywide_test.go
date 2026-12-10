@@ -39,7 +39,7 @@ func TestT24ClientIP(t *testing.T) {
 	})
 }
 
-// T-25: per-route and security counters rise after known requests.
+// T-25: the route's status-code, latency and bandwidth series and a security counter rise after known requests.
 func TestT25Metrics(t *testing.T) {
 	env := sandbox.Get(t)
 	env.Run(t, "T-25", func(r *sandbox.Recorder) {
@@ -68,23 +68,50 @@ func TestT25Metrics(t *testing.T) {
 				r.Fatalf("request %d: valid token %d, malformed token %d", i+1, ok.Status, bad.Status)
 			}
 		}
-		routeRise, securityRise := 0.0, 0.0
+		// Each family of the route's series must rise on its own, named the way gateways commonly name them.
+		families := []struct {
+			name  string
+			match func(name string, labels map[string]string) bool
+		}{
+			{"status-code", func(_ string, labels map[string]string) bool {
+				for label := range labels {
+					if strings.Contains(label, "code") || strings.Contains(label, "status") {
+						return true
+					}
+				}
+				return false
+			}},
+			{"latency", func(name string, _ map[string]string) bool {
+				return strings.Contains(name, "latency") || strings.Contains(name, "duration") || strings.Contains(name, "_time")
+			}},
+			{"bandwidth", func(name string, _ map[string]string) bool {
+				return strings.Contains(name, "bandwidth") || strings.Contains(name, "bytes")
+			}},
+		}
+		rises := make([]float64, len(families))
+		securityRise := 0.0
 		for i, s := range all {
 			m, err := s.Scrape(r.Context())
 			if err != nil {
 				r.Fatalf("scraping again: %v", err)
 			}
-			routeRise = max(routeRise, m.Rise(before[i], func(series string) bool {
-				return strings.Contains(series, sandbox.EchoApp) && !strings.Contains(series, sandbox.EchoV2App)
-			}))
+			for f, family := range families {
+				rises[f] = max(rises[f], m.Rise(before[i], func(series string) bool {
+					name, labels := sandbox.ParseSeries(series)
+					return strings.Contains(series, sandbox.EchoApp) && !strings.Contains(series, sandbox.EchoV2App) && family.match(name, labels)
+				}))
+			}
 			securityRise = max(securityRise, m.Rise(before[i], func(series string) bool {
-				name, _, _ := strings.Cut(series, "{")
+				name, _ := sandbox.ParseSeries(series)
 				return strings.Contains(name, "security")
 			}))
 		}
-		r.Logf("largest rise seen by one replica: route series %v, security series %v (of %d each)", routeRise, securityRise, requests)
-		if routeRise < 1 {
-			r.Errorf("no series labelled %s rose after %d requests", sandbox.EchoApp, requests)
+		r.Logf("largest rise seen by one replica: route series %v (status-code, latency, bandwidth), security series %v (of %d each)",
+			rises, securityRise, requests)
+		for f, family := range families {
+			if rises[f] < 1 {
+				r.Errorf("no %s series labelled %s rose after %d requests", family.name, sandbox.EchoApp, requests)
+			}
 		}
 		if securityRise < 1 {
 			r.Errorf("no security counter rose after %d malformed tokens", requests)

@@ -1,5 +1,6 @@
-// Package nodelevel tests behaviour across nodes and during disruption (T-34 to T-38). The tests run serially,
-// never delete a pod on or drain worker 1, and restore the cluster in t.Cleanup or on SIGINT/SIGTERM.
+// Package nodelevel tests behaviour across nodes and while the gateway, the backends or the services the gateway calls
+// are disrupted or rotate keys (T-27, T-28, T-34 to T-38). The tests run serially, never delete a pod on or drain
+// worker 1, and restore the cluster in t.Cleanup or on SIGINT/SIGTERM.
 package nodelevel
 
 import (
@@ -139,12 +140,18 @@ func (n nodeEnv) restoreOnCleanup(r *sandbox.Recorder, node string, deployments 
 		_, err := cluster.Rebalance(ctx, n.cs, n.backends, restoreTimeout)
 		return err
 	}
+	onCleanup(r, "restoring the cluster", restore)
+}
+
+// onCleanup runs restore once the test ends, whatever its result, or when the binary is interrupted; a restore error
+// fails the test outside the known-findings rule.
+func onCleanup(r *sandbox.Recorder, what string, restore func() error) {
 	pendingRestores.Lock()
 	id := pendingRestores.next
 	pendingRestores.next++
 	pendingRestores.fns[id] = restore
 	pendingRestores.Unlock()
-	r.Restore("restoring the cluster", func() error {
+	r.Restore(what, func() error {
 		pendingRestores.Lock()
 		delete(pendingRestores.fns, id)
 		pendingRestores.Unlock()

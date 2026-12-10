@@ -97,11 +97,11 @@ func TestLoadConfigRefusesTheCASecretOutsideKind(t *testing.T) {
 
 func TestParseKnownFindingsAllowsOnlyTestsWithADocumentedFinding(t *testing.T) {
 	t.Parallel()
-	if _, err := ParseKnownFindings("T-05 T-10 T-15 T-17 T-22 T-24"); err != nil {
+	if _, err := ParseKnownFindings("T-05 T-10 T-15 T-17 T-22 T-24 T-28"); err != nil {
 		t.Fatal(err)
 	}
 	_, err := ParseKnownFindings("T-36")
-	if err == nil || !strings.Contains(err.Error(), "only T-05, T-10, T-15, T-17, T-22, T-24 may be listed") {
+	if err == nil || !strings.Contains(err.Error(), "only T-05, T-10, T-15, T-17, T-22, T-24, T-28 may be listed") {
 		t.Fatalf("got %v", err)
 	}
 }

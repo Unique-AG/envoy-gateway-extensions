@@ -58,6 +58,32 @@ func (m Metrics) Rise(before Metrics, match func(series string) bool) float64 {
 	return best
 }
 
+// ParseSeries splits a series into its metric name and labels; a malformed label part yields the labels read so far.
+func ParseSeries(series string) (string, map[string]string) {
+	name, rest, _ := strings.Cut(series, "{")
+	labels := map[string]string{}
+	for {
+		rest = strings.TrimLeft(rest, ", ")
+		key, after, ok := strings.Cut(rest, `="`)
+		if !ok || strings.ContainsAny(key, "{}") {
+			return name, labels
+		}
+		var value strings.Builder
+		i := 0
+		for ; i < len(after) && after[i] != '"'; i++ {
+			if after[i] == '\\' && i+1 < len(after) {
+				i++
+			}
+			value.WriteByte(after[i])
+		}
+		labels[key] = value.String()
+		if i >= len(after) {
+			return name, labels
+		}
+		rest = after[i+1:]
+	}
+}
+
 // MetricsScraper scrapes one gateway replica: it keeps its connection open,
 // and a Service keeps a connection on the pod it picked.
 type MetricsScraper struct {

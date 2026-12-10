@@ -24,7 +24,7 @@ no cluster) and the e2e tests themselves (`make sandbox/e2e` for the whole chain
 | `streaming` | T-15 to T-17 | SSE, long calls, upstream keep-alive |
 | `limits` | T-18, T-19 | upload and header size |
 | `gatewaywide` | T-23 to T-26 | probes, client IP, metrics, network policy |
-| `nodelevel` | T-34 to T-38 | cross-node traffic, replica spread, restart, pod kill, drain |
+| `nodelevel` | T-27, T-28, T-34 to T-38 | key rotation, unreachable dependencies, cross-node traffic, replica spread, restart, pod kill, drain |
 | `kindconfig` | | the kind config chart of the sandbox |
 | `internal/sandbox` | | environment, dial path, CA, readiness wait, known findings, backend contract |
 | `internal/cluster` | | client-go topology and disruption actions for `nodelevel` |
@@ -81,8 +81,8 @@ provider and the node-level disruptions.
 | `GATEWAY_METRICS_URL` | no | Prometheus endpoint of the gateway for T-25 |
 | `E2E_INGRESS_MODE` | no | `nodeport` (default) or `cilium-l2`, for the node-level skips |
 | `E2E_KNOWN_FINDINGS` | no | test IDs of known gateway gaps (see below) |
-| `E2E_CAPABILITIES` | no | for example `cilium-network-policy`, needed by T-26 |
-| `E2E_KUBE_CONTEXT` | no | kube context for T-26, T-34 to T-38 and `GATEWAY_CA_SECRET` |
+| `E2E_CAPABILITIES` | no | for example `cilium-network-policy`, needed by T-26 and the black-holed cases of T-28 |
+| `E2E_KUBE_CONTEXT` | no | kube context for T-26, T-28, T-34 to T-38 and `GATEWAY_CA_SECRET` |
 | `GATEWAY_WORKLOAD` | no | `namespace/name` of the gateway Deployment (T-35 to T-38) |
 | `GATEWAY_POD_SELECTOR` | no | label selector of the gateway pods (T-34 to T-38) |
 | `E2E_READY_TIMEOUT` | no | readiness wait and reconnect limit, default 90 s |
@@ -122,12 +122,13 @@ an unexpected status and a panic record a plain failure. When
 
 | Test | Only outcome that may be a known finding |
 | --- | --- |
-| T-05 | a client copy of an identity header reaches the backend on the API-key, scoped or frontend route (never the JWT route) |
+| T-05 | a client copy of an identity header reaches the backend on the API-key, scoped or frontend route (never the JWT route, never `x-user-roles` on the API-key route) |
 | T-10 | the idle WebSocket closes before 15 minutes |
 | T-15 | the SSE events arrive buffered |
 | T-17 | a request after the idle phase gets 502 |
 | T-22 | over HTTP/1.1 the Upgrade reaches the web app: 101, the header at the app, or no answer within 20 s |
 | T-24 | the leftmost `X-Forwarded-For` at the backend is the spoofed value (never `X-Real-IP`) |
+| T-28 | no answer within 10 s while a dependency is unreachable (never an answer that reaches the backend) |
 
 Only these IDs may be listed; any other ID is rejected at start.
 A gateway module lists its gaps in its `e2e.env` with a one-line reason in
@@ -149,7 +150,24 @@ and the skip message names it.
 - T-03, T-11 and T-12 log whether the backend saw the token or API key in the
   query or `Authorization`; the contract does not say yet whether it may.
 - T-25 scrapes through 16 kept-open connections, because counters live per
-  replica and a Service keeps each connection on one pod.
+  replica and a Service keeps each connection on one pod. The status-code,
+  latency and bandwidth series must each rise; their names come from the live
+  scrape.
+- T-11 and T-12 send a spoofed `x-user-roles` with keys whose app repository
+  answer has no roles or roles of the wrong shape; the copy must not reach the
+  backend.
+- T-14 requires that DELETE, PUT and the CORS preflight on the scoped path do
+  not reach the backend and that the preflight gets the CORS answer; HEAD is
+  logged only. T-20 requires `Access-Control-Allow-Credentials` not `true` and
+  the requested headers in `Access-Control-Allow-Headers`.
+- T-17 relies on the sandbox backend resetting a keep-alive connection reused
+  after 75 s idle (`MOCK_IDLE_TIMEOUT` of the services): a gateway that keeps
+  idle upstream connections longer answers 502.
+- T-27 rotates the identity provider's key in place, so no pod change makes the
+  gateway reload; tokens of the new key must pass within 30 s.
+- T-28 stops each dependency (refused at once) and, with
+  `cilium-network-policy`, black-holes it with a NetworkPolicy; the gateway
+  must refuse a credential only that dependency can decide within 10 s.
 
 ## Where the test catalogue and the measured behaviour differ
 
@@ -168,8 +186,8 @@ replicas; otherwise each skips with
 - Worker 1 (label `sandbox.unique.test/ingress=true`) holds the host port
   mappings: it is never drained and the tests never delete a pod on it. The
   rolling restart of T-36 replaces every gateway pod, the one on worker 1 too.
-- T-36 to T-38 disrupt the cluster and fail at once unless it is the kind
-  sandbox: `E2E_KUBE_CONTEXT` is `kind-<name>`, every node has the kind
+- T-28 and T-36 to T-38 disrupt the cluster and fail at once unless it is the
+  kind sandbox: `E2E_KUBE_CONTEXT` is `kind-<name>`, every node has the kind
   provider ID `kind://<provider>/<name>/<node>` and exactly one node carries
   the worker 1 label.
 - Every disruptive test restores the cluster in `t.Cleanup`, also on failure,

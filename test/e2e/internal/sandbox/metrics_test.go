@@ -34,3 +34,32 @@ broken line
 		t.Errorf("a falling gauge counts as a rise: %v", down)
 	}
 }
+
+func TestParseSeries(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		series, name string
+		labels       map[string]string
+	}{
+		"no labels":       {`up`, "up", map[string]string{}},
+		"labels":          {`kong_http_requests_total{service="a.b",code="200"}`, "kong_http_requests_total", map[string]string{"service": "a.b", "code": "200"}},
+		"escaped quote":   {`m{path="/a\"b,c",x="1"}`, "m", map[string]string{"path": `/a"b,c`, "x": "1"}},
+		"empty value":     {`m{consumer=""}`, "m", map[string]string{"consumer": ""}},
+		"unterminated":    {`m{a="1",b="2`, "m", map[string]string{"a": "1", "b": "2"}},
+		"no closing pair": {`m{a}`, "m", map[string]string{}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			gotName, got := ParseSeries(tc.series)
+			if gotName != tc.name || len(got) != len(tc.labels) {
+				t.Fatalf("got %q %v, want %q %v", gotName, got, tc.name, tc.labels)
+			}
+			for k, v := range tc.labels {
+				if got[k] != v {
+					t.Errorf("label %s = %q, want %q", k, got[k], v)
+				}
+			}
+		})
+	}
+}

@@ -11,27 +11,29 @@ gateway must keep; a known finding is a measured gap, listed in `e2e.env` with i
 | T-02 JWT rejected | pass | 401 for none, `alg: none`, expired, not yet valid, unknown key, unknown issuer, garbage; 403 for HS256 signed with the public key |
 | T-03 token in query | pass | `?token=` accepted on JWT routes |
 | T-04 spoofed `x-service-id` | pass | dropped on JWT, API-key, scoped and frontend routes |
-| T-05 spoofed identity headers | **known finding** | client copies reach the backend on the API-key route (`x-company-name`, `x-company-domain`), the scoped route and the frontend route (all five headers) |
+| T-05 spoofed identity headers | **known finding** | client copies reach the backend on the API-key route (`x-company-name`, `x-company-domain`; `x-user-roles` is dropped), the scoped route and the frontend route (all five headers) |
 | T-06 role header | pass | comma-joined role keys, absent without the claim |
 | T-07 ticket mint | pass | needs a JWT; Origin is not checked at the mint |
 | T-08 ticket redeem | pass | one upgrade, replay, unknown ticket, ticket older than 20 s and a disallowed or missing Origin are refused with 401 |
 | T-09 GraphQL subscription | pass | events carry the minting user's identity |
 | T-10 WebSocket lifetime | **known finding** | an idle WebSocket is closed after 60 s (Kong's default read timeout); the test wants 15 minutes |
-| T-11, T-12 API keys | pass | valid key 200 with roles; unknown, revoked and other-company keys refused; header and `?apiKey=` alike |
+| T-11, T-12 API keys | pass | valid key 200 with roles; unknown, revoked and other-company keys refused; header and `?apiKey=` alike; a spoofed `x-user-roles` is dropped for keys without roles or with roles of the wrong shape |
 | T-13 versioned routes | pass | `/public` kept by the rewrite; `x-api-version: 2026-03-01` selects `sandbox-echo-v2` |
-| T-14 routes without auth | pass | status, headers and body unchanged |
+| T-14 routes without auth | pass | status, headers and body unchanged; DELETE and PUT on the scoped path 404 without reaching the backend; the scoped preflight gets the CORS answer from Kong; HEAD 404 (the route matches GET and POST only) |
 | T-15 incremental streaming | pass | with `X-Accel-Buffering: no` from the backend, as streaming services behind Kong send it; without the header Kong delivers the events together at the end |
 | T-16 long calls | pass | 90 s answer and 120 s silence on `sandbox-stream`; 75 s POST on `sandbox-echo` ends with 504 at 60 s. The read timeout of the stream route works only as an annotation on the Service: the same annotation on the HTTPRoute leaves the 60 s default, after which Kong retries a GET on another target, so a 75 s GET takes minutes to fail |
-| T-17 upstream keep-alive | pass | no 502 after 80 s idle |
+| T-17 upstream keep-alive | pass | no 502 after 80 s idle against a backend that resets connections idle for more than 75 s: Kong drops idle upstream connections after 60 s (`upstream_keepalive_idle_timeout`); with 120 s, 23 of 64 requests got 502 |
 | T-18 large upload | pass | 500 MB passes, 520 MB gets the app's 413 |
 | T-19 large headers | pass | a 100 KiB header reaches the backend |
-| T-20 CORS preflight | pass | allowed origin gets the allow headers, others not |
+| T-20 CORS preflight | pass | allowed origin gets the allow headers, others not; no `Access-Control-Allow-Credentials: true`; the requested `authorization` and `content-type` are allowed |
 | T-21 blocked paths and redirects | pass | `/sandbox-echo/metrics` 403, root of `next.` 302 to the app, `docs.` 301 |
-| T-22 Upgrade removed on frontends | **known finding** | over HTTP/1.1 the `Upgrade` and `Connection` headers reach the web app and the request hangs: Kong 3.9.5 sets `upstream_upgrade` and `upstream_connection` in the router phase, before `unique-strip-upgrade` runs. Over HTTP/2 the header is dropped and the backend answers 426 |
+| T-22 Upgrade removed on frontends | **known finding** | over HTTP/1.1 the `Upgrade` and `Connection` headers reach the web app and the request hangs: Kong 3.9.5 sets `upstream_upgrade` and `upstream_connection` in the router phase, before `unique-strip-upgrade` runs. Over HTTP/2 a client's `upgrade` header also reaches the web app, with or without `unique-strip-upgrade` (a client such as curl never sends it there) |
 | T-23 health probes | pass | probe routes of `sandbox-echo`, `sandbox-echo-v2` and `sandbox-stream` answer 200 |
 | T-24 client IP | **known finding** | Kong appends the peer address to a client's `X-Forwarded-For`, so the leftmost entry at the backend is the spoofed value; `X-Real-IP` is the real peer |
-| T-25 metrics | pass | per-route and security counters rise after known requests (read through the metrics NodePort (`SANDBOX_METRICS_NODE_PORT`) with the additive metrics policy of `kind` in `chart/values.yaml`) |
+| T-25 metrics | pass | per-route status-code, latency and bandwidth series and the security counters rise after known requests (read through the metrics NodePort (`SANDBOX_METRICS_NODE_PORT`) with the additive metrics policy of `kind` in `chart/values.yaml`) |
 | T-26 network policy contract | pass | the backend answers through the gateway; a pod without the gateway label is refused |
+| T-27 signing key rotation | pass | after an in-place rotation, tokens of the new key pass after about 12 s: `unique-jwt-auth` fetches the key set again for an unknown kid once the cached set is older than its 10 s grace period; tokens of the replaced, still published key keep passing |
+| T-28 fail closed | **known finding** | a stopped identity provider or app repository is refused at once (401 or 403); a black-holed one holds the request past 10 s, as neither plugin sets a timeout on its call |
 | T-34 cross-node traffic | pass | a gateway pod on worker 2 reached a backend pod on worker 1 |
 | T-35 replica spread | pass | one gateway pod per worker; 50 new connections split 26 and 24 |
 | T-36 rolling restart | pass | about 66 to 78 s for two replicas; about 1500 requests, 0 failed |

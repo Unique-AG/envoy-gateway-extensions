@@ -31,19 +31,26 @@ func TestContractMatchesMockServices(t *testing.T) {
 	if err := yaml.Unmarshal(data, &values); err != nil {
 		t.Fatal(err)
 	}
-	var found bool
+	found := map[string]bool{}
 	for _, role := range values.Roles {
-		if role.Endpoint != "idp" {
-			continue
-		}
-		found = true
-		if role.Name != IdPService || role.Port != IdPPort {
-			t.Errorf("identity provider is %s:%d in the mock-services values, the contract says %s:%d",
-				role.Name, role.Port, IdPService, IdPPort)
+		switch role.Endpoint {
+		case "idp":
+			found[role.Endpoint] = true
+			if role.Name != IdPService || role.Port != IdPPort {
+				t.Errorf("identity provider is %s:%d in the mock-services values, the contract says %s:%d",
+					role.Name, role.Port, IdPService, IdPPort)
+			}
+		case "apprepo":
+			found[role.Endpoint] = true
+			if role.Name != AppRepoService {
+				t.Errorf("app repository is %s in the mock-services values, the contract says %s", role.Name, AppRepoService)
+			}
 		}
 	}
-	if !found {
-		t.Fatal("no roles entry has endpoint idp")
+	for _, endpoint := range []string{"idp", "apprepo"} {
+		if !found[endpoint] {
+			t.Errorf("no roles entry has endpoint %s", endpoint)
+		}
 	}
 }
 

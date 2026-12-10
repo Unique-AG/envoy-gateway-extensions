@@ -29,6 +29,20 @@ func keyCases(env *sandbox.Env, r *sandbox.Recorder, send func(key string, h htt
 		r.Logf("valid key: backend saw the key in Authorization %t, in the query %t",
 			strings.Contains(echo.Header("Authorization"), sandbox.APIKeyValid), strings.Contains(echo.RawQuery, sandbox.APIKeyValid))
 	}
+	// Only the key's roles may set x-user-roles: a key without usable roles must not leave the client's copy in place.
+	for _, c := range []struct{ name, key string }{
+		{"key without roles", sandbox.APIKeyNoRoles},
+		{"key with unusable roles", sandbox.APIKeyUnusableRoles},
+	} {
+		resp := send(c.key, sandbox.SpoofHeaders(sandbox.APIKeyHeader(""), "x-user-roles"))
+		echo, ok := resp.Echo()
+		switch {
+		case resp.Status != http.StatusOK || !ok:
+			r.Errorf("%s: want 200 from the backend, got %d %s", c.name, resp.Status, sandbox.Snippet(resp.Body))
+		case echo.Has("x-user-roles"):
+			r.Errorf("%s: backend got x-user-roles %q, want none", c.name, echo.Values("x-user-roles"))
+		}
+	}
 	for _, c := range []struct{ name, key string }{
 		{"unknown key", sandbox.APIKeyUnknown},
 		{"revoked key", sandbox.APIKeyRevoked},

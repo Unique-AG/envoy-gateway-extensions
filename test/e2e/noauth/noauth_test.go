@@ -20,7 +20,8 @@ import (
 	"github.com/Unique-AG/envoy-gateway-extensions/test/e2e/internal/sandbox"
 )
 
-// T-14: status, response headers and bodies pass unchanged on routes without auth.
+// T-14: status, response headers and bodies pass unchanged on routes without auth; a method-restricted route refuses
+// other methods but answers the CORS preflight.
 func TestT14RoutesWithoutAuth(t *testing.T) {
 	env := sandbox.Get(t)
 	env.Run(t, "T-14", func(r *sandbox.Recorder) {
@@ -56,6 +57,28 @@ func TestT14RoutesWithoutAuth(t *testing.T) {
 				r.Errorf("%s: backend path %q, want %q", route.name, echo.Path, route.atApp)
 			}
 		}
+
+		// The scoped echo path allows GET and POST only; other methods stop at the gateway.
+		for _, method := range []string{http.MethodDelete, http.MethodPut} {
+			resp := env.MustDo(r, sandbox.Request{Method: method, Host: env.Cfg.Hosts.Services, Path: sandbox.ScopedEchoPath})
+			if _, ok := resp.Echo(); ok || resp.Status < 400 {
+				r.Errorf("scoped route: %s answered %d %s, want a gateway refusal of the method", method, resp.Status, sandbox.Snippet(resp.Body))
+			}
+		}
+		// Logged, not asserted: a GET match covers HEAD on some gateways only, so routes list HEAD where they need it.
+		head := env.MustDo(r, sandbox.Request{Method: http.MethodHead, Host: env.Cfg.Hosts.Services, Path: sandbox.ScopedEchoPath})
+		r.Logf("scoped route: HEAD answered %d", head.Status)
+		// A method restriction must still let the browser's preflight through to the CORS answer.
+		allowed := "https://" + env.Cfg.Hosts.Web
+		resp := env.MustDo(r, sandbox.Request{
+			Method: http.MethodOptions, Host: env.Cfg.Hosts.Services, Path: sandbox.ScopedEchoPath,
+			Header: http.Header{"Origin": {allowed}, "Access-Control-Request-Method": {http.MethodPost}},
+		})
+		_, fromBackend := resp.Echo()
+		if resp.Status >= 300 || fromBackend || resp.Header.Get("Access-Control-Allow-Origin") != allowed {
+			r.Errorf("scoped route: preflight answered %d, Access-Control-Allow-Origin %q, from the backend %t; want 2xx with %q from the gateway",
+				resp.Status, resp.Header.Get("Access-Control-Allow-Origin"), fromBackend, allowed)
+		}
 	})
 }
 
@@ -86,6 +109,14 @@ func TestT20CORSPreflight(t *testing.T) {
 		}
 		if _, fromBackend := resp.Echo(); fromBackend {
 			r.Errorf("allowed origin: the preflight reached the backend")
+		}
+		// Credentials stay off: with them, every allowed origin could call the APIs with the user's cookies.
+		if got := resp.Header.Get("Access-Control-Allow-Credentials"); strings.EqualFold(strings.TrimSpace(got), "true") {
+			r.Errorf("allowed origin: Access-Control-Allow-Credentials %q, want absent or not true", got)
+		}
+		// Named, not *: a wildcard does not cover Authorization.
+		if got := resp.Header.Get("Access-Control-Allow-Headers"); !listsAll(got, "authorization", "content-type") {
+			r.Errorf("allowed origin: Access-Control-Allow-Headers %q, want the requested authorization and content-type", got)
 		}
 
 		resp = preflight("https://evil.example")
@@ -166,6 +197,20 @@ func TestT22UpgradeRemovedOnFrontends(t *testing.T) {
 			r.Findingf("the web app received Upgrade %q", echo.Values("upgrade"))
 		}
 	})
+}
+
+// listsAll reports whether the comma-separated list names every one of names, case-insensitively.
+func listsAll(list string, names ...string) bool {
+	have := map[string]bool{}
+	for _, item := range strings.Split(list, ",") {
+		have[strings.ToLower(strings.TrimSpace(item))] = true
+	}
+	for _, name := range names {
+		if !have[name] {
+			return false
+		}
+	}
+	return true
 }
 
 // errNoAnswer marks a raw upgrade that was sent but got no response.

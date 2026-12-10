@@ -458,3 +458,57 @@ func TestRebalanceReportsAReplicaThatStaysOnOneWorker(t *testing.T) {
 		t.Fatalf("restarted %v, err %v; want the restart and an error naming sandbox-echo", restarted, err)
 	}
 }
+
+func TestScaleDeploymentWaitsForThePodsAndReturnsTheOldReplicas(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	d := deployment("apps", "repo", 2)
+	d.Spec.Selector = &metav1.LabelSelector{MatchLabels: map[string]string{"app": "repo"}}
+	cs := fake.NewClientset(d, pod("apps", "repo-a", "w1", "10.0.0.1", map[string]string{"app": "repo"}))
+	// The fake has no controller: the pod goes and the status follows a moment after the patch.
+	go func() {
+		time.Sleep(1500 * time.Millisecond)
+		_ = cs.CoreV1().Pods("apps").Delete(ctx, "repo-a", metav1.DeleteOptions{})
+		zero := deployment("apps", "repo", 0)
+		zero.Spec.Replicas, zero.Status.Replicas, zero.Status.UnavailableReplicas = new(int32), 0, 0
+		_, _ = cs.AppsV1().Deployments("apps").UpdateStatus(ctx, zero, metav1.UpdateOptions{})
+	}()
+	before, err := ScaleDeployment(ctx, cs, "apps", "repo", 0, 20*time.Second)
+	if err != nil || before != 2 {
+		t.Fatalf("before %d err %v, want 2 and no error", before, err)
+	}
+	if pods, _ := cs.CoreV1().Pods("apps").List(ctx, metav1.ListOptions{}); len(pods.Items) != 0 {
+		t.Fatalf("ScaleDeployment returned with %d pods left", len(pods.Items))
+	}
+}
+
+func TestScaleDeploymentReportsAMissingDeployment(t *testing.T) {
+	t.Parallel()
+	if _, err := ScaleDeployment(context.Background(), fake.NewClientset(), "apps", "none", 0, time.Second); err == nil ||
+		!strings.Contains(err.Error(), "apps/none") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestDenyIngressSelectsTheDeploymentPodsAndAllowIngressRemovesIt(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	d := deployment("apps", "repo", 2)
+	d.Spec.Selector = &metav1.LabelSelector{MatchLabels: map[string]string{"app": "repo"}}
+	cs := fake.NewClientset(d)
+	if err := DenyIngress(ctx, cs, "apps", "repo"); err != nil {
+		t.Fatal(err)
+	}
+	policies, _ := cs.NetworkingV1().NetworkPolicies("apps").List(ctx, metav1.ListOptions{})
+	if len(policies.Items) != 1 || policies.Items[0].Spec.PodSelector.MatchLabels["app"] != "repo" || len(policies.Items[0].Spec.Ingress) != 0 {
+		t.Fatalf("policies %+v, want one without ingress rules selecting app=repo", policies.Items)
+	}
+	for range 2 {
+		if err := AllowIngress(ctx, cs, "apps", "repo"); err != nil {
+			t.Fatalf("AllowIngress: %v", err)
+		}
+	}
+	if policies, _ := cs.NetworkingV1().NetworkPolicies("apps").List(ctx, metav1.ListOptions{}); len(policies.Items) != 0 {
+		t.Fatalf("%d policies left", len(policies.Items))
+	}
+}

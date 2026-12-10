@@ -12,6 +12,7 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
 	policyv1 "k8s.io/api/policy/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -124,6 +125,62 @@ func RestartDeployment(ctx context.Context, cs kubernetes.Interface, namespace, 
 	}
 	return nil
 }
+
+// ScaleDeployment sets the Deployment's replicas and waits until its rollout is done and no other pod of it is left,
+// terminating ones included. It returns the replicas it had before.
+func ScaleDeployment(ctx context.Context, cs kubernetes.Interface, namespace, name string, want int32, timeout time.Duration) (int32, error) {
+	d, err := cs.AppsV1().Deployments(namespace).Get(ctx, name, metav1.GetOptions{})
+	if err != nil {
+		return 0, fmt.Errorf("reading deployment %s/%s: %w", namespace, name, err)
+	}
+	before := replicas(*d)
+	patch := fmt.Sprintf(`{"spec":{"replicas":%d}}`, want)
+	if _, err := cs.AppsV1().Deployments(namespace).Patch(ctx, name, types.MergePatchType, []byte(patch), metav1.PatchOptions{}); err != nil {
+		return before, fmt.Errorf("scaling deployment %s/%s to %d: %w", namespace, name, want, err)
+	}
+	if err := WaitRollout(ctx, cs, namespace, name, timeout); err != nil {
+		return before, err
+	}
+	selector := metav1.FormatLabelSelector(d.Spec.Selector)
+	return before, poll(ctx, timeout, fmt.Sprintf("pods of %s/%s down to %d", namespace, name, want), func(ctx context.Context) (bool, string, error) {
+		pods, err := cs.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{LabelSelector: selector})
+		if err != nil {
+			return false, "", fmt.Errorf("listing pods of %s/%s: %w", namespace, name, err)
+		}
+		return len(pods.Items) == int(want), fmt.Sprintf("%d pods", len(pods.Items)), nil
+	})
+}
+
+// DenyIngress black-holes the pods of the Deployment with a NetworkPolicy that admits no ingress: a CNI that enforces
+// it drops the packets, so callers wait for their own timeouts instead of getting a refusal. AllowIngress removes it.
+func DenyIngress(ctx context.Context, cs kubernetes.Interface, namespace, name string) error {
+	d, err := cs.AppsV1().Deployments(namespace).Get(ctx, name, metav1.GetOptions{})
+	if err != nil {
+		return fmt.Errorf("reading deployment %s/%s: %w", namespace, name, err)
+	}
+	policy := &networkingv1.NetworkPolicy{
+		ObjectMeta: metav1.ObjectMeta{Name: denyIngressPolicy(name), Namespace: namespace},
+		Spec: networkingv1.NetworkPolicySpec{
+			PodSelector: *d.Spec.Selector,
+			PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeIngress},
+		},
+	}
+	if _, err := cs.NetworkingV1().NetworkPolicies(namespace).Create(ctx, policy, metav1.CreateOptions{}); err != nil {
+		return fmt.Errorf("denying ingress to %s/%s: %w", namespace, name, err)
+	}
+	return nil
+}
+
+// AllowIngress removes the policy of DenyIngress; a missing one is no error.
+func AllowIngress(ctx context.Context, cs kubernetes.Interface, namespace, name string) error {
+	err := cs.NetworkingV1().NetworkPolicies(namespace).Delete(ctx, denyIngressPolicy(name), metav1.DeleteOptions{})
+	if err != nil && !apierrors.IsNotFound(err) {
+		return fmt.Errorf("allowing ingress to %s/%s again: %w", namespace, name, err)
+	}
+	return nil
+}
+
+func denyIngressPolicy(deployment string) string { return "e2e-deny-ingress-" + deployment }
 
 // WaitRollout waits until the Deployment has observed its spec and every
 // replica is updated, Ready and available.

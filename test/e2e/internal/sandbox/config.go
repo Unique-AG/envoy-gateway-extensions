@@ -23,7 +23,7 @@ const (
 
 // AllowedKnownFindings are the only tests with a documented insecure outcome (their Findingf checks); any other
 // failure is a gateway or sandbox bug, never a known gap.
-var AllowedKnownFindings = []string{"T-05", "T-10", "T-15", "T-17", "T-22", "T-24"}
+var AllowedKnownFindings = []string{"T-05", "T-10", "T-15", "T-17", "T-22", "T-24", "T-28"}
 
 // ErrNoDomain is the single fail-fast message when the suite has no target.
 var ErrNoDomain = errors.New("GATEWAY_DOMAIN is not set: export the gateway's base domain " +
