@@ -61,16 +61,16 @@ spec:
         {{- end }}
           env:
             {{- if $mock }}
-            - name: SANDBOX_ROLE
+            - name: MOCK_ROLE
               value: {{ .role }}
-            - name: SANDBOX_PORT
+            - name: MOCK_PORT
               value: {{ .port | quote }}
             {{- end }}
             {{- with .env }}
             {{- tpl (toYaml .) $ | nindent 12 }}
             {{- end }}
             {{- if $mock }}
-            - name: SANDBOX_INSTANCE
+            - name: MOCK_INSTANCE
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.name

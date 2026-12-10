@@ -15,9 +15,9 @@ import (
 
 // Config holds the settings that differ per pod.
 type Config struct {
-	// Instance names this replica in every response (SANDBOX_INSTANCE).
+	// Instance names this replica in every response (MOCK_INSTANCE).
 	Instance string
-	// UploadLimit is the largest PUT /upload body in bytes (SANDBOX_UPLOAD_LIMIT).
+	// UploadLimit is the largest PUT /upload body in bytes (MOCK_UPLOAD_LIMIT).
 	UploadLimit int64
 }
 

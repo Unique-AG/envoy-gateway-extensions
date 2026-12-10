@@ -1,4 +1,4 @@
-// Command mock-services runs the sandbox role chosen by SANDBOX_ROLE.
+// Command mock-services runs the role chosen by MOCK_ROLE.
 package main
 
 import (
@@ -29,12 +29,12 @@ func main() {
 }
 
 func run() error {
-	role := os.Getenv("SANDBOX_ROLE")
+	role := os.Getenv("MOCK_ROLE")
 	handler, defaultPort, err := newHandler(role)
 	if err != nil {
 		return err
 	}
-	port := getenv("SANDBOX_PORT", defaultPort)
+	port := getenv("MOCK_PORT", defaultPort)
 
 	srv := &http.Server{
 		Addr:              ":" + port,
@@ -76,29 +76,29 @@ func serve(ctx context.Context, srv *http.Server, ln net.Listener, delay time.Du
 func newHandler(role string) (http.Handler, string, error) {
 	switch role {
 	case "backend":
-		instance := getenv("SANDBOX_INSTANCE", "")
+		instance := getenv("MOCK_INSTANCE", "")
 		if instance == "" {
 			instance, _ = os.Hostname()
 		}
-		limit, err := strconv.ParseInt(getenv("SANDBOX_UPLOAD_LIMIT", "536870912"), 10, 64)
+		limit, err := strconv.ParseInt(getenv("MOCK_UPLOAD_LIMIT", "536870912"), 10, 64)
 		if err != nil {
-			return nil, "", fmt.Errorf("SANDBOX_UPLOAD_LIMIT must be a byte count: %w", err)
+			return nil, "", fmt.Errorf("MOCK_UPLOAD_LIMIT must be a byte count: %w", err)
 		}
 		if limit < 0 {
-			return nil, "", fmt.Errorf("SANDBOX_UPLOAD_LIMIT must be a byte count, got %d", limit)
+			return nil, "", fmt.Errorf("MOCK_UPLOAD_LIMIT must be a byte count, got %d", limit)
 		}
 		return backend.New(backend.Config{Instance: instance, UploadLimit: limit}), "8080", nil
 	case "idp":
 		srv, err := idp.New(idp.Config{
-			Issuer:    getenv("SANDBOX_IDP_ISSUER", idp.DefaultIssuer),
-			ProjectID: getenv("SANDBOX_IDP_PROJECT_ID", idp.DefaultProjectID),
+			Issuer:    getenv("MOCK_IDP_ISSUER", idp.DefaultIssuer),
+			ProjectID: getenv("MOCK_IDP_PROJECT_ID", idp.DefaultProjectID),
 		})
 		return srv, "8080", err
 	case "apprepo":
 		srv, err := apprepo.New()
 		return srv, "8088", err
 	default:
-		return nil, "", fmt.Errorf("SANDBOX_ROLE must be backend, idp or apprepo, got %q", role)
+		return nil, "", fmt.Errorf("MOCK_ROLE must be backend, idp or apprepo, got %q", role)
 	}
 }
 

@@ -16,8 +16,8 @@ import (
 	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/httpjson"
 )
 
-// Defaults match the sandbox Kong plugin configuration (issuer host and
-// project ID).
+// Defaults match the Kong plugin configuration these services are tested with (issuer host
+// and project ID).
 const (
 	DefaultIssuer    = "https://id.127.0.0.1.nip.io"
 	DefaultProjectID = "000000000000000001"

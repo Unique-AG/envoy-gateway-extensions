@@ -1,18 +1,18 @@
 # mock-services
 
-One Go binary, `mock-services`, that stands in for the backends of the gateway sandbox.
-The role is chosen by `SANDBOX_ROLE`; the image is built from `Dockerfile` with this
-directory as the build context, for every platform the sandbox supports (the binary is cross-compiled on the build
-platform, the base images are pinned to multi-platform index digests).
+One Go binary, `mock-services`, that stands in for the backends, the identity provider and the app repository
+in gateway tests; the dev sandbox deploys it. The role is chosen by `MOCK_ROLE`; the image is built from
+`Dockerfile` with this directory as the build context, as a multi-platform image (the binary is cross-compiled
+on the build platform, the base images are pinned to multi-platform index digests).
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `SANDBOX_ROLE` | none, required | `backend`, `idp` or `apprepo` |
-| `SANDBOX_PORT` | 8080 (backend, idp), 8088 (apprepo) | listen port |
-| `SANDBOX_INSTANCE` | hostname | name reported by the backend in its answers (use the pod name) |
-| `SANDBOX_UPLOAD_LIMIT` | 536870912 | largest `PUT /upload` body in bytes (backend) |
-| `SANDBOX_IDP_ISSUER` | `https://id.127.0.0.1.nip.io` | `iss` claim and discovery base (idp) |
-| `SANDBOX_IDP_PROJECT_ID` | `000000000000000001` | project of the roles claim (idp) |
+| `MOCK_ROLE` | none, required | `backend`, `idp` or `apprepo` |
+| `MOCK_PORT` | 8080 (backend, idp), 8088 (apprepo) | listen port |
+| `MOCK_INSTANCE` | hostname | name reported by the backend in its answers (use the pod name) |
+| `MOCK_UPLOAD_LIMIT` | 536870912 | largest `PUT /upload` body in bytes (backend) |
+| `MOCK_IDP_ISSUER` | `https://id.127.0.0.1.nip.io` | `iss` claim and discovery base (idp) |
+| `MOCK_IDP_PROJECT_ID` | `000000000000000001` | project of the roles claim (idp) |
 
 Every role also answers `GET /healthz`. After SIGTERM the server keeps answering for 3 s before it closes its listener, so a gateway that has not yet dropped the pod from its targets does not hit a refused connection when a drain or a deploy stops it; it then exits only after the requests in flight finished (at most 5 s more).
 
@@ -24,12 +24,12 @@ Header names are Go's canonical form (`X-User-Id`), `Host` included.
 | Endpoint | Behaviour |
 | --- | --- |
 | any method `/echo/*` | JSON `method`, `path`, `rawQuery`, `headers` (name to values), `remoteAddr`, `instance`, `body` (up to 1 MiB). `?status=` (200 to 599) sets the status, each `?set-header=Name:Value` adds a response header |
-| `POST /graphql` | `{ me { userId companyId roles } }` answered from `x-user-id`, `x-company-id`, `x-user-roles` (split on commas, `[]` when absent) |
+| `POST /graphql` | `{ me { userId companyId roles } }` answered from `x-user-id`, `x-company-id`, `x-user-roles` (split on commas, `[]` when absent). The GraphQL endpoint is a stub, not a conforming server: it answers only the `me` query and the identity subscription (no parsing, validation or introspection), because the gateway tests do not inspect the GraphQL body |
 | `GET /graphql` with Upgrade | graphql-transport-ws (subprotocol required, else close 4406). `connection_ack` carries `{headers, rawQuery, instance, remoteAddr}` of the upgrade request. `subscribe` streams one `next` per second with `{data: {me: {...}, seq: N}}`, then `complete`; `variables.count` sets the number of events (default 5, 0 = until the client completes). `ping` is answered with `pong` |
 | `GET /ws/echo` | WebSocket echo; the first message is JSON `{headers, rawQuery, path, remoteAddr, instance}` of the upgrade request |
 | `GET /sse?events=&gap=` | `events` events (1 to 100000, default 5) with `gap` seconds (default 1) between them, `data: {"seq":n,"instance":"...","remoteAddr":"..."}`, each flushed, with `X-Accel-Buffering: no` as streaming services behind an nginx-based gateway send it (nginx-based gateways buffer an event stream otherwise); `remoteAddr` is the peer address, which names the gateway pod carrying the stream |
 | `GET /slow?seconds=` | 200 after the given time (up to 3600) |
-| `PUT /upload` | 200 `{"bytes":N}`; 413 above `SANDBOX_UPLOAD_LIMIT` (the body is read to the end either way) |
+| `PUT /upload` | 200 `{"bytes":N}`; 413 above `MOCK_UPLOAD_LIMIT` (the body is read to the end either way) |
 | `GET /metrics` | 200 `sandbox-backend-metrics-reached`: reaching it means the gateway's block route failed |
 | `GET /probe` | 200 |
 

@@ -1,8 +1,8 @@
 # sandbox-web: a web-app release on the web host, no auth. The Upgrade header is stripped as on the
 # Next.js frontend routes of the Kong configuration, and the root redirects to the app.
 env:
-  SANDBOX_ROLE: backend
-  SANDBOX_PORT: "3000"
+  MOCK_ROLE: backend
+  MOCK_PORT: "3000"
 
 service:
   port: 3000

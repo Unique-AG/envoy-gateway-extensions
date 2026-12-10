@@ -25,9 +25,9 @@ func TestNewHandlerPicksRoleAndPort(t *testing.T) {
 }
 
 func TestBackendRejectsBadUploadLimit(t *testing.T) {
-	t.Setenv("SANDBOX_UPLOAD_LIMIT", "lots")
+	t.Setenv("MOCK_UPLOAD_LIMIT", "lots")
 	if _, _, err := newHandler("backend"); err == nil {
-		t.Error("non-numeric SANDBOX_UPLOAD_LIMIT accepted")
+		t.Error("non-numeric MOCK_UPLOAD_LIMIT accepted")
 	}
 }
 

@@ -11,7 +11,7 @@ gateway:
   namespace: system
 
 # One Deployment and Service per entry, both named name in namespace:
-#   role                 SANDBOX_ROLE of the mock-services image (idp, apprepo), or none for the upstream image of upstream:
+#   role                 MOCK_ROLE of the mock-services image (idp, apprepo), or none for the upstream image of upstream:
 #   port                 container and Service port (named http, or upstream.name)
 #   replicas, strategy   as in a Deployment
 #   pinned               runs on worker 1 (sandbox.unique.test/ingress), which the node-level tests never disrupt
@@ -32,7 +32,7 @@ roles:
     pinned: true
     route: id
     env:
-      - name: SANDBOX_IDP_ISSUER
+      - name: MOCK_IDP_ISSUER
         value: "https://id.{{ .Values.domain }}"
   # The app repository (API keys).
   - name: node-app-repository

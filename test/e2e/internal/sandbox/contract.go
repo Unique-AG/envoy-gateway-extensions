@@ -53,7 +53,7 @@ const (
 	// Body of the backend's /metrics: seeing it proves the block route failed.
 	BackendMetricsMarker = "sandbox-backend-metrics-reached"
 
-	// Upload limit of the backend (SANDBOX_UPLOAD_LIMIT default).
+	// Upload limit of the backend (MOCK_UPLOAD_LIMIT default).
 	UploadLimit = 512 << 20
 )
 
