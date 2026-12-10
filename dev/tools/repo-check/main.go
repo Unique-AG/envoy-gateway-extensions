@@ -129,6 +129,7 @@ var checks = []check{
 	checkWorkflowShape,   // R9
 	checkWorkflowNames,   // R10
 	checkModuleWorkflows, // R11
+	checkGatewayRef,      // R12
 }
 
 func runChecks(r *repo) ([]finding, error) {

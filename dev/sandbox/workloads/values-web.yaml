@@ -10,9 +10,6 @@ service:
   port: 3000
 
 routes:
-  gateway:
-    name: sandbox-gateway
-    namespace: system
   paths:
     default:
       enabled: true

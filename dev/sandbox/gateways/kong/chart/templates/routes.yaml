@@ -12,7 +12,7 @@ spec:
   parentRefs:
     - group: gateway.networking.k8s.io
       kind: Gateway
-      name: {{ $.Values.gateway.name }}
+      name: {{ include "sandbox-kong.gateway" $ }}
       namespace: {{ $.Release.Namespace }}
   hostnames:
     - {{ $host | quote }}

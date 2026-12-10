@@ -24,12 +24,23 @@ def read_settings():
         settings[key] = flags.get(flag, settings[key])
     return settings
 
+def _sandbox_values(settings, repo):
+    """The sandbox object every local chart gets: the names the stages share (Gateway, CA Secret, mock endpoints,
+    listeners). One program derives it, make static/render uses the same; the files it reads are watched, so a change
+    to one reloads the Tiltfile."""
+    args = ['make', '--no-print-directory', '-s']
+    names = ['GATEWAY=' + settings['GATEWAY'], 'GATEWAY_REF=' + settings['GATEWAY_REF'], 'SANDBOX_CA_SECRET=' + settings['SANDBOX_CA_SECRET']]
+    for path in str(local(args + ['sandbox/values-files'] + names, dir=repo, quiet=True, echo_off=True)).split():
+        watch_file(repo + '/' + path)
+    return decode_json(str(local(args + ['sandbox/values'] + names, dir=repo, quiet=True, echo_off=True)))
+
 def new_config(settings, repo):
     """Returns cfg: the settings, the derived ingress values and the shared Helm flags; repo is the repository root."""
     # helm --wait runs inside Tilt's apply command; the 30 s default kills a slow install and leaves a pending release.
     update_settings(k8s_upsert_timeout_secs=600)
 
     domain = settings['SANDBOX_DOMAIN']
+    sandbox = _sandbox_values(settings, repo)
     ingress_mode = settings['INGRESS_MODE']
     lb_ip = settings['LB_IP']
     # cilium-l2 without the forwarder: the host dials the LB IP on the sandbox network directly (Linux only).
@@ -62,6 +73,7 @@ def new_config(settings, repo):
         cluster=settings['SANDBOX_CLUSTER'],
         context='kind-' + settings['SANDBOX_CLUSTER'],
         domain=domain,
+        sandbox=sandbox,
         ingress_mode=ingress_mode,
         lb_ip=lb_ip,
         host_ip=lb_ip if l2_direct else '127.0.0.1',

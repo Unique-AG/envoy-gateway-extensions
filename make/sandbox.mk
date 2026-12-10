@@ -1,5 +1,5 @@
 # The kind sandbox: plain kind creates the cluster, Tilt installs everything inside it (see dev/sandbox/README.md).
-.PHONY: sandbox/modules sandbox/network sandbox/cluster sandbox/up sandbox/e2e sandbox/e2e-changed sandbox/restore
+.PHONY: sandbox/modules sandbox/values sandbox/values-files sandbox/network sandbox/cluster sandbox/up sandbox/e2e sandbox/e2e-changed sandbox/restore
 .PHONY: sandbox/forwarder/config sandbox/forwarder/up sandbox/forwarder/run sandbox/forwarder/serve sandbox/forwarder/down
 .PHONY: sandbox/lb-ip sandbox/down sandbox/doctor sandbox/diagnostics
 
@@ -32,6 +32,16 @@ sandbox/modules: sandbox/lb-ip ## Check the module names, the domain and LB_IP b
 # Only cilium-l2 mode announces LB_IP; a wrong address there fails late, at the forwarder or the readiness check.
 sandbox/lb-ip: ## Check that LB_IP lies inside DOCKER_SUBNET (cilium-l2 mode)
 	$(if $(filter cilium-l2,$(INGRESS_MODE)),cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./lbip-check -ip $(LB_IP) -subnet $(DOCKER_SUBNET),@:)
+
+# The sandbox object every local chart gets (the Gateway, the CA Secret, the mock endpoints, the listeners), derived once
+# from the settings and two values files: Tilt reads it from here and make static/render passes the same.
+SANDBOX_ROLES := dev/sandbox/workloads/mock-services/values.yaml
+SANDBOX_LISTENERS := dev/sandbox/gateways/$(GATEWAY)/chart/values.yaml
+sandbox/values: ## Print the sandbox object of the local charts as JSON
+	@cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./sandbox-values -gateway-ref $(GATEWAY_REF) -ca-secret $(SANDBOX_CA_SECRET) -roles $(CURDIR)/$(SANDBOX_ROLES) -listeners $(CURDIR)/$(SANDBOX_LISTENERS)
+
+sandbox/values-files: ## Print the files the sandbox object is derived from
+	@echo $(SANDBOX_ROLES) $(SANDBOX_LISTENERS)
 
 sandbox/network: ## Create the Docker network of the sandbox
 	docker network inspect $(DOCKER_NETWORK) >/dev/null 2>&1 || docker network create --subnet $(DOCKER_SUBNET) $(DOCKER_NETWORK)

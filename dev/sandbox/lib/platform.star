@@ -29,6 +29,7 @@ def namespaces(cfg, deps):
 
 def certificates(cfg, deps):
     """cert-manager, the sandbox CA and one Certificate per listener Secret; returns certs-ready."""
+    ca = cfg.sandbox['ca']['secretName']
     stage(cfg, 'certs', [
         # The chart's startup check only succeeds once the webhook answers, so the issuers below are not rejected.
         release('cert-manager', 'oci://quay.io/jetstack/charts/cert-manager', 'cert-manager',
@@ -37,7 +38,9 @@ def certificates(cfg, deps):
     ], deps)
     local_resource(
         'certs-ready',
-        cmd='kubectl --context %s wait --for=condition=Ready --timeout=2m clusterissuer/sandbox-ca && kubectl --context %s wait --for=condition=Ready --timeout=2m certificate --all -n system' % (cfg.context, cfg.context),
+        # The CA issuer is named after the CA Secret; the listener Certificates are in the Gateway's namespace.
+        cmd='kubectl --context %s wait --for=condition=Ready --timeout=2m clusterissuer/%s && kubectl --context %s wait --for=condition=Ready --timeout=2m certificate --all -n %s' % (
+            cfg.context, ca, cfg.context, cfg.sandbox['gateway']['namespace']),
         resource_deps=['sandbox-certs'],
         labels=['certs'],
     )

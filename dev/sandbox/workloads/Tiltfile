@@ -1,7 +1,7 @@
 # Workloads stage: setup(cfg, deps) returns the name of the resource whose readiness means the apps answer through
-# system/sandbox-gateway. Everything attaches to that Gateway, so the stage never depends on the gateway choice. It
-# builds the mock services image, installs their chart and the real application charts, then checks every route the
-# suite depends on.
+# the sandbox Gateway (cfg.sandbox). Everything attaches to that Gateway, so the stage never depends on the gateway
+# choice. It builds the mock services image, installs their chart and the real application charts, then checks every
+# route the suite depends on.
 load('../lib/sandbox.star', 'CHART_REGISTRY', 'ready_http', 'release', 'stage')
 
 def _spread(release_name):
@@ -29,11 +29,13 @@ def _spread(release_name):
         },
     })
 
-def backend_service(name, values, host, version, after, image, chart='backend-service'):
-    """A release of an application chart of CHART_REGISTRY in apps: the Tilt image, its routes on host,
-    its replicas spread over the workers."""
+def backend_service(name, values, host, version, after, image, gateway, chart='backend-service', set={}):
+    """A release of an application chart of CHART_REGISTRY in apps: the Tilt image, its routes on host, attached to
+    gateway (name and namespace), its replicas spread over the workers. set adds further --set values."""
+    routes = {'routes.hostname': host, 'routes.gateway.name': gateway['name'], 'routes.gateway.namespace': gateway['namespace']}
+    routes.update(set)
     return release(name, CHART_REGISTRY + chart, 'apps', version=version, values=values,
-                   set={'routes.hostname': host}, extra=['--set-json=affinity=' + _spread(name)],
+                   set=routes, extra=['--set-json=affinity=' + _spread(name)],
                    image=image, after=after)
 
 def setup(cfg, deps):
@@ -48,18 +50,22 @@ def setup(cfg, deps):
     mocks = ['mock-services']
 
     backend = cfg.pin('BACKEND_SERVICE_CHART_VERSION')
+    gateway = cfg.sandbox['gateway']
+    # The header route of echo-v2 names the Gateway in its first parent reference, a list the values file keeps.
+    echo_v2_parent = 'extraRoutes.versioned-2026-03-01.parentRefs[0].'
     return stage(cfg, 'apps', [
         release('mock-services', 'mock-services', 'apps', image=image),
-        backend_service('sandbox-echo', ['values-backend.yaml', 'values-echo.yaml'], services, backend, mocks, image),
-        backend_service('sandbox-echo-v2', ['values-backend.yaml', 'values-echo-v2.yaml'], services, backend, mocks, image),
-        backend_service('sandbox-stream', ['values-backend.yaml', 'values-stream.yaml'], services, backend, mocks, image),
-        backend_service('sandbox-web', ['values-web.yaml'], web, cfg.pin('WEB_APP_CHART_VERSION'), mocks, image, chart='web-app'),
+        backend_service('sandbox-echo', ['values-backend.yaml', 'values-echo.yaml'], services, backend, mocks, image, gateway),
+        backend_service('sandbox-echo-v2', ['values-backend.yaml', 'values-echo-v2.yaml'], services, backend, mocks, image, gateway,
+                        set={echo_v2_parent + 'name': gateway['name'], echo_v2_parent + 'namespace': gateway['namespace']}),
+        backend_service('sandbox-stream', ['values-backend.yaml', 'values-stream.yaml'], services, backend, mocks, image, gateway),
+        backend_service('sandbox-web', ['values-web.yaml'], web, cfg.pin('WEB_APP_CHART_VERSION'), mocks, image, gateway, chart='web-app'),
         # The probe routes need no token; the key set of the identity provider and the web app go through their own hosts.
         ready_http('apps-ready', [
             'https://%s:%d/sandbox-echo/probe' % (services, port),
             'https://%s:%d/sandbox-echo-v2/probe' % (services, port),
             'https://%s:%d/sandbox-stream/probe' % (services, port),
-            'https://id.%s:%d/oauth/v2/keys' % (domain, port),
+            'https://%s.%s:%d/oauth/v2/keys' % (cfg.sandbox['idp']['route'], domain, port),
             'https://%s:%d/sandbox-web/healthz' % (web, port),
         ], after=['sandbox-echo', 'sandbox-echo-v2', 'sandbox-stream', 'sandbox-web']),
     ], deps)

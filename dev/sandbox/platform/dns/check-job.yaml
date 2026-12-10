@@ -1,13 +1,12 @@
 # The in-cluster name check of gateway_module() in lib/sandbox.star, which sets the environment: CHECK_HOST, a sandbox
 # name the gateway serves, CHECK_URL on port 443, GATEWAY_SERVICE, the DNS name of the gateway's Service. The pod
 # resolves CHECK_HOST through CoreDNS, wants the Service address (never 127.0.0.1), then wants any HTTP answer to
-# CHECK_URL with the certificate verified against the sandbox CA. It runs in cert-manager because the CA Secret lives
-# there, and mounts only its public ca.crt.
+# CHECK_URL with the certificate verified against the sandbox CA. It runs in the namespace of the CA Secret and mounts
+# only its public ca.crt; gateway_module() sets both from SANDBOX_CA_SECRET, so neither is written here.
 apiVersion: batch/v1
 kind: Job
 metadata:
   name: gateway-dns-check
-  namespace: cert-manager
   annotations:
     ignore-check.kube-linter.io/job-ttl-seconds-after-finished: "Tilt owns and awaits the Job; a TTL would delete it mid-session"
 spec:
@@ -54,7 +53,6 @@ spec:
       volumes:
         - name: ca
           secret:
-            secretName: sandbox-ca
             items:
               - key: ca.crt
                 path: ca.crt

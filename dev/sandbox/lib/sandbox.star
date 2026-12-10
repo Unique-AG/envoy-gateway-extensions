@@ -33,7 +33,8 @@ def release(name, chart, namespace, version=None, values=[], set={}, set_string=
     set and set_string map keys to values (--set, --set-string), extra are further helm flags, deps further files that
     re-run the release on a change. image= names a Tilt image whose repository and tag go into image.repository and
     image.tag. wait is pods or none. when=False drops the release, so a list can hold a mode-specific one. A local
-    chart also gets cfg.domain as its value domain, the one source of every sandbox host."""
+    chart also gets cfg.domain as its value domain, the one source of every sandbox host, and cfg.sandbox as its value
+    sandbox, the names the stages share."""
     if not chart:
         fail('release %s: chart is required' % name)
     if wait not in _POD_READINESS:
@@ -54,7 +55,7 @@ def release(name, chart, namespace, version=None, values=[], set={}, set_string=
             helm_repo(repo_name, repo, resource_name='helm-repo-' + repo_name, labels=[label])
             resource_deps = ['helm-repo-' + repo_name] + resource_deps
         flags = (['--version=' + version] if version else []) + ['--values=' + v for v in value_files]
-        flags += ['--set=domain=' + cfg.domain] if local else []
+        flags += ['--set=domain=' + cfg.domain, '--set-json=sandbox=' + encode_json(cfg.sandbox)] if local else []
         flags += ['--set=%s=%s' % (k, v) for k, v in set.items()]
         flags += ['--set-string=%s=%s' % (k, v) for k, v in set_string.items()]
         images = {'image_deps': [image], 'image_keys': [('image.repository', 'image.tag')]} if image else {}
@@ -150,13 +151,16 @@ def gateway_module(cfg, modes, releases, ready_url, deps, service):
     service is the namespace/name of the gateway's Service, which serves HTTPS on port 443 inside the cluster:
     gateway-dns makes CoreDNS answer every name under cfg.domain with it (after deps, beside the releases), and
     gateway-dns-check proves from a pod that the host of ready_url resolves to it and answers HTTPS on 443.
-    Returns gateway-dns-check: Gateway system/sandbox-gateway is Programmed and answers HTTPS on the host port and,
-    by a sandbox name, inside the cluster."""
+    Returns gateway-dns-check: the sandbox Gateway (cfg.sandbox gateway) is Programmed and answers HTTPS on the host
+    port and, by a sandbox name, inside the cluster."""
     _check_modes(cfg, modes)
     last = stage(cfg, 'gateway', releases, deps)
     ready = cfg.module + '-ready'
     ready_http(ready, ready_url).register(cfg, 'gateway', cfg.host_path([last], ready_url))
     job = decode_yaml(read_file('platform/dns/check-job.yaml'))
+    # The Job mounts the public certificate of the sandbox CA, so it runs where that Secret lives.
+    job['metadata']['namespace'] = cfg.sandbox['ca']['namespace']
+    job['spec']['template']['spec']['volumes'][0]['secret']['secretName'] = cfg.sandbox['ca']['secretName']
     _gateway_dns(cfg, _service_host(service), job, deps)
     return _gateway_dns_check(cfg, _service_host(service), job, ready_url, [ready, 'gateway-dns'])
 

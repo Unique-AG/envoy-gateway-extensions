@@ -3,6 +3,11 @@
 {{ required "domain is required: the sandbox domain every host is built from" .Values.domain }}
 {{- end }}
 
+{{/* The name of the Gateway, from the sandbox object. */}}
+{{- define "sandbox-kong.gateway" -}}
+{{ required "sandbox.gateway.name is required: the Gateway the workloads attach to" (.Values.sandbox.gateway).name }}
+{{- end }}
+
 {{/* A host (dict host root): the name under the domain, or the domain itself for an empty host. */}}
 {{- define "sandbox-kong.host" -}}
 {{- $domain := include "sandbox-kong.domain" .root }}

@@ -380,3 +380,25 @@ func moduleLine(data []byte, module string) int {
 	}
 	return 0
 }
+
+// gatewayRefLiteral is the default of GATEWAY_REF; the setting is the only place that names the sandbox Gateway.
+const gatewayRefLiteral = "system/sandbox-gateway"
+
+// checkGatewayRef is R12: no file but the settings repeats the Gateway reference, so a rename is one edit. Markdown is
+// left out (the documentation names the setting) and so are this program's own sources, which state the rule.
+func checkGatewayRef(r *repo) ([]finding, error) {
+	var found []finding
+	for _, name := range r.files {
+		if name == "dev/sandbox/config/settings.env" || path.Ext(name) == ".md" || strings.HasPrefix(name, "dev/tools/repo-check/") {
+			continue
+		}
+		data, err := r.read(name)
+		if err != nil {
+			return nil, err
+		}
+		if i := bytes.Index(data, []byte(gatewayRefLiteral)); i >= 0 {
+			found = append(found, finding{name, lineOf(data, i), "R12", "the Gateway reference " + gatewayRefLiteral + " belongs to GATEWAY_REF in dev/sandbox/config/settings.env only"})
+		}
+	}
+	return found, nil
+}

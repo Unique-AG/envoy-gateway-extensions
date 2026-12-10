@@ -394,6 +394,11 @@ func TestEveryRuleFails(t *testing.T) {
 			"dev/tools/go.mod", "R11", "more than one workflow: .github/workflows/go-tools.yaml, .github/workflows/mock-services.yaml",
 		},
 		{
+			"Gateway reference outside the settings",
+			map[string]string{"dev/sandbox/workloads/values-x.yaml": "gateway:\n  name: sandbox-gateway\n  ref: system/sandbox-gateway\n"},
+			"dev/sandbox/workloads/values-x.yaml", "R12", "belongs to GATEWAY_REF",
+		},
+		{
 			"workflow of a module that does not exist",
 			map[string]string{".github/workflows/go-gone.yaml": strings.ReplaceAll(goToolsWorkflow, "tools", "gone")},
 			".github/workflows/go-gone.yaml", "R11", `module "dev/gone" of ./.github/actions/go-module is not a Go module`,

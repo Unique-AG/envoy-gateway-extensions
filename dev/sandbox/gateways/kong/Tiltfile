@@ -3,6 +3,8 @@ load('../../lib/sandbox.star', 'CHART_REGISTRY', 'capped_replicas', 'gateway_mod
 
 def setup(cfg, deps):
     mode = cfg.ingress_mode
+    # The Gateway lives in the release namespace, so the releases follow the namespace of the sandbox Gateway.
+    namespace = cfg.sandbox['gateway']['namespace']
     replicas = capped_replicas(cfg)
     plugins_values = 'values-plugins.yaml'
     # The sources of the ConfigMaps the pods read: the chart's environment part and the plugins' values.
@@ -27,18 +29,18 @@ def setup(cfg, deps):
 
     return gateway_module(cfg, ['nodeport', 'cilium-l2'], [
         # The chart only creates ConfigMaps: no pods to wait for.
-        release('kong-plugins', CHART_REGISTRY + 'kong-plugins', 'system',
+        release('kong-plugins', CHART_REGISTRY + 'kong-plugins', namespace,
                 version=cfg.pin('KONG_PLUGINS_CHART_VERSION'), values=[plugins_values], wait='none'),
         # The environment ConfigMaps must exist before the Kong pods start, or helm --wait never finishes.
-        release('kong-env', 'chart', 'system', set={'parts': '{environment}'}, wait='none'),
+        release('kong-env', 'chart', namespace, set={'parts': '{environment}'}, wait='none'),
         # The kind changes of both modes come after the base values, then the ingress mode's own.
-        release('kong', 'kong/ingress', 'system', repo='https://charts.konghq.com',
+        release('kong', 'kong/ingress', namespace, repo='https://charts.konghq.com',
                 version=cfg.pin('KONG_CHART_VERSION'),
                 values=['values-kong.yaml', 'values-kong-kind.yaml', 'values-kong-%s.yaml' % mode],
                 set=kong_set, set_string=kong_set_string, deps=sources),
         # Gateway, routes, plugins and the network policies; the Kong CRDs come with the Kong release.
-        release('kong-config', 'chart', 'system', wait='none',
+        release('kong-config', 'chart', namespace, wait='none',
                 set={'parts': '{config}', 'kind.metricsNodePort': cfg.metrics_node_port}),
     # The docs redirect needs no backend: a 301 shows that the listener, the route and the gateway work.
     # The chart's proxy Service answers the sandbox names inside the cluster (TLS on port 443).
-    ], 'https://docs.%s:%d/' % (cfg.domain, cfg.host_port), deps, service='system/kong-gateway-proxy')
+    ], 'https://docs.%s:%d/' % (cfg.domain, cfg.host_port), deps, service=namespace + '/kong-gateway-proxy')

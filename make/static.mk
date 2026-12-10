@@ -35,6 +35,12 @@ CILIUM_REPO := https://helm.cilium.io
 KONG_REPO := https://charts.konghq.com
 CHART_REGISTRY := oci://ghcr.io/unique-ag/helm-charts
 KONG_DIR := dev/sandbox/gateways/kong
+# The sandbox object, as Tilt passes it to every local chart; derived once per run. The Gateway of the application
+# releases is the same setting.
+SANDBOX_JSON = $(or $(_sandbox_json),$(eval _sandbox_json := $(shell $(MAKE) --no-print-directory -s sandbox/values))$(or $(_sandbox_json),$(error make sandbox/values printed nothing)))
+SANDBOX_SET = --set-json 'sandbox=$(SANDBOX_JSON)'
+GATEWAY_NS := $(firstword $(subst /, ,$(GATEWAY_REF)))
+GATEWAY_NAME := $(word 2,$(subst /, ,$(GATEWAY_REF)))
 WORKLOADS_DIR := dev/sandbox/workloads
 # The application charts render routes and Cilium network policies only when the cluster serves those APIs, which the
 # sandbox installs before them (the Gateway API CRDs, Cilium).
@@ -78,7 +84,7 @@ image/multiarch: ## Check that every image pinned by digest is a multi-platform 
 static/helm: tools/install ## helm lint of the local charts
 	$(foreach f,$(KIND_NETWORKING_FILES),$(HELM) lint $(KIND_CHART) $(KIND_VALUES) -f $(f) &&) true
 	$(HELM) lint $(FORWARDER_CHART) $(FWD_VALUES)
-	$(foreach c,$(filter-out $(KIND_CHART) $(FORWARDER_CHART),$(HELM_CHARTS)),$(HELM) lint --strict $(c) --set lbIP=$(LB_IP) --set domain=$(SANDBOX_DOMAIN) &&) true
+	$(foreach c,$(filter-out $(KIND_CHART) $(FORWARDER_CHART),$(HELM_CHARTS)),$(HELM) lint --strict $(c) --set lbIP=$(LB_IP) --set domain=$(SANDBOX_DOMAIN) $(SANDBOX_SET) &&) true
 
 # Renders what the Tiltfiles install, local and upstream charts, with the values the Tiltfiles set (both parts of the
 # base chart in one file, the untagged mock-services image). helm template fetches the remote charts but needs no
@@ -86,24 +92,27 @@ static/helm: tools/install ## helm lint of the local charts
 static/render: tools/install ## Render the charts and manifests the Tiltfiles apply into .tools/static
 	@mkdir -p $(STATIC)
 	$(foreach f,$(KIND_NETWORKING_FILES),$(HELM) template sandbox-kind $(KIND_CHART) $(KIND_VALUES) --set cni=$(notdir $(patsubst %/,%,$(dir $(f)))) -f $(f) > $(STATIC)/kind-config-$(notdir $(patsubst %/,%,$(dir $(f)))).yaml &&) true
-	$(foreach c,$(MODULE_CHARTS),$(HELM) template $(subst /,-,$(patsubst dev/sandbox/%,%,$(c))) $(c) --set lbIP=$(LB_IP) --set domain=$(SANDBOX_DOMAIN) --set kind.metricsNodePort=$(SANDBOX_METRICS_NODE_PORT) > $(STATIC)/module-$(subst /,-,$(patsubst dev/sandbox/%,%,$(c))).yaml &&) true
+	$(foreach c,$(MODULE_CHARTS),$(HELM) template $(subst /,-,$(patsubst dev/sandbox/%,%,$(c))) $(c) --set lbIP=$(LB_IP) --set domain=$(SANDBOX_DOMAIN) $(SANDBOX_SET) --set kind.metricsNodePort=$(SANDBOX_METRICS_NODE_PORT) > $(STATIC)/module-$(subst /,-,$(patsubst dev/sandbox/%,%,$(c))).yaml &&) true
 	$(HELM) template cert-manager oci://quay.io/jetstack/charts/cert-manager --version $(CERT_MANAGER_CHART_VERSION) --namespace cert-manager -f dev/sandbox/platform/certs/values.yaml > $(STATIC)/cert-manager.yaml
 	$(HELM) template cilium cilium --repo $(CILIUM_REPO) --version $(CILIUM_CHART_VERSION) --namespace kube-system \
 		-f dev/sandbox/cni/cilium/values.yaml --set k8sServiceHost=$(SANDBOX_CLUSTER)-control-plane > $(STATIC)/upstream-cilium.yaml
-	$(foreach m,nodeport cilium-l2,$(HELM) template kong ingress --repo $(KONG_REPO) --version $(KONG_CHART_VERSION) --namespace system \
+	$(foreach m,nodeport cilium-l2,$(HELM) template kong ingress --repo $(KONG_REPO) --version $(KONG_CHART_VERSION) --namespace $(GATEWAY_NS) \
 		-f $(KONG_DIR)/values-kong.yaml -f $(KONG_DIR)/values-kong-kind.yaml -f $(KONG_DIR)/values-kong-$(m).yaml \
 		--set gateway.replicaCount=$(GATEWAY_REPLICAS) $(if $(filter 1,$(GATEWAY_REPLICAS)),--set gateway.podDisruptionBudget.enabled=false) \
 		$(if $(filter nodeport,$(m)),--set gateway.proxy.tls.nodePort=$(SANDBOX_NODE_PORT)) \
 		$(if $(filter cilium-l2,$(m)),--set-string 'gateway.proxy.annotations.lbipam\.cilium\.io/ips=$(LB_IP)') > $(STATIC)/upstream-kong-$(m).yaml &&) true
-	$(HELM) template kong-plugins $(CHART_REGISTRY)/kong-plugins --version $(KONG_PLUGINS_CHART_VERSION) --namespace system \
+	$(HELM) template kong-plugins $(CHART_REGISTRY)/kong-plugins --version $(KONG_PLUGINS_CHART_VERSION) --namespace $(GATEWAY_NS) \
 		-f $(KONG_DIR)/values-plugins.yaml > $(STATIC)/upstream-kong-plugins.yaml
 	$(foreach r,echo echo-v2 stream,$(HELM) template sandbox-$(r) $(CHART_REGISTRY)/backend-service --version $(BACKEND_SERVICE_CHART_VERSION) --namespace apps $(APP_API_VERSIONS) \
 		-f $(WORKLOADS_DIR)/values-backend.yaml -f $(WORKLOADS_DIR)/values-$(r).yaml --set routes.hostname=gateway.$(SANDBOX_DOMAIN) \
+		--set routes.gateway.name=$(GATEWAY_NAME) --set routes.gateway.namespace=$(GATEWAY_NS) \
+		$(if $(filter echo-v2,$(r)),--set 'extraRoutes.versioned-2026-03-01.parentRefs[0].name=$(GATEWAY_NAME)' --set 'extraRoutes.versioned-2026-03-01.parentRefs[0].namespace=$(GATEWAY_NS)') \
 		--set image.repository=$(MOCK_SERVICES_IMAGE) > $(STATIC)/upstream-sandbox-$(r).yaml &&) true
 	$(HELM) template sandbox-web $(CHART_REGISTRY)/web-app --version $(WEB_APP_CHART_VERSION) --namespace apps $(APP_API_VERSIONS) -f $(WORKLOADS_DIR)/values-web.yaml \
-		--set routes.hostname=next.$(SANDBOX_DOMAIN) --set image.repository=$(MOCK_SERVICES_IMAGE) > $(STATIC)/upstream-sandbox-web.yaml
-	$(HELM) template sandbox-base dev/sandbox/platform/base --namespace default --set domain=$(SANDBOX_DOMAIN) > $(STATIC)/platform-base.yaml
-	$(HELM) template mock-services dev/sandbox/workloads/mock-services --namespace apps --set domain=$(SANDBOX_DOMAIN) \
+		--set routes.hostname=next.$(SANDBOX_DOMAIN) --set routes.gateway.name=$(GATEWAY_NAME) --set routes.gateway.namespace=$(GATEWAY_NS) \
+		--set image.repository=$(MOCK_SERVICES_IMAGE) > $(STATIC)/upstream-sandbox-web.yaml
+	$(HELM) template sandbox-base dev/sandbox/platform/base --namespace default --set domain=$(SANDBOX_DOMAIN) $(SANDBOX_SET) > $(STATIC)/platform-base.yaml
+	$(HELM) template mock-services dev/sandbox/workloads/mock-services --namespace apps --set domain=$(SANDBOX_DOMAIN) $(SANDBOX_SET) \
 		--set image.repository=$(MOCK_SERVICES_IMAGE) > $(STATIC)/workloads-mock-services.yaml
 
 # The Kubernetes schemas are those of the kind node image's version. The web-app render is not schema-checked: the chart

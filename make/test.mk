@@ -38,7 +38,7 @@ export GATEWAY_ADDR := $(LB_IP):$(GATEWAY_PORT)
 endif
 export E2E_INGRESS_MODE := $(INGRESS_MODE)
 export E2E_KUBE_CONTEXT := $(CONTEXT)
-export GATEWAY_CA_SECRET := cert-manager/sandbox-ca
+export GATEWAY_CA_SECRET := $(SANDBOX_CA_SECRET)
 define e2e_set
 $(eval _k := $(word 1,$(subst =, ,$(1))))$(eval _v := $(patsubst $(_k)=%,%,$(1)))$(eval e2e_keys += $(_k))$(eval $(_k) := $(if $(filter $(_k),E2E_CAPABILITIES E2E_KNOWN_FINDINGS),$(if $(_e2e_$(_k)),$(_e2e_$(_k))$(comma))$(_v),$(_v)))$(eval _e2e_$(_k) := $($(_k)))
 endef

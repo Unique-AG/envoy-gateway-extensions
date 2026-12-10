@@ -14,6 +14,7 @@ metadata:
   {{- end }}
 plugin: {{ $plugin.plugin }}
 config:
-  {{- tpl (toYaml $plugin.config) $ | nindent 2 }}
+  {{- /* toYaml single-quotes a value that is only a template; unquoted, the result decides the YAML type (a port stays a number). */}}
+  {{- tpl (regexReplaceAll "'(\\{\\{[^']*\\}\\})'" (toYaml $plugin.config) "${1}") $ | nindent 2 }}
 {{- end }}
 {{- end }}

@@ -1,3 +1,4 @@
+{{- $gateway := required "sandbox.gateway is required: the Gateway the routes attach to" .Values.sandbox.gateway }}
 {{- range .Values.roles }}
 {{- if .route }}
 ---
@@ -8,8 +9,8 @@ metadata:
   namespace: {{ .namespace }}
 spec:
   parentRefs:
-    - name: {{ $.Values.gateway.name }}
-      namespace: {{ $.Values.gateway.namespace }}
+    - name: {{ $gateway.name }}
+      namespace: {{ $gateway.namespace }}
   hostnames:
     - {{ include "mock-services.host" (dict "role" . "root" $) }}
   rules:

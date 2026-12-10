@@ -15,10 +15,9 @@ extraRoutes:
     enabled: true
     annotations:
       konghq.com/plugins: unique-app-repo-auth,unique-route-metrics
+    # name and namespace of the Gateway are set by the Tiltfile (index 0).
     parentRefs:
-      - name: sandbox-gateway
-        namespace: system
-        group: gateway.networking.k8s.io
+      - group: gateway.networking.k8s.io
         kind: Gateway
     matches:
       - path:

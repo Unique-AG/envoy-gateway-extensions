@@ -2,6 +2,11 @@
 # fails without it).
 domain: ""
 
+# Set by the function library from the sandbox object (the names the stages share): gateway is the Gateway the routes of
+# the workloads attach to, idp, apprepo and ticketRedis are the mock services the plugin configuration calls (name,
+# namespace, port; the identity provider also route and projectID). No default, the chart fails without them.
+sandbox: {}
+
 # The parts a release renders. The Tiltfile installs the chart twice: kong-env (environment) before the Kong release,
 # whose pods read it only at start, and kong-config (config) after it, because the plugins need Kong's CRDs.
 parts: [environment, config]
@@ -43,10 +48,10 @@ gatewayClass:
   annotations:
     konghq.com/gatewayclass-unmanaged: "true"
 
-# The Gateway: one HTTPS listener per host, each with its own listener Secret, issued by the sandbox CA. host is
-# relative to domain; an empty host is the domain itself.
+# The Gateway (named by sandbox.gateway): one HTTPS listener per host, each with its own listener Secret, issued by the
+# sandbox CA. host is relative to domain; an empty host is the domain itself. This list is the only one: the platform
+# issues a Certificate for every entry.
 gateway:
-  name: sandbox-gateway
   listeners:
     - {name: https-web, host: next, secretName: web-gateway-tls}
     - {name: https-services, host: gateway, secretName: services-gateway-tls}
@@ -62,7 +67,6 @@ gateway:
     - {name: https-sidebar, host: sidebar, secretName: sidebar-gateway-tls}
     - {name: https-docs, host: docs, secretName: docs-gateway-tls}
     - {name: https-mcp, host: "*.mcp", secretName: wildcard-mcp-gateway-tls}
-
 # The docs redirect: a gateway-level route without a backend, a 301 to an external documentation site. The readiness
 # checks call it. host is relative to domain.
 docsRedirect:
@@ -74,7 +78,8 @@ docsRedirect:
     path: /overview
 
 # KongClusterPlugins by name: plugin, global (applied to every route) and config. config is a template, so a host
-# names {{ .Values.domain }}. The JWKS, app repository and Redis endpoints are mock services of the workloads stage.
+# names {{ .Values.domain }} or an endpoint of .Values.sandbox (the JWKS, app repository and Redis endpoints are mock
+# services of the workloads stage). A value that is only a template takes the YAML type of its result.
 clusterPlugins:
   unique-global-cors:
     plugin: cors
@@ -94,14 +99,14 @@ clusterPlugins:
     config:
       algorithm: RS256
       allowed_iss:
-        - https://id.{{ .Values.domain }}
+        - https://{{ .Values.sandbox.idp.route }}.{{ .Values.domain }}
       jwks_extra_headers:
-        forwarded: "host=id.{{ .Values.domain }}"
-      jwks_uri: "http://zitadel.system:8080/oauth/v2/keys"
+        forwarded: "host={{ .Values.sandbox.idp.route }}.{{ .Values.domain }}"
+      jwks_uri: "http://{{ .Values.sandbox.idp.name }}.{{ .Values.sandbox.idp.namespace }}:{{ .Values.sandbox.idp.port }}/oauth/v2/keys"
       ssl_verify: false
       uri_param_names:
         - "token"
-      zitadel_project_id: "000000000000000001"
+      zitadel_project_id: '{{ .Values.sandbox.idp.projectID | quote }}'
       ws_ticket_enabled: true
       ticket_record_secret: "{vault://env/ws-ticket-record-secret}"
       ticket_allowed_origins:
@@ -113,8 +118,8 @@ clusterPlugins:
         - /speech/ws/
       ticket_upgrade_path_suffixes:
         - /graphql
-      redis_host: redis-replication-master.cache.svc.cluster.local
-      redis_port: 6379
+      redis_host: "{{ .Values.sandbox.ticketRedis.name }}.{{ .Values.sandbox.ticketRedis.namespace }}.svc.cluster.local"
+      redis_port: "{{ .Values.sandbox.ticketRedis.port }}"
       redis_database: 7
       redis_password: "{vault://env/ws-ticket-redis-password}"
   unique-global-drop-headers:
@@ -136,7 +141,8 @@ clusterPlugins:
   unique-app-repo-auth:
     plugin: unique-app-repo-auth
     config:
-      app_repository_url: http://node-app-repository.apps.svc:8088
+      app_repository_url: >-
+        http://{{ .Values.sandbox.apprepo.name }}.{{ .Values.sandbox.apprepo.namespace }}.svc:{{ .Values.sandbox.apprepo.port }}
   unique-block-route:
     plugin: request-termination
     config:

@@ -1,5 +1,5 @@
 # Shared by every backend-service release of the workloads stage.
-# The image, the hostname and the affinity come from the Tiltfile.
+# The image, the hostname, the Gateway of the routes and the affinity come from the Tiltfile.
 env:
   MOCK_ROLE: backend
   MOCK_PORT: "8080"
@@ -13,11 +13,6 @@ replicaCount: 2
 # No Prometheus Operator CRDs on kind.
 prometheus:
   enabled: false
-
-routes:
-  gateway:
-    name: sandbox-gateway
-    namespace: system
 
 # The mock services start at once; the chart defaults wait 10 s before the first probe.
 probes:
