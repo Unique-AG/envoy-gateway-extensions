@@ -1,14 +1,13 @@
 # Go checks of every module (go/lint) or of one, named by its path (go/lint/test/e2e). A Go module is a directory up to
 # three levels deep with a go.mod; its optional module.mk sets UNIT_PKGS, COVER_FLOOR and FUZZ_TARGETS. The workflow
 # that checks a module runs these targets with GO_MODULES=<module>. golangci-lint, gotestsum and govulncheck are pinned
-# in dev/tools/go.mod and run with go tool, so nothing is installed globally; GOWORK=off because go tool -modfile
-# refuses workspace mode. The unit tests are in test.mk.
+# in dev/tools/go.mod and run with go tool, so nothing is installed globally. Every per-module target runs with
+# GOWORK=off: go tool -modfile refuses workspace mode, and the Docker build of a module is standalone. The unit tests
+# are in test.mk.
 .PHONY: go/build go/vet go/lint go/lint-fix go/fmt go/vuln go/tidy-check go/summary
 
 GO_MODULES_ALL := $(sort $(patsubst %/go.mod,%,$(foreach f,$(wildcard */go.mod */*/go.mod */*/*/go.mod),$(if $(filter .tools vendor node_modules,$(subst /, ,$(f))),,$(f)))))
 GO_MODULES ?= $(GO_MODULES_ALL)
-# The modules listed in go.work; the others (dev/tools/, see dev/tools/go.mod) build without the workspace.
-GO_WORK_MODULES := $(shell sed -n 's|^[[:space:]]*\(use[[:space:]]*\)\{0,1\}\./\([^[:space:]]*[^[:space:]/]\).*|\2|p' go.work)
 GO_TOOL := GOWORK=off go tool -modfile=$(CURDIR)/dev/tools/go.mod
 # The same tools for checks that run outside a Go module (file arguments absolute, no cgo as above).
 TOOLS_RUN := cd dev/tools && CGO_ENABLED=0 GOWORK=off go tool
@@ -43,8 +42,8 @@ go/summary: $(addprefix go/summary/,$(GO_MODULES)) ## Markdown summary of the un
 # dev/tools/go.mod pins the linters of every module, so its hygiene is checked whatever GO_MODULES says.
 go/tidy-check: $(addprefix go/tidy-check/,$(sort $(GO_MODULES) dev/tools)) ## Check that go.mod and go.sum are tidy and verified
 
-# A module outside go.work runs its plain go commands without the workspace.
-$(foreach t,go/build go/vet,$(addprefix $(t)/,$(filter-out $(GO_WORK_MODULES),$(GO_MODULES_ALL)))): export GOWORK := off
+# Every per-module target runs without the workspace, like the standalone Docker build of the module.
+$(foreach t,go/build go/vet test/cover test/fuzz,$(addprefix $(t)/,$(GO_MODULES_ALL))): export GOWORK := off
 
 # Compiles the test binaries too, so the black-box packages are checked without a cluster.
 go/build/%:

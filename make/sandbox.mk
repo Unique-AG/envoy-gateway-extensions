@@ -1,6 +1,6 @@
 # The kind sandbox: plain kind creates the cluster, Tilt installs everything inside it (see dev/sandbox/README.md).
 .PHONY: sandbox/modules sandbox/network sandbox/cluster sandbox/up sandbox/e2e sandbox/e2e-changed sandbox/restore
-.PHONY: sandbox/forwarder/up sandbox/forwarder/run sandbox/forwarder/down sandbox/down sandbox/doctor sandbox/diagnostics
+.PHONY: sandbox/forwarder/up sandbox/forwarder/run sandbox/forwarder/serve sandbox/forwarder/down sandbox/down sandbox/doctor sandbox/diagnostics
 
 # kind reuses an existing Docker network of this name instead of using the shared network kind.
 export KIND_EXPERIMENTAL_DOCKER_NETWORK := $(DOCKER_NETWORK)
@@ -53,7 +53,7 @@ sandbox/e2e: sandbox/cluster ## Create the cluster, bring it up without UI and r
 # a developer: make sandbox/e2e-changed BASE=origin/main. Prints true or false. An unusable BASE prints true, so the
 # run is never skipped by mistake. The list names what the sandbox builds and runs (the server image, the e2e tests,
 # the tool installer), not every Go module, so it stays explicit.
-E2E_PATHS := dev/sandbox test/mock-services test/e2e dev/tools/sandbox-tools Makefile make go.work \
+E2E_PATHS := dev/sandbox test/mock-services test/e2e dev/tools/sandbox-tools dev/tools/go.mod dev/tools/go.sum Makefile make go.work \
 	.github/actions/sandbox-tools .github/actions/sandbox-diagnostics .github/workflows/sandbox-e2e.yaml
 sandbox/e2e-changed: ## Print whether the change since BASE needs a sandbox end-to-end run
 	@git diff --quiet $(BASE) HEAD -- $(E2E_PATHS) && echo false || echo true
@@ -81,8 +81,17 @@ FWD_PORTS := 127.0.0.1:$(FORWARDER_HTTP_PORT) 127.0.0.1:$(FORWARDER_HTTPS_PORT)
 sandbox/forwarder/up: ## Start the cilium-l2 forwarder unless one with the same ports runs
 	@if [ "$$(docker inspect -f '{{.State.Running}}' gateway-sandbox-fwd 2>/dev/null)" = true ]; then got="$$(docker port gateway-sandbox-fwd 8080/tcp) $$(docker port gateway-sandbox-fwd 8443/tcp)"; test "$$got" = "$(FWD_PORTS)" || { echo "gateway-sandbox-fwd publishes $$got, not $(FWD_PORTS): run make sandbox/forwarder/down (or stop the Tilt that runs it) or use its ports"; exit 1; }; else $(MAKE) --no-print-directory sandbox/forwarder/down sandbox/forwarder/run; fi
 
-sandbox/forwarder/run: ## Run a new forwarder container
-	docker run -d --name gateway-sandbox-fwd --network $(DOCKER_NETWORK) --restart unless-stopped -p 127.0.0.1:$(FORWARDER_HTTP_PORT):8080 -p 127.0.0.1:$(FORWARDER_HTTPS_PORT):8443 -v $(CURDIR)/dev/sandbox/platform/forwarder/envoy.yaml:/etc/envoy/envoy.yaml:ro $(FORWARDER_IMAGE) -c /etc/envoy/envoy.yaml --concurrency 1
+# The container is defined once: run keeps it in the background across reboots, serve (Tilt's serve_cmd) keeps it in
+# the foreground and removes it on exit, so Tilt owns it while it runs.
+FWD_CONTAINER := docker run --name gateway-sandbox-fwd --network $(DOCKER_NETWORK) -p 127.0.0.1:$(FORWARDER_HTTP_PORT):8080 -p 127.0.0.1:$(FORWARDER_HTTPS_PORT):8443 -v $(CURDIR)/dev/sandbox/platform/forwarder/envoy.yaml:/etc/envoy/envoy.yaml:ro
+FWD_ENVOY := $(FORWARDER_IMAGE) -c /etc/envoy/envoy.yaml --concurrency 1
+
+sandbox/forwarder/run: ## Run a new forwarder container in the background
+	$(FWD_CONTAINER) -d --restart unless-stopped $(FWD_ENVOY)
+
+sandbox/forwarder/serve: ## Run the forwarder in the foreground, replacing a running one (Tilt's serve_cmd)
+	-@docker rm --force gateway-sandbox-fwd >/dev/null 2>&1
+	exec $(FWD_CONTAINER) --rm $(FWD_ENVOY)
 
 sandbox/forwarder/down: ## Remove the forwarder container
 	-docker rm --force gateway-sandbox-fwd

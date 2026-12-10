@@ -12,9 +12,6 @@ test/fuzz: $(addprefix test/fuzz/,$(foreach m,$(GO_MODULES),$(if $(FUZZ_TARGETS_
 # The kind config tests of test/e2e render with the pinned Helm of .tools/bin and fail without it.
 test/unit/test/e2e test/cover/test/e2e: tools/install
 
-# A module outside go.work runs its plain go commands without the workspace.
-$(foreach t,test/cover test/fuzz,$(addprefix $(t)/,$(filter-out $(GO_WORK_MODULES),$(GO_MODULES_ALL)))): export GOWORK := off
-
 # JUnit report and one rerun of failed unit tests; the rerun list lands in .tools/reports/<module>-reruns.txt, with
 # the slashes of the module path as hyphens.
 test/unit/%:
