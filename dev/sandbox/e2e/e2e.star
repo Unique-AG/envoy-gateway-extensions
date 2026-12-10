@@ -17,8 +17,8 @@ def e2e(cfg, module_dirs, deps):
     s = cfg.settings
     local_resource(
         'e2e',
-        cmd='make --no-print-directory test/e2e CNI=%s GATEWAY=%s INGRESS_MODE=%s FORWARDER=%s GO_TEST_FLAGS=%s' % (
-            s['CNI'], s['GATEWAY'], s['INGRESS_MODE'], s['FORWARDER'], '-short' if depth == 'short' else "''"),
+        cmd='make --no-print-directory test/e2e CNI=%s IDP=%s GATEWAY=%s INGRESS_MODE=%s FORWARDER=%s GO_TEST_FLAGS=%s' % (
+            s['CNI'], s['IDP'], s['GATEWAY'], s['INGRESS_MODE'], s['FORWARDER'], '-short' if depth == 'short' else "''"),
         dir=cfg.repo,
         deps=[cfg.repo + '/test/e2e'] + env_files,
         resource_deps=deps,

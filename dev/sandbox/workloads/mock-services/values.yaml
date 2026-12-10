@@ -1,16 +1,18 @@
 # Set by the function library from SANDBOX_DOMAIN: the sandbox domain, which every host is built from (no default, the
-# chart fails without it). Set by dev/sandbox/workloads/Tiltfile: the image Tilt builds from test/mock-services/, whose
-# name is MOCK_SERVICES_IMAGE (Tilt replaces the untagged name with the image it just built).
+# chart fails without it). Set by the release: the image Tilt builds from test/mock-services/, whose name is
+# MOCK_SERVICES_IMAGE (Tilt replaces the untagged name with the image it just built).
 domain: ""
 image:
   repository: ""
   tag: ""
 
 # Set by the function library from the sandbox object: sandbox.gateway is the Gateway the route of an entry attaches to,
-# sandbox.hosts the host labels a routeFrom names (no default, the chart fails without them).
+# sandbox.hosts the host labels a routeFrom names and sandbox.idp.issuer the issuer of role idp (no default, the chart
+# fails without them).
 sandbox: {}
 
-# One Deployment and Service per entry, both named name in namespace:
+# One Deployment and Service per entry, both named name in namespace. These are the roles of the workloads stage; the
+# identity provider module's release replaces them with the roles of its own values file. The fields:
 #   role                 MOCK_ROLE of the mock-services image (idp, apprepo), or none for the upstream image of upstream:
 #   port                 container and Service port (named http, or upstream.name)
 #   replicas, strategy   as in a Deployment
@@ -19,26 +21,13 @@ sandbox: {}
 #   podDisruptionBudget  a drain evicts one replica at a time, as the backend charts' budgets do for the backends
 #   route                an HTTPRoute on <route>.<domain> to the Service, without plugins
 #   routeFrom            as route, the label being the host of that role in sandbox.hosts (idp); role idp needs one of
-#                        the two, its issuer is https://<host>
+#                        the two
 #   endpoint             the key (idp, apprepo, ticketRedis) under which the sandbox object publishes name, namespace,
 #                        port and route of the entry to the gateway configuration; every key is set once
 #   projectID            role idp: the identity provider project the role claim is minted under (published too)
 #   env                  extra container env; the values are templates, so they can name {{ .Values.domain }}
 #   annotations          on the Deployment and the Service (kube-linter ignores with their reason)
 roles:
-  # The identity provider on the Service name the JWT plugin calls. Exactly one replica: its signing key is generated at
-  # start, so a second replica or a restart would invalidate every token.
-  - name: zitadel
-    namespace: system
-    role: idp
-    port: 8080
-    replicas: 1
-    strategy: Recreate
-    pinned: true
-    routeFrom: idp
-    endpoint: idp
-    # The Zitadel project the gateway's JWT plugin is configured with.
-    projectID: "000000000000000001"
   # The app repository (API keys).
   - name: node-app-repository
     namespace: apps

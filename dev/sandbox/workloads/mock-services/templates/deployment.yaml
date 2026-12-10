@@ -67,9 +67,9 @@ spec:
               value: {{ .port | quote }}
             {{- end }}
             {{- if eq .role "idp" }}
-            {{- /* The issuer is the public host of the identity provider's own route. */}}
+            {{- /* The issuer the gateway's JWT plugin expects, from the sandbox object. */}}
             - name: MOCK_IDP_ISSUER
-              value: {{ printf "https://%s" (include "mock-services.host" (dict "role" . "root" $)) | quote }}
+              value: {{ required "sandbox.idp.issuer is required: the issuer the identity provider mints tokens for" ($.Values.sandbox.idp).issuer | quote }}
             - name: MOCK_IDP_PROJECT_ID
               value: {{ required (printf "roles %s: role idp needs projectID" .name) .projectID | quote }}
             {{- end }}

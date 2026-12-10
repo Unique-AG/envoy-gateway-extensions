@@ -1,13 +1,13 @@
 # Gateway sandbox
 
 A kind cluster for testing a gateway black-box: a CNI, the Gateway API CRDs, cert-manager with a sandbox CA, a gateway
-configuration modelled on a typical production setup, then the workloads and the e2e tests. The Makefile only creates
+configuration modelled on a typical production setup, an identity provider, then the workloads and the e2e tests. The Makefile only creates
 and deletes the cluster and calls Tilt; everything inside the cluster is declared in Tiltfiles as real
 `helm upgrade --install --wait` releases, in one strict chain:
 
 ```text
 make sandbox/cluster   Docker network + kind cluster (nodes stay NotReady until the CNI is installed)
-tilt: cni module -> platform -> gateway module -> workloads -> e2e
+tilt: cni module -> platform -> gateway module -> idp module -> workloads -> e2e
 ```
 
 Every stage starts only after the previous gate holds, so a green `make sandbox/start` means the whole chain works.
@@ -23,7 +23,8 @@ Every stage starts only after the previous gate holds, so a green `make sandbox/
 | `e2e/` | the e2e stage |
 | `cni/<name>/` | a CNI module, selected by `CNI`, with its own README |
 | `gateways/<name>/` | a gateway module, selected by `GATEWAY`, with its own README |
-| `workloads/` | the mock services chart and the backend releases every gateway is tested with ([README](workloads/README.md)) |
+| `idps/<name>/` | an identity provider module, selected by `IDP`, with its own README |
+| `workloads/` | the mock services chart and the backend releases every gateway is tested with, whatever the identity provider ([README](workloads/README.md)) |
 
 ## Running it
 
@@ -56,7 +57,7 @@ includes and exports it; the `Tiltfile` reads it and passes it to every stage as
 an image is pinned once, where it is used. Highest wins:
 
 1. A Tilt flag, for the switches only: `tilt up -- --gateway=kong`, or `tilt args -- --gateway=...` on a running session
-   (`--cni`, `--gateway`, `--depth`).
+   (`--cni`, `--idp`, `--gateway`, `--depth`).
 2. A Make variable or an environment variable: `make sandbox/up GATEWAY=kong`, `make sandbox/cluster WORKER_NODES=1`,
    `make sandbox/up GATEWAY_REPLICAS=1`, `make sandbox/up INGRESS_MODE=cilium-l2`.
 3. The default in `config/settings.env`.
@@ -65,7 +66,7 @@ The defaults are in `config/settings.env`.
 
 | Knob | Takes effect |
 | --- | --- |
-| `CNI`, `GATEWAY` | the module folders `cni/$CNI` and `gateways/$GATEWAY`; `CNI` at `make sandbox/cluster` only |
+| `CNI`, `IDP`, `GATEWAY` | the module folders `cni/$CNI`, `idps/$IDP` and `gateways/$GATEWAY`; `CNI` at `make sandbox/cluster` only |
 | `E2E_DEPTH` | `short` skips the long tests (those that skip under `-short`), `full` adds them, among them the disruptive node-level tests, `off` stops after the workloads; applies to `make sandbox/e2e` only, `make sandbox/up` and `make sandbox/start` never run the tests (`tilt args -- --depth=short` on the running session adds them) |
 | `WORKER_NODES` | 1 to 4, at `make sandbox/cluster` only |
 | `GATEWAY_REPLICAS` | capped at `WORKER_NODES`, on the next `make sandbox/up` |
@@ -82,8 +83,8 @@ reads the shape from the node labels and fails with "cluster has N workers and C
 they differ. `SANDBOX_DOMAIN` is the one source of every sandbox host: the library passes it to every local chart as
 its `domain` value, and the readiness checks, the in-cluster names and the e2e tests derive their hosts from it. It
 takes effect on the next `make sandbox/up`; [Hostnames](platform/README.md#hostnames) covers a name without public DNS.
-`make sandbox/values` prints the `sandbox` object (the Gateway, the CA Secret, the hosts, the listeners and the endpoints of
-the mock services) that Tilt and the static render both pass to every local chart as its `sandbox` value; the gateway
+`make sandbox/values` prints the `sandbox` object (the Gateway, the CA Secret, the hosts, the listeners, the endpoints of
+the mock services, the issuer of the identity provider and the origins browsers call from) that Tilt and the static render both pass to every local chart as its `sandbox` value; the gateway
 module's `chart/values.yaml` (`gateway.listeners`) is the one list of listeners it reads.
 
 ## Topology
@@ -126,21 +127,21 @@ sandbox cannot be used to judge them.
 
 ## Module contract
 
-The `Tiltfile` loads `cni/$CNI/Tiltfile` and `gateways/$GATEWAY/Tiltfile` with `load_dynamic`; an unknown name fails
+The `Tiltfile` loads `cni/$CNI/Tiltfile`, `idps/$IDP/Tiltfile` and `gateways/$GATEWAY/Tiltfile` with `load_dynamic`; an unknown name fails
 with the list of existing folders (`make` checks it before it creates anything). A module is self-contained, and every
 module folder has the same shape:
 
-| File | CNI | Gateway |
-| --- | --- | --- |
-| `Tiltfile` | `setup(cfg)` returns the name of its ready resource | `setup(cfg, deps)` returns the name of its ready resource; every resource waits for `deps` |
-| `e2e.env` | the e2e keys it adds, for example `E2E_CAPABILITIES` | `E2E_KNOWN_FINDINGS` (each with its reason), `E2E_CAPABILITIES`, `GATEWAY_WORKLOAD`, `GATEWAY_POD_SELECTOR`, optional `GATEWAY_METRICS_PATH` |
-| `README.md` | what it installs, measured facts | its resources, the deviations from a production setup, the known findings |
-| values and charts | `values.yaml`; optional `kind-networking.yaml`, a values file of the kind chart with only a `networking:` block | the values files of its upstream charts and a local chart of its own objects, with every host taken from the `sandbox` object (`sandbox.hosts`, built on the `domain` value) |
-| Ready means | the last release of the CNI is deployed with its pods ready: pods can network (the `cilium-l2` release applies the LB IP pool and policy and does not wait for them) | the Gateway `GATEWAY_REF` is Programmed and answers HTTPS on the mode's host port, checked by a curl resource with retries, and a pod reaches it by a sandbox name ([in-cluster names](platform/README.md#hostnames)) |
+| File | CNI | Identity provider | Gateway |
+| --- | --- | --- | --- |
+| `Tiltfile` | `setup(cfg)` returns the name of its ready resource | `setup(cfg, deps)` returns `idp-ready`; every resource waits for `deps` | `setup(cfg, deps)` returns the name of its ready resource; every resource waits for `deps` |
+| `e2e.env` | the e2e keys it adds, for example `E2E_CAPABILITIES` | `E2E_CAPABILITIES`; the capability `mock-idp` says the identity provider mints tokens through an API, bad ones included | `E2E_KNOWN_FINDINGS` (each with its reason), `E2E_CAPABILITIES`, `GATEWAY_WORKLOAD`, `GATEWAY_POD_SELECTOR`, optional `GATEWAY_METRICS_PATH` |
+| `README.md` | what it installs, measured facts | what it installs, what it can and cannot do for a test | its resources, the deviations from a production setup, the known findings |
+| values and charts | `values.yaml`; optional `kind-networking.yaml`, a values file of the kind chart with only a `networking:` block | `values.yaml`, which `make sandbox/values` reads for the identity provider's endpoint (a `roles` entry with `endpoint: idp`) and `browserSignIn`; its charts | the values files of its upstream charts and a local chart of its own objects, with every host taken from the `sandbox` object (`sandbox.hosts`, built on the `domain` value) |
+| Ready means | the last release of the CNI is deployed with its pods ready: pods can network (the `cilium-l2` release applies the LB IP pool and policy and does not wait for them) | the key set of the identity provider answers on `SANDBOX_HOST_IDP` through the sandbox Gateway; the gateway stage has proven the host path already | the Gateway `GATEWAY_REF` is Programmed and answers HTTPS on the mode's host port, checked by a curl resource with retries, and a pod reaches it by a sandbox name ([in-cluster names](platform/README.md#hostnames)) |
 
 The `Tiltfile` expects nothing else by name: the ready resource a module returns is the only resource the next stage
-waits for. Module resources carry the label `cni` or `gateway` and must not reuse a resource name of the platform, the
-workloads or the e2e stage. `setup` fails for an ingress mode the module does not support. A gateway module uses the Gateway API CRDs of
+waits for. Module resources carry the label `cni`, `idp` or `gateway` and must not reuse a resource name of the platform, the
+workloads or the e2e stage. `setup` fails for an ingress mode the module does not support. The identity provider is a plain Service behind the sandbox Gateway: its issuer (`sandbox.idp.issuer`) is the one the gateway configuration accepts, and with `browserSignIn: true` it and the web origin carry the host port, which the sandbox object lists in `sandbox.browserOrigins` (empty without it). A gateway module uses the Gateway API CRDs of
 the platform (never its own) and the listener Secrets of `platform/base/` in `system`; per mode it serves `nodeport` as
 NodePort `cfg.node_port` with `externalTrafficPolicy: Cluster` and `cilium-l2` as `type: LoadBalancer` pinned to `cfg.lb_ip`
 (annotation `lbipam.cilium.io/ips`) with `externalTrafficPolicy: Local`, optionally metrics on NodePort `cfg.metrics_node_port`, and runs
@@ -164,17 +165,17 @@ NodePort `cfg.node_port` with `externalTrafficPolicy: Cluster` and `cilium-l2` a
 | `registry_chart(name)` | the OCI reference of an application chart under `CHART_REGISTRY` |
 | `host_path` | function: `cfg.host_path(deps, url)` returns the resources a readiness check must wait for; in `cilium-l2` mode (unless `FORWARDER=off`) it adds the forwarder, which probes `url` |
 
-The e2e tests get the environment that `make/test.mk` derives from the settings, merged with both modules' `e2e.env`
+The e2e tests get the environment that `make/test.mk` derives from the settings, merged with the three modules' `e2e.env`
 (comma lists are joined, other keys: the gateway wins). It is computed once: Tilt's `e2e` resource runs `make test/e2e`, so the tests run
 identically inside and outside Tilt, the node-level package on its own after the others. The resource fails when a
 module has no `e2e.env`.
 
 ### Adding a module
 
-Copy an existing module folder (`cp -R gateways/kong gateways/<name>` or `cni/cilium cni/<name>`), replace its values,
+Copy an existing module folder (`cp -R gateways/kong gateways/<name>`, `cni/cilium cni/<name>` or `idps/mock idps/<name>`), replace its values,
 manifests and `README.md`, declare its releases in `setup` with the [function library](#function-library), add its
 version lines to `config/settings.env` (each with a `# renovate:` comment), then run
-`make sandbox/down && make sandbox/start GATEWAY=<name>` (or `CNI=<name>`; `sandbox/start` creates the cluster with the same
+`make sandbox/down && make sandbox/start GATEWAY=<name>` (`CNI=<name>` or `IDP=<name>`; `sandbox/start` creates the cluster with the same
 selection). The `Tiltfile` and the Makefile do not change. A gateway lists its known gaps in `e2e.env`, each with a
 one-line reason in its README.
 
@@ -185,7 +186,7 @@ docstring state the contract, so this README does not repeat the signatures. `re
 describe one resource and register nothing; `stage.star` has the one that registers a list of them in order with one
 label, every path relative to `cfg.module_dir` and every release with `cfg.helm_flags`. A resource without `after=` waits
 for the one declared before it, the first for `deps`, so a list reads as the install order. `modules.star` builds the
-`setup` of a CNI or gateway module on them, and `derive.star` has the values a module derives before it declares its
+`setup` of a CNI, identity provider or gateway module on them, `images.star` defines the image the identity provider module and the workloads share, and `derive.star` has the values a module derives before it declares its
 releases. What serves one stage only lives in that stage's folder. A module that does not fit the library may call
 `helm_resource` directly, with `cfg.helm_flags`.
 

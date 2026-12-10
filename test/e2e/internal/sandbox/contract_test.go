@@ -11,28 +11,39 @@ import (
 // The suite names the mock identity provider and the Gateway namespace as constants (it runs without the repository's
 // files against other clusters); this test keeps them equal to the files the sandbox deploys from.
 const (
-	mockRolesFile = "../../../../dev/sandbox/workloads/mock-services/values.yaml"
-	settingsFile  = "../../../../dev/sandbox/config/settings.env"
+	settingsFile = "../../../../dev/sandbox/config/settings.env"
 )
+
+// The roles of the mock services come from the workloads' values and from the default identity provider module.
+var mockRolesFiles = []string{
+	"../../../../dev/sandbox/workloads/mock-services/values.yaml",
+	"../../../../dev/sandbox/idps/mock/values.yaml",
+}
 
 func TestContractMatchesMockServices(t *testing.T) {
 	t.Parallel()
-	data, err := os.ReadFile(mockRolesFile)
-	if err != nil {
-		t.Fatal(err)
+	type role struct {
+		Name     string `json:"name"`
+		Port     int    `json:"port"`
+		Endpoint string `json:"endpoint"`
 	}
-	var values struct {
-		Roles []struct {
-			Name     string `json:"name"`
-			Port     int    `json:"port"`
-			Endpoint string `json:"endpoint"`
-		} `json:"roles"`
-	}
-	if err := yaml.Unmarshal(data, &values); err != nil {
-		t.Fatal(err)
+	roles := make([]role, 0, len(mockRolesFiles))
+	for _, file := range mockRolesFiles {
+		//nolint:gosec // G304: the paths are the constants above.
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var values struct {
+			Roles []role `json:"roles"`
+		}
+		if err := yaml.Unmarshal(data, &values); err != nil {
+			t.Fatal(err)
+		}
+		roles = append(roles, values.Roles...)
 	}
 	found := map[string]bool{}
-	for _, role := range values.Roles {
+	for _, role := range roles {
 		switch role.Endpoint {
 		case "idp":
 			found[role.Endpoint] = true

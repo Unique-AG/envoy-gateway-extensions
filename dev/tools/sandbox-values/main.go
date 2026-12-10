@@ -1,11 +1,13 @@
 // Command sandbox-values prints the sandbox values object as JSON: the names the sandbox stages share (the Gateway, the
-// CA Secret, the mock endpoints the gateway configuration calls, the listeners the platform issues certificates for).
-// Tilt passes it to every local chart (--set-json sandbox=...) and make static/render passes the same, so there is one
-// derivation. The names come from the settings, the endpoints from the roles of the mock-services chart and the
-// listeners from the gateway module's chart values.
-// The four test host labels come from the environment (SANDBOX_HOST_*), where make exports every setting.
+// CA Secret, the mock endpoints the gateway configuration calls, the identity provider's issuer and the origins browsers
+// call from, the listeners the platform issues certificates for). Tilt passes it to every local chart
+// (--set-json sandbox=...) and make static/render passes the same, so there is one derivation. The names come from the
+// settings, the endpoints from the roles of the mock-services chart and of the selected identity provider module, and
+// the listeners from the gateway module's chart values.
+// The four test host labels and the domain come from the environment (SANDBOX_HOST_*, SANDBOX_DOMAIN), where make
+// exports every setting; the port browsers dial is derived once by make and passed as -browser-port.
 // Usage: go run ./sandbox-values -gateway-ref <namespace/name> -ca-secret <namespace/name> -roles <values file>
-// -listeners <values file>
+// [-roles <values file>] -idp <values file> -listeners <values file> -browser-port <port>
 package main
 
 import (
@@ -78,12 +80,14 @@ func readHosts(getenv func(string) string) (hosts, map[string]string, error) {
 	return hosts{Services: byRole[hostServices], Web: byRole[hostWeb], IdP: byRole[hostIdP], Docs: byRole[hostDocs]}, byRole, nil
 }
 
-// endpoint is a mock service as the gateway configuration names it; ProjectID belongs to the identity provider only.
+// endpoint is a mock service as the gateway configuration names it; ProjectID and Issuer belong to the identity
+// provider only.
 type endpoint struct {
 	Name      string `json:"name"`
 	Namespace string `json:"namespace"`
 	Port      int    `json:"port"`
 	ProjectID string `json:"projectID,omitempty"`
+	Issuer    string `json:"issuer,omitempty"`
 }
 
 // listener is one Gateway listener: a host relative to the domain (empty is the domain itself) and its Secret.
@@ -93,13 +97,14 @@ type listener struct {
 }
 
 type values struct {
-	Gateway     gateway    `json:"gateway"`
-	CA          caSecret   `json:"ca"`
-	Hosts       hosts      `json:"hosts"`
-	IdP         endpoint   `json:"idp"`
-	AppRepo     endpoint   `json:"apprepo"`
-	TicketRedis endpoint   `json:"ticketRedis"`
-	Listeners   []listener `json:"listeners"`
+	Gateway        gateway    `json:"gateway"`
+	CA             caSecret   `json:"ca"`
+	Hosts          hosts      `json:"hosts"`
+	IdP            endpoint   `json:"idp"`
+	AppRepo        endpoint   `json:"apprepo"`
+	TicketRedis    endpoint   `json:"ticketRedis"`
+	BrowserOrigins []string   `json:"browserOrigins"`
+	Listeners      []listener `json:"listeners"`
 }
 
 // namespacedName splits namespace/name; what names the setting is for the error.
@@ -120,16 +125,21 @@ type roleEntry struct {
 	ProjectID string `json:"projectID"`
 }
 
-// endpoints returns the roles that carry an endpoint field, by that key; each of the three keys must appear once.
-func endpoints(rolesYAML []byte) (map[string]endpoint, error) {
-	var doc struct {
-		Roles []roleEntry `json:"roles"`
-	}
-	if err := yaml.Unmarshal(rolesYAML, &doc); err != nil {
-		return nil, fmt.Errorf("parse roles: %w", err)
+// endpoints returns the roles of every values file that carry an endpoint field, by that key; each of the three keys
+// must appear once across the files.
+func endpoints(rolesYAML ...[]byte) (map[string]endpoint, error) {
+	var roles []roleEntry
+	for _, file := range rolesYAML {
+		var doc struct {
+			Roles []roleEntry `json:"roles"`
+		}
+		if err := yaml.Unmarshal(file, &doc); err != nil {
+			return nil, fmt.Errorf("parse roles: %w", err)
+		}
+		roles = append(roles, doc.Roles...)
 	}
 	found := map[string]endpoint{}
-	for _, r := range doc.Roles {
+	for _, r := range roles {
 		if r.Endpoint == "" {
 			continue
 		}
@@ -205,9 +215,33 @@ func listeners(chartYAML []byte, byRole map[string]string) ([]listener, error) {
 	return out, nil
 }
 
-// build derives the sandbox object from the settings (the two references and the host labels) and the contents of
-// the two values files.
-func build(gatewayRef, caRef string, getenv func(string) string, rolesYAML, chartYAML []byte) (values, error) {
+// idpFile is what the selected identity provider module's values file says besides its roles: whether browsers sign in
+// at it. Then the issuer and the web origin carry the browser port, and the web origin is one of the browser origins.
+type idpFile struct {
+	BrowserSignIn bool `json:"browserSignIn"`
+}
+
+// defaultHTTPSPort is the port an https URL leaves out.
+const defaultHTTPSPort = 443
+
+// origin is https://<label>.<domain>, with the port when it is not the default HTTPS port.
+func origin(label, domain string, port int) string {
+	if port == defaultHTTPSPort {
+		return fmt.Sprintf("https://%s.%s", label, domain)
+	}
+	return fmt.Sprintf("https://%s.%s:%d", label, domain, port)
+}
+
+// files are the contents of the values files build derives the object from.
+type files struct {
+	roles     [][]byte // values files of the mock-services chart: roles entries carry endpoint fields
+	idp       []byte   // values file of the selected identity provider module: roles and browserSignIn
+	listeners []byte   // chart values file of the gateway module
+}
+
+// build derives the sandbox object from the settings (the two references, the host labels and the domain) and the
+// contents of the values files; browserPort is the port browsers dial.
+func build(gatewayRef, caRef string, getenv func(string) string, in files, browserPort int) (values, error) {
 	var v values
 	var err error
 	if v.Gateway.Namespace, v.Gateway.Name, err = namespacedName("GATEWAY_REF", gatewayRef); err != nil {
@@ -216,33 +250,66 @@ func build(gatewayRef, caRef string, getenv func(string) string, rolesYAML, char
 	if v.CA.Namespace, v.CA.SecretName, err = namespacedName("SANDBOX_CA_SECRET", caRef); err != nil {
 		return values{}, err
 	}
+	domain := strings.TrimSpace(getenv("SANDBOX_DOMAIN"))
+	if domain == "" {
+		return values{}, errors.New("SANDBOX_DOMAIN must not be empty: every sandbox host is a name under it")
+	}
+	if browserPort < 1 || browserPort > 65535 {
+		return values{}, fmt.Errorf("browser port %d must be from 1 to 65535", browserPort)
+	}
 	var byRole map[string]string
 	if v.Hosts, byRole, err = readHosts(getenv); err != nil {
 		return values{}, err
 	}
-	eps, err := endpoints(rolesYAML)
+	var idp idpFile
+	if err = yaml.Unmarshal(in.idp, &idp); err != nil {
+		return values{}, fmt.Errorf("parse idp: %w", err)
+	}
+	eps, err := endpoints(append([][]byte{in.idp}, in.roles...)...)
 	if err != nil {
 		return values{}, err
 	}
 	v.IdP, v.AppRepo, v.TicketRedis = eps[endpointIdP], eps[endpointAppRepo], eps[endpointTicketRedis]
-	if v.Listeners, err = listeners(chartYAML, byRole); err != nil {
+	// A module without browser sign-in keeps the issuer the host name alone gives, whatever port the gateway listens on.
+	issuerPort, origins := defaultHTTPSPort, []string{}
+	if idp.BrowserSignIn {
+		issuerPort = browserPort
+		origins = append(origins, origin(v.Hosts.Web, domain, browserPort))
+	}
+	v.IdP.Issuer = origin(v.Hosts.IdP, domain, issuerPort)
+	v.BrowserOrigins = origins
+	if v.Listeners, err = listeners(in.listeners, byRole); err != nil {
 		return values{}, err
 	}
 	return v, nil
 }
 
-func run(gatewayRef, caRef string, getenv func(string) string, rolesPath, listenersPath string) (string, error) {
+func readFile(what, path string) ([]byte, error) {
 	//nolint:gosec // G304: the paths are the command-line arguments make gives this repository program.
-	roles, err := os.ReadFile(rolesPath)
+	b, err := os.ReadFile(path)
 	if err != nil {
-		return "", fmt.Errorf("read roles: %w", err)
+		return nil, fmt.Errorf("read %s: %w", what, err)
 	}
-	//nolint:gosec // G304: the paths are the command-line arguments make gives this repository program.
-	chart, err := os.ReadFile(listenersPath)
-	if err != nil {
-		return "", fmt.Errorf("read listeners: %w", err)
+	return b, nil
+}
+
+func run(gatewayRef, caRef string, getenv func(string) string, rolesPaths []string, idpPath, listenersPath string, browserPort int) (string, error) {
+	var in files
+	var err error
+	for _, p := range rolesPaths {
+		var b []byte
+		if b, err = readFile("roles", p); err != nil {
+			return "", err
+		}
+		in.roles = append(in.roles, b)
 	}
-	v, err := build(gatewayRef, caRef, getenv, roles, chart)
+	if in.idp, err = readFile("idp", idpPath); err != nil {
+		return "", err
+	}
+	if in.listeners, err = readFile("listeners", listenersPath); err != nil {
+		return "", err
+	}
+	v, err := build(gatewayRef, caRef, getenv, in, browserPort)
 	if err != nil {
 		return "", err
 	}
@@ -253,13 +320,22 @@ func run(gatewayRef, caRef string, getenv func(string) string, rolesPath, listen
 	return string(out), nil
 }
 
+// stringList is a flag that may repeat.
+type stringList []string
+
+func (l *stringList) String() string     { return strings.Join(*l, ",") }
+func (l *stringList) Set(v string) error { *l = append(*l, v); return nil }
+
 func main() {
 	gatewayRef := flag.String("gateway-ref", "", "the sandbox Gateway as namespace/name (GATEWAY_REF)")
 	caRef := flag.String("ca-secret", "", "the Secret of the sandbox CA as namespace/name (SANDBOX_CA_SECRET)")
-	rolesPath := flag.String("roles", "", "values file of the mock-services chart")
+	var rolesPaths stringList
+	flag.Var(&rolesPaths, "roles", "values file of the mock-services chart (repeatable)")
+	idpPath := flag.String("idp", "", "values file of the selected identity provider module")
 	listenersPath := flag.String("listeners", "", "chart values file of the gateway module")
+	browserPort := flag.Int("browser-port", 0, "the port browsers dial the sandbox on")
 	flag.Parse()
-	out, err := run(*gatewayRef, *caRef, os.Getenv, *rolesPath, *listenersPath)
+	out, err := run(*gatewayRef, *caRef, os.Getenv, rolesPaths, *idpPath, *listenersPath, *browserPort)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sandbox-values:", err)
 		os.Exit(1)

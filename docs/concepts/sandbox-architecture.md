@@ -16,7 +16,8 @@ flowchart LR
     gotest --> gw
     subgraph cluster [kind cluster on its own Docker network]
         cni[CNI module] --> gw[Gateway module]
-        gw --> apps[Workloads: mock services and apps]
+        gw --> idp[IdP module]
+        idp --> apps[Workloads: mock services and apps]
     end
 ```
 
@@ -32,19 +33,19 @@ therefore means the whole chain works, not just that manifests were applied. The
 ```mermaid
 flowchart LR
     cni[CNI module] --> platform[Platform: CRDs, namespaces, certificates] --> gw[Gateway module]
-    gw --> workloads --> e2e
+    gw --> idp[IdP module] --> workloads --> e2e
 ```
 
 `dev/sandbox/Tiltfile` reads `dev/sandbox/config/settings.env`, runs the cluster guards and composes the stages in
-this order: the CNI module, the platform every gateway needs, the gateway module, the workloads and the e2e stage. Both make and the
+this order: the CNI module, the platform every gateway needs, the gateway module, the identity provider module, the workloads and the e2e stage. Both make and the
 `Tiltfile` take their settings from the same file, so `make test/e2e` computes the same e2e environment as the Tilt e2e
 stage.
 
 ## Modules
 
-A module is a folder with a `Tiltfile` that exposes `setup(cfg)` (CNI) or `setup(cfg, deps)` (gateway) and returns the
+A module is a folder with a `Tiltfile` that exposes `setup(cfg)` (CNI) or `setup(cfg, deps)` (identity provider, gateway) and returns the
 name of the resource whose readiness means the module works. `dev/sandbox/Tiltfile` loads
-`dev/sandbox/cni/<name>/` and `dev/sandbox/gateways/<name>/` by the names in `settings.env`, so adding a
+`dev/sandbox/cni/<name>/`, `dev/sandbox/idps/<name>/` and `dev/sandbox/gateways/<name>/` by the names in `settings.env`, so adding a
 module changes neither `dev/sandbox/Tiltfile` nor the Makefile. The contract (`cfg` attributes, required files, what "ready" means) is
 in [dev/sandbox/README.md](../../dev/sandbox/README.md#module-contract); the steps to add one are in
 [Adding a module](../../dev/sandbox/README.md#adding-a-module).

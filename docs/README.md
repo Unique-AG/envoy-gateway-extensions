@@ -11,7 +11,7 @@ any Markdown file.
 | Understand what the repository is and run the sandbox | [README.md](../README.md) |
 | Propose a change, know what CI checks and how reviews work | [CONTRIBUTING.md](../CONTRIBUTING.md) |
 | See how the sandbox fits together | [Sandbox architecture](concepts/sandbox-architecture.md) |
-| Add or change a CNI or gateway module | [dev/sandbox/README.md](../dev/sandbox/README.md#module-contract) |
+| Add or change a CNI, identity provider or gateway module | [dev/sandbox/README.md](../dev/sandbox/README.md#module-contract) |
 | Write or read a suite test | [test/e2e/README.md](../test/e2e/README.md) |
 | Know which check enforces a rule and which target runs it | [Checks](reference/checks.md) |
 | Find out which versions are pinned and where | [Pins](reference/pins.md) |
@@ -38,6 +38,7 @@ any Markdown file.
 | [Sandbox platform](../dev/sandbox/platform/README.md) | kind config, isolation, certificates, the forwarder, hostnames |
 | [Sandbox workloads](../dev/sandbox/workloads/README.md) | the mock services and backend releases, their placement |
 | [CNI module: Cilium](../dev/sandbox/cni/cilium/README.md) | what the module installs and its two ingress modes |
+| [IdP module: mock](../dev/sandbox/idps/mock/README.md) | the default identity provider and its place in the chain |
 | [Gateway module: Kong](../dev/sandbox/gateways/kong/README.md) | the Kong configuration, the changes kind needs, known behaviour |
 | [test/e2e/README.md](../test/e2e/README.md) | test IDs, environment, known findings, node-level tests |
 | [test/mock-services/README.md](../test/mock-services/README.md) | the mock services and their endpoints |

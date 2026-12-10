@@ -1,7 +1,7 @@
 # Workloads stage: setup(cfg, deps) returns the name of the resource whose readiness means the apps answer through
 # the sandbox Gateway (cfg.sandbox). Everything attaches to that Gateway, so the stage never depends on the gateway
-# choice. It builds the mock services image, installs their chart and the real application charts, then checks every
-# route the suite depends on.
+# choice, and it never depends on the identity provider module either. It installs the mock services (the image is
+# built by the Tiltfile) and the real application charts, then checks every route the suite depends on.
 load('../lib/resources.star', 'ready_http', 'release')
 load('../lib/stage.star', 'stage')
 
@@ -44,9 +44,7 @@ def setup(cfg, deps):
     services = cfg.hosts.services
     web = cfg.hosts.web
 
-    source = cfg.repo + '/test/mock-services'
     image = cfg.pin('MOCK_SERVICES_IMAGE')
-    docker_build(image, source, dockerfile=source + '/Dockerfile')
     mocks = ['mock-services']
 
     backend = cfg.pin('BACKEND_SERVICE_CHART_VERSION')
@@ -60,12 +58,11 @@ def setup(cfg, deps):
                         set={echo_v2_parent + 'name': gateway['name'], echo_v2_parent + 'namespace': gateway['namespace']}),
         backend_service(cfg, 'sandbox-stream', ['values-backend.yaml', 'values-stream.yaml'], services, backend, mocks, image, gateway),
         backend_service(cfg, 'sandbox-web', ['values-web.yaml'], web, cfg.pin('WEB_APP_CHART_VERSION'), mocks, image, gateway, chart='web-app'),
-        # The probe routes need no token; the key set of the identity provider and the web app go through their own hosts.
+        # The probe routes need no token; the web app goes through its own host.
         ready_http('apps-ready', [
             'https://%s:%d/sandbox-echo/probe' % (services, port),
             'https://%s:%d/sandbox-echo-v2/probe' % (services, port),
             'https://%s:%d/sandbox-stream/probe' % (services, port),
-            'https://%s:%d/oauth/v2/keys' % (cfg.hosts.idp, port),
             'https://%s:%d/sandbox-web/healthz' % (web, port),
         ], after=['sandbox-echo', 'sandbox-echo-v2', 'sandbox-stream', 'sandbox-web']),
     ], deps)

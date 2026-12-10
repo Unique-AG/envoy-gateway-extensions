@@ -14,7 +14,7 @@ KIND_VALUES := --set clusterName=$(SANDBOX_CLUSTER) --set cni=$(CNI) --set worke
 # Tilt resolves every path of the Tiltfiles against the directory of this file.
 TILTFILE := dev/sandbox/Tiltfile
 TILT_BASE := --file $(TILTFILE) --port $(SANDBOX_TILT_PORT) --context $(CONTEXT)
-TILT_MODULES := --cni=$(CNI) --gateway=$(GATEWAY)
+TILT_MODULES := --cni=$(CNI) --idp=$(IDP) --gateway=$(GATEWAY)
 TILT_FLAGS := -- $(TILT_MODULES) --depth=$(E2E_DEPTH)
 TILT_ARGS := $(TILT_BASE) $(TILT_FLAGS)
 # sandbox/up never registers the e2e stage, whatever E2E_DEPTH says.
@@ -23,13 +23,17 @@ TILT_UP_ARGS := $(TILT_BASE) -- $(TILT_MODULES) --depth=off
 # cilium-l2 with FORWARDER=off (Linux): the e2e tests dial LB_IP:443 on the sandbox network, no forwarder runs.
 L2_DIRECT := $(and $(filter cilium-l2,$(INGRESS_MODE)),$(filter off,$(FORWARDER)))
 L2_FORWARDER := $(if $(L2_DIRECT),,$(filter cilium-l2,$(INGRESS_MODE)))
+# The port a client dials on the host: derived once here for the e2e tests and for the issuer and the origins of the
+# sandbox object (make sandbox/values).
+BROWSER_PORT := $(if $(L2_DIRECT),443,$(if $(L2_FORWARDER),$(FORWARDER_HTTPS_PORT),$(SANDBOX_HOST_PORT)))
 
-# A module is the folder of its name: dev/sandbox/cni/$(CNI) and dev/sandbox/gateways/$(GATEWAY).
+# A module is the folder of its name: dev/sandbox/cni/$(CNI), dev/sandbox/idps/$(IDP) and dev/sandbox/gateways/$(GATEWAY).
 require_module = $(if $(wildcard dev/sandbox/$(2)/$(3)/Tiltfile),,$(error unknown $(1) module '$(3)' (no dev/sandbox/$(2)/$(3)/Tiltfile); available: $(notdir $(patsubst %/,%,$(dir $(wildcard dev/sandbox/$(2)/*/Tiltfile))))))
 
 # Fails before anything is created when a module name is wrong, the domain is empty or LB_IP lies outside the network.
 sandbox/modules: sandbox/lb-ip ## Check the module names, the domain and LB_IP before anything is created
 	$(call require_module,cni,cni,$(CNI))
+	$(call require_module,idp,idps,$(IDP))
 	$(call require_module,gateway,gateways,$(GATEWAY))
 	$(if $(SANDBOX_DOMAIN),,$(error SANDBOX_DOMAIN must not be empty: every sandbox host is a name under it))
 
@@ -37,15 +41,17 @@ sandbox/modules: sandbox/lb-ip ## Check the module names, the domain and LB_IP b
 sandbox/lb-ip: ## Check that LB_IP lies inside DOCKER_SUBNET (cilium-l2 mode)
 	$(if $(filter cilium-l2,$(INGRESS_MODE)),cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./lbip-check -ip $(LB_IP) -subnet $(DOCKER_SUBNET),@:)
 
-# The sandbox object every local chart gets (the Gateway, the CA Secret, the mock endpoints, the listeners), derived once
-# from the settings and two values files: Tilt reads it from here and make static/render passes the same.
+# The sandbox object every local chart gets (the Gateway, the CA Secret, the mock endpoints, the IdP's issuer and the
+# browser origins, the listeners), derived once from the settings and three values files: Tilt reads it from here and make
+# static/render passes the same.
 SANDBOX_ROLES := dev/sandbox/workloads/mock-services/values.yaml
+SANDBOX_IDP := dev/sandbox/idps/$(IDP)/values.yaml
 SANDBOX_LISTENERS := dev/sandbox/gateways/$(GATEWAY)/chart/values.yaml
 sandbox/values: ## Print the sandbox object of the local charts as JSON
-	@cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./sandbox-values -gateway-ref $(GATEWAY_REF) -ca-secret $(SANDBOX_CA_SECRET) -roles $(CURDIR)/$(SANDBOX_ROLES) -listeners $(CURDIR)/$(SANDBOX_LISTENERS)
+	@cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./sandbox-values -gateway-ref $(GATEWAY_REF) -ca-secret $(SANDBOX_CA_SECRET) -roles $(CURDIR)/$(SANDBOX_ROLES) -idp $(CURDIR)/$(SANDBOX_IDP) -listeners $(CURDIR)/$(SANDBOX_LISTENERS) -browser-port $(BROWSER_PORT)
 
 sandbox/values-files: ## Print the files the sandbox object is derived from
-	@echo $(SANDBOX_ROLES) $(SANDBOX_LISTENERS)
+	@echo $(SANDBOX_ROLES) $(SANDBOX_IDP) $(SANDBOX_LISTENERS)
 
 sandbox/network: ## Create the Docker network of the sandbox
 	docker network inspect $(DOCKER_NETWORK) >/dev/null 2>&1 || docker network create --subnet $(DOCKER_SUBNET) $(DOCKER_NETWORK)

@@ -1,5 +1,6 @@
-# Modules: load_module() finds the folder <folder>/<name> with a Tiltfile (README.md#module-contract); cni_module() and
-# gateway_module() build the setup() of a CNI or gateway module, which fails for an ingress mode it does not support.
+# Modules: load_module() finds the folder <folder>/<name> with a Tiltfile (README.md#module-contract); cni_module(),
+# idp_module() and gateway_module() build the setup() of a CNI, identity provider or gateway module, which fails for an
+# ingress mode it does not support.
 load('stage.star', 'stage')
 load('resources.star', 'ready_http')
 load('../platform/dns/dns.star', 'gateway_dns', 'gateway_dns_check', 'service_host')
@@ -25,6 +26,15 @@ def cni_module(cfg, modes, releases):
     node readiness and the announced LB IP are not awaited (the L2 release only applies objects)."""
     _check_modes(cfg, modes)
     return stage(cfg, 'cni', releases)
+
+def idp_module(cfg, modes, releases, ready_url, deps):
+    """The setup(cfg, deps) of an identity provider module: fails for an ingress mode not in modes, registers the
+    releases as stage idp after deps, then idp-ready, a ready_http() of ready_url (the key set of the identity provider,
+    through the sandbox Gateway) that waits for the last release. Returns idp-ready: the identity provider answers on
+    its host through the gateway. The gateway stage has gated on the host path already, so no forwarder is declared
+    here."""
+    _check_modes(cfg, modes)
+    return stage(cfg, 'idp', releases + [ready_http('idp-ready', ready_url)], deps)
 
 def gateway_module(cfg, modes, releases, ready_url, deps, service):
     """The setup(cfg, deps) of a gateway module: fails for an ingress mode not in modes, registers the releases as

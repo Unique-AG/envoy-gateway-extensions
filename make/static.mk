@@ -43,7 +43,7 @@ APP_API_VERSIONS := gateway.networking.k8s.io/v1,gateway.networking.k8s.io/v1/HT
 # Plain manifests applied by the Tiltfiles: the YAML of the modules and the platform without Helm templates, values
 # files, charts, the kind networking files and the forwarder (the values files and the Envoy config are not Kubernetes
 # objects).
-MANIFESTS := $(shell find dev/sandbox/cni dev/sandbox/gateways dev/sandbox/platform -name '*.yaml' -not -name 'values*.yaml' \
+MANIFESTS := $(shell find dev/sandbox/cni dev/sandbox/idps dev/sandbox/gateways dev/sandbox/platform -name '*.yaml' -not -name 'values*.yaml' \
 	-not -name Chart.yaml -not -name kind-networking.yaml -not -path '*/templates/*' -not -path '*/forwarder/*' | sort)
 # Skipped by group, version and kind: the kind config is read by kind, not the API server, and the Kubernetes
 # schema catalog publishes no CustomResourceDefinition schema for 1.37 (the cert-manager chart ships its CRDs).

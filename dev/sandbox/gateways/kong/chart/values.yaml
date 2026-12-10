@@ -89,21 +89,24 @@ clusterPlugins:
     plugin: cors
     global: true
     config:
-      origins:
-        - https://{{ .Values.domain }}
-        - https://sidebar.{{ .Values.domain }}
-        - https://www.{{ .Values.domain }}
-        - https://{{ .Values.sandbox.hosts.web }}.{{ .Values.domain }}
-        - https://tenant-a.{{ .Values.domain }}
-        - https://tenant-b.{{ .Values.domain }}
-        - https://tenant-c.{{ .Values.domain }}
+      # The browser origins of the IdP module (sandbox.browserOrigins, empty when no browser signs in) follow the fixed ones.
+      origins: >-
+        {{- concat (list
+        (printf "https://%s" .Values.domain)
+        (printf "https://sidebar.%s" .Values.domain)
+        (printf "https://www.%s" .Values.domain)
+        (printf "https://%s.%s" .Values.sandbox.hosts.web .Values.domain)
+        (printf "https://tenant-a.%s" .Values.domain)
+        (printf "https://tenant-b.%s" .Values.domain)
+        (printf "https://tenant-c.%s" .Values.domain)
+        ) .Values.sandbox.browserOrigins | toYaml | nindent 2 }}
   # The JWT plugin with signed WebSocket ticket records (kong-plugins 2.8.0).
   unique-jwt-auth:
     plugin: unique-jwt-auth
     config:
       algorithm: RS256
       allowed_iss:
-        - https://{{ .Values.sandbox.hosts.idp }}.{{ .Values.domain }}
+        - "{{ .Values.sandbox.idp.issuer }}"
       jwks_extra_headers:
         forwarded: "host={{ .Values.sandbox.hosts.idp }}.{{ .Values.domain }}"
       jwks_uri: "http://{{ .Values.sandbox.idp.name }}.{{ .Values.sandbox.idp.namespace }}:{{ .Values.sandbox.idp.port }}/oauth/v2/keys"
@@ -113,8 +116,10 @@ clusterPlugins:
       zitadel_project_id: '{{ .Values.sandbox.idp.projectID | quote }}'
       ws_ticket_enabled: true
       ticket_record_secret: "{vault://env/ws-ticket-record-secret}"
-      ticket_allowed_origins:
-        - https://{{ .Values.sandbox.hosts.web }}.{{ .Values.domain }}
+      ticket_allowed_origins: >-
+        {{- concat (list
+        (printf "https://%s.%s" .Values.sandbox.hosts.web .Values.domain)
+        ) .Values.sandbox.browserOrigins | toYaml | nindent 2 }}
       ticket_mint_path_suffixes:
         - /auth/ticket
       ticket_upgrade_paths:

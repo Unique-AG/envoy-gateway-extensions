@@ -1,7 +1,7 @@
 # Settings and cfg, the one object every stage and module gets (README.md#module-contract).
 
 # Tilt flags for the switches, by flag name.
-_SWITCHES = {'cni': 'CNI', 'gateway': 'GATEWAY', 'depth': 'E2E_DEPTH'}
+_SWITCHES = {'cni': 'CNI', 'idp': 'IDP', 'gateway': 'GATEWAY', 'depth': 'E2E_DEPTH'}
 
 def read_env(path):
     """The KEY=VALUE lines of an env file."""
@@ -27,11 +27,11 @@ def read_settings():
     return settings
 
 def _sandbox_values(settings, repo):
-    """The sandbox object every local chart gets: the names the stages share (Gateway, CA Secret, mock endpoints,
-    listeners). One program derives it, make static/render uses the same; the files it reads are watched, so a change
+    """The sandbox object every local chart gets: the names the stages share (Gateway, CA Secret, mock endpoints, the
+    IdP's issuer and the browser origins, listeners). One program derives it, make static/render uses the same; the files it reads are watched, so a change
     to one reloads the Tiltfile."""
     args = ['make', '--no-print-directory', '-s']
-    names = ['GATEWAY=' + settings['GATEWAY'], 'GATEWAY_REF=' + settings['GATEWAY_REF'], 'SANDBOX_CA_SECRET=' + settings['SANDBOX_CA_SECRET']]
+    names = ['GATEWAY=' + settings['GATEWAY'], 'IDP=' + settings['IDP'], 'GATEWAY_REF=' + settings['GATEWAY_REF'], 'SANDBOX_CA_SECRET=' + settings['SANDBOX_CA_SECRET']]
     # The host labels reach the program as the SANDBOX_HOST_* variables make exports.
     names += ['%s=%s' % (key, value) for key, value in settings.items() if key.startswith('SANDBOX_HOST_')]
     for path in str(local(args + ['sandbox/values-files'] + names, dir=repo, quiet=True, echo_off=True)).split():
