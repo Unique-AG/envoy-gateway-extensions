@@ -19,9 +19,12 @@ def read_settings():
     settings = {key: os.getenv(key, value) for key, value in read_env('config/settings.env').items()}
     for flag in _SWITCHES:
         config.define_string(flag)
+    # The file make static/render has the Tiltfile write its releases to, offline (see write_render_plan).
+    config.define_string('render-plan')
     flags = config.parse()
     for flag, key in _SWITCHES.items():
         settings[key] = flags.get(flag, settings[key])
+    settings['RENDER_PLAN'] = flags.get('render-plan', '')
     return settings
 
 def _sandbox_values(settings, repo):
@@ -57,6 +60,10 @@ def new_config(settings, repo):
             fail('config/settings.env has no %s' % key)
         return settings[key]
 
+    def registry_chart(name):
+        """The oci:// reference of the application chart name, in CHART_REGISTRY."""
+        return pin('CHART_REGISTRY') + '/' + name
+
     def host_path(deps, url):
         """The resources a check of url (one URL or a list, as ready_http takes) through the host port waits for:
         deps, plus the forwarder in cilium-l2 mode, which is ready when the first URL answers."""
@@ -69,6 +76,7 @@ def new_config(settings, repo):
     return struct(
         settings=settings,
         pin=pin,
+        registry_chart=registry_chart,
         repo=repo,
         cluster=settings['SANDBOX_CLUSTER'],
         context='kind-' + settings['SANDBOX_CLUSTER'],
@@ -85,6 +93,9 @@ def new_config(settings, repo):
         # Every helm_resource of every stage uses these: --wait orders the chain, --create-namespace is safe.
         helm_flags=['--wait', '--timeout=5m', '--create-namespace'],
         host_path=host_path,
+        # Set in render-plan mode, where no cluster exists: every release() adds its entry to releases.
+        render_plan=settings['RENDER_PLAN'],
+        releases=[],
         module='',
         module_dir='',
     )

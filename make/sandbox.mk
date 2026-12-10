@@ -1,7 +1,7 @@
 # The kind sandbox: plain kind creates the cluster, Tilt installs everything inside it (see dev/sandbox/README.md).
 .PHONY: sandbox/modules sandbox/values sandbox/values-files sandbox/network sandbox/cluster sandbox/up sandbox/e2e sandbox/e2e-changed sandbox/restore
 .PHONY: sandbox/forwarder/config sandbox/forwarder/up sandbox/forwarder/run sandbox/forwarder/serve sandbox/forwarder/down
-.PHONY: sandbox/lb-ip sandbox/down sandbox/doctor sandbox/diagnostics
+.PHONY: sandbox/lb-ip sandbox/default-setup sandbox/down sandbox/doctor sandbox/diagnostics
 
 # kind reuses an existing Docker network of this name instead of using the shared network kind.
 export KIND_EXPERIMENTAL_DOCKER_NETWORK := $(DOCKER_NETWORK)
@@ -66,6 +66,12 @@ CI_TIMEOUT ?= $(if $(filter full,$(E2E_DEPTH)),50m,20m)
 sandbox/e2e: sandbox/cluster ## Create the cluster, bring it up without UI and run the e2e tests (E2E_DEPTH)
 	$(TILT) ci --timeout $(CI_TIMEOUT) $(TILT_CI_FLAGS) $(TILT_ARGS)
 
+# The default setup as step outputs for $GITHUB_OUTPUT: the one leg of the default setups of the e2e workflow, so a new
+# default in the settings (or an override through the environment) changes that leg with no workflow edit.
+sandbox/default-setup: ## Print the default setup (ingress mode, workers) as key=value lines
+	@echo ingress-mode=$(INGRESS_MODE)
+	@echo workers=$(WORKER_NODES)
+
 # Paths whose change needs a sandbox end-to-end run. The plan job of sandbox-e2e.yaml asks with BASE=<commit>;
 # a developer: make sandbox/e2e-changed BASE=origin/main. Prints true or false. An unusable BASE prints true, so the
 # run is never skipped by mistake. The list names what the sandbox builds and runs (the server image, the e2e tests,
@@ -83,14 +89,14 @@ sandbox/restore: tools/install ## Uncordon the workers after a killed node-level
 # The state of a failed run for the CI artifact: every command may fail (no cluster, a pod already gone) without
 # ending the collection, so the target always succeeds. The pods that are not Ready also get their description and
 # last log lines.
-DIAG := .tools/ci
-sandbox/diagnostics: ## Write the cluster state of a failed run to .tools/ci/
-	@mkdir -p $(DIAG)
-	-docker ps -a > $(DIAG)/docker-ps.txt 2>&1
-	-$(KUBECTL) get nodes -o wide > $(DIAG)/nodes.txt 2>&1
-	-$(KUBECTL) get pods -A -o wide > $(DIAG)/pods.txt 2>&1
-	-$(KUBECTL) get events -A --sort-by=.lastTimestamp > $(DIAG)/events.txt 2>&1
-	-$(KUBECTL) get pods -A -o json 2>/dev/null | jq -r '.items[] | select(.status.phase != "Succeeded") | select(any(.status.conditions[]?; .type == "Ready" and .status != "True")) | .metadata.namespace + " " + .metadata.name' | while read -r ns name; do echo "=== $$ns/$$name"; $(KUBECTL) describe pod -n "$$ns" "$$name"; $(KUBECTL) logs -n "$$ns" "$$name" --all-containers --prefix --tail=200; done > $(DIAG)/not-ready-pods.txt 2>&1
+CI_DIR ?= .tools/ci
+sandbox/diagnostics: ## Write the cluster state of a failed run to CI_DIR (.tools/ci)
+	@mkdir -p $(CI_DIR)
+	-docker ps -a > $(CI_DIR)/docker-ps.txt 2>&1
+	-$(KUBECTL) get nodes -o wide > $(CI_DIR)/nodes.txt 2>&1
+	-$(KUBECTL) get pods -A -o wide > $(CI_DIR)/pods.txt 2>&1
+	-$(KUBECTL) get events -A --sort-by=.lastTimestamp > $(CI_DIR)/events.txt 2>&1
+	-$(KUBECTL) get pods -A -o json 2>/dev/null | jq -r '.items[] | select(.status.phase != "Succeeded") | select(any(.status.conditions[]?; .type == "Ready" and .status != "True")) | .metadata.namespace + " " + .metadata.name' | while read -r ns name; do echo "=== $$ns/$$name"; $(KUBECTL) describe pod -n "$$ns" "$$name"; $(KUBECTL) logs -n "$$ns" "$$name" --all-containers --prefix --tail=200; done > $(CI_DIR)/not-ready-pods.txt 2>&1
 
 # The forwarder container and the ports it listens on inside; the host ports are FORWARDER_HTTP_PORT and
 # FORWARDER_HTTPS_PORT. The chart renders the Envoy config with the same values.

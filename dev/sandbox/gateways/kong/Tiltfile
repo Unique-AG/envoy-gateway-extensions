@@ -1,5 +1,5 @@
 # Gateway module (contract: ../../README.md#module-contract). The install order is the order of the releases below.
-load('../../lib/sandbox.star', 'CHART_REGISTRY', 'capped_replicas', 'gateway_module', 'release', 'sources_checksum')
+load('../../lib/sandbox.star', 'capped_replicas', 'gateway_module', 'release', 'sources_checksum')
 
 def setup(cfg, deps):
     mode = cfg.ingress_mode
@@ -29,12 +29,12 @@ def setup(cfg, deps):
 
     return gateway_module(cfg, ['nodeport', 'cilium-l2'], [
         # The chart only creates ConfigMaps: no pods to wait for.
-        release('kong-plugins', CHART_REGISTRY + 'kong-plugins', namespace,
+        release('kong-plugins', cfg.registry_chart('kong-plugins'), namespace,
                 version=cfg.pin('KONG_PLUGINS_CHART_VERSION'), values=[plugins_values], wait='none'),
         # The environment ConfigMaps must exist before the Kong pods start, or helm --wait never finishes.
         release('kong-env', 'chart', namespace, set={'parts': '{environment}'}, wait='none'),
         # The kind changes of both modes come after the base values, then the ingress mode's own.
-        release('kong', 'kong/ingress', namespace, repo='https://charts.konghq.com',
+        release('kong', 'kong/ingress', namespace, repo=cfg.pin('KONG_CHART_REPO'),
                 version=cfg.pin('KONG_CHART_VERSION'),
                 values=['values-kong.yaml', 'values-kong-kind.yaml', 'values-kong-%s.yaml' % mode],
                 set=kong_set, set_string=kong_set_string, deps=sources),

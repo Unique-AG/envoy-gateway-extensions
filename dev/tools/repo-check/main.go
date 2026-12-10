@@ -130,6 +130,8 @@ var checks = []check{
 	checkWorkflowNames,   // R10
 	checkModuleWorkflows, // R11
 	checkGatewayRef,      // R12
+	checkChartSources,    // R13
+	checkPlatformLiteral, // R14
 }
 
 func runChecks(r *repo) ([]finding, error) {

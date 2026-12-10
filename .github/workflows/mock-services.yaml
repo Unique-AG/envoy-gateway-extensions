@@ -51,10 +51,6 @@ defaults:
   run:
     shell: bash
 
-# The IMAGE_PLATFORMS of make/static.mk, comma-separated.
-env:
-  PLATFORMS: linux/amd64,linux/arm64
-
 jobs:
   go:
     name: Go (mock-services)
@@ -115,6 +111,10 @@ jobs:
       - name: Lint the Dockerfile
         run: make image/lint
 
+      - name: Image metadata
+        id: image
+        run: make -s --no-print-directory image/meta >> "$GITHUB_OUTPUT"
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -124,7 +124,7 @@ jobs:
         with:
           context: test/mock-services
           file: test/mock-services/Dockerfile
-          platforms: ${{ env.PLATFORMS }}
+          platforms: ${{ steps.image.outputs.platforms }}
           push: false
 
       # The Trivy database of make image/scan (.tools/trivy), one key per day; an older day's database is restored
@@ -164,17 +164,18 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Image metadata
+        id: image
+        run: make -s --no-print-directory image/meta >> "$GITHUB_OUTPUT"
+
       # Immutable tags only: a UTC build version plus the commit, and the full commit SHA.
-      - name: Image name and tags
+      - name: Image tags
         id: meta
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
         run: |
-          name=$(sed -n 's/^MOCK_SERVICES_IMAGE=//p' dev/sandbox/config/settings.env)
-          image="ghcr.io/unique-ag/${name}"
           version="$(date -u +%Y%m%d.%H%M%S)-${GITHUB_SHA::12}"
-          {
-            echo "image=${image}"
-            echo "tags=${image}:${version},${image}:sha-${GITHUB_SHA}"
-          } >> "$GITHUB_OUTPUT"
+          echo "tags=${IMAGE}:${version},${IMAGE}:sha-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -182,7 +183,7 @@ jobs:
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
-          registry: ghcr.io
+          registry: ${{ steps.image.outputs.registry }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
@@ -192,7 +193,7 @@ jobs:
         with:
           context: test/mock-services
           file: test/mock-services/Dockerfile
-          platforms: ${{ env.PLATFORMS }}
+          platforms: ${{ steps.image.outputs.platforms }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: |
@@ -200,12 +201,12 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
 
       # The digest is the one of the multi-platform index, so the SBOM and both attestations name the index. Syft reads
-      # one platform of it (linux/amd64 on this runner); both platforms hold the same Go modules on the same distroless
+      # one platform of it (the runner's own); both platforms hold the same Go modules on the same distroless
       # base.
       - name: Generate the SBOM
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
-          image: ${{ steps.meta.outputs.image }}@${{ steps.build.outputs.digest }}
+          image: ${{ steps.image.outputs.image }}@${{ steps.build.outputs.digest }}
           format: spdx-json
           output-file: sbom.spdx.json
           upload-artifact: false
@@ -213,14 +214,14 @@ jobs:
       - name: Attest build provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-name: ${{ steps.meta.outputs.image }}
+          subject-name: ${{ steps.image.outputs.image }}
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
 
       - name: Attest the SBOM
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-name: ${{ steps.meta.outputs.image }}
+          subject-name: ${{ steps.image.outputs.image }}
           subject-digest: ${{ steps.build.outputs.digest }}
           sbom-path: sbom.spdx.json
           push-to-registry: true

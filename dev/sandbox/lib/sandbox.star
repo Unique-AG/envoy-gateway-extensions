@@ -18,9 +18,6 @@ _POD_READINESS = {'pods': 'wait', 'none': 'ignore'}
 _CLUSTER_KINDS = ['ClusterIssuer', 'ClusterRole', 'ClusterRoleBinding', 'CustomResourceDefinition', 'GatewayClass',
                   'Namespace']
 
-# The registry of the application charts; oci:// references are CHART_REGISTRY + the chart name.
-CHART_REGISTRY = 'oci://ghcr.io/unique-ag/helm-charts/'
-
 def _path(base, path):
     return base + '/' + path if base else path
 
@@ -58,6 +55,10 @@ def release(name, chart, namespace, version=None, values=[], set={}, set_string=
         flags += ['--set=domain=' + cfg.domain, '--set-json=sandbox=' + encode_json(cfg.sandbox)] if local else []
         flags += ['--set=%s=%s' % (k, v) for k, v in set.items()]
         flags += ['--set-string=%s=%s' % (k, v) for k, v in set_string.items()]
+        cfg.releases.append({
+            'name': name, 'namespace': namespace, 'chart': chart.split('/')[1] if repo else chart_ref, 'repo': repo or '',
+            'local': local, 'image': image or '', 'args': flags + extra,
+        })
         images = {'image_deps': [image], 'image_keys': [('image.repository', 'image.tag')]} if image else {}
         helm_resource(
             name,
@@ -73,6 +74,16 @@ def release(name, chart, namespace, version=None, values=[], set={}, set_string=
         )
 
     return struct(name=name, after=after, register=register)
+
+def write_render_plan(cfg):
+    """In render-plan mode, writes every release that release() registered to the plan file, as JSON: what make
+    static/render installs offline, so the static checks render the charts with the values Tilt passes and no second
+    list of releases exists. Does nothing otherwise."""
+    if not cfg.render_plan:
+        return
+    if not cfg.releases:
+        fail('render plan: no release was registered')
+    local(['tee', cfg.render_plan], stdin=encode_json(cfg.releases), quiet=True, echo_off=True)
 
 def manifests(name, files, namespace=None, cluster_kinds=[], after=None):
     """The objects of the YAML files (relative to the stage's folder) as one resource, selected by
@@ -155,6 +166,9 @@ def gateway_module(cfg, modes, releases, ready_url, deps, service):
     port and, by a sandbox name, inside the cluster."""
     _check_modes(cfg, modes)
     last = stage(cfg, 'gateway', releases, deps)
+    # Offline render-plan mode has no cluster to patch or probe: only the releases matter.
+    if cfg.render_plan:
+        return last
     ready = cfg.module + '-ready'
     ready_http(ready, ready_url).register(cfg, 'gateway', cfg.host_path([last], ready_url))
     job = decode_yaml(read_file('platform/dns/check-job.yaml'))

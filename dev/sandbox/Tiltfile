@@ -1,12 +1,13 @@
 # Gateway sandbox on kind. The cluster exists before Tilt starts (make sandbox/cluster); this file composes the stages
 # in one strict chain: cni -> platform -> gateway -> workloads -> e2e. Module contract and function library: README.md.
-version_settings(constraint='>=0.37.8', check_updates=False)
 
 # Tilt resolves relative paths against this file's directory, also in the functions of the files loaded below;
 # repo is the repository root (.tools/, test/).
 repo = '../..'
 
-load('lib/config.star', 'new_config', 'read_settings', 'with_dir')
+load('lib/config.star', 'new_config', 'read_env', 'read_settings', 'with_dir')
+# The installed Tilt is the pinned one (make tools/install); the constraint refuses any older binary on the PATH.
+version_settings(constraint='>=' + read_env('config/tools.env')['TILT_VERSION'].lstrip('v'), check_updates=False)
 load('lib/guards.star', 'check_cluster', 'check_settings')
 settings = read_settings()
 check_settings(settings)
@@ -17,9 +18,12 @@ v1alpha1.extension_repo(name='default', url='https://github.com/tilt-dev/tilt-ex
 load('lib/e2e.star', 'e2e')
 load('lib/modules.star', 'load_module')
 load('lib/platform.star', 'platform')
+load('lib/sandbox.star', 'write_render_plan')
 
 cfg = new_config(settings, repo)
-check_cluster(cfg)
+# Render-plan mode (make static/render) runs offline: no cluster to check.
+if not cfg.render_plan:
+    check_cluster(cfg)
 cni, cni_dir = load_module('cni', 'cni', settings['CNI'])
 gateway, gateway_dir = load_module('gateway', 'gateways', settings['GATEWAY'])
 workloads = load_dynamic('workloads/Tiltfile')
@@ -30,3 +34,4 @@ ready = platform(cfg, [ready])
 ready = gateway['setup'](with_dir(cfg, gateway_dir), [ready])
 ready = workloads['setup'](with_dir(cfg, 'workloads'), [ready])
 e2e(cfg, [cni_dir, gateway_dir], [ready])
+write_render_plan(cfg)

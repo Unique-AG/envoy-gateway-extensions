@@ -2,7 +2,7 @@
 # the sandbox Gateway (cfg.sandbox). Everything attaches to that Gateway, so the stage never depends on the gateway
 # choice. It builds the mock services image, installs their chart and the real application charts, then checks every
 # route the suite depends on.
-load('../lib/sandbox.star', 'CHART_REGISTRY', 'ready_http', 'release', 'stage')
+load('../lib/sandbox.star', 'ready_http', 'release', 'stage')
 
 def _spread(release_name):
     """Spreads the replicas of a release over the workers, with a mild preference for the apps pool. Only the pods of
@@ -29,12 +29,12 @@ def _spread(release_name):
         },
     })
 
-def backend_service(name, values, host, version, after, image, gateway, chart='backend-service', set={}):
-    """A release of an application chart of CHART_REGISTRY in apps: the Tilt image, its routes on host, attached to
+def backend_service(cfg, name, values, host, version, after, image, gateway, chart='backend-service', set={}):
+    """A release of an application chart of cfg.registry_chart() in apps: the Tilt image, its routes on host, attached to
     gateway (name and namespace), its replicas spread over the workers. set adds further --set values."""
     routes = {'routes.hostname': host, 'routes.gateway.name': gateway['name'], 'routes.gateway.namespace': gateway['namespace']}
     routes.update(set)
-    return release(name, CHART_REGISTRY + chart, 'apps', version=version, values=values,
+    return release(name, cfg.registry_chart(chart), 'apps', version=version, values=values,
                    set=routes, extra=['--set-json=affinity=' + _spread(name)],
                    image=image, after=after)
 
@@ -55,11 +55,11 @@ def setup(cfg, deps):
     echo_v2_parent = 'extraRoutes.versioned-2026-03-01.parentRefs[0].'
     return stage(cfg, 'apps', [
         release('mock-services', 'mock-services', 'apps', image=image),
-        backend_service('sandbox-echo', ['values-backend.yaml', 'values-echo.yaml'], services, backend, mocks, image, gateway),
-        backend_service('sandbox-echo-v2', ['values-backend.yaml', 'values-echo-v2.yaml'], services, backend, mocks, image, gateway,
+        backend_service(cfg, 'sandbox-echo', ['values-backend.yaml', 'values-echo.yaml'], services, backend, mocks, image, gateway),
+        backend_service(cfg, 'sandbox-echo-v2', ['values-backend.yaml', 'values-echo-v2.yaml'], services, backend, mocks, image, gateway,
                         set={echo_v2_parent + 'name': gateway['name'], echo_v2_parent + 'namespace': gateway['namespace']}),
-        backend_service('sandbox-stream', ['values-backend.yaml', 'values-stream.yaml'], services, backend, mocks, image, gateway),
-        backend_service('sandbox-web', ['values-web.yaml'], web, cfg.pin('WEB_APP_CHART_VERSION'), mocks, image, gateway, chart='web-app'),
+        backend_service(cfg, 'sandbox-stream', ['values-backend.yaml', 'values-stream.yaml'], services, backend, mocks, image, gateway),
+        backend_service(cfg, 'sandbox-web', ['values-web.yaml'], web, cfg.pin('WEB_APP_CHART_VERSION'), mocks, image, gateway, chart='web-app'),
         # The probe routes need no token; the key set of the identity provider and the web app go through their own hosts.
         ready_http('apps-ready', [
             'https://%s:%d/sandbox-echo/probe' % (services, port),

@@ -113,6 +113,15 @@ func validRepo() map[string]string {
 	}
 }
 
+// chartSettings pins one chart of each source kind, every Renovate comment naming the source of its key.
+const chartSettings = "# renovate: datasource=docker depName=kindest/node\nKIND_NODE_IMAGE=kindest/node:v1.37.0\n" +
+	"# renovate: datasource=helm depName=cilium registryUrl=https://helm.example.test\nCILIUM_CHART_VERSION=1.0.0\n" +
+	"CILIUM_CHART_REPO=https://helm.example.test\n" +
+	"# renovate: datasource=docker depName=quay.example.test/charts/cert-manager\nCERT_MANAGER_CHART_VERSION=v1.0.0\n" +
+	"CERT_MANAGER_CHART_REPO=oci://quay.example.test/charts/cert-manager\n" +
+	"CHART_REGISTRY=oci://ghcr.example.test/charts\n" +
+	"# renovate: datasource=docker depName=ghcr.example.test/charts/web-app\nWEB_APP_CHART_VERSION=1.0.0\n"
+
 // fixture writes the files into a temporary directory and returns the repository with the pins page generated.
 func fixture(t *testing.T, files map[string]string) *repo {
 	t.Helper()
@@ -161,6 +170,19 @@ func TestValidRepoPasses(t *testing.T) {
 	}
 	if len(found) > 0 {
 		t.Fatalf("findings on the valid repository: %v", found)
+	}
+}
+
+func TestChartSourcesPass(t *testing.T) {
+	t.Parallel()
+	files := validRepo()
+	files["dev/sandbox/config/settings.env"] = chartSettings
+	found, err := runChecks(fixture(t, withPins(t, files)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found) > 0 {
+		t.Fatalf("findings on matching chart sources: %v", found)
 	}
 }
 
@@ -397,6 +419,36 @@ func TestEveryRuleFails(t *testing.T) {
 			"Gateway reference outside the settings",
 			map[string]string{"dev/sandbox/workloads/values-x.yaml": "gateway:\n  name: sandbox-gateway\n  ref: system/sandbox-gateway\n"},
 			"dev/sandbox/workloads/values-x.yaml", "R12", "belongs to GATEWAY_REF",
+		},
+		{
+			"helm chart without a repository key",
+			map[string]string{"dev/sandbox/config/settings.env": strings.Replace(chartSettings, "CILIUM_CHART_REPO=https://helm.example.test\n", "", 1)},
+			"dev/sandbox/config/settings.env", "R13", "CILIUM_CHART_VERSION: no CILIUM_CHART_REPO below it",
+		},
+		{
+			"helm repository that differs from the Renovate comment",
+			map[string]string{"dev/sandbox/config/settings.env": strings.Replace(chartSettings, "CILIUM_CHART_REPO=https://helm.example.test", "CILIUM_CHART_REPO=https://other.example.test", 1)},
+			"dev/sandbox/config/settings.env", "R13", `registryUrl "https://helm.example.test" is not the value of CILIUM_CHART_REPO`,
+		},
+		{
+			"OCI chart whose depName differs from its repository key",
+			map[string]string{"dev/sandbox/config/settings.env": strings.Replace(chartSettings, "CERT_MANAGER_CHART_REPO=oci://quay.example.test/charts/cert-manager", "CERT_MANAGER_CHART_REPO=oci://quay.example.test/other/cert-manager", 1)},
+			"dev/sandbox/config/settings.env", "R13", `depName "quay.example.test/charts/cert-manager" is not the value of CERT_MANAGER_CHART_REPO`,
+		},
+		{
+			"application chart outside CHART_REGISTRY",
+			map[string]string{"dev/sandbox/config/settings.env": strings.Replace(chartSettings, "CHART_REGISTRY=oci://ghcr.example.test/charts", "CHART_REGISTRY=oci://ghcr.example.test/moved", 1)},
+			"dev/sandbox/config/settings.env", "R13", `WEB_APP_CHART_VERSION: depName "ghcr.example.test/charts/web-app" does not start with CHART_REGISTRY`,
+		},
+		{
+			"application chart without CHART_REGISTRY",
+			map[string]string{"dev/sandbox/config/settings.env": strings.Replace(chartSettings, "CHART_REGISTRY=oci://ghcr.example.test/charts\n", "", 1)},
+			"dev/sandbox/config/settings.env", "R13", "WEB_APP_CHART_VERSION: an oci:// source needs WEB_APP_CHART_REPO or CHART_REGISTRY",
+		},
+		{
+			"image platform written in a workflow",
+			map[string]string{".github/workflows/go-tools.yaml": goToolsWorkflow + "env:\n  PLATFORMS: linux/amd64,linux/arm64\n"},
+			".github/workflows/go-tools.yaml", "R14", "take the platforms from make image/meta",
 		},
 		{
 			"workflow of a module that does not exist",

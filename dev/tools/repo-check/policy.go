@@ -66,7 +66,8 @@ var (
 )
 
 type pinEntry struct {
-	key, datasource, pkg, file string
+	key, datasource, pkg, registry, file string
+	line                                 int // of the renovate comment
 }
 
 // readPins returns the annotated pins and a finding for every comment that is not followed by a KEY=value line.
@@ -100,7 +101,10 @@ func readPins(r *repo) ([]pinEntry, []finding, error) {
 				found = append(found, finding{file, i + 1, "R7", "renovate comment without a KEY=value line below it"})
 				continue
 			}
-			pins = append(pins, pinEntry{key: a[1], datasource: fields["datasource"], pkg: fields["depName"], file: file})
+			pins = append(pins, pinEntry{
+				key: a[1], datasource: fields["datasource"], pkg: fields["depName"], registry: fields["registryUrl"],
+				file: file, line: i + 1,
+			})
 		}
 	}
 	return pins, found, nil
@@ -402,3 +406,76 @@ func checkGatewayRef(r *repo) ([]finding, error) {
 	}
 	return found, nil
 }
+
+const sandboxSettings = "dev/sandbox/config/settings.env"
+
+// readSettings returns the KEY=value lines of the sandbox settings.
+func readSettings(r *repo) (map[string]string, error) {
+	data, err := r.read(sandboxSettings)
+	if err != nil {
+		return nil, err
+	}
+	settings := map[string]string{}
+	for _, line := range strings.Split(string(data), "\n") {
+		if m := settingAssignment.FindStringSubmatch(line); m != nil {
+			settings[m[1]] = m[2]
+		}
+	}
+	return settings, nil
+}
+
+var settingAssignment = regexp.MustCompile(`^([A-Z][A-Z0-9_]*)=(.*)$`)
+
+// checkChartSources is R13: where a chart comes from is written once in the settings, next to its version, and the
+// renovate comment of the version names the same source. A helm pin names its repository as registryUrl, which must be
+// the value of the matching *_CHART_REPO key; a docker (OCI) pin names depName, which must be that key's value without
+// oci://, or, for the application charts, CHART_REGISTRY without oci:// plus the chart name.
+func checkChartSources(r *repo) ([]finding, error) {
+	if !r.file[sandboxSettings] {
+		return nil, nil
+	}
+	pins, _, err := readPins(r) // R7 reports the malformed comments
+	if err != nil {
+		return nil, err
+	}
+	settings, err := readSettings(r)
+	if err != nil {
+		return nil, err
+	}
+	var found []finding
+	for _, p := range pins {
+		if p.file != sandboxSettings || !strings.HasSuffix(p.key, "_CHART_VERSION") {
+			continue
+		}
+		repoKey := strings.TrimSuffix(p.key, "_VERSION") + "_REPO"
+		source, hasRepo := settings[repoKey]
+		report := func(msg string) { found = append(found, finding{sandboxSettings, p.line, "R13", p.key + ": " + msg}) }
+		switch p.datasource {
+		case "helm":
+			switch {
+			case !hasRepo:
+				report("no " + repoKey + " below it (the chart repository the Tiltfiles install from)")
+			case p.registry != source:
+				report(fmt.Sprintf("registryUrl %q is not the value of %s (%q)", p.registry, repoKey, source))
+			}
+		case "docker":
+			if hasRepo {
+				if want := strings.TrimPrefix(source, ociScheme); !strings.HasPrefix(source, ociScheme) || p.pkg != want {
+					report(fmt.Sprintf("depName %q is not the value of %s (%q) without %s", p.pkg, repoKey, source, ociScheme))
+				}
+				continue
+			}
+			registry, ok := settings["CHART_REGISTRY"]
+			if !ok || !strings.HasPrefix(registry, ociScheme) {
+				report("an oci:// source needs " + repoKey + " or CHART_REGISTRY (oci://<registry>)")
+				continue
+			}
+			if prefix := strings.TrimPrefix(registry, ociScheme) + "/"; !strings.HasPrefix(p.pkg, prefix) {
+				report(fmt.Sprintf("depName %q does not start with CHART_REGISTRY without %s (%q)", p.pkg, ociScheme, prefix))
+			}
+		}
+	}
+	return found, nil
+}
+
+const ociScheme = "oci://"

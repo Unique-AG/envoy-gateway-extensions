@@ -436,3 +436,28 @@ func lineMatch(data []byte, pattern string) int {
 	}
 	return 0
 }
+
+// platformLiteral is an image platform written as a value; make image/meta is the only place that names them.
+var platformLiteral = regexp.MustCompile(`\blinux/(?:amd64|arm64|arm)\b`)
+
+// checkPlatformLiteral is R14: no workflow or action repeats an image platform, so a platform added to IMAGE_PLATFORMS
+// in make/static.mk is built, scanned and published without a second edit. Comment lines are left out.
+func checkPlatformLiteral(r *repo) ([]finding, error) {
+	var found []finding
+	for _, name := range r.files {
+		if !strings.HasPrefix(name, workflowsDir) && !strings.HasPrefix(name, actionsDir) {
+			continue
+		}
+		data, err := r.read(name)
+		if err != nil {
+			return nil, err
+		}
+		for i, line := range strings.Split(string(data), "\n") {
+			if strings.HasPrefix(strings.TrimSpace(line), "#") || !platformLiteral.MatchString(line) {
+				continue
+			}
+			found = append(found, finding{name, i + 1, "R14", "an image platform is written here: take the platforms from make image/meta"})
+		}
+	}
+	return found, nil
+}

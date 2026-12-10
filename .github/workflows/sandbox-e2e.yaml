@@ -3,7 +3,8 @@ name: "Sandbox · E2E"
 # Fresh kind sandbox on a Linux runner: the whole Tilt chain, then the suite. Two independent axes pick what runs:
 #   suite:  short (default on pull requests) skips the long tests; full adds them, among them the disruptive node-level
 #           tests (label e2e/tests-full)
-#   setups: default (nodeport, 2 workers) or all (nodeport and cilium-l2, 1 and 2 workers; label e2e/setups-all)
+#   setups: default (the INGRESS_MODE and WORKER_NODES of the settings) or all (nodeport and cilium-l2, 1 and 2
+#           workers, written out below on purpose: a policy change is a reviewed edit; label e2e/setups-all)
 # The merge queue always runs both axes in full. A manual run takes both as inputs.
 # cilium-l2 runs without the forwarder (FORWARDER=off): on Linux the host reaches LB_IP on the sandbox network directly.
 #
@@ -31,7 +32,7 @@ on:
           - short
         default: full
       setups:
-        description: "default: nodeport, 2 workers; all: nodeport and cilium-l2, 1 and 2 workers"
+        description: "default: the default setup of the settings; all: nodeport and cilium-l2, 1 and 2 workers"
         type: choice
         options:
           - all
@@ -51,6 +52,10 @@ defaults:
   run:
     shell: bash
 
+# Where the diagnostics and logs of a run go; make sandbox/diagnostics writes to the same directory.
+env:
+  CI_DIR: .tools/ci
+
 jobs:
   plan:
     name: Sandbox e2e plan
@@ -58,6 +63,8 @@ jobs:
     timeout-minutes: 5
     # Merge queue: both axes. Dispatch: the inputs. Pull requests: one label per axis.
     outputs:
+      default-ingress-mode: ${{ steps.defaults.outputs.ingress-mode }}
+      default-workers: ${{ steps.defaults.outputs.workers }}
       run: >-
         ${{ github.event_name == 'workflow_dispatch'
         || steps.changes.outputs.relevant == 'true'
@@ -75,11 +82,15 @@ jobs:
         || 'default' }}
     steps:
       - name: Checkout repository
-        if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
+
+      # The leg of the default setups: whatever the settings default to.
+      - name: Default setup
+        id: defaults
+        run: make -s --no-print-directory sandbox/default-setup >> "$GITHUB_OUTPUT"
 
       # Pull requests check out the test merge commit, whose first parent is the base.
       - name: Sandbox paths changed
@@ -104,13 +115,13 @@ jobs:
         ${{ fromJSON(needs.plan.outputs.setups == 'all'
         && '{"include":[{"ingress-mode":"nodeport","workers":1},{"ingress-mode":"nodeport","workers":2},
         {"ingress-mode":"cilium-l2","workers":1},{"ingress-mode":"cilium-l2","workers":2}]}'
-        || '{"include":[{"ingress-mode":"nodeport","workers":2}]}') }}
+        || format('{{"include":[{{"ingress-mode":"{0}","workers":{1}}}]}}',
+        needs.plan.outputs.default-ingress-mode, needs.plan.outputs.default-workers)) }}
     env:
       INGRESS_MODE: ${{ matrix.ingress-mode }}
       WORKER_NODES: ${{ matrix.workers }}
       FORWARDER: "off"
       GO_TEST_FLAGS: ${{ needs.plan.outputs.tests == 'short' && '-short' || '' }}
-      TILT_CI_FLAGS: --output-snapshot-on-exit .tools/ci/tilt-snapshot.json
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -142,14 +153,14 @@ jobs:
       # The suite runs once, in the next step, with its own log; Tilt runs the chain up to apps-ready.
       - name: Install the sandbox (tilt ci)
         run: |
-          mkdir -p .tools/ci
-          make sandbox/e2e E2E_DEPTH=off 2>&1 | tee .tools/ci/tilt.log
+          mkdir -p "$CI_DIR"
+          make sandbox/e2e E2E_DEPTH=off TILT_CI_FLAGS="--output-snapshot-on-exit $CI_DIR/tilt-snapshot.json" 2>&1 | tee "$CI_DIR/tilt.log"
 
       # Short skips the long tests (those that skip under -short). Full adds them, among them the disruptive
       # node-level tests. The node-level package always runs on its own and last. The suite itself skips what a topology
       # cannot run (node-level tests need 2 workers and 2 gateway replicas).
       - name: Suite
-        run: make test/e2e 2>&1 | tee .tools/ci/e2e.log
+        run: make test/e2e 2>&1 | tee "$CI_DIR/e2e.log"
 
       - name: Collect diagnostics
         if: ${{ failure() }}
@@ -160,7 +171,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sandbox-e2e-logs-${{ matrix.ingress-mode }}-${{ matrix.workers }}
-          path: .tools/ci/
+          path: ${{ env.CI_DIR }}/
           retention-days: 14
           if-no-files-found: warn
 
@@ -190,7 +201,9 @@ jobs:
             || format('Requested: {0} suite on {1} ({2}). The merge queue always runs the full suite on every setup
             before merging; the labels e2e/tests-full and e2e/setups-all request each axis here.',
             needs.plan.outputs.tests,
-            needs.plan.outputs.setups == 'all' && 'every setup' || 'the default setup (nodeport, 2 workers)',
+            needs.plan.outputs.setups == 'all' && 'every setup'
+            || format('the default setup ({0}, {1} workers)',
+            needs.plan.outputs.default-ingress-mode, needs.plan.outputs.default-workers),
             github.event_name) }}
         run: |
           echo "::notice title=Sandbox e2e::$NOTE"

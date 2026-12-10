@@ -32,7 +32,7 @@ def certificates(cfg, deps):
     ca = cfg.sandbox['ca']['secretName']
     stage(cfg, 'certs', [
         # The chart's startup check only succeeds once the webhook answers, so the issuers below are not rejected.
-        release('cert-manager', 'oci://quay.io/jetstack/charts/cert-manager', 'cert-manager',
+        release('cert-manager', cfg.pin('CERT_MANAGER_CHART_REPO'), 'cert-manager',
                 version=cfg.pin('CERT_MANAGER_CHART_VERSION'), values=['certs/values.yaml']),
         _base(cfg, 'sandbox-certs', 'certificates'),
     ], deps)

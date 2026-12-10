@@ -3,7 +3,7 @@ load('../../lib/sandbox.star', 'cni_module', 'release')
 
 def setup(cfg):
     return cni_module(cfg, ['nodeport', 'cilium-l2'], [
-        release('cilium', 'cilium/cilium', 'kube-system', repo='https://helm.cilium.io',
+        release('cilium', 'cilium/cilium', 'kube-system', repo=cfg.pin('CILIUM_CHART_REPO'),
                 version=cfg.pin('CILIUM_CHART_VERSION'), values=['values.yaml'],
                 set={'k8sServiceHost': cfg.cluster + '-control-plane'}),
         # The announced LB IP: one pool block and one policy, only CRs, so no pods to wait for.
