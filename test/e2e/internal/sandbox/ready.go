@@ -15,9 +15,13 @@ func WaitReady(ctx context.Context, client *http.Client, url string, timeout, in
 	defer cancel()
 	var last string
 	for attempt := 1; ; attempt++ {
-		last = probeOnce(ctx, client, url)
-		if last == "" {
+		ans := probeOnce(ctx, client, url)
+		if ans == "" {
 			return nil
+		}
+		// A probe cut short by the overall deadline only reports the deadline; keep the last real answer.
+		if ctx.Err() == nil || last == "" {
+			last = ans
 		}
 		select {
 		case <-ctx.Done():
