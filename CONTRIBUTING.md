@@ -13,7 +13,7 @@ Run `make check` before you push: it runs every check that needs no cluster, the
 - Markdown, secrets, editor settings and the Claude Code files: `make policy/repo policy/secrets policy/editorconfig policy/markdown`.
 - Whether a change starts the end-to-end run: `make sandbox/e2e-changed BASE=origin/main`.
 
-A new Go module needs no change to a shared file. Create a directory with its `go.mod`, at most three levels deep (`services/<name>/`, `test/<name>/`, `dev/<name>/`), and add it to `go.work` unless it must stay outside the workspace, as `dev/tools/` does; when it needs more than the defaults, add a `module.mk` copied from [test/mock-services/module.mk](./test/mock-services/module.mk). Then run its checks in exactly one workflow: a module that belongs to a service gets a `Go (<name>)` job with the action `.github/actions/go-module` in that service's workflow (as `test/mock-services` in `mock-services.yaml`); any other module gets a copy of `.github/workflows/go-tools.yaml` with name `Go · <name>`, file `go-<name>.yaml` (`<name>` is the last segment of the module path), its own paths and `module: <module path>`. `make policy/repo` fails while a module has no workflow, has two, or a workflow names a module that does not exist.
+A new Go module needs no change to a shared file. Create a directory with its `go.mod`, at most three levels deep (`services/<name>/`, `test/<name>/`, `dev/<name>/`), and add it to `go.work` unless it must stay outside the workspace, as `dev/tools/` does (`go.work` is for editors only: every per-module make target runs with `GOWORK=off`); when it needs more than the defaults, add a `module.mk` copied from [test/mock-services/module.mk](./test/mock-services/module.mk). Then run its checks in exactly one workflow: a module that belongs to a service gets a `Go (<name>)` job with the action `.github/actions/go-module` in that service's workflow (as `test/mock-services` in `mock-services.yaml`); any other module gets a copy of `.github/workflows/go-tools.yaml` with name `Go · <name>`, file `go-<name>.yaml` (`<name>` is the last segment of the module path), its own paths and `module: <module path>`. `make policy/repo` fails while a module has no workflow, has two, or a workflow names a module that does not exist.
 
 Do not lower a coverage floor or add a linter exclusion without a reason. A linter exclusion carries its reason in a comment next to it (`.golangci.yml`, `.kube-linter.yaml` annotations, `.yamllint.yaml`, `.gitleaks.toml`, `.markdownlint-cli2.yaml`).
 
@@ -80,6 +80,8 @@ Complete the checklist in the [pull request template](./.github/pull_request_tem
 Pin every action reference in a workflow to a full commit SHA. Add the version as a comment after the SHA.
 
 Example: `uses: actions/checkout@<sha> # v7.0.1`
+
+The comment names the tag the SHA carries. `unique-ag/actions` tags each action as `<action>@<version>` (`# app-token-create@1.0.0`); an internal action without a tag carries the branch name (`# main`). Keep every `unique-ag/actions` reference on the same commit.
 
 The `GitHub · Policies · Verify · Pinned Actions` workflow enforces this requirement.
 

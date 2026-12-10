@@ -5,6 +5,25 @@ name: "Sandbox · Static checks"
 # kube-linter, yamllint, actionlint and the Renovate config, through the make targets a developer runs.
 
 on:
+  # Also on main, so the tool and venv caches are saved for the default branch, where every pull request can read them.
+  push:
+    branches:
+      - main
+    paths:
+      - dev/sandbox/**
+      - .github/workflows/**
+      - .github/actions/**
+      # yamllint covers every YAML file of the repository.
+      - "**/*.yaml"
+      - "**/*.yml"
+      - .kube-linter.yaml
+      - dev/tools/**
+      - Makefile
+      - make/**
+      # Image pins outside the YAML files.
+      - test/mock-services/Dockerfile
+      - "test/e2e/**/*.go"
+      - .github/renovate.json5
   pull_request:
     branches:
       - main

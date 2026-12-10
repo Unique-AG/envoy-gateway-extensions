@@ -71,12 +71,20 @@ runs:
         GO_MODULES: ${{ inputs.module }}
       run: make -s go/summary >> "$GITHUB_STEP_SUMMARY"
 
+    # An artifact name takes no slash, so the module path becomes the name: test/e2e is go-reports-test-e2e.
+    - name: Name the reports artifact
+      id: artifact
+      if: ${{ !cancelled() }}
+      shell: bash
+      env:
+        MODULE: ${{ inputs.module }}
+      run: echo "name=go-reports-${MODULE//\//-}" >> "$GITHUB_OUTPUT"
+
     - name: Upload reports
       if: ${{ !cancelled() }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
-        # An artifact name takes no slash, so the job id names it: one job per module runs this action.
-        name: go-reports-${{ github.job }}
+        name: ${{ steps.artifact.outputs.name }}
         path: .tools/reports/
         retention-days: 14
         if-no-files-found: warn

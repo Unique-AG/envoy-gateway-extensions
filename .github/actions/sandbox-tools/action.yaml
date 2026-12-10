@@ -8,7 +8,8 @@ runs:
   using: composite
   steps:
     # Keyed on the runner platform and the pins only, so a pin change downloads anew. The callers grant contents: read
-    # only, and make tools/install re-downloads whenever a stamp does not match the pins.
+    # only, and make tools/install re-downloads whenever a stamp does not match the pins or the binary no longer matches the
+    # sha256 in its stamp.
     - name: Cache the pinned tools
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -18,12 +19,3 @@ runs:
     - name: Install kind, Tilt, Helm and kubectl
       shell: bash
       run: make tools/install
-
-    - name: Show tool versions
-      shell: bash
-      run: |
-        eval "$(make -s tools/env)"
-        kind version
-        tilt version
-        helm version --short
-        kubectl version --client
