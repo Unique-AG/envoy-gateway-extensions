@@ -47,13 +47,13 @@ its own axis:
 | Label | Adds |
 | --- | --- |
 | `e2e/tests-full` | the full suite, including the node-level tests that restart, kill and drain pods |
-| `e2e/setups-all` | every setup: `nodeport` and `cilium-l2`, each with 1 and 2 workers |
+| `e2e/setups-all` | every setup: `nodeport` and `cilium-l2`, each with 1 and 2 workers, plus two legs on the real Zitadel (`nodeport` and `cilium-l2`, 2 workers) |
 
 Use `e2e/tests-full` for a change to the tests or to what they exercise, and `e2e/setups-all` for a change to a topology or
 to the Cilium setup. Set both labels for the full run, the one the merge queue does: the full suite on every setup.
 Locally, `make test/e2e` runs the full suite against the running sandbox, and `INGRESS_MODE` and `WORKER_NODES` select the setup
 (see [variables and precedence](./dev/sandbox/README.md#variables-and-precedence)). The labels stay on the pull request, so every push runs what they ask for; remove them to go back to the
-short run. The merge queue always runs both axes on the combined commit before a pull request merges, so a pull request can
+short run. A pull request that changes the Zitadel identity provider module, the code that provisions it or the suite's token source also gets one Zitadel leg without a label. The merge queue always runs both axes on the combined commit before a pull request merges, so a pull request can
 be reviewed and queued after the short run. A run that fails in the queue removes the pull request from it; check the
 diagnostics artifact of the failed leg, fix the cause and queue the pull request again.
 
@@ -81,10 +81,10 @@ Set the top-level `permissions` to `contents: read` or less and grant more only 
 For maintainers with admin access. The merge queue, the required checks and the review rules are repository settings, not files:
 
 - Secret scanning with push protection is on. `make policy/secrets` runs gitleaks over the working tree, so a secret is caught before a push as well.
-- Labels `e2e/tests-full` (colour `d93f0b`, description "Sandbox e2e: run the full suite, including the node-level disruption tests") and `e2e/setups-all` (colour `1d76db`, description "Sandbox e2e: run every setup (nodeport and cilium-l2, 1 and 2 workers)").
+- Labels `e2e/tests-full` (colour `d93f0b`, description "Sandbox e2e: run the full suite, including the node-level disruption tests") and `e2e/setups-all` (colour `1d76db`, description "Sandbox e2e: run every setup (nodeport and cilium-l2, 1 and 2 workers) and the real Zitadel").
 - In the ruleset of `main`: require a pull request with a review from a code owner (`.github/CODEOWNERS`).
 - In the same ruleset: turn on "Require merge queue" with merge method squash, build concurrency 2, group size 1 to 5, "Only merge non-failing pull requests", a minimum of 1 pull request and a status check timeout of 90 minutes.
-- In the same ruleset, require the checks `Sandbox e2e`, `gatekeeper` and `Repository policy`, each from GitHub Actions. The job `Repository policy` is the one of the `Repository · Policy` workflow, which runs on every pull request. `gatekeeper` waits for every other check that reports, so the path-filtered checks need not be required one by one. Do not require the leg names (`Sandbox e2e · <mode> · workers <n>`): they change with the labels.
+- In the same ruleset, require the checks `Sandbox e2e`, `gatekeeper` and `Repository policy`, each from GitHub Actions. The job `Repository policy` is the one of the `Repository · Policy` workflow, which runs on every pull request. `gatekeeper` waits for every other check that reports, so the path-filtered checks need not be required one by one. Do not require the leg names (`Sandbox e2e · <mode> · workers <n>`, and `Sandbox e2e · <mode> · workers <n> · zitadel` on the Zitadel legs): they change with the labels.
 - Without the queue the two labels still work on pull requests, but nothing runs the full suite on every merge; a manual run (`workflow_dispatch`) is then the only full run without labels.
 
 ## Claude Code

@@ -65,6 +65,7 @@ workflow, `go-<name>.yaml` after the last segment of its path. Every Go job runs
 a path filter skips reports no check, and `gatekeeper` waits only for the checks that report, so none of them is
 required on its own.
 
-The end-to-end depth, the labels `e2e/tests-full` and `e2e/setups-all`, and what each run starts are described in
+The end-to-end depth, the labels `e2e/tests-full` and `e2e/setups-all`, the identity provider (mock or Zitadel) of each leg
+and what each run starts are described in
 [CI in dev/sandbox/README.md](../../dev/sandbox/README.md#ci). The repository settings that make a check required are listed
 in [CONTRIBUTING.md](../../CONTRIBUTING.md#repository-settings).

@@ -97,6 +97,12 @@ E2E_PATHS := dev/sandbox test/mock-services test/e2e dev/tools/sandbox-tools dev
 sandbox/e2e-changed: ## Print whether the change since BASE needs a sandbox end-to-end run
 	@git diff --quiet $(BASE) HEAD -- $(E2E_PATHS) && echo false || echo true
 
+# Paths that decide whether a pull request also runs the real Zitadel: its module, the code that provisions it and the
+# suite's token source. Same contract as sandbox/e2e-changed.
+ZITADEL_PATHS := dev/sandbox/idps/zitadel test/mock-services/internal/idpsetup test/e2e/internal/sandbox .github/workflows/sandbox-e2e.yaml
+sandbox/zitadel-changed: ## Print whether the change since BASE needs a sandbox end-to-end run on Zitadel
+	@git diff --quiet $(BASE) HEAD -- $(ZITADEL_PATHS) && echo false || echo true
+
 # The node-level tests restore the cluster themselves; this repairs it after a killed run.
 sandbox/restore: tools/install ## Uncordon the workers after a killed node-level run
 	$(KUBECTL) --context $(CONTEXT) uncordon -l sandbox.unique.test/pool

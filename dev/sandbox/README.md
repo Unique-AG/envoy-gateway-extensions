@@ -199,8 +199,10 @@ nothing more; the image publishing job uses none. The target behind every qualit
 
 The end-to-end workflow has two independent axes. The suite is `short` (skips the long tests) or
 `full` (adds them, among them the node-level tests that restart, kill and drain pods). The setups are `default` (`make sandbox/default-setup` prints it) or `all`
-(`nodeport` and `cilium-l2` with `FORWARDER=off`, each with 1 and 2 workers). A leg is named
-`Sandbox e2e · <ingress mode> · workers <n>`; the suite is not part of the name.
+(`nodeport` and `cilium-l2` with `FORWARDER=off`, each with 1 and 2 workers). The identity provider (`IDP`) follows the
+setups: every leg runs the mock, and `all` adds two legs on the real Zitadel, `nodeport` and `cilium-l2` with 2 workers, because
+the identity provider touches the ingress mode but not the worker count. A leg is named
+`Sandbox e2e · <ingress mode> · workers <n>`, and `Sandbox e2e · <ingress mode> · workers <n> · zitadel` on the Zitadel legs; the suite is not part of the name.
 
 | Run | Suite | Setups |
 | --- | --- | --- |
@@ -211,10 +213,15 @@ The end-to-end workflow has two independent axes. The suite is `short` (skips th
 | merge queue | full | all |
 | manual run (`gh workflow run sandbox-e2e.yaml -f tests=full -f setups=all`) | input `tests` (`full` or `short`) | input `setups` (`all` or `default`) |
 
+A pull request that changes the Zitadel module, the code that provisions it, the suite's token source or the workflow adds one Zitadel
+leg (`nodeport`, 2 workers) to its default leg (`make sandbox/zitadel-changed BASE=origin/main` prints `true` or `false`), so the module
+is tested before the merge queue. The manual input `idp` (`mock` or `zitadel`, default `mock`) picks the identity provider
+of the default setup; with `setups=all` the legs above run regardless.
+
 A pull request or merge group starts clusters only when a path the sandbox depends on changed (`E2E_PATHS` in
 `make/sandbox.mk`; `make sandbox/e2e-changed BASE=origin/main` prints `true` or `false`) or, on a pull request, when one
 of the labels is set. Otherwise the plan job reports that no cluster was needed; the `Sandbox e2e` check is green in both
-cases, so a required check never stays pending. The labels survive pushes, and a label change replaces the running
+cases, so a required check never stays pending; its summary names the identity providers that ran. The labels survive pushes, and a label change replaces the running
 check. The workflow reads no secrets and must keep it that way, because a merge group runs in the context of the base
 repository. A failed run uploads the Tilt and suite logs plus nodes, pods, events and the logs of every pod that is not
 ready; `make sandbox/down` always runs.

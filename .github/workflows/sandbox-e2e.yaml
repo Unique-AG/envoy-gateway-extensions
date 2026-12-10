@@ -6,6 +6,10 @@ name: "Sandbox · E2E"
 #   setups: default (the INGRESS_MODE and WORKER_NODES of the settings) or all (nodeport and cilium-l2, 1 and 2
 #           workers, written out below on purpose: a policy change is a reviewed edit; label e2e/setups-all)
 # The merge queue always runs both axes in full. A manual run takes both as inputs.
+# The setups "all" also run the real Zitadel (idp axis) on nodeport and cilium-l2 with 2 workers; the other legs run
+# the mock identity provider. A pull request that changes the Zitadel module, the suite's token source or this file
+# adds one Zitadel leg to its default one, so the module is tested before the queue; a manual run picks the identity
+# provider of the default leg.
 # cilium-l2 runs without the forwarder (FORWARDER=off): on Linux the host reaches LB_IP on the sandbox network directly.
 #
 # The workflow has no path filter: a required workflow that a path filter skips leaves its check pending and blocks
@@ -38,6 +42,13 @@ on:
           - all
           - default
         default: all
+      idp:
+        description: "the identity provider of the default setup (the setups all run both)"
+        type: choice
+        options:
+          - mock
+          - zitadel
+        default: mock
 
 permissions:
   contents: read
@@ -65,6 +76,8 @@ jobs:
     outputs:
       default-ingress-mode: ${{ steps.defaults.outputs.ingress-mode }}
       default-workers: ${{ steps.defaults.outputs.workers }}
+      default-idp: ${{ github.event_name == 'workflow_dispatch' && inputs.idp || 'mock' }}
+      zitadel-changed: ${{ steps.zitadel.outputs.changed == 'true' }}
       run: >-
         ${{ github.event_name == 'workflow_dispatch'
         || steps.changes.outputs.relevant == 'true'
@@ -100,11 +113,18 @@ jobs:
           BASE: ${{ github.event.merge_group.base_sha || 'HEAD^1' }}
         run: echo "relevant=$(make -s --no-print-directory sandbox/e2e-changed BASE="$BASE")" >> "$GITHUB_OUTPUT"
 
-  # The setups axis picks the legs, the tests axis the suite of every leg. Leg names leave out the suite, so a label
-  # change keeps the same check names, and contain no commas (the ignored input of gatekeeper is a comma list).
+      # Only pull requests: the merge queue gets the Zitadel legs from the setups axis.
+      - name: Zitadel paths changed
+        id: zitadel
+        if: ${{ github.event_name == 'pull_request' }}
+        run: echo "changed=$(make -s --no-print-directory sandbox/zitadel-changed BASE=HEAD^1)" >> "$GITHUB_OUTPUT"
+
+  # The setups axis picks the legs, the idp axis their identity provider, the tests axis the suite of every leg. Leg
+  # names leave out the suite, so a label change keeps the same check names, and contain no commas (the ignored input
+  # of gatekeeper is a comma list). Mock legs keep the name without an idp; matrix.idp-suffix is empty for them.
   # FORWARDER=off only affects cilium-l2. GO_TEST_FLAGS goes through env, never into a script.
   e2e:
-    name: Sandbox e2e · ${{ matrix.ingress-mode }} · workers ${{ matrix.workers }}
+    name: Sandbox e2e · ${{ matrix.ingress-mode }} · workers ${{ matrix.workers }}${{ matrix.idp-suffix }}
     needs: plan
     if: ${{ needs.plan.outputs.run == 'true' }}
     runs-on: ubuntu-latest
@@ -113,13 +133,22 @@ jobs:
       fail-fast: false
       matrix: >-
         ${{ fromJSON(needs.plan.outputs.setups == 'all'
-        && '{"include":[{"ingress-mode":"nodeport","workers":1},{"ingress-mode":"nodeport","workers":2},
-        {"ingress-mode":"cilium-l2","workers":1},{"ingress-mode":"cilium-l2","workers":2}]}'
-        || format('{{"include":[{{"ingress-mode":"{0}","workers":{1}}}]}}',
-        needs.plan.outputs.default-ingress-mode, needs.plan.outputs.default-workers)) }}
+        && '{"include":[
+        {"ingress-mode":"nodeport","workers":1,"idp":"mock","idp-suffix":""},
+        {"ingress-mode":"nodeport","workers":2,"idp":"mock","idp-suffix":""},
+        {"ingress-mode":"cilium-l2","workers":1,"idp":"mock","idp-suffix":""},
+        {"ingress-mode":"cilium-l2","workers":2,"idp":"mock","idp-suffix":""},
+        {"ingress-mode":"nodeport","workers":2,"idp":"zitadel","idp-suffix":" · zitadel"},
+        {"ingress-mode":"cilium-l2","workers":2,"idp":"zitadel","idp-suffix":" · zitadel"}]}'
+        || format('{{"include":[{{"ingress-mode":"{0}","workers":{1},"idp":"{2}","idp-suffix":"{3}"}}{4}]}}',
+        needs.plan.outputs.default-ingress-mode, needs.plan.outputs.default-workers,
+        needs.plan.outputs.default-idp, needs.plan.outputs.default-idp == 'zitadel' && ' · zitadel' || '',
+        needs.plan.outputs.zitadel-changed == 'true' && needs.plan.outputs.default-idp != 'zitadel'
+        && ',{"ingress-mode":"nodeport","workers":2,"idp":"zitadel","idp-suffix":" · zitadel"}' || '')) }}
     env:
       INGRESS_MODE: ${{ matrix.ingress-mode }}
       WORKER_NODES: ${{ matrix.workers }}
+      IDP: ${{ matrix.idp }}
       FORWARDER: "off"
       GO_TEST_FLAGS: ${{ needs.plan.outputs.tests == 'short' && '-short' || '' }}
     steps:
@@ -170,7 +199,7 @@ jobs:
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: sandbox-e2e-logs-${{ matrix.ingress-mode }}-${{ matrix.workers }}
+          name: sandbox-e2e-logs-${{ matrix.ingress-mode }}-${{ matrix.workers }}-${{ matrix.idp }}
           path: ${{ env.CI_DIR }}/
           retention-days: 14
           if-no-files-found: warn
@@ -198,13 +227,18 @@ jobs:
           NOTE: >-
             ${{ needs.plan.outputs.run != 'true'
             && 'No sandbox, mock services, suite or e2e workflow file changed and no e2e label set: no cluster was started.'
-            || format('Requested: {0} suite on {1} ({2}). The merge queue always runs the full suite on every setup
-            before merging; the labels e2e/tests-full and e2e/setups-all request each axis here.',
+            || format('Requested: {0} suite on {1} ({2}); identity providers: {3}. The merge queue always runs the full
+            suite on every setup, with the mock and the real Zitadel, before merging; the labels e2e/tests-full and
+            e2e/setups-all request each axis here.',
             needs.plan.outputs.tests,
             needs.plan.outputs.setups == 'all' && 'every setup'
             || format('the default setup ({0}, {1} workers)',
             needs.plan.outputs.default-ingress-mode, needs.plan.outputs.default-workers),
-            github.event_name) }}
+            github.event_name,
+            needs.plan.outputs.setups == 'all' && 'mock and zitadel'
+            || needs.plan.outputs.default-idp == 'zitadel' && 'zitadel'
+            || needs.plan.outputs.zitadel-changed == 'true' && 'mock and zitadel'
+            || 'mock') }}
         run: |
           echo "::notice title=Sandbox e2e::$NOTE"
           printf '### Sandbox e2e\n\n%s\n\nLegs: %s\n' "$NOTE" "$E2E_RESULT" >> "$GITHUB_STEP_SUMMARY"
