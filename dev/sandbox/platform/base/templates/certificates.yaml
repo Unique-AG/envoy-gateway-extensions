@@ -1,4 +1,5 @@
 {{- if has "certificates" .Values.parts }}
+{{- $domain := required "domain is required: the sandbox domain every listener host is built from" .Values.domain }}
 # Sandbox CA: a self-signed issuer creates the CA certificate, a CA issuer signs the listener Certificates. The suite
 # trusts the public ca.crt of the Secret sandbox-ca only.
 apiVersion: cert-manager.io/v1
@@ -46,7 +47,7 @@ spec:
     kind: ClusterIssuer
   dnsNames:
     {{- range .dnsNames }}
-    - {{ printf "%s%s" (ternary (printf "%s." .) "" (ne . "")) $.Values.domain | quote }}
+    - {{ printf "%s%s" (ternary (printf "%s." .) "" (ne . "")) $domain | quote }}
     {{- end }}
 {{- end }}
 {{- end }}

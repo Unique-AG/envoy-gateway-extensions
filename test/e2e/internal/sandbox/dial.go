@@ -38,8 +38,8 @@ func (p DialPath) String() string {
 	return fmt.Sprintf("dial path: %s %s (%s)", p.Kind, p.Addr, p.Reason)
 }
 
-// ChooseDialPath resolves the services host once: GATEWAY_ADDR wins, then DNS, then GATEWAY_FALLBACK_ADDR (nip.io
-// blocked by DNS-rebind protection or no internet DNS). Without a fallback a resolution failure is an error.
+// ChooseDialPath resolves the services host once: GATEWAY_ADDR wins, then DNS, then GATEWAY_FALLBACK_ADDR (a domain
+// without public DNS, public DNS blocked by DNS-rebind protection, or no internet DNS). Without a fallback a resolution failure is an error.
 func ChooseDialPath(ctx context.Context, cfg Config, r Resolver) (DialPath, error) {
 	if cfg.Addr != "" {
 		return DialPath{Kind: PathAddr, Addr: cfg.Addr, Reason: "GATEWAY_ADDR is set"}, nil

@@ -1,37 +1,41 @@
 # Gateway module: Kong
 
 A sandbox Kong configuration modelled on a typical production setup (the versions are `KONG_CHART_VERSION` and
-`KONG_PLUGINS_CHART_VERSION` in `settings.env`, and the images in `base/kong/values.yaml`): two controller replicas, an autoscaled gateway behind a `LoadBalancer`
+`KONG_PLUGINS_CHART_VERSION` in `settings.env`, and the images in `values-kong.yaml`): two controller replicas, an autoscaled gateway behind a `LoadBalancer`
 Service with `externalTrafficPolicy: Local`, Cilium network policies, the JWT and app-repository plugins of `kong-plugins`,
 CORS, WebSocket tickets in Redis and the HTTPS listeners of a production Gateway. Everything runs from public images and charts; no registry login
 is needed.
 
-The base configuration sits in `base/`. The changes kind needs live in `overlays/kind/` and are passed after it (Helm values) or
-applied next to it (additive policies), so `base/` reads like a deployable setup and `overlays/kind/` lists every deviation.
+The upstream charts get values files: the base values first, then the kind changes of both ingress modes, then those of
+the mode. Kong's own objects come from the local chart `chart/`, whose templates hold no host or endpoint: every host is
+a name under the `domain` value, which the function library sets from `SANDBOX_DOMAIN`, and the rest of the
+configuration is in `chart/values.yaml`, where the block `kind` holds the sandbox-only additions. So everything but the
+`kind` files and block reads like a deployable setup, and those list every deviation.
 
 | Path | Content |
 | --- | --- |
 | `Tiltfile` | `setup(cfg, deps)` of the module contract ([sandbox README](../../README.md#module-contract)) |
 | `e2e.env` | the e2e keys of this gateway and its known findings, each with its reason |
-| `base/plugins/` | values of the `kong-plugins` chart, which ships the plugin code |
-| `base/kong/` | the Kong release: chart values, environment ConfigMaps, GatewayClass, network policies |
-| `base/routing/` | what Kong serves: Gateway `sandbox-gateway`, routes and plugin configuration |
-| `overlays/kind/` | the kind changes: Helm values for both modes and per mode, the metrics NodePort, two additive policies |
+| `values-plugins.yaml` | values of the `kong-plugins` chart, which ships the plugin code |
+| `values-kong.yaml` | values of the Kong release: images, replicas, Service, environment, plugins |
+| `values-kong-kind.yaml`, `values-kong-<mode>.yaml` | the kind changes of the Kong release, for both modes and per mode |
+| `chart/` | local chart: environment ConfigMaps, GatewayClass, Gateway `sandbox-gateway`, the docs redirect, the plugin configuration, network policies and, in `kind`, the metrics NodePort and two additive policies |
 | `BASELINE.md` | the measured result of every e2e test |
 
-The folders carry no install order: the `Tiltfile` sets it through `resource_deps`, in the order of the table below.
+The files carry no install order: the `Tiltfile` sets it, in the order of the table below. The chart is installed
+twice: its `environment` part before the Kong release and its `config` part after it.
 
 ## Resources
 
 | Tilt resource | What it does |
 | --- | --- |
-| `kong-plugins` | OCI chart `kong-plugins` (`KONG_PLUGINS_CHART_VERSION`), release in `system`, values `base/plugins/values.yaml` |
-| `kong-env` | the two environment ConfigMaps; they must exist before the Kong pods start, or `helm --wait` never finishes |
-| `kong` | chart `kong/ingress` (`KONG_CHART_VERSION`), release `kong` in `system`: base values, `overlays/kind/values-kind.yaml`, `overlays/kind/values-<mode>.yaml`, `gateway.replicaCount` |
-| `kong-config` | GatewayClass, network policy, Gateway `sandbox-gateway`, routes, plugins, `overlays/kind/metrics-nodeport.yaml`, the two additive policies `overlays/kind/networkpolicy-webhook.yaml` and `overlays/kind/networkpolicy-metrics.yaml` |
+| `kong-plugins` | OCI chart `kong-plugins` (`KONG_PLUGINS_CHART_VERSION`), release in `system`, values `values-plugins.yaml` |
+| `kong-env` | release of `chart/` with `parts={environment}`: the two environment ConfigMaps; they must exist before the Kong pods start, or `helm --wait` never finishes |
+| `kong` | chart `kong/ingress` (`KONG_CHART_VERSION`), release `kong` in `system`: `values-kong.yaml`, `values-kong-kind.yaml`, `values-kong-<mode>.yaml`, `gateway.replicaCount` |
+| `kong-config` | release of `chart/` with `parts={config}`: GatewayClass, network policies, Gateway `sandbox-gateway`, the docs redirect, plugins and the `kind` additions |
 | `forwarder` | `cilium-l2` mode only, started through `cfg.host_path` |
-| `kong-ready` | curl with retries until `docs.<NIP_DOMAIN>` answers 301 through the mode's host port (no DNS: `--connect-to`, `--insecure` because it only checks readiness) |
-| `gateway-dns`, `gateway-dns-check` | from `gateway_module()`: pods resolve the sandbox names to the proxy Service `kong-gateway-proxy` (TLS on 443), and a Job checks `docs.<NIP_DOMAIN>` from a pod ([in-cluster names](../../platform/README.md#hostnames-nipio)) |
+| `kong-ready` | curl with retries until `docs.<SANDBOX_DOMAIN>` answers 301 through the mode's host port (no DNS: `--connect-to`, `--insecure` because it only checks readiness) |
+| `gateway-dns`, `gateway-dns-check` | from `gateway_module()`: pods resolve the sandbox names to the proxy Service `kong-gateway-proxy` (TLS on 443), and a Job checks `docs.<SANDBOX_DOMAIN>` from a pod ([in-cluster names](../../platform/README.md#hostnames)) |
 
 `GATEWAY_REPLICAS` is capped at `WORKER_NODES` with a log line: required anti-affinity would leave a Pending pod and
 `helm --wait` would time out.
@@ -46,20 +50,19 @@ new leader syncs (see BASELINE.md, Notes), and T-38 would measure that hand-over
 
 ## Delta table (base configuration to kind)
 
-| Base file | Setting in `base/` | Changed for kind and why |
+| Base source | Base setting | Changed for kind and why |
 | --- | --- | --- |
-| `base/plugins/values.yaml` (chart `kong-plugins`, `KONG_PLUGINS_CHART_VERSION` in `settings.env`) | `prometheus.enabled: false` | The chart's PrometheusRule needs the Prometheus Operator CRDs, which kind does not have. Plugin Lua code comes from the chart's ConfigMaps (no custom Kong image). |
+| `values-plugins.yaml` (chart `kong-plugins`, `KONG_PLUGINS_CHART_VERSION` in `settings.env`) | `prometheus.enabled: false` | The chart's PrometheusRule needs the Prometheus Operator CRDs, which kind does not have. Plugin Lua code comes from the chart's ConfigMaps (no custom Kong image). |
 | chart `kong/ingress` from `charts.konghq.com` (`KONG_CHART_VERSION` in `settings.env`) | release `kong` in `system` | none; the Kong CRDs come with the chart. |
-| `base/kong/values.yaml` | public images `docker.io/kong/kong` and `docker.io/kong/kubernetes-ingress-controller`, each pinned to its upstream multi-arch index digest; no pull secret; `serviceMonitor`, gateway autoscaling, `LoadBalancer` Service with `externalTrafficPolicy: Local` | Overlay `overlays/kind/values-kind.yaml`: `serviceMonitor.enabled: false`; `gateway.autoscaling.enabled: false` with `gateway.replicaCount` from `GATEWAY_REPLICAS` (no metrics-server on kind); required node affinity to workers, required anti-affinity on hostname, `maxSurge: 0` / `maxUnavailable: 1`; controller pods pinned to worker 1 by a required node affinity. Overlay `overlays/kind/values-nodeport.yaml`: `proxy.type: NodePort`, TLS node port 30443, `externalTrafficPolicy: Cluster` (the host port reaches worker 1 only and kind has no load balancer health check that would steer around a restarting local pod). Overlay `overlays/kind/values-cilium-l2.yaml`: `proxy.type: LoadBalancer` and `externalTrafficPolicy: Local` as in the base values, the address is pinned by `--set-string` of the annotation `lbipam.cilium.io/ips` from `LB_IP`. Everything else unchanged (controller spread constraints, PDBs, grace period, priority class). |
-| `base/kong/config-maps.yaml`, `base/kong/gateway-class.yaml` | environment ConfigMaps without a namespace, GatewayClass `kong` | none (the ConfigMaps get the namespace `system` when Tilt applies them) |
+| `values-kong.yaml` | public images `docker.io/kong/kong` and `docker.io/kong/kubernetes-ingress-controller`, each pinned to its upstream multi-arch index digest; no pull secret; `serviceMonitor`, gateway autoscaling, `LoadBalancer` Service with `externalTrafficPolicy: Local` | `values-kong-kind.yaml`: `serviceMonitor.enabled: false`; `gateway.autoscaling.enabled: false` with `gateway.replicaCount` from `GATEWAY_REPLICAS` (no metrics-server on kind); required node affinity to workers, required anti-affinity on hostname, `maxSurge: 0` / `maxUnavailable: 1`; controller pods pinned to worker 1 by a required node affinity. `values-kong-nodeport.yaml`: `proxy.type: NodePort`, TLS node port 30443, `externalTrafficPolicy: Cluster` (the host port reaches worker 1 only and kind has no load balancer health check that would steer around a restarting local pod). `values-kong-cilium-l2.yaml`: `proxy.type: LoadBalancer` and `externalTrafficPolicy: Local` as in the base values, the address is pinned by `--set-string` of the annotation `lbipam.cilium.io/ips` from `LB_IP`. Everything else unchanged (controller spread constraints, PDBs, grace period, priority class). |
+| `environment`, `gatewayClass` of `chart/values.yaml` | environment ConfigMaps in the release namespace, GatewayClass `kong` | none |
 | Secret `ws-ticket-record-secret` | read by the gateway pods (`customEnv`) | From `dummySecrets` of `dev/sandbox/platform/base/values.yaml`: namespace `system`, key `secret`, dummy value. A deployment would create it with a password generator such as External Secrets, which kind does not run. |
 | Secret `redis-replication-auth` | read by the gateway pods (`customEnv`) | From `dummySecrets` of `dev/sandbox/platform/base/values.yaml`: keys `username` and `password`, in `system` and in `cache`; the sandbox Redis reads its password from the same Secret. |
 | listener Secrets `*-gateway-tls` | referenced by the Gateway listeners | `listeners` of `dev/sandbox/platform/base/values.yaml`: one Certificate per listener from the sandbox CA, see `dev/sandbox/platform/README.md`. |
-| `base/kong/kong-extras-networkpolicy.yaml` | Cilium policies `kong-gateway` and `kong-controller` | none; the two additive policies in `overlays/kind/` cover what kind needs (see below). |
-| `base/routing/global-plugins.yaml` | header clean-up, app-repository auth, route blocking, route metrics, `unique-strip-upgrade` | none (`app_repository_url` points at the mock service `node-app-repository` in `apps`). |
-| `base/routing/cluster-plugins.yaml` | CORS origins, `unique-jwt-auth` with issuer, JWKS, project ID, WebSocket tickets and Redis | none; hostnames use the sandbox suffix `127.0.0.1.nip.io`, the JWKS and Redis endpoints are mock services, `zitadel_project_id` is a neutral sandbox value. |
-| `base/routing/gateway.yaml` | Gateway `sandbox-gateway` and its HTTPS listeners | No `cert-manager.io/cluster-issuer` annotation: ACME cannot reach kind, so the sandbox creates explicit Certificates with the same Secret names from its CA issuer. |
-| `base/routing/routes.yaml` | `docs-redirect` in namespace `ops`, 301 to an external documentation site | none; it doubles as the `kong-ready` check. `dev/sandbox/platform/base/` creates `ops`. |
+| `networkPolicy` of `chart/values.yaml` | Cilium policies `kong-gateway` and `kong-controller` | none; the two additive policies of `kind.policies` cover what kind needs (see below). |
+| `clusterPlugins` of `chart/values.yaml` | header clean-up, app-repository auth, route blocking, route metrics, `unique-strip-upgrade`, CORS origins, `unique-jwt-auth` with issuer, JWKS, project ID, WebSocket tickets and Redis | none; the hosts are names under `domain`, the JWKS, app-repository and Redis endpoints are mock services, `zitadel_project_id` is a neutral sandbox value. |
+| `gateway` of `chart/values.yaml` | Gateway `sandbox-gateway` and its HTTPS listeners | No `cert-manager.io/cluster-issuer` annotation: ACME cannot reach kind, so the sandbox creates explicit Certificates with the same Secret names from its CA issuer. |
+| `docsRedirect` of `chart/values.yaml` | `docs-redirect` in namespace `ops`, 301 to an external documentation site | none; it doubles as the `kong-ready` check. `dev/sandbox/platform/base/` creates `ops`. |
 | Gateway API CRDs | standard channel, `GATEWAY_API_VERSION` in `settings.env` | The CRD stage applies the upstream standard-install release file of that version by URL. |
 
 ## Known behaviour on kind
@@ -67,18 +70,18 @@ new leader syncs (see BASELINE.md, Notes), and T-38 would measure that hand-over
 - Network policy and NodePort: the base `kong-gateway` network policy admits `world` and `cluster` on the proxy ports
   8443 and 8543 only and port 8100 only from an in-cluster Prometheus pod. A request through the metrics NodePort
   30100 (host port `SANDBOX_METRICS_HOST_PORT`) arrives from `world` and was dropped (`Policy denied`). The suite (T-25)
-  reads the metrics from the host, so `overlays/kind/networkpolicy-metrics.yaml` is an additive sandbox-only policy that admits
+  reads the metrics from the host, so the metrics policy of `kind.policies` is an additive sandbox-only policy that admits
   `world`, `host` and `remote-node` on port 8100 and nothing else; the base policy stays untouched. The alternative, an
   in-cluster read of the metrics, would need a pod in the suite and would not use the same path as the other tests.
 - Admission webhook: a managed control plane reaches the controller's webhook (port 8080) through the konnectivity agent,
   which the base `kong-controller` policy admits. On kind the API server calls the pod directly; the base policy drops the call
   (`Policy denied`, identity `kube-apiserver`) and every create or update of a Service, Gateway, HTTPRoute or Kong plugin
   waits for the 10 s webhook timeout (failure policy `Ignore`), which made a repeated `helm upgrade` of Kong take 50 s.
-  `overlays/kind/networkpolicy-webhook.yaml` is an additive sandbox-only policy that admits the API server on port 8080 and nothing else.
+  The webhook policy of `kind.policies` is an additive sandbox-only policy that admits the API server on port 8080 and nothing else.
 - Kong answers 503 for a few seconds after the Gateway is Programmed; `kong-ready` and the suite's readiness wait retry.
 - The CORS origins and `ticket_allowed_origins` are port-less, as a deployment on port 443 has them. The suite sends
   that origin (T-08, T-20), so the checks do not depend on the host port. A browser on the `nodeport` URL
-  (`:8443`) sends `Origin: https://next.127.0.0.1.nip.io:8443`, which both refuse; the sandbox has no browser client.
+  (`:8443`) sends `Origin: https://next.<SANDBOX_DOMAIN>:8443`, which both refuse; the sandbox has no browser client.
 - A variant behind an external load balancer (`KONG_REAL_IP_*`, `KONG_TRUSTED_IPS`, ClusterIP Service) is
   not part of this module; a separate gateway module would carry it.
 

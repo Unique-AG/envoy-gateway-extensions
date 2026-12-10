@@ -27,7 +27,7 @@ var AllowedKnownFindings = []string{"T-05", "T-10", "T-15", "T-17", "T-22", "T-2
 
 // ErrNoDomain is the single fail-fast message when the suite has no target.
 var ErrNoDomain = errors.New("GATEWAY_DOMAIN is not set: export the gateway's base domain " +
-	"(the kind sandbox uses 127.0.0.1.nip.io; make test/e2e sets it from dev/sandbox/config/settings.env)")
+	"(make test/e2e sets it from SANDBOX_DOMAIN of dev/sandbox/config/settings.env)")
 
 // Hosts are the virtual hosts the suite talks to.
 type Hosts struct {

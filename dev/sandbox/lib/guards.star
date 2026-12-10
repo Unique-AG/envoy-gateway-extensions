@@ -8,8 +8,8 @@ def check_settings(settings):
         fail("INGRESS_MODE must be nodeport or cilium-l2, got '%s'" % settings['INGRESS_MODE'])
     if settings['FORWARDER'] not in ['on', 'off']:
         fail("FORWARDER must be on or off, got '%s'" % settings['FORWARDER'])
-    if settings['NIP_DOMAIN'] != '127.0.0.1.nip.io':
-        fail('NIP_DOMAIN must be 127.0.0.1.nip.io: the Kong configuration names it, got %s' % settings['NIP_DOMAIN'])
+    if not settings['SANDBOX_DOMAIN']:
+        fail('SANDBOX_DOMAIN must not be empty: every sandbox host is a name under it')
 
 def check_cluster(cfg):
     """Tilt only ever touches the sandbox cluster, with the sandbox's own kube config, in the shape of the settings."""

@@ -2,8 +2,9 @@
 # cert-manager, sandbox-certs (certificates) after it, because the issuers and Certificates need cert-manager's CRDs.
 parts: [namespaces, certificates]
 
-# Set by lib/platform.star from NIP_DOMAIN.
-domain: 127.0.0.1.nip.io
+# Set by the function library from SANDBOX_DOMAIN: every listener host is a name under it (no default, the chart fails
+# without it).
+domain: ""
 
 # ops holds the docs redirect of the Kong configuration.
 namespaces: [system, apps, cache, cert-manager, ops]
@@ -27,7 +28,7 @@ dummySecrets:
       username: default
       password: dummy-redis-password-not-real
 
-# One Certificate per Gateway listener of the Kong configuration (dev/sandbox/gateways/kong/base/routing/gateway.yaml),
+# One Certificate per Gateway listener of the Kong configuration (gateway.listeners of dev/sandbox/gateways/kong/chart/values.yaml),
 # in listenerNamespace, issued by the sandbox CA under the Secret name the Gateway references. A deployment would get the
 # same Secrets from cert-manager's Gateway API support and the ACME issuer, which cannot run on kind. dnsNames are
 # relative to domain; an empty name is the domain itself.

@@ -21,7 +21,7 @@ def gateway_api_crds(cfg, deps):
 # The base chart is installed twice, its namespaces part before cert-manager and its certificates part after it (the
 # issuers need cert-manager's CRDs). Release namespace default: the chart creates the others itself.
 def _base(cfg, name, part):
-    return release(name, 'base', 'default', set={'parts': '{%s}' % part, 'domain': cfg.domain}, wait='none')
+    return release(name, 'base', 'default', set={'parts': '{%s}' % part}, wait='none')
 
 def namespaces(cfg, deps):
     """The namespaces and the dummy Secrets."""

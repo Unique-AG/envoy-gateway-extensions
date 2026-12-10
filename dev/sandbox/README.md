@@ -72,8 +72,9 @@ The defaults are in `config/settings.env`.
 Cluster-shape keys (marked in `config/settings.env`) take effect at `make sandbox/cluster` only; changing them needs
 `make sandbox/down` first. The `Tiltfile`
 reads the shape from the node labels and fails with "cluster has N workers and CNI X, run make sandbox/down first" when
-they differ. The domain is fixed: the Kong configuration names `127.0.0.1.nip.io`, so `make` and the `Tiltfile` refuse
-another `NIP_DOMAIN` (the local charts take it as their `domain` value).
+they differ. `SANDBOX_DOMAIN` is the one source of every sandbox host: the library passes it to every local chart as
+its `domain` value, and the readiness checks, the in-cluster names and the e2e tests derive their hosts from it. It
+takes effect on the next `make sandbox/up`; [Hostnames](platform/README.md#hostnames) covers a name without public DNS.
 
 ## Topology
 
@@ -96,7 +97,7 @@ The host port mappings bind to 127.0.0.1 on worker 1 only. Gateway replicas run 
 
 | | `nodeport` (default) | `cilium-l2` (opt-in) |
 | --- | --- | --- |
-| URL | `https://<name>.127.0.0.1.nip.io:8443` | `https://<name>.127.0.0.1.nip.io` (port 443, or 19443) |
+| URL | `https://<name>.<SANDBOX_DOMAIN>:8443` | `https://<name>.<SANDBOX_DOMAIN>` (port 443, or 19443) |
 | Host path | host 8443 to worker 1 NodePort 30443 to any gateway pod (`Cluster`) | host 443 to the Envoy forwarder on the sandbox network, to the LB IP, to the gateway pod on the lease holder (`Local`) |
 | Gateway rolling restart | no outage expected | about 5 s outage at the lease move, 2 to 7 lost requests of about 165 |
 | Spreading over replicas | yes | no: one serving pod, the other is a standby |
@@ -119,8 +120,8 @@ module folder has the same shape:
 | `Tiltfile` | `setup(cfg)` returns the name of its ready resource | `setup(cfg, deps)` returns the name of its ready resource; every resource waits for `deps` |
 | `e2e.env` | the e2e keys it adds, for example `E2E_CAPABILITIES` | `E2E_KNOWN_FINDINGS` (each with its reason), `E2E_CAPABILITIES`, `GATEWAY_WORKLOAD`, `GATEWAY_POD_SELECTOR`, optional `GATEWAY_METRICS_PATH` |
 | `README.md` | what it installs, measured facts | its resources, the deviations from a production setup, the known findings |
-| values and manifests | `values.yaml`; optional `kind-networking.yaml`, a values file of the kind chart with only a `networking:` block | its values and manifests, for example `base/` and `overlays/kind/` |
-| Ready means | the last release of the CNI is deployed with its pods ready: pods can network (the `cilium-l2` release applies the LB IP pool and policy and does not wait for them) | Gateway `sandbox-gateway` in `system` is Programmed and answers HTTPS on the mode's host port, checked by a curl resource with retries, and a pod reaches it by a sandbox name ([in-cluster names](platform/README.md#hostnames-nipio)) |
+| values and charts | `values.yaml`; optional `kind-networking.yaml`, a values file of the kind chart with only a `networking:` block | the values files of its upstream charts and a local chart of its own objects, with every host built from the `domain` value |
+| Ready means | the last release of the CNI is deployed with its pods ready: pods can network (the `cilium-l2` release applies the LB IP pool and policy and does not wait for them) | Gateway `sandbox-gateway` in `system` is Programmed and answers HTTPS on the mode's host port, checked by a curl resource with retries, and a pod reaches it by a sandbox name ([in-cluster names](platform/README.md#hostnames)) |
 
 The `Tiltfile` expects nothing else by name: the ready resource a module returns is the only resource the next stage
 waits for. Module resources carry the label `cni` or `gateway` and must not reuse a resource name of the platform, the
@@ -138,7 +139,7 @@ NodePort 30443 with `externalTrafficPolicy: Cluster` and `cilium-l2` as `type: L
 | `module_dir`, `module` | the module's folder relative to `dev/sandbox/` (Tilt resolves every relative path against `dev/sandbox/`, also inside `setup`; the library prefixes `module_dir`) and its name |
 | `repo` | the repository root relative to `dev/sandbox/` |
 | `cluster`, `context` | cluster name and kube context |
-| `domain` | `NIP_DOMAIN` |
+| `domain` | `SANDBOX_DOMAIN`; every local chart also gets it as its `domain` value |
 | `ingress_mode`, `lb_ip`, `host_port` | the mode, the announced address, the host port of the mode |
 | `host_ip` | the address the host dials: `127.0.0.1`, or `lb_ip` in `cilium-l2` mode with `FORWARDER=off` |
 | `worker_nodes`, `gateway_replicas` | counts |

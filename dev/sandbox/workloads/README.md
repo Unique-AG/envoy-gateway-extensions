@@ -9,13 +9,13 @@ real application charts from the Unique GHCR chart registry (values in `values-*
 
 | Resource | What | Where |
 | --- | --- | --- |
-| `mock-services` | `zitadel`: identity provider mock service on the Service name the JWT plugin calls, with its route on `id.<NIP_DOMAIN>`; one replica (its signing key is generated at start) | `system`, worker 1 |
+| `mock-services` | `zitadel`: identity provider mock service on the Service name the JWT plugin calls, with its route on `id.<SANDBOX_DOMAIN>`; one replica (its signing key is generated at start) | `system`, worker 1 |
 | | `node-app-repository`: app-repository mock service (API keys), 2 replicas | `apps` |
 | | `redis-replication-master`: Redis for the WebSocket tickets (`role: none`, the upstream image), password from the dummy Secret | `cache`, worker 1 |
-| `sandbox-echo` | `backend-service`: default JWT route with block list, versioned (API key), scoped and probe routes, Cilium network policy that admits only the gateway pods | `gateway.<NIP_DOMAIN>/sandbox-echo`, 2 replicas |
+| `sandbox-echo` | `backend-service`: default JWT route with block list, versioned (API key), scoped and probe routes, Cilium network policy that admits only the gateway pods | `gateway.<SANDBOX_DOMAIN>/sandbox-echo`, 2 replicas |
 | `sandbox-echo-v2` | `backend-service`: probe route and an extra route on `/public/sandbox-echo` selected by `x-api-version: 2026-03-01` | 1 replica |
 | `sandbox-stream` | `backend-service`: default JWT route with a one-hour read timeout, probe route | 2 replicas |
-| `sandbox-web` | `web-app` on `next.<NIP_DOMAIN>`: no auth, `unique-strip-upgrade`, root redirect to `/sandbox-web` | 2 replicas |
+| `sandbox-web` | `web-app` on `next.<SANDBOX_DOMAIN>`: no auth, `unique-strip-upgrade`, root redirect to `/sandbox-web` | 2 replicas |
 | `apps-ready` | curl with retries to the probe routes, the IdP key set and the web app, through the host port | |
 
 ## Placement

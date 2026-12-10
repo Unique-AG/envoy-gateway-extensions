@@ -32,7 +32,8 @@ def release(name, chart, namespace, version=None, values=[], set={}, set_string=
     helm-repo-<name>), or a local chart folder relative to the stage's folder. values are values files (in order),
     set and set_string map keys to values (--set, --set-string), extra are further helm flags, deps further files that
     re-run the release on a change. image= names a Tilt image whose repository and tag go into image.repository and
-    image.tag. wait is pods or none. when=False drops the release, so a list can hold a mode-specific one."""
+    image.tag. wait is pods or none. when=False drops the release, so a list can hold a mode-specific one. A local
+    chart also gets cfg.domain as its value domain, the one source of every sandbox host."""
     if not chart:
         fail('release %s: chart is required' % name)
     if wait not in _POD_READINESS:
@@ -53,6 +54,7 @@ def release(name, chart, namespace, version=None, values=[], set={}, set_string=
             helm_repo(repo_name, repo, resource_name='helm-repo-' + repo_name, labels=[label])
             resource_deps = ['helm-repo-' + repo_name] + resource_deps
         flags = (['--version=' + version] if version else []) + ['--values=' + v for v in value_files]
+        flags += ['--set=domain=' + cfg.domain] if local else []
         flags += ['--set=%s=%s' % (k, v) for k, v in set.items()]
         flags += ['--set-string=%s=%s' % (k, v) for k, v in set_string.items()]
         images = {'image_deps': [image], 'image_keys': [('image.repository', 'image.tag')]} if image else {}
@@ -170,8 +172,8 @@ _DNS_MARKER = '# gateway sandbox: names under the sandbox domain answer with the
 def _gateway_dns(cfg, service_host, job, deps):
     """gateway-dns: a rewrite rule in the Corefile of kube-system/coredns that answers every name under cfg.domain
     with service_host (the rest of the Corefile stays as kind created it), then a rollout restart of CoreDNS so the
-    rule is live when the resource is done. Pods then reach the gateway offline instead of nip.io's 127.0.0.1, which in
-    a pod is the pod itself. It also deletes the check Job of an earlier session: Tilt re-applies an unchanged Job as
+    rule is live when the resource is done. Pods then reach the gateway offline instead of a public answer such as 127.0.0.1,
+    which in a pod is the pod itself. It also deletes the check Job of an earlier session: Tilt re-applies an unchanged Job as
     a no-op and would report its old result."""
     corefile = str(local(['kubectl', '--context', cfg.context, '-n', 'kube-system', 'get', 'configmap', 'coredns',
                           '-o', 'jsonpath={.data.Corefile}'], quiet=True, echo_off=True))

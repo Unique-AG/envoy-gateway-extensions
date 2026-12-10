@@ -1,5 +1,5 @@
 # Values of the kong/ingress chart for the sandbox Kong configuration, modelled on a typical production setup.
-# kind changes live in ../../overlays/kind/values-*.yaml, passed after this file.
+# The kind changes live in values-kong-kind.yaml and the ingress mode's values-kong-<mode>.yaml, passed after this file.
 controller:
   replicaCount: 2
   podDisruptionBudget:

@@ -49,7 +49,7 @@ def setup(cfg, deps):
 
     backend = cfg.pin('BACKEND_SERVICE_CHART_VERSION')
     return stage(cfg, 'apps', [
-        release('mock-services', 'mock-services', 'apps', set={'domain': domain}, image=image),
+        release('mock-services', 'mock-services', 'apps', image=image),
         backend_service('sandbox-echo', ['values-backend.yaml', 'values-echo.yaml'], services, backend, mocks, image),
         backend_service('sandbox-echo-v2', ['values-backend.yaml', 'values-echo-v2.yaml'], services, backend, mocks, image),
         backend_service('sandbox-stream', ['values-backend.yaml', 'values-stream.yaml'], services, backend, mocks, image),

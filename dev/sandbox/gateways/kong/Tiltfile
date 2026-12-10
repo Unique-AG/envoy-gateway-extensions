@@ -1,16 +1,16 @@
-# Gateway module (contract: ../../README.md#module-contract). The install order is the order of the releases below;
-# the folder names carry no order.
-load('../../lib/sandbox.star', 'CHART_REGISTRY', 'capped_replicas', 'gateway_module', 'manifests', 'release', 'sources_checksum')
+# Gateway module (contract: ../../README.md#module-contract). The install order is the order of the releases below.
+load('../../lib/sandbox.star', 'CHART_REGISTRY', 'capped_replicas', 'gateway_module', 'release', 'sources_checksum')
 
 def setup(cfg, deps):
     mode = cfg.ingress_mode
     replicas = capped_replicas(cfg)
-    plugins_values = 'base/plugins/values.yaml'
-    env_file = 'base/kong/config-maps.yaml'
+    plugins_values = 'values-plugins.yaml'
+    # The sources of the ConfigMaps the pods read: the chart's environment part and the plugins' values.
+    sources = ['chart/values.yaml', 'chart/templates/environment.yaml', plugins_values]
 
     # The pods read the environment ConfigMaps and the plugin ConfigMaps only at start, and kind runs no Reloader
-    # for the base values' reload annotations: a pod-template checksum of their sources rolls the pods on a change.
-    checksum = sources_checksum(cfg, [env_file, plugins_values], extra=[cfg.pin('KONG_PLUGINS_CHART_VERSION')])
+    # for the reload annotations of the Kong values: a pod-template checksum of their sources rolls the pods on a change.
+    checksum = sources_checksum(cfg, sources, extra=[cfg.pin('KONG_PLUGINS_CHART_VERSION')])
     kong_set = {'gateway.replicaCount': replicas}
     if replicas == 1:
         # The chart refuses a PodDisruptionBudget on a single replica.
@@ -27,24 +27,14 @@ def setup(cfg, deps):
         release('kong-plugins', CHART_REGISTRY + 'kong-plugins', 'system',
                 version=cfg.pin('KONG_PLUGINS_CHART_VERSION'), values=[plugins_values], wait='none'),
         # The environment ConfigMaps must exist before the Kong pods start, or helm --wait never finishes.
-        manifests('kong-env', [env_file], namespace='system'),
-        # The overlays come after the base values: the kind changes of both modes, then the ingress mode's own.
+        release('kong-env', 'chart', 'system', set={'parts': '{environment}'}, wait='none'),
+        # The kind changes of both modes come after the base values, then the ingress mode's own.
         release('kong', 'kong/ingress', 'system', repo='https://charts.konghq.com',
                 version=cfg.pin('KONG_CHART_VERSION'),
-                values=['base/kong/values.yaml', 'overlays/kind/values-kind.yaml', 'overlays/kind/values-%s.yaml' % mode],
-                set=kong_set, set_string=kong_set_string, deps=[env_file, plugins_values]),
-        # Gateway, routes, plugins and the network policies; the Kong CRDs come with the chart.
-        manifests('kong-config', [
-            'base/kong/gateway-class.yaml',
-            'base/kong/kong-extras-networkpolicy.yaml',
-            'base/routing/gateway.yaml',
-            'base/routing/routes.yaml',
-            'base/routing/global-plugins.yaml',
-            'base/routing/cluster-plugins.yaml',
-            'overlays/kind/networkpolicy-webhook.yaml',
-            'overlays/kind/networkpolicy-metrics.yaml',
-            'overlays/kind/metrics-nodeport.yaml',
-        ], namespace='system', cluster_kinds=['KongClusterPlugin']),
+                values=['values-kong.yaml', 'values-kong-kind.yaml', 'values-kong-%s.yaml' % mode],
+                set=kong_set, set_string=kong_set_string, deps=sources),
+        # Gateway, routes, plugins and the network policies; the Kong CRDs come with the Kong release.
+        release('kong-config', 'chart', 'system', set={'parts': '{config}'}, wait='none'),
     # The docs redirect needs no backend: a 301 shows that the listener, the route and the gateway work.
     # The chart's proxy Service answers the sandbox names inside the cluster (TLS on port 443).
     ], 'https://docs.%s:%d/' % (cfg.domain, cfg.host_port), deps, service='system/kong-gateway-proxy')

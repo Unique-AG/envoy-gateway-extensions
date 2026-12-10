@@ -1,0 +1,19 @@
+{{- if has "config" .Values.parts }}
+{{- $_ := include "sandbox-kong.domain" . }}
+{{- range $name, $plugin := .Values.clusterPlugins }}
+---
+apiVersion: configuration.konghq.com/v1
+kind: KongClusterPlugin
+metadata:
+  name: {{ $name }}
+  annotations:
+    kubernetes.io/ingress.class: {{ $.Values.ingressClass }}
+  {{- if $plugin.global }}
+  labels:
+    global: "true"
+  {{- end }}
+plugin: {{ $plugin.plugin }}
+config:
+  {{- tpl (toYaml $plugin.config) $ | nindent 2 }}
+{{- end }}
+{{- end }}

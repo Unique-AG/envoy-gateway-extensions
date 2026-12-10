@@ -65,7 +65,7 @@
       datasourceTemplate: "docker",
     },
     {
-      description: "Images of Helm values pinned as repository, then tag@digest (the Kong images of base/kong/values.yaml)",
+      description: "Images of Helm values pinned as repository, then tag@digest (the Kong images of the Kong gateway module)",
       customType: "regex",
       managerFilePatterns: ["/^dev/sandbox/.+\\.ya?ml$/"],
       matchStrings: [

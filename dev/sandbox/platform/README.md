@@ -12,7 +12,7 @@ resources below and returns `certs-ready`.
 | `base/` | Helm chart of the namespaces, the dummy Secrets (dummy values under the names, namespaces and keys the Kong configuration and Redis read, not secrets), the CA issuers and one Certificate per entry of `listeners` |
 | `certs/` | values of the cert-manager chart |
 | `forwarder/` | `envoy.yaml` of the `cilium-l2` ingress mode |
-| `dns/` | the Job that checks the in-cluster names ([Hostnames](#hostnames-nipio)) |
+| `dns/` | the Job that checks the in-cluster names ([Hostnames](#hostnames)) |
 
 | Tilt resource | Ready means |
 | --- | --- |
@@ -76,18 +76,20 @@ forwarder of `make test/e2e` (`--restart unless-stopped`) comes back on its own.
 3. `make sandbox/e2e` finishes green without recreating the cluster; if not, `make sandbox/down && make sandbox/cluster && make sandbox/e2e`.
 4. In `cilium-l2` mode with `FORWARDER=on`, the forwarder Tilt ran during `make sandbox/e2e` ended with it: start the
    persistent one with `make sandbox/forwarder/up` (same `INGRESS_MODE` and forwarder ports). Then the curl to
-   `https://docs.<NIP_DOMAIN>/` answers 301 again.
+   `https://docs.<SANDBOX_DOMAIN>/` answers 301 again.
 
-## Hostnames: nip.io
+## Hostnames
 
-`<name>.127.0.0.1.nip.io` resolves to loopback without root or `/etc/hosts` lines. nip.io is external DNS: it needs
-internet DNS, and corporate DNS or router DNS-rebind protection can block answers that point at 127.0.0.1. The e2e tests
-then dial `GATEWAY_FALLBACK_ADDR` (127.0.0.1 and the mode's port) with the requested Host header and TLS server name and
-log the path they used. A browser needs `/etc/hosts` lines (root) or another resolver in that case.
+Every sandbox host is a name under `SANDBOX_DOMAIN`. Its default, `127.0.0.1.nip.io`, resolves every name to loopback
+through the public wildcard DNS service nip.io, without root or `/etc/hosts` lines. Public DNS needs internet access,
+and corporate DNS or router DNS-rebind protection can block answers that point at 127.0.0.1. The e2e tests then dial
+`GATEWAY_FALLBACK_ADDR` (127.0.0.1 and the mode's port) with the requested Host header and TLS server name and log the
+path they used; the readiness checks never resolve the names. A domain without public DNS (`SANDBOX_DOMAIN=sandbox.example.test make sandbox/e2e`)
+takes the same path. A browser needs `/etc/hosts` lines (root) or another resolver in either case.
 
-Pods never ask nip.io: inside a pod 127.0.0.1 is the pod itself. CoreDNS answers every name under `NIP_DOMAIN` with
+Pods never ask public DNS: inside a pod 127.0.0.1 is the pod itself. CoreDNS answers every name under `SANDBOX_DOMAIN` with
 the address of the gateway's Service, which the gateway module declares (`service` of `gateway_module()` in
-[`lib/sandbox.star`](../lib/sandbox.star)), so `https://<name>.<NIP_DOMAIN>/` from a pod reaches the gateway on port
+[`lib/sandbox.star`](../lib/sandbox.star)), so `https://<name>.<SANDBOX_DOMAIN>/` from a pod reaches the gateway on port
 443, offline. The `gateway-dns` resource adds the rewrite rule to the Corefile in `kube-system` (the rest stays as kind
 created it) and restarts CoreDNS; it reruns on every Tilt start, replaces its earlier rule and deletes the earlier
 check Job, so the check runs again. Before the workloads

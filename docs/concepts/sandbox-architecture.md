@@ -73,11 +73,11 @@ The measured differences (outage on a rolling restart, client IP, restarts) are 
 
 ### Inside the cluster
 
-The sandbox names resolve to 127.0.0.1 through nip.io, which inside a pod is the pod itself. CoreDNS therefore answers
+The sandbox names resolve to 127.0.0.1 through public DNS by default, which inside a pod is the pod itself. CoreDNS therefore answers
 every name under the sandbox domain with the address of the gateway's Service, which the gateway module declares, so a
 pod that calls `https://<name>.<domain>/` reaches the gateway on port 443 without internet DNS. Before the workloads
 start, a Job proves it from a pod: the name resolves to the Service, not to 127.0.0.1, and the gateway answers HTTPS with
-a certificate of the sandbox CA. Details are in [Hostnames](../../dev/sandbox/platform/README.md#hostnames-nipio).
+a certificate of the sandbox CA. Details are in [Hostnames](../../dev/sandbox/platform/README.md#hostnames).
 
 ## The suite
 

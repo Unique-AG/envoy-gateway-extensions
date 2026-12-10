@@ -1,0 +1,69 @@
+{{- if has "config" .Values.parts }}
+{{- $gateway := include "sandbox-kong.selector" (dict "root" . "component" "gateway") }}
+{{- if .Values.kind.policies }}
+# On kind the API server calls the controller's admission webhook directly, not through the agent the base policy
+# admits; without this every create or update of a Service, Gateway, HTTPRoute or Kong plugin waits for the webhook
+# timeout. Additive: it admits the API server on the webhook port only.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: {{ .Values.kongRelease }}-controller-webhook-kind
+  namespace: {{ .Release.Namespace }}
+spec:
+  description: "Admission webhook calls of the API server to the Kong controller on kind"
+  endpointSelector:
+    matchLabels:
+      {{- include "sandbox-kong.selector" (dict "root" . "component" "controller") | nindent 6 }}
+  ingress:
+    - fromEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+---
+# A request through the metrics node port arrives from outside the cluster, or from a node that forwards it to a pod
+# on another worker. Additive: it opens the status port only.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: {{ .Values.kongRelease }}-gateway-metrics-kind
+  namespace: {{ .Release.Namespace }}
+spec:
+  description: "Kong metrics (status port 8100) through the sandbox node port"
+  endpointSelector:
+    matchLabels:
+      {{- $gateway | nindent 6 }}
+  ingress:
+    - fromEntities:
+        - world
+        - host
+        - remote-node
+      toPorts:
+        - ports:
+            - port: "8100"
+              protocol: TCP
+{{- end }}
+{{- with .Values.kind.metricsNodePort }}
+---
+# The status port on a node port, so the suite reads the Prometheus plugin metrics from the host.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $.Values.kongRelease }}-gateway-metrics
+  namespace: {{ $.Release.Namespace }}
+  annotations:
+    ignore-check.kube-linter.io/dangling-service: "Selects the gateway pods of the Kong Helm release, which is not part of this chart"
+spec:
+  type: NodePort
+  externalTrafficPolicy: Cluster
+  selector:
+    {{- $gateway | nindent 4 }}
+  ports:
+    - name: status
+      port: 8100
+      targetPort: 8100
+      nodePort: {{ . }}
+      protocol: TCP
+{{- end }}
+{{- end }}

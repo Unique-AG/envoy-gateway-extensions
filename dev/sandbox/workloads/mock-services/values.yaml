@@ -1,6 +1,6 @@
-# Set by dev/sandbox/workloads/Tiltfile: the sandbox domain, which every host is built from (no default, the chart fails
-# without it), and the image Tilt builds from test/mock-services/ (Tilt replaces the untagged name with the image it just
-# built).
+# Set by the function library from SANDBOX_DOMAIN: the sandbox domain, which every host is built from (no default, the
+# chart fails without it). Set by dev/sandbox/workloads/Tiltfile: the image Tilt builds from test/mock-services/ (Tilt
+# replaces the untagged name with the image it just built).
 domain: ""
 image:
   repository: mock-services

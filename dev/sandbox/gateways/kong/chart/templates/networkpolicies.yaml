@@ -1,0 +1,86 @@
+{{- if has "config" .Values.parts }}
+{{- $gateway := include "sandbox-kong.selector" (dict "root" . "component" "gateway") }}
+{{- $controller := include "sandbox-kong.selector" (dict "root" . "component" "controller") }}
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: {{ .Values.kongRelease }}-gateway
+  namespace: {{ .Release.Namespace }}
+spec:
+  description: "Network policy for the Kong gateway"
+  endpointSelector:
+    matchLabels:
+      {{- $gateway | nindent 6 }}
+  ingress:
+    # The TLS proxy ports from anywhere, the admin API from the controller, the status port from Prometheus.
+    - fromEntities:
+        - world
+        - cluster
+      toPorts:
+        - ports:
+            - port: "8443"
+              protocol: TCP
+            - port: "8543"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            {{- $controller | nindent 12 }}
+      toPorts:
+        - ports:
+            - port: "8444"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            {{- toYaml .Values.networkPolicy.prometheus | nindent 12 }}
+      toPorts:
+        - ports:
+            - port: "8100"
+              protocol: TCP
+  egress:
+    {{- include "sandbox-kong.dnsEgress" . | nindent 4 }}
+    - toEndpoints:
+        - matchLabels:
+            {{- $controller | nindent 12 }}
+      toPorts:
+        - ports:
+            - port: "8444"
+              protocol: TCP
+    - toEndpoints:
+        - matchExpressions:
+            - key: k8s:io.kubernetes.pod.namespace
+              operator: NotIn
+              values:
+                - kube-system
+    {{- include "sandbox-kong.icmps" . | nindent 4 }}
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: {{ .Values.kongRelease }}-controller
+  namespace: {{ .Release.Namespace }}
+spec:
+  description: "Network policy for the Kong ingress controller"
+  endpointSelector:
+    matchLabels:
+      {{- $controller | nindent 6 }}
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            {{- toYaml .Values.networkPolicy.webhookClient | nindent 12 }}
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+  egress:
+    {{- include "sandbox-kong.dnsEgress" . | nindent 4 }}
+    - toEntities:
+        - kube-apiserver
+    - toEndpoints:
+        - matchLabels:
+            {{- $gateway | nindent 12 }}
+      toPorts:
+        - ports:
+            - port: "8444"
+              protocol: TCP
+    {{- include "sandbox-kong.icmps" . | nindent 4 }}
+{{- end }}

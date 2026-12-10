@@ -45,7 +45,7 @@ Standalone:
 
 ```sh
 cd test/e2e
-export GATEWAY_DOMAIN=127.0.0.1.nip.io GATEWAY_PORT=8443 \
+export GATEWAY_DOMAIN=$(sed -n 's/^SANDBOX_DOMAIN=//p' ../../dev/sandbox/config/settings.env) GATEWAY_PORT=8443 \
   GATEWAY_FALLBACK_ADDR=127.0.0.1:8443 GATEWAY_CA_SECRET=cert-manager/sandbox-ca \
   E2E_KUBE_CONTEXT=kind-gateway-sandbox KUBECONFIG=$PWD/../../.tools/kubeconfig
 go test -timeout 60m -short $(go list ./... | grep -v '/nodelevel$')   # quick run, long tests skipped
@@ -95,8 +95,8 @@ gateway. There is no option to skip TLS verification.
 
 Before the first test the suite resolves `gateway.<domain>` once and logs the
 path it uses: `dns`, `addr` (`GATEWAY_ADDR`) or `fallback` with the reason.
-nip.io is external DNS, and DNS-rebind protection in corporate or home routers
-may drop answers that point at 127.0.0.1. With the fallback every connection
+The domain may have no public DNS at all, and DNS-rebind protection in corporate
+or home routers may drop answers that point at 127.0.0.1. With the fallback every connection
 goes to `GATEWAY_FALLBACK_ADDR` while the URL, the Host header and the TLS
 ServerName stay those of the requested host, so routing and certificates are
 tested as with DNS.

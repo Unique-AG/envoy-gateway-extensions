@@ -33,6 +33,7 @@ def new_config(settings, repo):
     # helm --wait runs inside Tilt's apply command; the 30 s default kills a slow install and leaves a pending release.
     update_settings(k8s_upsert_timeout_secs=600)
 
+    domain = settings['SANDBOX_DOMAIN']
     ingress_mode = settings['INGRESS_MODE']
     lb_ip = settings['LB_IP']
     # cilium-l2 without the forwarder: the host dials the LB IP on the sandbox network directly (Linux only).
@@ -53,7 +54,7 @@ def new_config(settings, repo):
         """The resources a check through the host port waits for: deps, plus the forwarder in cilium-l2 mode."""
         if ingress_mode != 'cilium-l2' or l2_direct:
             return deps
-        return [forwarder(settings, settings['NIP_DOMAIN'], host_port, deps)]
+        return [forwarder(settings, domain, host_port, deps)]
 
     # host_path must not capture cfg: a struct that reaches itself cannot be frozen.
     return struct(
@@ -62,7 +63,7 @@ def new_config(settings, repo):
         repo=repo,
         cluster=settings['SANDBOX_CLUSTER'],
         context='kind-' + settings['SANDBOX_CLUSTER'],
-        domain=settings['NIP_DOMAIN'],
+        domain=domain,
         ingress_mode=ingress_mode,
         lb_ip=lb_ip,
         host_ip=lb_ip if l2_direct else '127.0.0.1',
