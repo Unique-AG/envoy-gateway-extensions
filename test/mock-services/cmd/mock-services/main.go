@@ -18,6 +18,12 @@ import (
 	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/idp"
 )
 
+// connHooks is a handler that follows its connections (the backend's idle expiry).
+type connHooks interface {
+	ConnContext(ctx context.Context, c net.Conn) context.Context
+	ConnState(c net.Conn, state http.ConnState)
+}
+
 // shutdownDelay is how long the server keeps answering after SIGTERM before it closes its listener.
 const shutdownDelay = 3 * time.Second
 
@@ -40,6 +46,9 @@ func run() error {
 		ReadHeaderTimeout: 10 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 		// No read or write timeout: uploads, slow answers and streams run for minutes.
+	}
+	if hooks, ok := handler.(connHooks); ok {
+		srv.ConnContext, srv.ConnState = hooks.ConnContext, hooks.ConnState
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()

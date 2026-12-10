@@ -17,6 +17,17 @@
       "companyId": "sandbox-other-company",
       "roles": ["api.read"],
       "revoked": false
+    },
+    {
+      "apiKey": "sandbox-no-roles-key",
+      "companyId": "sandbox-company",
+      "revoked": false
+    },
+    {
+      "apiKey": "sandbox-unusable-roles-key",
+      "companyId": "sandbox-company",
+      "roles": {"api.read": true},
+      "revoked": false
     }
   ]
 }

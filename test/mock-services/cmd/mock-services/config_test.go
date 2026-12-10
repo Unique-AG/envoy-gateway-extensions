@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/idp"
 )
@@ -62,6 +63,7 @@ func TestBackendConfig(t *testing.T) {
 		vars     map[string]string
 		prefixes []string
 		limit    int64
+		idle     time.Duration
 		wantErr  string
 	}{
 		"defaults": {vars: map[string]string{}, limit: 536870912},
@@ -69,6 +71,9 @@ func TestBackendConfig(t *testing.T) {
 			vars:     map[string]string{"MOCK_UPLOAD_LIMIT": "10", "MOCK_ROUTE_PREFIXES": "/public, /scoped"},
 			prefixes: []string{"/public", "/scoped"}, limit: 10,
 		},
+		"idle timeout":      {vars: map[string]string{"MOCK_IDLE_TIMEOUT": "75s"}, limit: 536870912, idle: 75 * time.Second},
+		"idle not duration": {vars: map[string]string{"MOCK_IDLE_TIMEOUT": "75"}, wantErr: "MOCK_IDLE_TIMEOUT"},
+		"idle negative":     {vars: map[string]string{"MOCK_IDLE_TIMEOUT": "-1s"}, wantErr: "MOCK_IDLE_TIMEOUT"},
 		"negative limit":    {vars: map[string]string{"MOCK_UPLOAD_LIMIT": "-1"}, wantErr: "MOCK_UPLOAD_LIMIT"},
 		"prefix no slash":   {vars: map[string]string{"MOCK_ROUTE_PREFIXES": "public"}, wantErr: "MOCK_ROUTE_PREFIXES"},
 		"prefix root":       {vars: map[string]string{"MOCK_ROUTE_PREFIXES": "/"}, wantErr: "MOCK_ROUTE_PREFIXES"},
@@ -86,7 +91,7 @@ func TestBackendConfig(t *testing.T) {
 				}
 				return
 			}
-			if err != nil || got.Instance != "pod-a" || got.UploadLimit != tc.limit || !reflect.DeepEqual(got.RoutePrefixes, tc.prefixes) {
+			if err != nil || got.Instance != "pod-a" || got.UploadLimit != tc.limit || got.IdleTimeout != tc.idle || !reflect.DeepEqual(got.RoutePrefixes, tc.prefixes) {
 				t.Fatalf("got %+v err %v", got, err)
 			}
 		})

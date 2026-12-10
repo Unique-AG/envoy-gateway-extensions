@@ -14,6 +14,7 @@ exits with a message naming the variable that is missing or malformed. The sandb
 | `MOCK_PORT` | 8080 (backend, idp), 8088 (apprepo) | listen port |
 | `MOCK_INSTANCE` | hostname | name reported by the backend in its answers (use the pod name) |
 | `MOCK_UPLOAD_LIMIT` | 536870912 | largest `PUT /upload` body in bytes (backend) |
+| `MOCK_IDLE_TIMEOUT` | `0s` (none) | keep-alive of the backend, a Go duration such as `75s`: a request on a connection idle for longer gets a TCP reset and is not handled; the connection is not closed before, so a client cannot see the expiry coming |
 | `MOCK_ROUTE_PREFIXES` | none | comma-separated path prefixes the gateway routes keep, such as `/public,/scoped`; the backend answers under each as under `/` |
 | `MOCK_IDP_ISSUER` | none, required (idp) | `iss` claim and discovery base, an `http(s)` URL without trailing slash; the `unknown-issuer` token uses the same URL with the first host label replaced by `unknown-issuer` |
 | `MOCK_IDP_PROJECT_ID` | none, required (idp) | project of the roles claim and the `aud` claim |
@@ -40,12 +41,15 @@ Header names are Go's canonical form (`X-User-Id`), `Host` included.
 ## idp
 
 Run a single replica: the signing key is generated at start, so tokens do not survive a restart.
+Like a Zitadel instance chosen by host, the key set answers only requests for the issuer's host: the first
+`host=` of `Forwarded`, else `Host`; any other host gets 404.
 
 | Endpoint | Behaviour |
 | --- | --- |
-| `GET /oauth/v2/keys` | JWKS with one RS256 key (`kid`, `n`, `e`) |
+| `GET /oauth/v2/keys` | JWKS of RS256 keys (`kid`, `n`, `e`): the signing key first, then the one it replaced, if any |
 | `GET /.well-known/openid-configuration` | `issuer`, `jwks_uri` |
 | `POST /sandbox/token` | body `{variant, sub, companyId, companyName, companyDomain, roles, exp}`, all optional; answer `{"token": "<jwt>"}` |
+| `POST /sandbox/rotate-key` | signs with a new key from then on and keeps the replaced one published until the next rotation; answer `{"kid": "<new kid>"}` |
 
 Variants: `valid` (default), `expired`, `not-yet-valid`, `hs256-public-key` (HS256, the PEM
 public key as secret), `unknown-key` (RS256 by an unpublished key), `unknown-issuer`
@@ -57,13 +61,15 @@ lifetime; `expired` and `not-yet-valid` ignore it. Claims: `iss`, `sub`, `aud`, 
 
 ## apprepo
 
-`GET /api-keys/validate?company-id=&app-id=[&user-id=]&api-key=` answers 200 `{"roles": [...]}`
-or 401. The keys are the committed fixture `internal/apprepo/keys.json`:
+`GET /api-keys/validate?company-id=&app-id=[&user-id=]&api-key=` answers 200 with the key's `roles` as
+the fixture has them (left out when it has none), or 401. The keys are the committed fixture `internal/apprepo/keys.json`:
 
 | Key | Company | Result |
 | --- | --- | --- |
 | `sandbox-valid-key` | `sandbox-company` | 200, roles `api.read`, `api.write` |
 | `sandbox-revoked-key` | `sandbox-company` | 401 |
 | `sandbox-other-company-key` | `sandbox-other-company` | 401 for any other company |
+| `sandbox-no-roles-key` | `sandbox-company` | 200 `{}` |
+| `sandbox-unusable-roles-key` | `sandbox-company` | 200, `roles` an object instead of a list |
 
 Any other key gives 401; a missing parameter gives 400.

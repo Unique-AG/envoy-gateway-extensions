@@ -97,8 +97,9 @@ func (s *Server) Issue(req TokenRequest, now time.Time) (TokenResponse, error) {
 		exp = time.Unix(*req.Exp, 0)
 	}
 	method := jwt.SigningMethod(jwt.SigningMethodRS256)
-	var signKey any = s.key
-	kid := s.kid
+	signing := s.signing()
+	var signKey any = signing.key
+	kid := signing.kid
 
 	switch req.Variant {
 	case VariantValid:
@@ -107,7 +108,7 @@ func (s *Server) Issue(req TokenRequest, now time.Time) (TokenResponse, error) {
 	case VariantNotYetValid:
 		nbf, exp = now.Add(time.Hour), now.Add(2*time.Hour)
 	case VariantHS256:
-		method, signKey = jwt.SigningMethodHS256, s.pubPEM
+		method, signKey = jwt.SigningMethodHS256, signing.pubPEM
 	case VariantUnknownKey:
 		signKey, kid = s.otherKey, "sandbox-unknown-key"
 	case VariantUnknownIssuer:

@@ -14,12 +14,13 @@ import (
 //go:embed keys.json
 var fixture []byte
 
-// Key is one fixture entry: an API key bound to one company.
+// Key is one fixture entry: an API key bound to one company. Roles is passed on as written, so the fixture can hold
+// keys without roles or with roles in a shape the gateway cannot use.
 type Key struct {
-	APIKey    string   `json:"apiKey"`
-	CompanyID string   `json:"companyId"`
-	Roles     []string `json:"roles"`
-	Revoked   bool     `json:"revoked"`
+	APIKey    string          `json:"apiKey"`
+	CompanyID string          `json:"companyId"`
+	Roles     json.RawMessage `json:"roles,omitempty"`
+	Revoked   bool            `json:"revoked"`
 }
 
 // Server answers GET /api-keys/validate.
@@ -54,8 +55,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// validate answers 200 with the key's roles, or 401 for an unknown, revoked or differently bound key. company-id,
-// app-id and api-key are required; user-id is optional and, like app-id, not checked against the key.
+// validate answers 200 with the key's roles (no roles field for a key without them), or 401 for an unknown, revoked or
+// differently bound key. company-id, app-id and api-key are required; user-id is optional and, like app-id, not checked
+// against the key.
 func (s *Server) validate(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	companyID, appID, apiKey := query.Get("company-id"), query.Get("app-id"), query.Get("api-key")
@@ -68,5 +70,9 @@ func (s *Server) validate(w http.ResponseWriter, r *http.Request) {
 		httpjson.Write(w, http.StatusUnauthorized, map[string]string{"message": "Unauthorized"})
 		return
 	}
-	httpjson.Write(w, http.StatusOK, map[string][]string{"roles": key.Roles})
+	answer := map[string]json.RawMessage{}
+	if key.Roles != nil {
+		answer["roles"] = key.Roles
+	}
+	httpjson.Write(w, http.StatusOK, answer)
 }

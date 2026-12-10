@@ -4,6 +4,7 @@ package backend
 
 import (
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -21,16 +22,21 @@ type Config struct {
 	UploadLimit int64
 	// RoutePrefixes are the path prefixes the routes keep, answered like / (MOCK_ROUTE_PREFIXES).
 	RoutePrefixes []string
+	// IdleTimeout is how long a keep-alive connection may wait for its next request (MOCK_IDLE_TIMEOUT, 0: no limit). A
+	// request after a longer wait gets a TCP reset and is not handled; the connection is not closed before, so a client
+	// cannot see the expiry coming. Needs ConnContext and ConnState on the http.Server.
+	IdleTimeout time.Duration
 }
 
 // Server serves the backend endpoints.
 type Server struct {
-	cfg Config
+	cfg   Config
+	conns idleConns
 }
 
 // New returns the backend handler.
 func New(cfg Config) *Server {
-	return &Server{cfg: cfg}
+	return &Server{cfg: cfg, conns: idleConns{since: map[net.Conn]time.Time{}, idle: map[net.Conn]time.Duration{}}}
 }
 
 const (
@@ -40,6 +46,10 @@ const (
 
 // ServeHTTP answers the same endpoints under / and under each route prefix.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if s.expired(r) {
+		reset(w)
+		return
+	}
 	route := httpjson.TrimRoutePrefix(r.URL.Path, s.cfg.RoutePrefixes)
 	switch {
 	case route == "/echo" || strings.HasPrefix(route, "/echo/"):

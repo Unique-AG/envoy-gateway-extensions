@@ -7,6 +7,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/backend"
 	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/idp"
@@ -38,7 +39,11 @@ func backendConfig(getenv env) (backend.Config, error) {
 	if err != nil {
 		return backend.Config{}, err
 	}
-	return backend.Config{Instance: instance, UploadLimit: limit, RoutePrefixes: prefixes}, nil
+	idle, err := time.ParseDuration(or(getenv("MOCK_IDLE_TIMEOUT"), "0s"))
+	if err != nil || idle < 0 {
+		return backend.Config{}, fmt.Errorf("MOCK_IDLE_TIMEOUT must be a duration such as 75s, got %q", getenv("MOCK_IDLE_TIMEOUT"))
+	}
+	return backend.Config{Instance: instance, UploadLimit: limit, RoutePrefixes: prefixes, IdleTimeout: idle}, nil
 }
 
 // routePrefixes parses a comma-separated list of path prefixes such as /public,/scoped.

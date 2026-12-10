@@ -46,7 +46,7 @@ func FuzzTokenEndpoint(f *testing.F) {
 		}
 		// The default variant must verify with the published key and carry the requested subject.
 		claims := jwt.MapClaims{}
-		if _, err := jwt.ParseWithClaims(out.Token, claims, func(*jwt.Token) (any, error) { return &srv.key.PublicKey, nil },
+		if _, err := jwt.ParseWithClaims(out.Token, claims, func(*jwt.Token) (any, error) { return &srv.signing().key.PublicKey, nil },
 			jwt.WithValidMethods([]string{"RS256"}), jwt.WithoutClaimsValidation()); err != nil {
 			t.Fatalf("token for %q does not verify: %v", body, err)
 		}
