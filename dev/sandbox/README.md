@@ -119,7 +119,7 @@ module folder has the same shape:
 | `e2e.env` | the e2e keys it adds, for example `E2E_CAPABILITIES` | `E2E_KNOWN_FINDINGS` (each with its reason), `E2E_CAPABILITIES`, `GATEWAY_WORKLOAD`, `GATEWAY_POD_SELECTOR`, optional `GATEWAY_METRICS_PATH` |
 | `README.md` | what it installs, measured facts | its resources, the deviations from a production setup, the known findings |
 | values and manifests | `values.yaml`; optional `kind-networking.yaml`, a values file of the kind chart with only a `networking:` block | its values and manifests, for example `base/` and `overlays/kind/` |
-| Ready means | the CNI workloads and the nodes are Ready: pods can network (in `cilium-l2` mode also the LB IP announced) | Gateway `sandbox-gateway` in `system` is Programmed and answers HTTPS on the mode's host port, checked by a curl resource with retries |
+| Ready means | the last release of the CNI is deployed with its pods ready: pods can network (the `cilium-l2` release applies the LB IP pool and policy and does not wait for them) | Gateway `sandbox-gateway` in `system` is Programmed and answers HTTPS on the mode's host port, checked by a curl resource with retries |
 
 The `Tiltfile` expects nothing else by name: the ready resource a module returns is the only resource the next stage
 waits for. Module resources carry the label `cni` or `gateway` and must not reuse the names of the platform
@@ -170,14 +170,14 @@ it, the first for `deps`, so a list reads as the install order.
 | Function | Declares |
 | --- | --- |
 | `release(name, chart, namespace, version=, values=, set=, set_string=, extra=, deps=, repo=, image=, wait=, when=, after=)` | a Helm release: an `oci://` chart, `name/chart` with `repo=` (adds `helm-repo-<name>`) or a local chart folder; `wait='pods'` or `'none'` for charts without pods; `when=False` drops it |
-| `manifests(name, files, namespace=, after=)` | the objects of YAML files as one resource; `namespace` fills in namespaced objects that have none |
-| `ready_http(name, url, host=, port=, after=)` | a curl check with retries of one URL or a list, dialling the host port without DNS |
+| `manifests(name, files, namespace=, cluster_kinds=, after=)` | the objects of YAML files as one resource; `namespace` fills in namespaced objects that have none, `cluster_kinds` names the cluster-scoped kinds of the module's own CRDs |
+| `ready_http(name, url, after=)` | a curl check with retries of one URL or a list, dialling the host port without DNS |
 | `cni_module(cfg, modes, releases)` | a CNI module's `setup`: fails for an unsupported ingress mode, returns the last release |
 | `gateway_module(cfg, modes, releases, ready_url, deps)` | a gateway module's `setup`: the releases after `deps`, then `<module>-ready` through `cfg.host_path`, which it returns |
 | `capped_replicas(cfg)`, `sources_checksum(cfg, files, extra=)` | the gateway replicas capped at the workers; a pod-template checksum that rolls pods when their ConfigMaps change |
-| `backend_service(name, values, host, version, after, image, chart=)` | an application chart release of the workloads, spread over the workers |
 
-The other files of `lib/` hold the composition steps of the `Tiltfile`: `config.star` (settings, `cfg`), `guards.star`,
+`backend_service()`, the release of an application chart, lives in `workloads/Tiltfile`, the only stage that uses it. The
+other files of `lib/` hold the composition steps of the `Tiltfile`: `config.star` (settings, `cfg`), `guards.star`,
 `modules.star`, `platform.star`, `forwarder.star` and `e2e.star`. A module that does not fit the library may call
 `helm_resource` directly, with `cfg.helm_flags`.
 
@@ -218,7 +218,8 @@ check. The workflow reads no secrets and must keep it that way, because a merge 
 repository. A failed run uploads the Tilt and suite logs plus nodes, pods, events and the logs of every pod that is not
 ready (`.github/actions/sandbox-diagnostics`); `make sandbox/down` always runs.
 
-`make static` runs the static checks locally: image pins (`make image/multiarch`), `helm lint` on the local charts,
+`make static` runs the static checks locally: image pins (`make image/multiarch`), `helm lint` on the local charts, `helm template` of the local and the upstream charts (Cilium, Kong in both ingress
+modes, kong-plugins and the app charts; the Tilt-computed values are left out),
 `kubeconform` (strict, schemas of the `KIND_NODE_IMAGE` Kubernetes version plus the CRD catalog pinned by
 `CRDS_CATALOG_REF`) and `kube-linter` (`.kube-linter.yaml`, per-object exclusions as annotations with a reason) on the
-rendered manifests in `.tools/static/`, `yamllint` and `actionlint`.
+rendered manifests in `.tools/static/` (the web-app render is not schema-checked), `yamllint` and `actionlint`.

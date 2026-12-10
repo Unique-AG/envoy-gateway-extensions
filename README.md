@@ -61,7 +61,8 @@ eval "$(make -s tools/env)"   # installs the pinned tools, then prints only: exp
 
 ## Development
 
-Two Go modules, `test/mock-services/` (the mock services) and `test/e2e/` (the e2e suite), joined by `go.work`. The
+Two Go modules, `test/mock-services/` (the mock services) and `test/e2e/` (the e2e suite), joined by `go.work`, which is for editors only: every per-module make target (build, vet, test, cover, fuzz, lint, vuln)
+runs with `GOWORK=off`. The
 Go version and toolchain are pinned in each `go.mod`. Developer tools (golangci-lint, gotestsum, govulncheck,
 kubeconform, kube-linter, gitleaks, editorconfig-checker) are pinned in `dev/tools/go.mod` and run through `go tool`, so
 nothing is installed globally. The `dev/tools` module, outside `go.work`, also holds the repository's own programs
@@ -71,7 +72,7 @@ two modules.
 `make check` runs every check that needs no cluster, the ones CI runs on a pull request; it passes before you push.
 
 ```sh
-make check                   # everything below that needs no cluster, plus the repository, secret, editor and Markdown checks
+make check                   # all but `make test/fuzz`, `make image/scan` and `make image/scan-platforms`; plus the repository, secret, editor and Markdown checks
 make go/lint                 # gofmt -s check and golangci-lint (.golangci.yml) per module
 make go/lint-fix             # golangci-lint --fix and its formatters (gofumpt, goimports)
 make go/vet                  # go vet
@@ -85,7 +86,7 @@ make image/scan-platforms    # Trivy on the linux/amd64 and the linux/arm64 imag
 make image/multiarch         # every image pinned by digest is a multi-platform index with linux/amd64 and linux/arm64
 make static                  # images-multiarch, helm lint, kubeconform, kube-linter, yamllint and actionlint
 make policy/repo             # stale make targets, paths and links in the Markdown, Claude Code files, shell scripts, pins page,
-                             # workflow shape and names
+                             # decision records, workflow shape and names, module workflows
 make policy/pins             # regenerate docs/reference/pins.md after changing a pin
 ```
 
@@ -106,7 +107,7 @@ The workflows run the same make targets as a developer. [docs/reference/checks.m
 workflow enforces which quality bar, and the sandbox runs are described in [dev/sandbox/README.md](./dev/sandbox/README.md#ci).
 
 Publishing the mock-services image to `ghcr.io/unique-ag/mock-services` is off. It runs on pushes to `main` only when the
-repository variable `PUBLISH_SANDBOX_IMAGE` is `true`, pushes one multi-platform image (linux/amd64 and linux/arm64, the
+repository variable `PUBLISH_MOCK_SERVICES_IMAGE` is `true`, pushes one multi-platform image (linux/amd64 and linux/arm64, the
 Go binary cross-compiled without emulation), tags it with a timestamp and the commit, and attaches provenance and an
 SPDX SBOM as signed attestations to the digest of the multi-platform index.
 

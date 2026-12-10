@@ -53,8 +53,8 @@ names adds entries to `listeners` in `base/values.yaml` (DNS names relative to t
 In `cilium-l2` mode Cilium announces `LB_IP` on the sandbox network and one Envoy container, `gateway-sandbox-fwd`,
 forwards the host ports `FORWARDER_HTTP_PORT` and `FORWARDER_HTTPS_PORT` (80 and 443, bound to 127.0.0.1 only, like the
 kind port mappings) to it, because Docker Desktop's VM network is not routable from the Mac. The forwarder is a Tilt
-resource while Tilt runs; `make test/e2e` reuses a running forwarder or starts the same container itself with
-`--restart unless-stopped` (`make sandbox/forwarder/up`, `make sandbox/forwarder/down`). `make sandbox/doctor` checks
+resource while Tilt runs (it serves the container through `make sandbox/forwarder/serve`); `make test/e2e` reuses a running forwarder or starts the same container itself, detached with
+`--restart unless-stopped` (`make sandbox/forwarder/up`, which calls `make sandbox/forwarder/run`; `make sandbox/forwarder/down`). `make sandbox/doctor` checks
 that ports 80 and 443 are free or held by the forwarder; otherwise it prints `FORWARDER_HTTP_PORT=19480
 FORWARDER_HTTPS_PORT=19443` to export. `LB_IP` must lie inside `DOCKER_SUBNET`, outside the node addresses, and appear
 in `forwarder/envoy.yaml`; the `Tiltfile` fails at load when it does not. If `172.30.0.0/16` clashes with a VPN, change

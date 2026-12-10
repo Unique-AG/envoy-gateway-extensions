@@ -10,8 +10,8 @@ paths:
 # Go
 
 A Go module is a directory up to three levels deep with a `go.mod` (`test/e2e`, `dev/tools`), named by its path;
-`make/go.mk` finds it, so nothing lists module names. A module either joins `go.work` or stays outside it like
-`dev/tools/`, whose pinned tools must never change the versions the workspace builds with. A new developer tool goes
+`make/go.mk` finds it, so nothing lists module names. A module either joins `go.work` (for editors only: every per-module make target runs with `GOWORK=off`) or stays
+outside it like `dev/tools/`, whose pinned tools must never change the versions the workspace builds with. A new developer tool goes
 into `dev/tools/go.mod` as a `tool` line and runs through `go tool`; a new repository program goes into its own
 directory under `dev/tools/`, beside `dev/tools/repo-check/`.
 
@@ -24,7 +24,8 @@ Judgment rules (no linter decides these):
 
 - Wrap every returned error with what was being done: `fmt.Errorf("read %s: %w", name, err)`.
 - Pass `context.Context` down from the caller; do not start a fresh one in library code.
-- No mutable package state. Compiled regular expressions and constant tables are fine.
+- No mutable package state. Compiled regular expressions, constant tables, suite singletons behind `sync.Once` and
+  `go:embed` data are fine.
 - Table tests with named cases; unit tests call `t.Parallel()`. The black-box suite stays serial.
 - A package that starts goroutines has a `leak_test.go` with goleak, as in `test/mock-services/internal/idp/`.
 - A parser of untrusted input gets a fuzz target with seeds in `testdata/fuzz/`, listed in `FUZZ_TARGETS` of its

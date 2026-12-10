@@ -14,8 +14,8 @@ follows are in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 | `go.mod` and `go.sum` are tidy and verified | `make go/tidy-check` | the module's workflow, job `Go (<module>)` |
 | Fuzz targets of each module (`FUZZ_TARGETS` in its `module.mk`) | `make test/fuzz` | `Mock services` (30 s per target) |
 | Every image pinned by digest is a multi-platform index | `make image/multiarch` | `Sandbox · Static checks` |
-| Helm charts lint and render | `make static/helm` | `Sandbox · Static checks` |
-| Kubernetes manifests match their schemas | `make static/kubeconform` | `Sandbox · Static checks` |
+| Helm charts lint, and the local and upstream charts (Cilium, Kong, kong-plugins and the app charts) render with the sandbox values into `.tools/static` | `make static/helm`, `make static/render` | `Sandbox · Static checks` |
+| Kubernetes manifests match their schemas (the web-app render is skipped: its route repeats one annotation, which the strict parser rejects) | `make static/kubeconform` | `Sandbox · Static checks` |
 | Kubernetes manifests follow best practice | `make static/kube-linter` | `Sandbox · Static checks` |
 | YAML style | `make static/yaml` | `Sandbox · Static checks` |
 | Workflow syntax and the shell in `run:` steps | `make static/workflows` | `Sandbox · Static checks` |
@@ -30,7 +30,7 @@ follows are in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 | The pull request title is a Conventional Commit with a scope | none | `Gatekeeper` (`Validate PR title against conventional commit format`) |
 | Gateway behaviour in a real sandbox | `make sandbox/e2e`, `make test/e2e` | `Sandbox · E2E` |
 
-`make check` runs every target above that needs no cluster, except `make test/fuzz` and `make image/scan-platforms`.
+`make check` runs every target above that needs no cluster: all but `make test/fuzz`, `make image/scan` and `make image/scan-platforms`.
 `make sandbox/e2e-changed BASE=origin/main` tells whether a change starts a sandbox run, and `make policy/pins` regenerates the
 [pins reference](pins.md), which `make policy/repo` requires to be current.
 
@@ -66,8 +66,8 @@ names a make target that does not exist.
 | `Sandbox · E2E` | pull requests (depth by label), the merge queue, on demand | check `Sandbox e2e` |
 | `Mock services` | changes to `test/mock-services/`, `.hadolint.yaml`, `dev/tools/`, `go.work`, `.golangci.yml`, `Makefile`, `make/`, the workflow and `.github/actions/go-module/`; every merge group; on `main` it can publish the image | through `gatekeeper` (jobs `Go (mock-services)`, `Fuzz (mock-services)`, `Build, lint and scan`) |
 | `Go · e2e`, `Go · tools` | changes to the module, `dev/tools/`, `go.work`, `.golangci.yml`, `Makefile`, `make/`, the workflow and `.github/actions/go-module/`; every merge group | through `gatekeeper` (job `Go (<module>)`) |
-| `Sandbox · Static checks` | changes to the sandbox, `dev/tools/`, workflows, YAML, `Makefile` and `make/` | through `gatekeeper` |
-| `GitHub · Policies · Verify · Pinned Actions` | changes to workflows and actions | through `gatekeeper` |
+| `Sandbox · Static checks` | changes to the sandbox, `dev/tools/`, workflows, YAML, `Makefile` and `make/`, on pull requests and pushes to `main`; every merge group | through `gatekeeper` |
+| `GitHub · Policies · Verify · Pinned Actions` | changes to workflows and actions; every merge group | through `gatekeeper` |
 | `Renovate` | weekly, on demand and on a push to `main` that changes its configuration | not a pull request check |
 
 One workflow per service: `Mock services` holds the Go checks, the fuzz targets and the image of the mock services.

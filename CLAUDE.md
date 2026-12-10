@@ -33,14 +33,14 @@ Sandbox (Docker; the defaults are in `dev/sandbox/config/settings.env`, override
 
 Checks (no cluster needed):
 
-- `make check`: every check below that needs no image build or long run (all but `make test/fuzz` and `make image/scan`).
+- `make check`: every check below that needs no image build or long run (all but `make test/fuzz`, `make image/scan` and `make image/scan-platforms`).
 - `make go/lint`, `make go/lint-fix`: gofmt and golangci-lint per module (`make go/lint/test/e2e` for one).
 - `make test/unit`, `make test/cover`: unit tests with one rerun on failure, coverage against the floors.
 - `make go/vuln`, `make go/tidy-check`, `make test/fuzz`: govulncheck, go.mod hygiene, the fuzz targets of each module.
 - `make static`: image pins, Helm, kubeconform, kube-linter, yamllint, actionlint.
 - `make image/lint`, `make image/scan`: hadolint, Trivy on the built image.
 - `make static/workflows`: actionlint alone.
-- `make policy/repo`: Markdown references, Claude Code files, shell scripts, pins page, workflow shape and names.
+- `make policy/repo`: Markdown references, Claude Code files, shell scripts, the pins page, decision records, workflow shape, workflow names and module workflows.
 - `make policy/pins`: regenerate `docs/reference/pins.md`.
 - `make policy/secrets`, `make policy/editorconfig`, `make policy/markdown`, `make policy/renovate`.
 - `make sandbox/e2e-changed BASE=origin/main`: whether a change starts the sandbox end-to-end run.

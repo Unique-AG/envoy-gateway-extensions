@@ -127,7 +127,7 @@
       groupName: "kubernetes go modules",
     },
     {
-      description: "Group the Go developer tools of dev/tools/go.mod (golangci-lint, gotestsum, govulncheck, kubeconform, kube-linter)",
+      description: "Group the Go developer tools of dev/tools/go.mod (golangci-lint, gotestsum, govulncheck, kubeconform, kube-linter, gitleaks, editorconfig-checker)",
       matchManagers: ["gomod"],
       matchFileNames: ["dev/tools/go.mod"],
       matchDepTypes: ["require", "indirect"],

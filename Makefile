@@ -39,6 +39,6 @@ help: ## List the targets by domain
 		if (d != last) { printf "%s%s\n", (last == "" ? "" : "\n"), d; last = d } printf "  %-26s %s\n", t, h }' $(HELP_FILES)
 
 # Every check that needs no cluster, as CI runs them; "done" means this passes. The sandbox itself: make sandbox/e2e.
-check: ## Every check that needs no cluster (all but test/fuzz and image/scan)
+check: ## Every check that needs no cluster (all but test/fuzz, image/scan and image/scan-platforms)
 check: policy/repo policy/secrets policy/editorconfig policy/markdown go/build go/vet go/lint test/unit test/cover \
 	go/vuln go/tidy-check static image/lint policy/renovate

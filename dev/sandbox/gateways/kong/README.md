@@ -1,7 +1,7 @@
 # Gateway module: Kong
 
-A sandbox Kong configuration modelled on a typical production setup (Kong 3.9.5, Kubernetes Ingress Controller 3.5.15,
-`kong-plugins` 2.9.0, chart `ingress` 0.24.0): two controller replicas, an autoscaled gateway behind a `LoadBalancer`
+A sandbox Kong configuration modelled on a typical production setup (the versions are `KONG_CHART_VERSION` and
+`KONG_PLUGINS_CHART_VERSION` in `settings.env`, and the images in `base/kong/values.yaml`): two controller replicas, an autoscaled gateway behind a `LoadBalancer`
 Service with `externalTrafficPolicy: Local`, Cilium network policies, the JWT and app-repository plugins of `kong-plugins`,
 CORS, WebSocket tickets in Redis and 14 HTTPS listeners. Everything runs from public images and charts; no registry login
 is needed.
@@ -47,8 +47,8 @@ new leader syncs (see BASELINE.md, Notes), and T-38 would measure that hand-over
 
 | Base file | Setting in `base/` | Changed for kind and why |
 | --- | --- | --- |
-| `base/plugins/values.yaml` (chart `kong-plugins`, version in `settings.env`) | `prometheus.enabled: false` | The chart's PrometheusRule needs the Prometheus Operator CRDs, which kind does not have. Plugin Lua code comes from the chart's ConfigMaps (no custom Kong image). |
-| chart `kong/ingress` 0.24.0 from `charts.konghq.com` (version in `settings.env`) | release `kong` in `system` | none; the Kong CRDs come with the chart. |
+| `base/plugins/values.yaml` (chart `kong-plugins`, `KONG_PLUGINS_CHART_VERSION` in `settings.env`) | `prometheus.enabled: false` | The chart's PrometheusRule needs the Prometheus Operator CRDs, which kind does not have. Plugin Lua code comes from the chart's ConfigMaps (no custom Kong image). |
+| chart `kong/ingress` from `charts.konghq.com` (`KONG_CHART_VERSION` in `settings.env`) | release `kong` in `system` | none; the Kong CRDs come with the chart. |
 | `base/kong/values.yaml` | public images `docker.io/kong/kong` and `docker.io/kong/kubernetes-ingress-controller`, each pinned to its upstream multi-arch index digest; no pull secret; `serviceMonitor`, gateway autoscaling, `LoadBalancer` Service with `externalTrafficPolicy: Local` | Overlay `overlays/kind/values-kind.yaml`: `serviceMonitor.enabled: false`; `gateway.autoscaling.enabled: false` with `gateway.replicaCount` from `GATEWAY_REPLICAS` (no metrics-server on kind); required node affinity to workers, required anti-affinity on hostname, `maxSurge: 0` / `maxUnavailable: 1`; controller pods pinned to worker 1 by a required node affinity. Overlay `overlays/kind/values-nodeport.yaml`: `proxy.type: NodePort`, TLS node port 30443, `externalTrafficPolicy: Cluster` (the host port reaches worker 1 only and kind has no load balancer health check that would steer around a restarting local pod). Overlay `overlays/kind/values-cilium-l2.yaml`: `proxy.type: LoadBalancer` and `externalTrafficPolicy: Local` as in the base values, the address is pinned by `--set-string` of the annotation `lbipam.cilium.io/ips` from `LB_IP`. Everything else unchanged (controller spread constraints, PDBs, grace period, priority class). |
 | `base/kong/config-maps.yaml`, `base/kong/gateway-class.yaml` | environment ConfigMaps without a namespace, GatewayClass `kong` | none (the ConfigMaps get the namespace `system` when Tilt applies them) |
 | Secret `ws-ticket-record-secret` | read by the gateway pods (`customEnv`) | From `dummySecrets` of `dev/sandbox/platform/base/values.yaml`: namespace `system`, key `secret`, dummy value. A deployment would create it with a password generator such as External Secrets, which kind does not run. |
@@ -59,7 +59,7 @@ new leader syncs (see BASELINE.md, Notes), and T-38 would measure that hand-over
 | `base/routing/cluster-plugins.yaml` | CORS origins, `unique-jwt-auth` with issuer, JWKS, project ID, WebSocket tickets and Redis | none; hostnames use the sandbox suffix `127.0.0.1.nip.io`, the JWKS and Redis endpoints are mock services, `zitadel_project_id` is a neutral sandbox value. |
 | `base/routing/gateway.yaml` | Gateway `sandbox-gateway`, 14 HTTPS listeners | No `cert-manager.io/cluster-issuer` annotation: ACME cannot reach kind, so the sandbox creates explicit Certificates with the same Secret names from its CA issuer. |
 | `base/routing/routes.yaml` | `docs-redirect` in namespace `ops`, 301 to an external documentation site | none; it doubles as the `kong-ready` check. `dev/sandbox/platform/base/` creates `ops`. |
-| Gateway API CRDs | standard channel v1.7.0 | The CRD stage applies the upstream v1.7.0 standard-install release file by URL. |
+| Gateway API CRDs | standard channel, `GATEWAY_API_VERSION` in `settings.env` | The CRD stage applies the upstream standard-install release file of that version by URL. |
 
 Listeners (hostname with the sandbox suffix, Secret name): `next` `web-gateway-tls`, `gateway` `services-gateway-tls`,
 `api.sandbox` `api-gateway-tls`, `api` `api-extra-gateway-tls`, `id` `zitadel-gateway-tls`, `s` `shorturl-gateway-tls`,

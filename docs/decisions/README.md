@@ -15,7 +15,7 @@ an accident.
 - One file per decision, named `NNNN-title.md`: four digits, then the title in lower case with hyphens. Numbers start at
   0001 and have no gaps (`make policy/repo` fails on a gap or a duplicate).
 - Every record has the sections Status, Context, Decision and Consequences, in this order (`make policy/repo` checks
-  them). Keep it to one page.
+  that they are present). Keep it to one page.
 - Status is `Proposed`, `Accepted`, `Rejected` or `Superseded by NNNN`.
 - Never rewrite an accepted record to reverse it. Write a new record, and change the old status to
   `Superseded by NNNN`. Fixing a typo or a broken link is fine.

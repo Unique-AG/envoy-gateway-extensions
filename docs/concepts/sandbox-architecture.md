@@ -36,8 +36,9 @@ flowchart LR
     gw --> workloads --> e2e
 ```
 
-`dev/sandbox/Tiltfile` reads `dev/sandbox/config/settings.env` and composes the stages in this order: the CNI module
-(`cni/`), the platform (`platform/`: the cluster guards, the Gateway API CRDs, namespaces, dummy Secrets and
+`dev/sandbox/Tiltfile` reads `dev/sandbox/config/settings.env`, runs the cluster guards (`lib/guards.star`) and composes
+the stages in this order: the CNI module
+(`cni/`), the platform (`platform/`: the Gateway API CRDs, namespaces, dummy Secrets and
 certificates), the gateway module (`gateways/`), the workloads (`workloads/`) and the e2e stage. Both make and the
 `Tiltfile` take their settings from the same file, so `make test/e2e` computes the same e2e environment as the Tilt e2e
 stage.
