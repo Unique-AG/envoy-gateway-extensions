@@ -15,11 +15,16 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-const testIssuer = "https://id.127.0.0.1.nip.io"
+// testConfig stands in for the settings the command reads from MOCK_IDP_ variables.
+var testConfig = Config{
+	Issuer:        "https://id.mock.test",
+	UnknownIssuer: "https://unknown-issuer.mock.test",
+	ProjectID:     "100000000000000001",
+}
 
 func newTestServer(t *testing.T) (*Server, *httptest.Server) {
 	t.Helper()
-	srv, err := New(Config{Issuer: testIssuer, ProjectID: DefaultProjectID})
+	srv, err := New(testConfig)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +75,7 @@ func mint(t *testing.T, ts *httptest.Server, req map[string]any) string {
 func verify(token string, key *rsa.PublicKey) (jwt.MapClaims, error) {
 	claims := jwt.MapClaims{}
 	_, err := jwt.ParseWithClaims(token, claims, func(*jwt.Token) (any, error) { return key, nil },
-		jwt.WithValidMethods([]string{"RS256"}), jwt.WithIssuer(testIssuer), jwt.WithExpirationRequired())
+		jwt.WithValidMethods([]string{"RS256"}), jwt.WithIssuer(testConfig.Issuer), jwt.WithExpirationRequired())
 	return claims, err
 }
 
@@ -96,10 +101,10 @@ func TestValidTokenCarriesZitadelClaims(t *testing.T) {
 		claims["urn:zitadel:iam:user:resourceowner:primary_domain"] != "sandbox.test" {
 		t.Errorf("claims = %v", claims)
 	}
-	roles, _ := claims["urn:zitadel:iam:org:project:000000000000000001:roles"].(map[string]any)
+	roles, _ := claims["urn:zitadel:iam:org:project:"+testConfig.ProjectID+":roles"].(map[string]any)
 	admin, _ := roles["admin"].(map[string]any)
 	if len(roles) != 2 || admin["c1"] != "sandbox.test" {
-		t.Errorf("roles claim = %v", claims["urn:zitadel:iam:org:project:000000000000000001:roles"])
+		t.Errorf("roles claim = %v", claims["urn:zitadel:iam:org:project:"+testConfig.ProjectID+":roles"])
 	}
 }
 
@@ -112,7 +117,7 @@ func TestRolesOmittedMeansNoRolesClaim(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, present := claims["urn:zitadel:iam:org:project:000000000000000001:roles"]; present {
+		if _, present := claims["urn:zitadel:iam:org:project:"+testConfig.ProjectID+":roles"]; present {
 			t.Errorf("request %v produced a roles claim", req)
 		}
 		if claims["sub"] != DefaultUserID {
@@ -170,7 +175,7 @@ func TestBrokenVariantsAreRejected(t *testing.T) {
 	// The unknown-issuer token is correctly signed; only its issuer is wrong.
 	issuerOnly := mint(t, ts, map[string]any{"variant": VariantUnknownIssuer})
 	claims := jwt.MapClaims{}
-	if _, err := jwt.ParseWithClaims(issuerOnly, claims, func(*jwt.Token) (any, error) { return key, nil }); err != nil || claims["iss"] != UnknownIssuer {
+	if _, err := jwt.ParseWithClaims(issuerOnly, claims, func(*jwt.Token) (any, error) { return key, nil }); err != nil || claims["iss"] != testConfig.UnknownIssuer {
 		t.Errorf("unknown-issuer: iss %v err %v", claims["iss"], err)
 	}
 }
@@ -213,7 +218,7 @@ func TestDiscoveryDocument(t *testing.T) {
 	if err := json.NewDecoder(resp.Body).Decode(&doc); err != nil {
 		t.Fatal(err)
 	}
-	if doc["issuer"] != testIssuer || doc["jwks_uri"] != testIssuer+"/oauth/v2/keys" {
+	if doc["issuer"] != testConfig.Issuer || doc["jwks_uri"] != testConfig.Issuer+"/oauth/v2/keys" {
 		t.Errorf("discovery = %v", doc)
 	}
 }

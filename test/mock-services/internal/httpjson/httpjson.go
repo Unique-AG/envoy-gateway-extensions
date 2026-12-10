@@ -19,10 +19,10 @@ func Healthz(w http.ResponseWriter, _ *http.Request) {
 	Write(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
-// TrimRoutePrefix removes a leading /public, /scoped or /sandbox-web, which the chart rewrites keep, so one handler
+// TrimRoutePrefix removes the first of prefixes that leads path, as kept by the gateway's route rewrites, so one handler
 // answers under every route.
-func TrimRoutePrefix(path string) string {
-	for _, prefix := range []string{"/public", "/scoped", "/sandbox-web"} {
+func TrimRoutePrefix(path string, prefixes []string) string {
+	for _, prefix := range prefixes {
 		if path == prefix {
 			return "/"
 		}

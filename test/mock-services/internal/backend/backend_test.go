@@ -16,7 +16,7 @@ import (
 
 func newTestServer(t *testing.T, limit int64) *httptest.Server {
 	t.Helper()
-	srv := httptest.NewServer(New(Config{Instance: "pod-a", UploadLimit: limit}))
+	srv := httptest.NewServer(New(Config{Instance: "pod-a", UploadLimit: limit, RoutePrefixes: []string{"/public", "/scoped", "/web"}}))
 	t.Cleanup(srv.Close)
 	return srv
 }
@@ -24,7 +24,7 @@ func newTestServer(t *testing.T, limit int64) *httptest.Server {
 func TestEchoReportsRequest(t *testing.T) {
 	t.Parallel()
 	srv := newTestServer(t, 1024)
-	for _, prefix := range []string{"", "/public", "/scoped", "/sandbox-web"} {
+	for _, prefix := range []string{"", "/public", "/scoped", "/web"} {
 		req, _ := http.NewRequest(http.MethodPost, srv.URL+prefix+"/echo/x?a=1&token=t", strings.NewReader("hello"))
 		req.Header.Set("X-User-Id", "u1")
 		resp, err := http.DefaultClient.Do(req)

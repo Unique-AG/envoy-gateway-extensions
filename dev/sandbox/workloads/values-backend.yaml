@@ -3,6 +3,8 @@
 env:
   MOCK_ROLE: backend
   MOCK_PORT: "8080"
+  # The prefixes the versioned and scoped routes keep.
+  MOCK_ROUTE_PREFIXES: /public,/scoped
 
 # Two replicas, spread over the workers: a drained worker can evict one of them (the chart's
 # PodDisruptionBudget allows one unavailable) and the node-level tests find a backend on another node.

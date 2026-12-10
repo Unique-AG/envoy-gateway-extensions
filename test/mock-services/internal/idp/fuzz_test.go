@@ -13,7 +13,7 @@ import (
 // FuzzTokenEndpoint sends arbitrary bodies to POST /sandbox/token: the answer is 200 with a token that verifies
 // against the published key, or 400; never a panic or a 500.
 func FuzzTokenEndpoint(f *testing.F) {
-	srv, err := New(Config{Issuer: testIssuer, ProjectID: DefaultProjectID})
+	srv, err := New(testConfig)
 	if err != nil {
 		f.Fatal(err)
 	}

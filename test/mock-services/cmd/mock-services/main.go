@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strconv"
 	"syscall"
 	"time"
 
@@ -30,11 +29,10 @@ func main() {
 
 func run() error {
 	role := os.Getenv("MOCK_ROLE")
-	handler, defaultPort, err := newHandler(role)
+	handler, port, err := newHandler(role, os.Getenv)
 	if err != nil {
 		return err
 	}
-	port := getenv("MOCK_PORT", defaultPort)
 
 	srv := &http.Server{
 		Addr:              ":" + port,
@@ -73,38 +71,40 @@ func serve(ctx context.Context, srv *http.Server, ln net.Listener, delay time.Du
 	return <-done
 }
 
-func newHandler(role string) (http.Handler, string, error) {
+// newHandler builds the handler of role from the MOCK_ variables and returns it with its listen port; a missing or
+// malformed variable fails here, before the server starts.
+func newHandler(role string, getenv env) (http.Handler, string, error) {
+	var handler http.Handler
+	defaultPort := "8080"
 	switch role {
 	case "backend":
-		instance := getenv("MOCK_INSTANCE", "")
-		if instance == "" {
-			instance, _ = os.Hostname()
-		}
-		limit, err := strconv.ParseInt(getenv("MOCK_UPLOAD_LIMIT", "536870912"), 10, 64)
+		cfg, err := backendConfig(getenv)
 		if err != nil {
-			return nil, "", fmt.Errorf("MOCK_UPLOAD_LIMIT must be a byte count: %w", err)
+			return nil, "", err
 		}
-		if limit < 0 {
-			return nil, "", fmt.Errorf("MOCK_UPLOAD_LIMIT must be a byte count, got %d", limit)
-		}
-		return backend.New(backend.Config{Instance: instance, UploadLimit: limit}), "8080", nil
+		handler = backend.New(cfg)
 	case "idp":
-		srv, err := idp.New(idp.Config{
-			Issuer:    getenv("MOCK_IDP_ISSUER", idp.DefaultIssuer),
-			ProjectID: getenv("MOCK_IDP_PROJECT_ID", idp.DefaultProjectID),
-		})
-		return srv, "8080", err
+		cfg, err := idpConfig(getenv)
+		if err != nil {
+			return nil, "", err
+		}
+		srv, err := idp.New(cfg)
+		if err != nil {
+			return nil, "", err
+		}
+		handler = srv
 	case "apprepo":
 		srv, err := apprepo.New()
-		return srv, "8088", err
+		if err != nil {
+			return nil, "", err
+		}
+		handler, defaultPort = srv, "8088"
 	default:
 		return nil, "", fmt.Errorf("MOCK_ROLE must be backend, idp or apprepo, got %q", role)
 	}
-}
-
-func getenv(name, def string) string {
-	if value := os.Getenv(name); value != "" {
-		return value
+	port, err := listenPort(getenv, defaultPort)
+	if err != nil {
+		return nil, "", err
 	}
-	return def
+	return handler, port, nil
 }

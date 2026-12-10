@@ -5,29 +5,57 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
 
+// mapEnv looks the variables up in vars, as os.Getenv does in the environment.
+func mapEnv(vars map[string]string) env {
+	return func(name string) string { return vars[name] }
+}
+
 func TestNewHandlerPicksRoleAndPort(t *testing.T) {
 	t.Parallel()
+	vars := mapEnv(map[string]string{"MOCK_IDP_ISSUER": "https://id.mock.test", "MOCK_IDP_PROJECT_ID": "1"})
 	for role, port := range map[string]string{"backend": "8080", "idp": "8080", "apprepo": "8088"} {
-		handler, got, err := newHandler(role)
+		handler, got, err := newHandler(role, vars)
 		if err != nil || handler == nil || got != port {
 			t.Errorf("role %s: handler %v port %q err %v, want port %s", role, handler, got, err, port)
 		}
 	}
 	for _, role := range []string{"", "gateway"} {
-		if _, _, err := newHandler(role); err == nil {
+		if _, _, err := newHandler(role, vars); err == nil {
 			t.Errorf("role %q accepted", role)
 		}
 	}
 }
 
-func TestBackendRejectsBadUploadLimit(t *testing.T) {
-	t.Setenv("MOCK_UPLOAD_LIMIT", "lots")
-	if _, _, err := newHandler("backend"); err == nil {
-		t.Error("non-numeric MOCK_UPLOAD_LIMIT accepted")
+func TestNewHandlerFailsOnBadSettings(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		role string
+		vars map[string]string
+		want string
+	}{
+		"port not a number":      {"apprepo", map[string]string{"MOCK_PORT": "http"}, "MOCK_PORT"},
+		"port out of range":      {"backend", map[string]string{"MOCK_PORT": "65536"}, "MOCK_PORT"},
+		"upload limit malformed": {"backend", map[string]string{"MOCK_UPLOAD_LIMIT": "lots"}, "MOCK_UPLOAD_LIMIT"},
+		"idp without issuer":     {"idp", map[string]string{"MOCK_IDP_PROJECT_ID": "1"}, "MOCK_IDP_ISSUER is required"},
+		"idp without project": {
+			"idp",
+			map[string]string{"MOCK_IDP_ISSUER": "https://id.mock.test"},
+			"MOCK_IDP_PROJECT_ID is required",
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			_, _, err := newHandler(tc.role, mapEnv(tc.vars))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("error %v, want one naming %s", err, tc.want)
+			}
+		})
 	}
 }
 

@@ -5,20 +5,24 @@ in gateway tests; the dev sandbox deploys it. The role is chosen by `MOCK_ROLE`;
 `Dockerfile` with this directory as the build context, as a multi-platform image (the binary is cross-compiled
 on the build platform, the base images are pinned to multi-platform index digests).
 
+Every setting that depends on the deployment comes from a `MOCK_` variable; the binary checks them at start and
+exits with a message naming the variable that is missing or malformed. The sandbox chart sets them.
+
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `MOCK_ROLE` | none, required | `backend`, `idp` or `apprepo` |
 | `MOCK_PORT` | 8080 (backend, idp), 8088 (apprepo) | listen port |
 | `MOCK_INSTANCE` | hostname | name reported by the backend in its answers (use the pod name) |
 | `MOCK_UPLOAD_LIMIT` | 536870912 | largest `PUT /upload` body in bytes (backend) |
-| `MOCK_IDP_ISSUER` | `https://id.127.0.0.1.nip.io` | `iss` claim and discovery base (idp) |
-| `MOCK_IDP_PROJECT_ID` | `000000000000000001` | project of the roles claim (idp) |
+| `MOCK_ROUTE_PREFIXES` | none | comma-separated path prefixes the gateway routes keep, such as `/public,/scoped`; the backend answers under each as under `/` |
+| `MOCK_IDP_ISSUER` | none, required (idp) | `iss` claim and discovery base, an `http(s)` URL without trailing slash; the `unknown-issuer` token uses the same URL with the first host label replaced by `unknown-issuer` |
+| `MOCK_IDP_PROJECT_ID` | none, required (idp) | project of the roles claim and the `aud` claim |
 
 Every role also answers `GET /healthz`. After SIGTERM the server keeps answering for 3 s before it closes its listener, so a gateway that has not yet dropped the pod from its targets does not hit a refused connection when a drain or a deploy stops it; it then exits only after the requests in flight finished (at most 5 s more).
 
 ## backend
 
-All endpoints answer the same under `/`, `/public/`, `/scoped/` and `/sandbox-web/`.
+All endpoints answer the same under `/` and under each prefix of `MOCK_ROUTE_PREFIXES`.
 Header names are Go's canonical form (`X-User-Id`), `Host` included.
 
 | Endpoint | Behaviour |
@@ -45,7 +49,7 @@ Run a single replica: the signing key is generated at start, so tokens do not su
 
 Variants: `valid` (default), `expired`, `not-yet-valid`, `hs256-public-key` (HS256, the PEM
 public key as secret), `unknown-key` (RS256 by an unpublished key), `unknown-issuer`
-(correct signature, other `iss`). `exp` is an absolute unix time replacing the one-hour
+(correct signature, the sibling issuer described under `MOCK_IDP_ISSUER`). `exp` is an absolute unix time replacing the one-hour
 lifetime; `expired` and `not-yet-valid` ignore it. Claims: `iss`, `sub`, `aud`, `iat`,
 `nbf`, `exp`, `jti`, `urn:zitadel:iam:user:resourceowner:id|name|primary_domain` and, when
 `roles` is not empty, `urn:zitadel:iam:org:project:<project>:roles` as

@@ -19,6 +19,8 @@ type Config struct {
 	Instance string
 	// UploadLimit is the largest PUT /upload body in bytes (MOCK_UPLOAD_LIMIT).
 	UploadLimit int64
+	// RoutePrefixes are the path prefixes the routes keep, answered like / (MOCK_ROUTE_PREFIXES).
+	RoutePrefixes []string
 }
 
 // Server serves the backend endpoints.
@@ -36,9 +38,9 @@ const (
 	maxSeconds  = 3600
 )
 
-// ServeHTTP answers the same endpoints under /, /public/ and /scoped/.
+// ServeHTTP answers the same endpoints under / and under each route prefix.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	route := httpjson.TrimRoutePrefix(r.URL.Path)
+	route := httpjson.TrimRoutePrefix(r.URL.Path, s.cfg.RoutePrefixes)
 	switch {
 	case route == "/echo" || strings.HasPrefix(route, "/echo/"):
 		s.echo(w, r)

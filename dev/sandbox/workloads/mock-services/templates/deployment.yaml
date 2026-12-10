@@ -66,6 +66,11 @@ spec:
             - name: MOCK_PORT
               value: {{ .port | quote }}
             {{- end }}
+            {{- if eq .role "idp" }}
+            {{- /* The issuer is the public host of the identity provider's own route. */}}
+            - name: MOCK_IDP_ISSUER
+              value: {{ printf "https://%s" (include "mock-services.host" (dict "role" . "root" $)) | quote }}
+            {{- end }}
             {{- with .env }}
             {{- tpl (toYaml .) $ | nindent 12 }}
             {{- end }}

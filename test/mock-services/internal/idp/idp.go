@@ -16,17 +16,12 @@ import (
 	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/httpjson"
 )
 
-// Defaults match the Kong plugin configuration these services are tested with (issuer host
-// and project ID).
-const (
-	DefaultIssuer    = "https://id.127.0.0.1.nip.io"
-	DefaultProjectID = "000000000000000001"
-)
-
 // Config holds the identity provider settings.
 type Config struct {
 	// Issuer is the iss claim and the base of the discovery document.
 	Issuer string
+	// UnknownIssuer is the iss of the unknown-issuer variant, one the gateway does not trust.
+	UnknownIssuer string
 	// ProjectID selects the roles claim urn:zitadel:iam:org:project:<id>:roles.
 	ProjectID string
 }

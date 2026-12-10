@@ -34,9 +34,6 @@ const (
 	VariantUnknownIssuer = "unknown-issuer"   // valid signature, other iss
 )
 
-// UnknownIssuer is the iss of the unknown-issuer variant.
-const UnknownIssuer = "https://unknown-issuer.127.0.0.1.nip.io"
-
 // TokenRequest is the JSON body of POST /sandbox/token; every field is optional. Exp is an absolute unix time that
 // replaces the default one-hour lifetime of every variant except expired and not-yet-valid.
 type TokenRequest struct {
@@ -114,7 +111,7 @@ func (s *Server) Issue(req TokenRequest, now time.Time) (TokenResponse, error) {
 	case VariantUnknownKey:
 		signKey, kid = s.otherKey, "sandbox-unknown-key"
 	case VariantUnknownIssuer:
-		issuer = UnknownIssuer
+		issuer = s.cfg.UnknownIssuer
 	default:
 		return TokenResponse{}, badRequestError("unknown variant " + req.Variant)
 	}

@@ -3,6 +3,8 @@
 env:
   MOCK_ROLE: backend
   MOCK_PORT: "3000"
+  # The web app's routes keep its path.
+  MOCK_ROUTE_PREFIXES: /sandbox-web
 
 service:
   port: 3000
