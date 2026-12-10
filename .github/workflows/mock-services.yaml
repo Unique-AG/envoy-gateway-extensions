@@ -4,7 +4,7 @@ name: "Mock services"
 # (steps in .github/actions/go-module) and its fuzz targets, then the image. Pull requests build the image for every
 # platform without pushing, lint the Dockerfile and fail on HIGH or CRITICAL findings that have a fix in any
 # platform. Push to main: the same checks, then publish one multi-platform index to GHCR with build provenance
-# and an SBOM attestation on the index digest, only while the repository variable PUBLISH_MOCK_SERVICES_IMAGE is 'true'. The
+# and an SBOM attestation on the index digest (the publish job is disabled, see there). The
 # Go binary is cross-compiled on the runner's platform, so no step runs emulated. dev/tools/** is in the paths because
 # dev/tools/go.mod pins the linters the Go checks run.
 
@@ -147,8 +147,8 @@ jobs:
   publish:
     name: Publish to GHCR
     needs: [go, fuzz, build]
-    # Outward-facing: stays off until the repository variable PUBLISH_MOCK_SERVICES_IMAGE is set to 'true'.
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PUBLISH_MOCK_SERVICES_IMAGE == 'true' }}
+    # Outward-facing, so disabled until the image should be published: delete the leading `false &&` to enable.
+    if: ${{ false && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

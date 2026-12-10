@@ -86,8 +86,9 @@ Raise a floor when coverage grows; lower it only with a reason in the pull reque
 The workflows run the same make targets as a developer. [docs/reference/checks.md](./docs/reference/checks.md) lists which
 workflow enforces which quality bar, and the sandbox runs are described in [dev/sandbox/README.md](./dev/sandbox/README.md#ci).
 
-Publishing the mock-services image to `ghcr.io/unique-ag/mock-services` is off. It runs on pushes to `main` only when the
-repository variable `PUBLISH_MOCK_SERVICES_IMAGE` is `true`, pushes one multi-platform image (the Go binary
+Publishing the mock-services image to `ghcr.io/unique-ag/mock-services` is off. The job in
+`.github/workflows/mock-services.yaml` is disabled in the file itself; enabling it takes a commit. Once enabled it runs
+on pushes to `main`, pushes one multi-platform image (the Go binary
 cross-compiled without emulation), tags it with a timestamp and the commit, and attaches provenance and an
 SPDX SBOM as signed attestations to the digest of the multi-platform index. `make image/meta` prints the image name,
 platforms and registry the workflow uses (`IMAGE_REGISTRY`, `MOCK_SERVICES_IMAGE` and `IMAGE_PLATFORMS`).
