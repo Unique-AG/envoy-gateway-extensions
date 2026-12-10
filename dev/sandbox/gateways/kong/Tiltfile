@@ -19,6 +19,9 @@ def setup(cfg, deps):
         'gateway.podAnnotations.checksum/sources': checksum,
         'controller.podAnnotations.checksum/sources': checksum,
     }
+    if mode == 'nodeport':
+        # The host port reaches this NodePort; the kind config maps it from the same setting.
+        kong_set['gateway.proxy.tls.nodePort'] = cfg.node_port
     if mode == 'cilium-l2':
         kong_set_string['gateway.proxy.annotations.lbipam\\.cilium\\.io/ips'] = cfg.lb_ip
 
@@ -34,7 +37,8 @@ def setup(cfg, deps):
                 values=['values-kong.yaml', 'values-kong-kind.yaml', 'values-kong-%s.yaml' % mode],
                 set=kong_set, set_string=kong_set_string, deps=sources),
         # Gateway, routes, plugins and the network policies; the Kong CRDs come with the Kong release.
-        release('kong-config', 'chart', 'system', set={'parts': '{config}'}, wait='none'),
+        release('kong-config', 'chart', 'system', wait='none',
+                set={'parts': '{config}', 'kind.metricsNodePort': cfg.metrics_node_port}),
     # The docs redirect needs no backend: a 301 shows that the listener, the route and the gateway work.
     # The chart's proxy Service answers the sandbox names inside the cluster (TLS on port 443).
     ], 'https://docs.%s:%d/' % (cfg.domain, cfg.host_port), deps, service='system/kong-gateway-proxy')

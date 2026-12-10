@@ -155,7 +155,7 @@ def gateway_module(cfg, modes, releases, ready_url, deps, service):
     _check_modes(cfg, modes)
     last = stage(cfg, 'gateway', releases, deps)
     ready = cfg.module + '-ready'
-    ready_http(ready, ready_url).register(cfg, 'gateway', cfg.host_path([last]))
+    ready_http(ready, ready_url).register(cfg, 'gateway', cfg.host_path([last], ready_url))
     job = decode_yaml(read_file('platform/dns/check-job.yaml'))
     _gateway_dns(cfg, _service_host(service), job, deps)
     return _gateway_dns_check(cfg, _service_host(service), job, ready_url, [ready, 'gateway-dns'])

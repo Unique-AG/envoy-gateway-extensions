@@ -1,12 +1,16 @@
 # The kind sandbox: plain kind creates the cluster, Tilt installs everything inside it (see dev/sandbox/README.md).
 .PHONY: sandbox/modules sandbox/network sandbox/cluster sandbox/up sandbox/e2e sandbox/e2e-changed sandbox/restore
-.PHONY: sandbox/forwarder/up sandbox/forwarder/run sandbox/forwarder/serve sandbox/forwarder/down sandbox/down sandbox/doctor sandbox/diagnostics
+.PHONY: sandbox/forwarder/config sandbox/forwarder/up sandbox/forwarder/run sandbox/forwarder/serve sandbox/forwarder/down
+.PHONY: sandbox/lb-ip sandbox/down sandbox/doctor sandbox/diagnostics
 
 # kind reuses an existing Docker network of this name instead of using the shared network kind.
 export KIND_EXPERIMENTAL_DOCKER_NETWORK := $(DOCKER_NETWORK)
 
 CONTEXT := kind-$(SANDBOX_CLUSTER)
 KIND_NETWORKING := $(wildcard dev/sandbox/cni/$(CNI)/kind-networking.yaml)
+# The kind config chart takes every value from the settings (the static checks render it with the same ones).
+KIND_VALUES := --set clusterName=$(SANDBOX_CLUSTER) --set cni=$(CNI) --set workers=$(WORKER_NODES) --set hostPort=$(SANDBOX_HOST_PORT) \
+	--set metricsHostPort=$(SANDBOX_METRICS_HOST_PORT) --set nodePort=$(SANDBOX_NODE_PORT) --set metricsNodePort=$(SANDBOX_METRICS_NODE_PORT)
 # Tilt resolves every path of the Tiltfiles against the directory of this file.
 TILTFILE := dev/sandbox/Tiltfile
 TILT_FLAGS := -- --cni=$(CNI) --gateway=$(GATEWAY) --depth=$(E2E_DEPTH)
@@ -19,11 +23,15 @@ L2_FORWARDER := $(if $(L2_DIRECT),,$(filter cilium-l2,$(INGRESS_MODE)))
 # A module is the folder of its name: dev/sandbox/cni/$(CNI) and dev/sandbox/gateways/$(GATEWAY).
 require_module = $(if $(wildcard dev/sandbox/$(2)/$(3)/Tiltfile),,$(error unknown $(1) module '$(3)' (no dev/sandbox/$(2)/$(3)/Tiltfile); available: $(notdir $(patsubst %/,%,$(dir $(wildcard dev/sandbox/$(2)/*/Tiltfile))))))
 
-# Fails before anything is created when a module name is wrong or the domain is empty.
-sandbox/modules: ## Check the module names and the domain before anything is created
+# Fails before anything is created when a module name is wrong, the domain is empty or LB_IP lies outside the network.
+sandbox/modules: sandbox/lb-ip ## Check the module names, the domain and LB_IP before anything is created
 	$(call require_module,cni,cni,$(CNI))
 	$(call require_module,gateway,gateways,$(GATEWAY))
 	$(if $(SANDBOX_DOMAIN),,$(error SANDBOX_DOMAIN must not be empty: every sandbox host is a name under it))
+
+# Only cilium-l2 mode announces LB_IP; a wrong address there fails late, at the forwarder or the readiness check.
+sandbox/lb-ip: ## Check that LB_IP lies inside DOCKER_SUBNET (cilium-l2 mode)
+	$(if $(filter cilium-l2,$(INGRESS_MODE)),cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./lbip-check -ip $(LB_IP) -subnet $(DOCKER_SUBNET),@:)
 
 sandbox/network: ## Create the Docker network of the sandbox
 	docker network inspect $(DOCKER_NETWORK) >/dev/null 2>&1 || docker network create --subnet $(DOCKER_SUBNET) $(DOCKER_NETWORK)
@@ -33,7 +41,7 @@ sandbox/network: ## Create the Docker network of the sandbox
 # No --wait: the nodes stay NotReady until the CNI is installed by Tilt.
 sandbox/cluster: tools/install sandbox/modules sandbox/network ## Create the Docker network and the kind cluster
 	@mkdir -p .tools/helm
-	$(KIND) get clusters | grep -qx $(SANDBOX_CLUSTER) || { $(HELM) template sandbox-kind dev/sandbox/platform/kind --set clusterName=$(SANDBOX_CLUSTER) --set cni=$(CNI) --set workers=$(WORKER_NODES) --set hostPort=$(SANDBOX_HOST_PORT) --set metricsHostPort=$(SANDBOX_METRICS_HOST_PORT) $(addprefix -f ,$(KIND_NETWORKING)) > .tools/kind-config.yaml && $(KIND) create cluster --name $(SANDBOX_CLUSTER) --image $(KIND_NODE_IMAGE) --config .tools/kind-config.yaml --kubeconfig $(KUBECONFIG); }
+	$(KIND) get clusters | grep -qx $(SANDBOX_CLUSTER) || { $(HELM) template sandbox-kind dev/sandbox/platform/kind $(KIND_VALUES) $(addprefix -f ,$(KIND_NETWORKING)) > .tools/kind-config.yaml && $(KIND) create cluster --name $(SANDBOX_CLUSTER) --image $(KIND_NODE_IMAGE) --config .tools/kind-config.yaml --kubeconfig $(KUBECONFIG); }
 	$(KIND) export kubeconfig --name $(SANDBOX_CLUSTER) --kubeconfig $(KUBECONFIG)
 
 sandbox/up: sandbox/cluster ## Create the cluster and run Tilt with its UI
@@ -74,33 +82,46 @@ sandbox/diagnostics: ## Write the cluster state of a failed run to .tools/ci/
 	-$(KUBECTL) get events -A --sort-by=.lastTimestamp > $(DIAG)/events.txt 2>&1
 	-$(KUBECTL) get pods -A -o json 2>/dev/null | jq -r '.items[] | select(.status.phase != "Succeeded") | select(any(.status.conditions[]?; .type == "Ready" and .status != "True")) | .metadata.namespace + " " + .metadata.name' | while read -r ns name; do echo "=== $$ns/$$name"; $(KUBECTL) describe pod -n "$$ns" "$$name"; $(KUBECTL) logs -n "$$ns" "$$name" --all-containers --prefix --tail=200; done > $(DIAG)/not-ready-pods.txt 2>&1
 
+# The forwarder container and the ports it listens on inside; the host ports are FORWARDER_HTTP_PORT and
+# FORWARDER_HTTPS_PORT. The chart renders the Envoy config with the same values.
+FWD_NAME := $(SANDBOX_CLUSTER)-fwd
+FWD_HTTP := 8080
+FWD_HTTPS := 8443
+FWD_CHART := dev/sandbox/platform/forwarder
+FWD_VALUES := --set lbIP=$(LB_IP) --set httpPort=$(FWD_HTTP) --set httpsPort=$(FWD_HTTPS)
+FWD_CONFIG := .tools/forwarder-envoy.yaml
+
+# Rendered on every start, so the LB_IP and ports in use are always those of the settings or of a make variable.
+sandbox/forwarder/config: tools/install ## Render the forwarder's Envoy config from the settings into .tools/
+	$(HELM) template sandbox-forwarder $(FWD_CHART) $(FWD_VALUES) > $(FWD_CONFIG)
+
 # Reuses a running forwarder, also the one a running Tilt owns, when it publishes the requested ports; bound to
 # 127.0.0.1 like the kind port mappings.
 FWD_PORTS := 127.0.0.1:$(FORWARDER_HTTP_PORT) 127.0.0.1:$(FORWARDER_HTTPS_PORT)
 sandbox/forwarder/up: ## Start the cilium-l2 forwarder unless one with the same ports runs
-	@if [ "$$(docker inspect -f '{{.State.Running}}' gateway-sandbox-fwd 2>/dev/null)" = true ]; then got="$$(docker port gateway-sandbox-fwd 8080/tcp) $$(docker port gateway-sandbox-fwd 8443/tcp)"; test "$$got" = "$(FWD_PORTS)" || { echo "gateway-sandbox-fwd publishes $$got, not $(FWD_PORTS): run make sandbox/forwarder/down (or stop the Tilt that runs it) or use its ports"; exit 1; }; else $(MAKE) --no-print-directory sandbox/forwarder/down sandbox/forwarder/run; fi
+	@if [ "$$(docker inspect -f '{{.State.Running}}' $(FWD_NAME) 2>/dev/null)" = true ]; then got="$$(docker port $(FWD_NAME) $(FWD_HTTP)/tcp) $$(docker port $(FWD_NAME) $(FWD_HTTPS)/tcp)"; test "$$got" = "$(FWD_PORTS)" || { echo "$(FWD_NAME) publishes $$got, not $(FWD_PORTS): run make sandbox/forwarder/down (or stop the Tilt that runs it) or use its ports"; exit 1; }; else $(MAKE) --no-print-directory sandbox/forwarder/down sandbox/forwarder/run; fi
 
 # The container is defined once: run keeps it in the background across reboots, serve (Tilt's serve_cmd) keeps it in
 # the foreground and removes it on exit, so Tilt owns it while it runs.
-FWD_CONTAINER := docker run --name gateway-sandbox-fwd --network $(DOCKER_NETWORK) -p 127.0.0.1:$(FORWARDER_HTTP_PORT):8080 -p 127.0.0.1:$(FORWARDER_HTTPS_PORT):8443 -v $(CURDIR)/dev/sandbox/platform/forwarder/envoy.yaml:/etc/envoy/envoy.yaml:ro
+FWD_CONTAINER := docker run --name $(FWD_NAME) --network $(DOCKER_NETWORK) -p 127.0.0.1:$(FORWARDER_HTTP_PORT):$(FWD_HTTP) -p 127.0.0.1:$(FORWARDER_HTTPS_PORT):$(FWD_HTTPS) -v $(CURDIR)/$(FWD_CONFIG):/etc/envoy/envoy.yaml:ro
 FWD_ENVOY := $(FORWARDER_IMAGE) -c /etc/envoy/envoy.yaml --concurrency 1
 
-sandbox/forwarder/run: ## Run a new forwarder container in the background
+sandbox/forwarder/run: sandbox/forwarder/config ## Run a new forwarder container in the background
 	$(FWD_CONTAINER) -d --restart unless-stopped $(FWD_ENVOY)
 
-sandbox/forwarder/serve: ## Run the forwarder in the foreground, replacing a running one (Tilt's serve_cmd)
-	-@docker rm --force gateway-sandbox-fwd >/dev/null 2>&1
+sandbox/forwarder/serve: sandbox/forwarder/config ## Run the forwarder in the foreground, replacing a running one (Tilt's serve_cmd)
+	-@docker rm --force $(FWD_NAME) >/dev/null 2>&1
 	exec $(FWD_CONTAINER) --rm $(FWD_ENVOY)
 
 sandbox/forwarder/down: ## Remove the forwarder container
-	-docker rm --force gateway-sandbox-fwd
+	-docker rm --force $(FWD_NAME)
 
 sandbox/down: tools/install ## Delete the cluster, the Docker network and the forwarder
 	-$(TILT) down --file $(TILTFILE) --context $(CONTEXT) $(TILT_FLAGS)
 	$(MAKE) sandbox/forwarder/down
 	$(KIND) delete cluster --name $(SANDBOX_CLUSTER) --kubeconfig $(KUBECONFIG)
 	-docker network rm $(DOCKER_NETWORK)
-	@rm -f .tools/kind-config.yaml
+	@rm -f .tools/kind-config.yaml $(FWD_CONFIG)
 
 # The tools without a pin are checked first (make tools/install needs go); then the pinned ones are installed and
 # reported.
@@ -109,5 +130,6 @@ sandbox/doctor: ## Check the required tools and show the pinned versions
 	@$(MAKE) --no-print-directory tools/install
 	@for t in kind tilt helm kubectl; do test "$$(command -v $$t)" = "$(CURDIR)/.tools/bin/$$t" || { echo "$$t does not resolve to .tools/bin"; exit 1; }; done
 	@echo "pinned tools in .tools/bin:"; kind version; tilt version; helm version --short; kubectl version --client
-	@test -z "$(L2_FORWARDER)" || { busy=; for p in $(FORWARDER_HTTP_PORT) $(FORWARDER_HTTPS_PORT); do if [ -z "$$(docker ps -q --filter name=^gateway-sandbox-fwd$$ --filter publish=$$p)" ]; then curl -s -o /dev/null --max-time 2 http://127.0.0.1:$$p; [ $$? -eq 7 ] || busy="$$busy $$p"; fi; done; test -z "$$busy" || { echo "cilium-l2 mode: host port(s)$$busy in use; export FORWARDER_HTTP_PORT=19480 FORWARDER_HTTPS_PORT=19443"; exit 1; }; }
+	@test -z "$(L2_FORWARDER)" || { busy=; for p in $(FORWARDER_HTTP_PORT) $(FORWARDER_HTTPS_PORT); do if [ -z "$$(docker ps -q --filter name=^$(FWD_NAME)$$ --filter publish=$$p)" ]; then curl -s -o /dev/null --max-time 2 http://127.0.0.1:$$p; [ $$? -eq 7 ] || busy="$$busy $$p"; fi; done; test -z "$$busy" || { echo "cilium-l2 mode: host port(s)$$busy in use; export FORWARDER_HTTP_PORT=$(FORWARDER_FALLBACK_HTTP_PORT) FORWARDER_HTTPS_PORT=$(FORWARDER_FALLBACK_HTTPS_PORT)"; exit 1; }; }
+	@$(MAKE) --no-print-directory sandbox/lb-ip
 	@echo "doctor: all tools found"

@@ -26,10 +26,6 @@ def read_settings():
 
 def new_config(settings, repo):
     """Returns cfg: the settings, the derived ingress values and the shared Helm flags; repo is the repository root."""
-    # Helm: repositories and cache stay in .tools, never in the developer's global Helm config.
-    os.putenv('HELM_REPOSITORY_CONFIG', os.path.abspath(repo + '/.tools/helm/repositories.yaml'))
-    os.putenv('HELM_REPOSITORY_CACHE', os.path.abspath(repo + '/.tools/helm/cache'))
-    os.putenv('HELM_REGISTRY_CONFIG', os.path.abspath(repo + '/.tools/helm/registry.json'))
     # helm --wait runs inside Tilt's apply command; the 30 s default kills a slow install and leaves a pending release.
     update_settings(k8s_upsert_timeout_secs=600)
 
@@ -50,13 +46,15 @@ def new_config(settings, repo):
             fail('config/settings.env has no %s' % key)
         return settings[key]
 
-    def host_path(deps):
-        """The resources a check through the host port waits for: deps, plus the forwarder in cilium-l2 mode."""
+    def host_path(deps, url):
+        """The resources a check of url (one URL or a list, as ready_http takes) through the host port waits for:
+        deps, plus the forwarder in cilium-l2 mode, which is ready when the first URL answers."""
         if ingress_mode != 'cilium-l2' or l2_direct:
             return deps
-        return [forwarder(settings, domain, host_port, deps)]
+        probe_url = url if type(url) == 'string' else url[0]
+        # repo is the value of cfg.repo: host_path must not capture cfg, a struct that reaches itself cannot be frozen.
+        return [forwarder(repo, host_port, probe_url, deps)]
 
-    # host_path must not capture cfg: a struct that reaches itself cannot be frozen.
     return struct(
         settings=settings,
         pin=pin,
@@ -68,6 +66,8 @@ def new_config(settings, repo):
         lb_ip=lb_ip,
         host_ip=lb_ip if l2_direct else '127.0.0.1',
         host_port=host_port,
+        node_port=int(settings['SANDBOX_NODE_PORT']),
+        metrics_node_port=int(settings['SANDBOX_METRICS_NODE_PORT']),
         worker_nodes=int(settings['WORKER_NODES']),
         gateway_replicas=int(settings['GATEWAY_REPLICAS']),
         # Every helm_resource of every stage uses these: --wait orders the chain, --create-namespace is safe.

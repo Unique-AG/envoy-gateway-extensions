@@ -19,7 +19,27 @@ const (
 	labelCNI     = "sandbox.unique.test/cni"
 	labelPool    = "sandbox.unique.test/pool"
 	labelIngress = "sandbox.unique.test/ingress"
+
+	// The values the tests assert; the chart has no defaults, so every render sets them.
+	clusterName     = "test-cluster"
+	hostPort        = 9443
+	metricsHostPort = 19100
+	nodePort        = 31443
+	metricsNodePort = 31100
 )
+
+// values are the chart values every render sets; a test overrides one by passing it again (the last --set wins).
+func values(workers int) []string {
+	return []string{
+		"--set", fmt.Sprintf("workers=%d", workers),
+		"--set", "clusterName=" + clusterName,
+		"--set", "cni=cilium",
+		"--set", fmt.Sprintf("hostPort=%d", hostPort),
+		"--set", fmt.Sprintf("metricsHostPort=%d", metricsHostPort),
+		"--set", fmt.Sprintf("nodePort=%d", nodePort),
+		"--set", fmt.Sprintf("metricsNodePort=%d", metricsNodePort),
+	}
+}
 
 type portMapping struct {
 	ContainerPort int    `json:"containerPort"`
@@ -72,18 +92,13 @@ func TestWorkerCounts(t *testing.T) {
 	for _, workers := range []int{1, 2, 3, 4} {
 		t.Run(fmt.Sprintf("%d workers", workers), func(t *testing.T) {
 			t.Parallel()
-			cfg := render(t,
-				"--set", fmt.Sprintf("workers=%d", workers),
-				"--set", "clusterName=gateway-sandbox",
-				"--set", "cni=cilium",
-				"-f", ciliumNetworks,
-			)
+			cfg := render(t, append(values(workers), "-f", ciliumNetworks)...)
 
 			if cfg.Kind != "Cluster" || cfg.APIVersion != "kind.x-k8s.io/v1alpha4" {
 				t.Errorf("unexpected kind/apiVersion: %s %s", cfg.Kind, cfg.APIVersion)
 			}
-			if cfg.Name != "gateway-sandbox" {
-				t.Errorf("cluster name = %q, want gateway-sandbox", cfg.Name)
+			if cfg.Name != clusterName {
+				t.Errorf("cluster name = %q, want %s", cfg.Name, clusterName)
 			}
 			if len(cfg.Nodes) != workers+1 {
 				t.Fatalf("got %d nodes, want %d (1 control-plane + %d workers)", len(cfg.Nodes), workers+1, workers)
@@ -142,7 +157,7 @@ func checkWorkerOne(t *testing.T, n node) {
 	if n.Labels[labelIngress] != "true" {
 		t.Errorf("worker 1: %s = %q, want true", labelIngress, n.Labels[labelIngress])
 	}
-	want := map[int]int{30443: 8443, 30100: 18100}
+	want := map[int]int{nodePort: hostPort, metricsNodePort: metricsHostPort}
 	if len(n.ExtraPortMappings) != len(want) {
 		t.Fatalf("worker 1 has %d port mappings, want %d: %v", len(n.ExtraPortMappings), len(want), n.ExtraPortMappings)
 	}
@@ -159,19 +174,20 @@ func checkWorkerOne(t *testing.T, n node) {
 
 func TestHostPortsFollowValues(t *testing.T) {
 	t.Parallel()
-	cfg := render(t, "--set", "hostPort=9443", "--set", "metricsHostPort=19100")
+	cfg := render(t, append(values(2), "--set", "hostPort=9444", "--set", "metricsHostPort=19101",
+		"--set", "nodePort=32443", "--set", "metricsNodePort=32100")...)
 	got := map[int]int{}
 	for _, m := range cfg.Nodes[1].ExtraPortMappings {
 		got[m.ContainerPort] = m.HostPort
 	}
-	if got[30443] != 9443 || got[30100] != 19100 {
-		t.Errorf("mappings = %v, want 30443 -> 9443 and 30100 -> 19100", got)
+	if got[32443] != 9444 || got[32100] != 19101 || len(got) != 2 {
+		t.Errorf("mappings = %v, want 32443 -> 9444 and 32100 -> 19101", got)
 	}
 }
 
 func TestNoNetworkingBlockWithoutCNIFile(t *testing.T) {
 	t.Parallel()
-	cfg := render(t, "--set", "workers=1")
+	cfg := render(t, values(1)...)
 	if len(cfg.Networking) != 0 {
 		t.Errorf("networking = %v, want none without a CNI networking file", cfg.Networking)
 	}
@@ -182,12 +198,28 @@ func TestWorkerCountOutOfRangeFails(t *testing.T) {
 	for _, workers := range []int{0, 5} {
 		t.Run(fmt.Sprintf("%d workers", workers), func(t *testing.T) {
 			t.Parallel()
-			out, err := helmTemplate(t, "--set", fmt.Sprintf("workers=%d", workers))
+			out, err := helmTemplate(t, values(workers)...)
 			if err == nil {
 				t.Fatalf("helm template accepted %d workers:\n%s", workers, out)
 			}
 			if !strings.Contains(out, "workers must be between 1 and 4") {
 				t.Errorf("error does not explain the range:\n%s", out)
+			}
+		})
+	}
+}
+
+func TestMissingValueFails(t *testing.T) {
+	t.Parallel()
+	for _, key := range []string{"clusterName", "cni", "workers", "hostPort", "metricsHostPort", "nodePort", "metricsNodePort"} {
+		t.Run(key, func(t *testing.T) {
+			t.Parallel()
+			out, err := helmTemplate(t, append(values(2), "--set", key+"=")...)
+			if err == nil {
+				t.Fatalf("helm template rendered without %s:\n%s", key, out)
+			}
+			if !strings.Contains(out, key+" is required") {
+				t.Errorf("error does not name %s:\n%s", key, out)
 			}
 		})
 	}

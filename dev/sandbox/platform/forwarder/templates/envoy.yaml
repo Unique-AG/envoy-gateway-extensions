@@ -1,13 +1,12 @@
 # cilium-l2 ingress mode: one Envoy as a plain TCP forwarder on the sandbox Docker network.
-# Host ports (FORWARDER_HTTP_PORT, FORWARDER_HTTPS_PORT) reach 8080 and 8443 here, which forward to the
-# announced LB IP, because Docker Desktop's VM network is not routable from the host.
-# The address below must equal LB_IP in dev/sandbox/config/settings.env; the Tiltfile checks it at load.
+# The host ports reach the two listeners here, which forward to the announced LB IP, because Docker Desktop's VM
+# network is not routable from the host.
 admin:
   address: { socket_address: { address: 127.0.0.1, port_value: 9901 } }
 static_resources:
   listeners:
     - name: http
-      address: { socket_address: { address: 0.0.0.0, port_value: 8080 } }
+      address: { socket_address: { address: 0.0.0.0, port_value: {{ required "httpPort is required" .Values.httpPort }} } }
       filter_chains:
         - filters:
             - name: envoy.filters.network.tcp_proxy
@@ -16,7 +15,7 @@ static_resources:
                 stat_prefix: gateway_http
                 cluster: gateway_http
     - name: https
-      address: { socket_address: { address: 0.0.0.0, port_value: 8443 } }
+      address: { socket_address: { address: 0.0.0.0, port_value: {{ required "httpsPort is required" .Values.httpsPort }} } }
       filter_chains:
         - filters:
             - name: envoy.filters.network.tcp_proxy
@@ -34,7 +33,7 @@ static_resources:
         cluster_name: gateway_http
         endpoints:
           - lb_endpoints:
-              - endpoint: { address: { socket_address: { address: 172.30.255.200, port_value: 80 } } }
+              - endpoint: { address: { socket_address: { address: {{ required "lbIP is required" .Values.lbIP }}, port_value: 80 } } }
     - name: gateway_https
       type: STATIC
       connect_timeout: 1s
@@ -44,4 +43,4 @@ static_resources:
         cluster_name: gateway_https
         endpoints:
           - lb_endpoints:
-              - endpoint: { address: { socket_address: { address: 172.30.255.200, port_value: 443 } } }
+              - endpoint: { address: { socket_address: { address: {{ required "lbIP is required" .Values.lbIP }}, port_value: 443 } } }

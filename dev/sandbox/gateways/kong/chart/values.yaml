@@ -179,5 +179,6 @@ kind:
   # Two additive policies: the API server calls the admission webhook directly, and the metrics node port reaches the
   # status port from outside the cluster.
   policies: true
-  # The gateway's status port as this NodePort, which the kind config maps to the metrics host port; 0 leaves it out.
-  metricsNodePort: 30100
+  # The gateway's status port as this NodePort, which the kind config maps to the metrics host port; the Tiltfile sets
+  # it from SANDBOX_METRICS_NODE_PORT, 0 leaves it out.
+  metricsNodePort: 0

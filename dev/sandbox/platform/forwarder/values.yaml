@@ -1,0 +1,7 @@
+# Set by make (FWD_VALUES) from dev/sandbox/config/settings.env. A value left empty fails the render: there is no
+# second copy of a setting here.
+# The announced address of the gateway Service.
+lbIP: ""
+# The container ports the host ports reach.
+httpPort: ""
+httpsPort: ""

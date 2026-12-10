@@ -25,6 +25,8 @@ PY_TOOLS := $(PY)/installed
 # The local charts under dev/sandbox; a new module's charts and files are picked up without an edit.
 HELM_CHARTS := $(patsubst %/Chart.yaml,%,$(shell find dev/sandbox -name Chart.yaml | sort))
 KIND_CHART := dev/sandbox/platform/kind
+# The forwarder chart renders an Envoy bootstrap, which is not a Kubernetes object either.
+FORWARDER_CHART := dev/sandbox/platform/forwarder
 KIND_NETWORKING_FILES := $(sort $(wildcard dev/sandbox/cni/*/kind-networking.yaml))
 MODULE_CHARTS := $(filter dev/sandbox/cni/% dev/sandbox/gateways/%,$(HELM_CHARTS))
 # The upstream charts the Tiltfiles install, rendered with the sandbox values. The repository URLs repeat those of the
@@ -71,24 +73,27 @@ image/multiarch: ## Check that every image pinned by digest is a multi-platform 
 	cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./images-multiarch -platforms '$(IMAGE_PLATFORMS)' $(CURDIR)
 
 # The kind config chart is linted without --strict, once per CNI networking file: the kind config is not a Kubernetes
-# object and has no metadata.name. Every other chart gets the sandbox values it needs (lbIP, domain).
+# object and has no metadata.name. The forwarder chart is linted the same way. Every other chart gets the sandbox values
+# it needs (lbIP, domain).
 static/helm: tools/install ## helm lint of the local charts
-	$(foreach f,$(KIND_NETWORKING_FILES),$(HELM) lint $(KIND_CHART) -f $(f) &&) true
-	$(foreach c,$(filter-out $(KIND_CHART),$(HELM_CHARTS)),$(HELM) lint --strict $(c) --set lbIP=$(LB_IP) --set domain=$(SANDBOX_DOMAIN) &&) true
+	$(foreach f,$(KIND_NETWORKING_FILES),$(HELM) lint $(KIND_CHART) $(KIND_VALUES) -f $(f) &&) true
+	$(HELM) lint $(FORWARDER_CHART) $(FWD_VALUES)
+	$(foreach c,$(filter-out $(KIND_CHART) $(FORWARDER_CHART),$(HELM_CHARTS)),$(HELM) lint --strict $(c) --set lbIP=$(LB_IP) --set domain=$(SANDBOX_DOMAIN) &&) true
 
 # Renders what the Tiltfiles install, local and upstream charts, with the values the Tiltfiles set (both parts of the
 # base chart in one file, the untagged mock-services image). helm template fetches the remote charts but needs no
 # cluster. Left out is what Tilt computes while it runs: pod-template checksums, affinities and the image tag.
 static/render: tools/install ## Render the charts and manifests the Tiltfiles apply into .tools/static
 	@mkdir -p $(STATIC)
-	$(foreach f,$(KIND_NETWORKING_FILES),$(HELM) template sandbox-kind $(KIND_CHART) --set workers=$(WORKER_NODES) -f $(f) > $(STATIC)/kind-config-$(notdir $(patsubst %/,%,$(dir $(f)))).yaml &&) true
-	$(foreach c,$(MODULE_CHARTS),$(HELM) template $(subst /,-,$(patsubst dev/sandbox/%,%,$(c))) $(c) --set lbIP=$(LB_IP) --set domain=$(SANDBOX_DOMAIN) > $(STATIC)/module-$(subst /,-,$(patsubst dev/sandbox/%,%,$(c))).yaml &&) true
+	$(foreach f,$(KIND_NETWORKING_FILES),$(HELM) template sandbox-kind $(KIND_CHART) $(KIND_VALUES) --set cni=$(notdir $(patsubst %/,%,$(dir $(f)))) -f $(f) > $(STATIC)/kind-config-$(notdir $(patsubst %/,%,$(dir $(f)))).yaml &&) true
+	$(foreach c,$(MODULE_CHARTS),$(HELM) template $(subst /,-,$(patsubst dev/sandbox/%,%,$(c))) $(c) --set lbIP=$(LB_IP) --set domain=$(SANDBOX_DOMAIN) --set kind.metricsNodePort=$(SANDBOX_METRICS_NODE_PORT) > $(STATIC)/module-$(subst /,-,$(patsubst dev/sandbox/%,%,$(c))).yaml &&) true
 	$(HELM) template cert-manager oci://quay.io/jetstack/charts/cert-manager --version $(CERT_MANAGER_CHART_VERSION) --namespace cert-manager -f dev/sandbox/platform/certs/values.yaml > $(STATIC)/cert-manager.yaml
 	$(HELM) template cilium cilium --repo $(CILIUM_REPO) --version $(CILIUM_CHART_VERSION) --namespace kube-system \
 		-f dev/sandbox/cni/cilium/values.yaml --set k8sServiceHost=$(SANDBOX_CLUSTER)-control-plane > $(STATIC)/upstream-cilium.yaml
 	$(foreach m,nodeport cilium-l2,$(HELM) template kong ingress --repo $(KONG_REPO) --version $(KONG_CHART_VERSION) --namespace system \
 		-f $(KONG_DIR)/values-kong.yaml -f $(KONG_DIR)/values-kong-kind.yaml -f $(KONG_DIR)/values-kong-$(m).yaml \
 		--set gateway.replicaCount=$(GATEWAY_REPLICAS) $(if $(filter 1,$(GATEWAY_REPLICAS)),--set gateway.podDisruptionBudget.enabled=false) \
+		$(if $(filter nodeport,$(m)),--set gateway.proxy.tls.nodePort=$(SANDBOX_NODE_PORT)) \
 		$(if $(filter cilium-l2,$(m)),--set-string 'gateway.proxy.annotations.lbipam\.cilium\.io/ips=$(LB_IP)') > $(STATIC)/upstream-kong-$(m).yaml &&) true
 	$(HELM) template kong-plugins $(CHART_REGISTRY)/kong-plugins --version $(KONG_PLUGINS_CHART_VERSION) --namespace system \
 		-f $(KONG_DIR)/values-plugins.yaml > $(STATIC)/upstream-kong-plugins.yaml

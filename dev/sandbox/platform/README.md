@@ -11,7 +11,7 @@ resources below and returns `certs-ready`.
 | `kind/` | Helm chart that renders the kind config from `WORKER_NODES`, the ports and the CNI's networking block |
 | `base/` | Helm chart of the namespaces, the dummy Secrets (dummy values under the names, namespaces and keys the Kong configuration and Redis read, not secrets), the CA issuers and one Certificate per entry of `listeners` |
 | `certs/` | values of the cert-manager chart |
-| `forwarder/` | `envoy.yaml` of the `cilium-l2` ingress mode |
+| `forwarder/` | chart of the Envoy config of the `cilium-l2` ingress mode, rendered by `make sandbox/forwarder/config` |
 | `dns/` | the Job that checks the in-cluster names ([Hostnames](#hostnames)) |
 
 | Tilt resource | Ready means |
@@ -50,15 +50,15 @@ names adds entries to `listeners` in `base/values.yaml` (DNS names relative to t
 
 ## Forwarder
 
-In `cilium-l2` mode Cilium announces `LB_IP` on the sandbox network and one Envoy container, `gateway-sandbox-fwd`,
+In `cilium-l2` mode Cilium announces `LB_IP` on the sandbox network and one Envoy container, `<SANDBOX_CLUSTER>-fwd`,
 forwards the host ports `FORWARDER_HTTP_PORT` and `FORWARDER_HTTPS_PORT` (bound to 127.0.0.1 only, like the
 kind port mappings) to it, because Docker Desktop's VM network is not routable from the Mac. The forwarder is a Tilt
 resource while Tilt runs (it serves the container through `make sandbox/forwarder/serve`); `make test/e2e` reuses a running forwarder or starts the same container itself, detached with
 `--restart unless-stopped` (`make sandbox/forwarder/up`, which calls `make sandbox/forwarder/run`; `make sandbox/forwarder/down`). `make sandbox/doctor` checks
-that ports 80 and 443 are free or held by the forwarder; otherwise it prints `FORWARDER_HTTP_PORT=19480
-FORWARDER_HTTPS_PORT=19443` to export. `LB_IP` must lie inside `DOCKER_SUBNET`, outside the node addresses, and appear
-in `forwarder/envoy.yaml`; the `Tiltfile` fails at load when it does not. If `DOCKER_SUBNET` clashes with a VPN,
-change it, `LB_IP` and `envoy.yaml` together.
+that ports 80 and 443 are free or held by the forwarder; otherwise it prints the `FORWARDER_FALLBACK_*` ports as
+`FORWARDER_HTTP_PORT` and `FORWARDER_HTTPS_PORT` to export. The Envoy config is rendered from `LB_IP` at every start.
+`LB_IP` must lie inside `DOCKER_SUBNET` (`make sandbox/modules` checks it) and outside the node addresses. If
+`DOCKER_SUBNET` clashes with a VPN, change it and `LB_IP` together.
 
 `FORWARDER=off` (Linux only) skips the forwarder: the host routes the sandbox subnet through its Docker bridge, so it
 dials `LB_IP:443` directly. Tilt's readiness checks connect to `LB_IP`, and `make test/e2e` exports

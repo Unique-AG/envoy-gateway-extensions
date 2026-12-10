@@ -1,10 +1,10 @@
-{{- $workers := int .Values.workers -}}
+{{- $workers := int (required "workers is required" .Values.workers) -}}
 {{- if or (lt $workers 1) (gt $workers 4) -}}
 {{- fail (printf "workers must be between 1 and 4, got %d" $workers) -}}
 {{- end -}}
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
-name: {{ .Values.clusterName }}
+name: {{ required "clusterName is required" .Values.clusterName }}
 {{- with .Values.networking }}
 networking:
   {{- toYaml . | nindent 2 }}
@@ -12,7 +12,7 @@ networking:
 nodes:
   - role: control-plane
     labels:
-      sandbox.unique.test/cni: {{ .Values.cni | quote }}
+      sandbox.unique.test/cni: {{ required "cni is required" .Values.cni | quote }}
   {{- range $i := until $workers }}
   {{- $n := add1 $i }}
   - role: worker
@@ -23,12 +23,12 @@ nodes:
       sandbox.unique.test/ingress: "true"
     # Host ports reach worker 1 only: the node-level tests never disturb it.
     extraPortMappings:
-      - containerPort: 30443
-        hostPort: {{ $.Values.hostPort }}
+      - containerPort: {{ required "nodePort is required" $.Values.nodePort }}
+        hostPort: {{ required "hostPort is required" $.Values.hostPort }}
         listenAddress: 127.0.0.1
         protocol: TCP
-      - containerPort: 30100
-        hostPort: {{ $.Values.metricsHostPort }}
+      - containerPort: {{ required "metricsNodePort is required" $.Values.metricsNodePort }}
+        hostPort: {{ required "metricsHostPort is required" $.Values.metricsHostPort }}
         listenAddress: 127.0.0.1
         protocol: TCP
       {{- end }}
