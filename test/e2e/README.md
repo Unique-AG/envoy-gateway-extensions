@@ -44,15 +44,14 @@ target, with `-short` for `E2E_DEPTH=short` (the default) and without it for
 Standalone:
 
 ```sh
+eval "$(make -s test/e2e-env)"   # from the repository root; takes INGRESS_MODE and the other settings like any target
 cd test/e2e
-export GATEWAY_DOMAIN=$(sed -n 's/^SANDBOX_DOMAIN=//p' ../../dev/sandbox/config/settings.env) GATEWAY_PORT=8443 \
-  GATEWAY_FALLBACK_ADDR=127.0.0.1:8443 GATEWAY_CA_SECRET=cert-manager/sandbox-ca \
-  E2E_KUBE_CONTEXT=kind-gateway-sandbox KUBECONFIG=$PWD/../../.tools/kubeconfig
 go test -timeout 60m -short $(go list ./... | grep -v '/nodelevel$')   # quick run, long tests skipped
 go test -timeout 60m -short ./nodelevel/                               # node-level last, on its own
 ```
 
-Drop `-short` from both commands for the full run.
+`make -s test/e2e-env` prints one `export` line with every variable `make test/e2e` sets, from the settings and the
+modules' `e2e.env`, so it matches the ingress mode you pass it. Drop `-short` from both commands for the full run.
 
 The node-level tests restart, kill and drain gateway and backend pods, so run
 them after the other packages and never in parallel with them (`go test ./...`
@@ -73,7 +72,7 @@ provider and the node-level disruptions.
 | Variable | Required | Meaning |
 | --- | --- | --- |
 | `GATEWAY_DOMAIN` | yes | base domain; hosts `gateway.`, `next.`, `id.`, `docs.` and the apex derive from it. Without it the suite stops with one message. |
-| `GATEWAY_HOST_SERVICES`, `GATEWAY_HOST_WEB`, `GATEWAY_HOST_IDP` | no | override the derived services, web and IdP hosts |
+| `GATEWAY_HOST_SERVICES`, `GATEWAY_HOST_WEB`, `GATEWAY_HOST_IDP`, `GATEWAY_HOST_DOCS` | no | override the derived services, web, IdP and docs hosts; in the sandbox `make` exports all four from the `SANDBOX_HOST_*` settings |
 | `GATEWAY_PORT` | no | HTTPS port in the URLs, default 443 |
 | `GATEWAY_ADDR` | no | `host:port` dialled for every host |
 | `GATEWAY_FALLBACK_ADDR` | no | dialled when `gateway.<domain>` does not resolve |

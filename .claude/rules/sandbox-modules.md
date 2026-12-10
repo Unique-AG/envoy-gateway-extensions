@@ -13,8 +13,9 @@ Judgment rules:
 - A new CNI or gateway is a new folder under `dev/sandbox/cni/` or `dev/sandbox/gateways/` with the
   contract files. `dev/sandbox/Tiltfile` and the Makefile do not change for a module.
 - A module supports both ingress modes (`nodeport` and `cilium-l2`) or fails clearly in `setup` for the one it lacks.
-- Every switch, version and port goes into `dev/sandbox/config/settings.env` (one `KEY=VALUE` per line, no quotes); no module
-  hard-codes a version, cluster name or port. A version line carries a `# renovate:` comment.
+- Every switch, chart version, tool pin, and port or name the whole sandbox shares goes into
+  `dev/sandbox/config/settings.env` (one `KEY=VALUE` per line, no quotes); no module hard-codes one of them. An image is pinned
+  once, where it is used. A version line carries a `# renovate:` comment.
 - Every install is a real Helm release with `cfg.helm_flags` (`release()` of `dev/sandbox/lib/sandbox.star` adds them), so
   a failed release fails the chain.
 - Each stage gates the next on a readiness check that proves the behaviour (Programmed and answering HTTPS), not on

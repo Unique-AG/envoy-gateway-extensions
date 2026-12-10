@@ -1,5 +1,5 @@
 # Unit tests of the Go modules and the e2e tests against a running sandbox. The module settings come from go.mk.
-.PHONY: test/unit test/cover test/fuzz test/e2e
+.PHONY: test/unit test/cover test/fuzz test/e2e test/e2e-env
 
 UNIT_FLAGS := -race -shuffle=on -count=1 -timeout=5m
 FUZZTIME ?= 30s
@@ -51,6 +51,12 @@ export $(e2e_keys)
 ifneq ($(GATEWAY_METRICS_PATH),)
 export GATEWAY_METRICS_URL := http://127.0.0.1:$(SANDBOX_METRICS_HOST_PORT)$(GATEWAY_METRICS_PATH)
 endif
+
+# One export line with the environment above, for go test run by hand in test/e2e: eval "$(make -s test/e2e-env)".
+e2e_env_keys := GATEWAY_DOMAIN GATEWAY_HOST_SERVICES GATEWAY_HOST_WEB GATEWAY_HOST_IDP GATEWAY_HOST_DOCS GATEWAY_PORT GATEWAY_FALLBACK_ADDR GATEWAY_ADDR GATEWAY_CA_SECRET GATEWAY_METRICS_URL E2E_INGRESS_MODE E2E_KUBE_CONTEXT KUBECONFIG
+sq := '
+test/e2e-env: ## Print the export line of the e2e environment for a standalone go test run
+	@echo 'export $(foreach k,$(sort $(e2e_env_keys) $(e2e_keys)),$(if $($(k)),$(k)=$(sq)$($(k))$(sq)))'
 
 # The full run against the running sandbox (make test/e2e GO_TEST_FLAGS=-short for the short run).
 # The node-level package restarts, kills and drains pods, so it runs on its own and last; the other packages come from

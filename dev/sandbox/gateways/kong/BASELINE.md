@@ -30,7 +30,7 @@ gateway must keep; a known finding is a measured gap, listed in `e2e.env` with i
 | T-22 Upgrade removed on frontends | **known finding** | over HTTP/1.1 the `Upgrade` and `Connection` headers reach the web app and the request hangs: Kong 3.9.5 sets `upstream_upgrade` and `upstream_connection` in the router phase, before `unique-strip-upgrade` runs. Over HTTP/2 the header is dropped and the backend answers 426 |
 | T-23 health probes | pass | probe routes of `sandbox-echo`, `sandbox-echo-v2` and `sandbox-stream` answer 200 |
 | T-24 client IP | **known finding** | Kong appends the peer address to a client's `X-Forwarded-For`, so the leftmost entry at the backend is the spoofed value; `X-Real-IP` is the real peer |
-| T-25 metrics | pass | per-route and security counters rise after known requests (read through NodePort 30100 with the additive metrics policy of `kind` in `chart/values.yaml`) |
+| T-25 metrics | pass | per-route and security counters rise after known requests (read through the metrics NodePort (`SANDBOX_METRICS_NODE_PORT`) with the additive metrics policy of `kind` in `chart/values.yaml`) |
 | T-26 network policy contract | pass | the backend answers through the gateway; a pod without the gateway label is refused |
 | T-34 cross-node traffic | pass | a gateway pod on worker 2 reached a backend pod on worker 1 |
 | T-35 replica spread | pass | one gateway pod per worker; 50 new connections split 26 and 24 |

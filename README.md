@@ -89,7 +89,8 @@ workflow enforces which quality bar, and the sandbox runs are described in [dev/
 Publishing the mock-services image to `ghcr.io/unique-ag/mock-services` is off. It runs on pushes to `main` only when the
 repository variable `PUBLISH_MOCK_SERVICES_IMAGE` is `true`, pushes one multi-platform image (the Go binary
 cross-compiled without emulation), tags it with a timestamp and the commit, and attaches provenance and an
-SPDX SBOM as signed attestations to the digest of the multi-platform index.
+SPDX SBOM as signed attestations to the digest of the multi-platform index. `make image/meta` prints the image name,
+platforms and registry the workflow uses (`IMAGE_REGISTRY`, `MOCK_SERVICES_IMAGE` and `IMAGE_PLATFORMS`).
 
 - Pull request titles follow Conventional Commits and require a scope.
 - Dependencies are updated by Renovate.

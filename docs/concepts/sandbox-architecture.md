@@ -56,7 +56,7 @@ in [dev/sandbox/README.md](../../dev/sandbox/README.md#module-contract); the ste
 ```mermaid
 flowchart LR
     subgraph nodeport [nodeport, default]
-        h1[Host 8443] --> w1[Worker 1 NodePort 30443] --> g1[Any gateway pod]
+        h1[Host port] --> w1[Worker 1 NodePort] --> g1[Any gateway pod]
     end
     subgraph l2 [cilium-l2, opt-in]
         h2[Host 443] --> fwd[Envoy forwarder container] --> lb[LB IP announced by Cilium] --> g2[Gateway pod on the lease holder]
@@ -101,7 +101,7 @@ rules are in [Known findings](../../test/e2e/README.md#known-findings).
 ## Mock services
 
 `test/mock-services/` builds one binary whose roles stand in for the services the gateway talks to; real application
-charts are installed next to them. Every route attaches to the Gateway `system/sandbox-gateway`, so the apps never depend on the
+charts are installed next to them. Every route attaches to the Gateway named by `GATEWAY_REF`, so the apps never depend on the
 gateway module. See [test/mock-services/README.md](../../test/mock-services/README.md) for the roles and endpoints.
 
 ## What an Envoy Gateway module provides
@@ -112,7 +112,7 @@ A gateway module has the same obligations whatever it installs. The Kong module 
 | Obligation | Kong module today | Envoy Gateway module needs |
 | --- | --- | --- |
 | Entry point | `Tiltfile` with `setup(cfg, deps)`, built with `gateway_module()` of `dev/sandbox/lib/sandbox.star` | the same |
-| Ready means | Gateway `sandbox-gateway` in `system` is Programmed and answers HTTPS on the host port of the mode | the same, checked by a curl resource with retries |
+| Ready means | the Gateway `GATEWAY_REF` is Programmed and answers HTTPS on the host port of the mode | the same, checked by a curl resource with retries |
 | In-cluster names | `service` of `gateway_module()` names Kong's proxy Service | the same, naming the Service its controller creates for the Gateway |
 | Gateway API CRDs | uses the ones `dev/sandbox/lib/platform.star` installs | the same, never its own |
 | Gateway class and data plane | `GatewayClass` `kong`; Kong's chart creates the proxy Service | its own `GatewayClass` and the Envoy Gateway chart; the Service shape per mode is set through the controller's proxy configuration, because the controller creates the Service |

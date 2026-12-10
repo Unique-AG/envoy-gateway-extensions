@@ -41,7 +41,7 @@ The `Gatekeeper` workflow validates the title.
 ### End-to-end runs and labels
 
 A pull request that touches the sandbox, the mock services, the suite, the `Makefile`, `make/` or the end-to-end workflow gets one
-short end-to-end run (`nodeport`, 2 workers). Two labels, set by anyone with triage or write access, ask for more, each on
+short end-to-end run of the default setup (`make sandbox/default-setup` prints it). Two labels, set by anyone with triage or write access, ask for more, each on
 its own axis:
 
 | Label | Adds |

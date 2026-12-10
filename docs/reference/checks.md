@@ -14,7 +14,7 @@ under `.github/workflows/`. The rules a contributor follows are in [CONTRIBUTING
 | `go.mod` and `go.sum` are tidy and verified | `make go/tidy-check` |
 | Fuzz targets of each module (`FUZZ_TARGETS` in its `module.mk`) | `make test/fuzz` |
 | Every image pinned by digest is a multi-platform index | `make image/multiarch` |
-| Helm charts lint, and the local and upstream charts render with the sandbox values into `.tools/static` | `make static/helm`, `make static/render` |
+| Helm charts lint, and every release Tilt installs renders with the values Tilt passes (a render plan of the Tiltfile, per CNI, gateway and ingress mode; a release missing from it fails) into `.tools/static` | `make static/helm`, `make static/render` |
 | Kubernetes manifests match their schemas | `make static/kubeconform` |
 | Kubernetes manifests follow best practice | `make static/kube-linter` |
 | YAML style | `make static/yaml` |
@@ -50,6 +50,7 @@ each check function states its rule. In short:
 | Claude Code files | `.claude/` holds more than the rule files and a deny-only `settings.json` |
 | Rule files | a rule has no valid front matter with a `paths:` list, or a pattern matches no tracked file |
 | Shell scripts | a tracked file is a shell script (by name or by shebang) |
+| Chart sources and platforms | a `*_CHART_VERSION` pin has no `*_CHART_REPO` that its Renovate comment names, a workflow or action spells out a platform (`linux/amd64`) instead of taking it from `make image/meta`, or the Gateway reference of `GATEWAY_REF` is spelled out outside `settings.env` |
 | Pins reference | `docs/reference/pins.md` differs from what `make policy/pins` generates |
 | Decision records | a record is misnumbered or lacks Status, Context, Decision or Consequences |
 | Workflow shape | a workflow breaks the requirements of [CONTRIBUTING.md](../../CONTRIBUTING.md#workflow-requirements) that actionlint does not check, or the `ignored` list of the gatekeeper differs from the job names of the end-to-end workflow |

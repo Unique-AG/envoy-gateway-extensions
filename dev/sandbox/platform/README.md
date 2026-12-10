@@ -9,7 +9,7 @@ resources below and returns `certs-ready`.
 | Path | Content |
 | --- | --- |
 | `kind/` | Helm chart that renders the kind config from `WORKER_NODES`, the ports and the CNI's networking block |
-| `base/` | Helm chart of the namespaces, the dummy Secrets (dummy values under the names, namespaces and keys the Kong configuration and Redis read, not secrets), the CA issuers and one Certificate per entry of `listeners` |
+| `base/` | Helm chart of the namespaces, the dummy Secrets (dummy values under the names, namespaces and keys the Kong configuration and Redis read, not secrets), the CA issuers and one Certificate per listener of the `sandbox` object |
 | `certs/` | values of the cert-manager chart |
 | `forwarder/` | chart of the Envoy config of the `cilium-l2` ingress mode, rendered by `make sandbox/forwarder/config` |
 | `dns/` | the Job that checks the in-cluster names ([Hostnames](#hostnames)) |
@@ -41,12 +41,12 @@ carries a note to update the checksum. Every image pinned by digest must be a mu
 
 ## Certificates
 
-A self-signed ClusterIssuer creates the sandbox CA (Secret `sandbox-ca` in `cert-manager`, ten years), a CA ClusterIssuer
+A self-signed ClusterIssuer creates the sandbox CA (the Secret of `SANDBOX_CA_SECRET`, ten years), a CA ClusterIssuer
 signs one Certificate per Gateway listener in `system`, under the Secret name the Gateway references. The e2e tests
-read the `sandbox-ca` Secret (the API returns every key of a Secret) and use only its `ca.crt`. `certs-ready` waits for
+read that Secret (the API returns every key of a Secret) and use only its `ca.crt`. `certs-ready` waits for
 the CA issuer and all Certificates and names the stuck object on failure. A deployment would create the same Secrets
 through cert-manager's Gateway API support and ACME, which cannot run on kind. A gateway module that needs other Secret
-names adds entries to `listeners` in `base/values.yaml` (DNS names relative to the `domain` value).
+names adds a listener to `gateway.listeners` in its own `chart/values.yaml`; `make sandbox/values` hands the list to the base chart, which issues the Certificates.
 
 ## Forwarder
 
@@ -76,7 +76,7 @@ forwarder of `make test/e2e` (`--restart unless-stopped`) comes back on its own.
 3. `make sandbox/e2e` finishes green without recreating the cluster; if not, `make sandbox/down && make sandbox/cluster && make sandbox/e2e`.
 4. In `cilium-l2` mode with `FORWARDER=on`, the forwarder Tilt ran during `make sandbox/e2e` ended with it: start the
    persistent one with `make sandbox/forwarder/up` (same `INGRESS_MODE` and forwarder ports). Then the curl to
-   `https://docs.<SANDBOX_DOMAIN>/` answers 301 again.
+   the docs host (`SANDBOX_HOST_DOCS`) answers 301 again.
 
 ## Hostnames
 

@@ -49,8 +49,9 @@ failing local resource; add `--output-snapshot-on-exit snapshot.json` to keep th
 
 ## Variables and precedence
 
-`config/settings.env` holds every switch and version. The Makefile includes and exports it; the `Tiltfile` reads it and
-passes it to every stage as `cfg`. No module hard-codes a version, cluster name or port. Highest wins:
+`config/settings.env` holds every switch, chart version, tool pin, and port or name the whole sandbox shares. The Makefile
+includes and exports it; the `Tiltfile` reads it and passes it to every stage as `cfg`. No module hard-codes one of them;
+an image is pinned once, where it is used. Highest wins:
 
 1. A Tilt flag, for the switches only: `tilt up -- --gateway=kong`, or `tilt args -- --gateway=...` on a running session
    (`--cni`, `--gateway`, `--depth`).
@@ -68,6 +69,10 @@ The defaults are in `config/settings.env`.
 | `GATEWAY_REPLICAS` | capped at `WORKER_NODES`, on the next `make sandbox/up` |
 | `INGRESS_MODE` | on the next `make sandbox/up`, see [Ingress modes](#ingress-modes) |
 | `FORWARDER` | `off` (Linux only) dials the LB IP directly in `cilium-l2` mode |
+| `SANDBOX_NODE_PORT`, `SANDBOX_METRICS_NODE_PORT` | the NodePorts of the HTTPS and metrics host ports on worker 1; the kind config and the `nodeport` mode of the gateway module both read them, at `make sandbox/cluster` only |
+| `SANDBOX_HOST_SERVICES`, `SANDBOX_HOST_WEB`, `SANDBOX_HOST_IDP`, `SANDBOX_HOST_DOCS` | the label of each test host under `SANDBOX_DOMAIN`; every label must differ |
+| `GATEWAY_REF`, `SANDBOX_CA_SECRET` | the Gateway (`<namespace>/<name>`) the routes attach to and the Secret of the sandbox CA, each defined once |
+| `CILIUM_CHART_REPO`, `CERT_MANAGER_CHART_REPO`, `KONG_CHART_REPO`, `CHART_REGISTRY` | where each chart comes from, next to its version; `make policy/repo` keeps them in step with the Renovate comment |
 
 Cluster-shape keys (marked in `config/settings.env`) take effect at `make sandbox/cluster` only; changing them needs
 `make sandbox/down` first. The `Tiltfile`
@@ -75,6 +80,9 @@ reads the shape from the node labels and fails with "cluster has N workers and C
 they differ. `SANDBOX_DOMAIN` is the one source of every sandbox host: the library passes it to every local chart as
 its `domain` value, and the readiness checks, the in-cluster names and the e2e tests derive their hosts from it. It
 takes effect on the next `make sandbox/up`; [Hostnames](platform/README.md#hostnames) covers a name without public DNS.
+`make sandbox/values` prints the `sandbox` object (the Gateway, the CA Secret, the hosts, the listeners and the endpoints of
+the mock services) that Tilt and the static render both pass to every local chart as its `sandbox` value; the gateway
+module's `chart/values.yaml` (`gateway.listeners`) is the one list of listeners it reads.
 
 ## Topology
 
@@ -97,8 +105,8 @@ The host port mappings bind to 127.0.0.1 on worker 1 only. Gateway replicas run 
 
 | | `nodeport` (default) | `cilium-l2` (opt-in) |
 | --- | --- | --- |
-| URL | `https://<name>.<SANDBOX_DOMAIN>:8443` | `https://<name>.<SANDBOX_DOMAIN>` (port 443, or 19443) |
-| Host path | host 8443 to worker 1 NodePort 30443 to any gateway pod (`Cluster`) | host 443 to the Envoy forwarder on the sandbox network, to the LB IP, to the gateway pod on the lease holder (`Local`) |
+| URL | `https://<name>.<SANDBOX_DOMAIN>:<SANDBOX_HOST_PORT>` | `https://<name>.<SANDBOX_DOMAIN>` on `FORWARDER_HTTPS_PORT` (or `FORWARDER_FALLBACK_HTTPS_PORT`) |
+| Host path | `SANDBOX_HOST_PORT` to worker 1 `SANDBOX_NODE_PORT` to any gateway pod (`Cluster`) | the forwarder port to the Envoy forwarder on the sandbox network, to the LB IP, to the gateway pod on the lease holder (`Local`) |
 | Gateway rolling restart | no outage expected | about 5 s outage at the lease move, 2 to 7 lost requests of about 165 |
 | Spreading over replicas | yes | no: one serving pod, the other is a standby |
 | Client IP at the backend | node address | forwarder address (never the Mac's) |
@@ -108,6 +116,11 @@ These facts were measured on macOS Docker Desktop (arm64, one control-plane and 
 `nodeport` uses `externalTrafficPolicy: Cluster`: the host port reaches worker 1 only, so `Local` would cut traffic while
 the pod there restarts. `cilium-l2` keeps `Local`. The forwarder, its ports and the restart of a stopped sandbox are in
 [platform/README.md](platform/README.md#forwarder).
+
+## What the sandbox does not model
+
+API-key and user-impersonation checks are not modelled here: the real platform enforces them at its own gateway, so the
+sandbox cannot be used to judge them.
 
 ## Module contract
 
@@ -120,15 +133,15 @@ module folder has the same shape:
 | `Tiltfile` | `setup(cfg)` returns the name of its ready resource | `setup(cfg, deps)` returns the name of its ready resource; every resource waits for `deps` |
 | `e2e.env` | the e2e keys it adds, for example `E2E_CAPABILITIES` | `E2E_KNOWN_FINDINGS` (each with its reason), `E2E_CAPABILITIES`, `GATEWAY_WORKLOAD`, `GATEWAY_POD_SELECTOR`, optional `GATEWAY_METRICS_PATH` |
 | `README.md` | what it installs, measured facts | its resources, the deviations from a production setup, the known findings |
-| values and charts | `values.yaml`; optional `kind-networking.yaml`, a values file of the kind chart with only a `networking:` block | the values files of its upstream charts and a local chart of its own objects, with every host built from the `domain` value |
-| Ready means | the last release of the CNI is deployed with its pods ready: pods can network (the `cilium-l2` release applies the LB IP pool and policy and does not wait for them) | Gateway `sandbox-gateway` in `system` is Programmed and answers HTTPS on the mode's host port, checked by a curl resource with retries, and a pod reaches it by a sandbox name ([in-cluster names](platform/README.md#hostnames)) |
+| values and charts | `values.yaml`; optional `kind-networking.yaml`, a values file of the kind chart with only a `networking:` block | the values files of its upstream charts and a local chart of its own objects, with every host taken from the `sandbox` object (`sandbox.hosts`, built on the `domain` value) |
+| Ready means | the last release of the CNI is deployed with its pods ready: pods can network (the `cilium-l2` release applies the LB IP pool and policy and does not wait for them) | the Gateway `GATEWAY_REF` is Programmed and answers HTTPS on the mode's host port, checked by a curl resource with retries, and a pod reaches it by a sandbox name ([in-cluster names](platform/README.md#hostnames)) |
 
 The `Tiltfile` expects nothing else by name: the ready resource a module returns is the only resource the next stage
 waits for. Module resources carry the label `cni` or `gateway` and must not reuse a resource name of the platform, the
 workloads or the e2e stage. `setup` fails for an ingress mode the module does not support. A gateway module uses the Gateway API CRDs of
 the platform (never its own) and the listener Secrets of `platform/base/` in `system`; per mode it serves `nodeport` as
-NodePort 30443 with `externalTrafficPolicy: Cluster` and `cilium-l2` as `type: LoadBalancer` pinned to `cfg.lb_ip`
-(annotation `lbipam.cilium.io/ips`) with `externalTrafficPolicy: Local`, optionally metrics on NodePort 30100, and runs
+NodePort `cfg.node_port` with `externalTrafficPolicy: Cluster` and `cilium-l2` as `type: LoadBalancer` pinned to `cfg.lb_ip`
+(annotation `lbipam.cilium.io/ips`) with `externalTrafficPolicy: Local`, optionally metrics on NodePort `cfg.metrics_node_port`, and runs
 `gateway_replicas` proxy pods on workers only, one per worker. It names the Service that serves HTTPS on port 443 inside the cluster (`service` of
 `gateway_module()`); pods resolve every sandbox name to it. Every module gets `cfg`, a struct built once by
 `lib/config.star`:
@@ -144,7 +157,10 @@ NodePort 30443 with `externalTrafficPolicy: Cluster` and `cilium-l2` as `type: L
 | `host_ip` | the address the host dials: `127.0.0.1`, or `lb_ip` in `cilium-l2` mode with `FORWARDER=off` |
 | `worker_nodes`, `gateway_replicas` | counts |
 | `helm_flags` | the Helm flags every `helm_resource` uses (waiting, a timeout, namespace creation) |
-| `host_path` | function: `cfg.host_path(deps)` returns the resources a readiness check must wait for (adds the forwarder in `cilium-l2` mode unless `FORWARDER=off`) |
+| `node_port`, `metrics_node_port` | `SANDBOX_NODE_PORT` and `SANDBOX_METRICS_NODE_PORT` as numbers |
+| `hosts` | the full name of each test host (`services`, `web`, `idp`, `docs`) under the domain |
+| `registry_chart(name)` | the OCI reference of an application chart under `CHART_REGISTRY` |
+| `host_path` | function: `cfg.host_path(deps, url)` returns the resources a readiness check must wait for; in `cilium-l2` mode (unless `FORWARDER=off`) it adds the forwarder, which probes `url` |
 
 The e2e tests get the environment that `make/test.mk` derives from the settings, merged with both modules' `e2e.env`
 (comma lists are joined, other keys: the gateway wins). It is computed once: Tilt's `e2e` resource runs `make test/e2e`, so the tests run
@@ -178,7 +194,7 @@ nothing more; the image publishing job uses none. The target behind every qualit
 [docs/reference/checks.md](../../docs/reference/checks.md).
 
 The end-to-end workflow has two independent axes. The suite is `short` (skips the long tests) or
-`full` (adds them, among them the node-level tests that restart, kill and drain pods). The setups are `default` (`nodeport`, 2 workers) or `all`
+`full` (adds them, among them the node-level tests that restart, kill and drain pods). The setups are `default` (`make sandbox/default-setup` prints it) or `all`
 (`nodeport` and `cilium-l2` with `FORWARDER=off`, each with 1 and 2 workers). A leg is named
 `Sandbox e2e · <ingress mode> · workers <n>`; the suite is not part of the name.
 
