@@ -1,7 +1,8 @@
 // Command sandbox-tools installs kind, Tilt, Helm and kubectl at the versions pinned in a KEY=VALUE file
 // (dev/sandbox/config/tools.env) into one directory (.tools/bin), each download checked against the sha256 its project
 // publishes.
-// A version stamp next to every binary makes a re-run with unchanged pins a no-op; a changed pin replaces the binary.
+// A stamp next to every binary records its version, platform and sha256: a re-run with unchanged pins re-hashes the
+// binary and is otherwise a no-op; a changed pin or a binary that no longer matches its stamp is downloaded again.
 // Usage: go run ./sandbox-tools -pins <tools.env> -dir <bin directory>
 package main
 
@@ -16,6 +17,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path"
@@ -239,16 +241,19 @@ func (in installer) fetchOnce(ctx context.Context, url string) (data []byte, ret
 	return data, false, nil
 }
 
-// install puts one tool at the given version into dir, or does nothing when its stamp already names that version.
+// install puts one tool at the given version into dir, or does nothing when its stamp names that version and the
+// binary still has the sha256 the stamp recorded (a restored cache can carry a stamp next to a changed binary).
 func (in installer) install(ctx context.Context, t tool, version string) error {
 	bin := filepath.Join(in.dir, t.name)
 	stamp := filepath.Join(in.dir, "."+t.name+".version")
-	want := version + " " + in.platform.goos + "/" + in.platform.goarch + "\n"
-	if got, err := os.ReadFile(stamp); err == nil && string(got) == want { //nolint:gosec // G304: path inside dir.
-		if _, err := os.Stat(bin); err == nil {
-			fmt.Fprintf(in.out, "%-8s %s up to date\n", t.name, version)
-			return nil
-		}
+	want := version + " " + in.platform.goos + "/" + in.platform.goarch
+	current, err := upToDate(bin, stamp, want)
+	if err != nil {
+		return fmt.Errorf("%s %s: %w", t.name, version, err)
+	}
+	if current {
+		fmt.Fprintf(in.out, "%-8s %s up to date (sha256 verified)\n", t.name, version)
+		return nil
 	}
 	a := t.asset(version, in.platform)
 	sums, err := in.fetch(ctx, t.base+"/"+a.sums)
@@ -276,11 +281,41 @@ func (in installer) install(ctx context.Context, t tool, version string) error {
 	if err := writeAtomic(bin, data, 0o755); err != nil {
 		return err
 	}
-	if err := writeAtomic(stamp, []byte(want), 0o644); err != nil {
+	binSum := sha256.Sum256(data)
+	if err := writeAtomic(stamp, []byte(want+" sha256:"+hex.EncodeToString(binSum[:])+"\n"), 0o644); err != nil {
 		return err
 	}
 	fmt.Fprintf(in.out, "%-8s %s installed (sha256 verified)\n", t.name, version)
 	return nil
+}
+
+// upToDate reports whether the stamp is "<want> sha256:<hex>" and the binary hashes to that sha256. A missing, older
+// or different stamp, or a missing binary, means a fresh download; a file that exists but cannot be read is an error.
+func upToDate(bin, stamp, want string) (bool, error) {
+	got, err := os.ReadFile(stamp) //nolint:gosec // G304: path inside the bin directory.
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read %s: %w", stamp, err)
+	}
+	prefix, sum, ok := strings.Cut(strings.TrimSuffix(string(got), "\n"), " sha256:")
+	if !ok || prefix != want || !sha256Pattern.MatchString(sum) {
+		return false, nil
+	}
+	f, err := os.Open(bin) //nolint:gosec // G304: path inside the bin directory.
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("open %s: %w", bin, err)
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return false, fmt.Errorf("hash %s: %w", bin, err)
+	}
+	return hex.EncodeToString(h.Sum(nil)) == sum, nil
 }
 
 func run(ctx context.Context, pinsFile string, in installer, tools []tool) error {

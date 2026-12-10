@@ -160,7 +160,8 @@ func TestRunInstallsSkipsAndReplaces(t *testing.T) {
 	}
 	assertFile(t, filepath.Join(in.dir, "kind"), "kind one", 0o755)
 	assertFile(t, filepath.Join(in.dir, "helm"), "helm one", 0o755)
-	assertFile(t, filepath.Join(in.dir, ".kind.version"), "v1.0.0 linux/arm64\n", 0o644)
+	assertFile(t, filepath.Join(in.dir, ".kind.version"), "v1.0.0 linux/arm64 sha256:"+sum("kind one")+"\n", 0o644)
+	assertFile(t, filepath.Join(in.dir, ".helm.version"), "v1.0.0 linux/arm64 sha256:"+sum("helm one")+"\n", 0o644)
 
 	before := rel.requests.Load()
 	if err := run(t.Context(), pins, in, testTools(srv.URL)); err != nil {
@@ -176,7 +177,7 @@ func TestRunInstallsSkipsAndReplaces(t *testing.T) {
 	}
 	assertFile(t, filepath.Join(in.dir, "kind"), "kind two", 0o755)
 	assertFile(t, filepath.Join(in.dir, "helm"), "helm one", 0o755)
-	assertFile(t, filepath.Join(in.dir, ".kind.version"), "v1.1.0 linux/arm64\n", 0o644)
+	assertFile(t, filepath.Join(in.dir, ".kind.version"), "v1.1.0 linux/arm64 sha256:"+sum("kind two")+"\n", 0o644)
 	if entries, _ := filepath.Glob(filepath.Join(in.dir, ".*.tmp-*")); len(entries) != 0 {
 		t.Fatalf("temporary files left behind: %v", entries)
 	}
@@ -201,6 +202,54 @@ func TestRunReinstallsAMissingBinary(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertFile(t, filepath.Join(in.dir, "kind"), "kind one", 0o755)
+}
+
+// A restored cache can hold a stamp that names the pinned version next to a binary that changed since; the stamp's
+// sha256 catches it, and only that tool is downloaded again.
+func TestRunReplacesACachedBinaryThatDoesNotMatchItsStamp(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		bin   string
+		stamp string
+	}{
+		{name: "tampered binary, valid stamp", bin: "kind tampered"},
+		{name: "stamp without sha256", stamp: "v1.0.0 linux/arm64\n"},
+		{name: "stamp with another sha256", stamp: "v1.0.0 linux/arm64 sha256:" + sum("kind other") + "\n"},
+		{name: "stamp with a malformed sha256", stamp: "v1.0.0 linux/arm64 sha256:abc\n"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			rel := &release{files: map[string][]byte{}}
+			rel.publish("v1.0.0", "kind one", "helm one")
+			srv := httptest.NewServer(rel)
+			t.Cleanup(srv.Close)
+			in := newInstaller(t, srv.Client())
+			pins := filepath.Join(t.TempDir(), "tools.env")
+			writeFile(t, pins, "KIND_VERSION=v1.0.0\nHELM_VERSION=v1.0.0\n")
+			if err := run(t.Context(), pins, in, testTools(srv.URL)); err != nil {
+				t.Fatalf("first run: %v", err)
+			}
+			if tc.bin != "" {
+				writeFile(t, filepath.Join(in.dir, "kind"), tc.bin)
+			}
+			if tc.stamp != "" {
+				writeFile(t, filepath.Join(in.dir, ".kind.version"), tc.stamp)
+			}
+
+			before := rel.requests.Load()
+			if err := run(t.Context(), pins, in, testTools(srv.URL)); err != nil {
+				t.Fatalf("second run: %v", err)
+			}
+			// The checksum file and the binary of kind; helm still matches its stamp.
+			if got := rel.requests.Load() - before; got != 2 {
+				t.Errorf("second run made %d requests, want 2 (kind only)", got)
+			}
+			assertFile(t, filepath.Join(in.dir, "kind"), "kind one", 0o755)
+			assertFile(t, filepath.Join(in.dir, ".kind.version"), "v1.0.0 linux/arm64 sha256:"+sum("kind one")+"\n", 0o644)
+		})
+	}
 }
 
 func TestRunFailsOnChecksumMismatch(t *testing.T) {
