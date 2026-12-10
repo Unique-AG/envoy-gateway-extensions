@@ -111,10 +111,10 @@ A gateway module has the same obligations whatever it installs. The Kong module 
 
 | Obligation | Kong module today | Envoy Gateway module needs |
 | --- | --- | --- |
-| Entry point | `Tiltfile` with `setup(cfg, deps)`, built with `gateway_module()` of `dev/sandbox/lib/sandbox.star` | the same |
+| Entry point | `Tiltfile` with `setup(cfg, deps)`, built with `gateway_module()` of `dev/sandbox/lib/modules.star` | the same |
 | Ready means | the Gateway `GATEWAY_REF` is Programmed and answers HTTPS on the host port of the mode | the same, checked by a curl resource with retries |
 | In-cluster names | `service` of `gateway_module()` names Kong's proxy Service | the same, naming the Service its controller creates for the Gateway |
-| Gateway API CRDs | uses the ones `dev/sandbox/lib/platform.star` installs | the same, never its own |
+| Gateway API CRDs | uses the ones `dev/sandbox/platform/platform.star` installs | the same, never its own |
 | Gateway class and data plane | `GatewayClass` `kong`; Kong's chart creates the proxy Service | its own `GatewayClass` and the Envoy Gateway chart; the Service shape per mode is set through the controller's proxy configuration, because the controller creates the Service |
 | Service per mode | as the [module contract](../../dev/sandbox/README.md#module-contract) defines it per ingress mode | the same result |
 | Replicas | `gateway_replicas` pods, one per worker | the same |

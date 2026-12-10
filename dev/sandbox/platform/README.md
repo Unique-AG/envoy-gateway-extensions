@@ -3,7 +3,7 @@
 What every gateway module needs, whatever the CNI and the gateway: the kind cluster, the Gateway API CRDs, the
 namespaces, the dummy Secrets, the sandbox CA with the listener certificates, the in-cluster names of the sandbox domain
 and, in `cilium-l2` mode, the forwarder.
-This folder holds the data; the stage is `platform()` in [`lib/platform.star`](../lib/platform.star), which installs the
+This folder holds the data; the stage is `platform()` in [`platform.star`](platform.star), which installs the
 resources below and returns `certs-ready`.
 
 | Path | Content |
@@ -89,7 +89,7 @@ takes the same path. A browser needs `/etc/hosts` lines (root) or another resolv
 
 Pods never ask public DNS: inside a pod 127.0.0.1 is the pod itself. CoreDNS answers every name under `SANDBOX_DOMAIN` with
 the address of the gateway's Service, which the gateway module declares (`service` of `gateway_module()` in
-[`lib/sandbox.star`](../lib/sandbox.star)), so `https://<name>.<SANDBOX_DOMAIN>/` from a pod reaches the gateway on port
+[`lib/modules.star`](../lib/modules.star)), so `https://<name>.<SANDBOX_DOMAIN>/` from a pod reaches the gateway on port
 443, offline. The `gateway-dns` resource adds the rewrite rule to the Corefile in `kube-system` (the rest stays as kind
 created it) and restarts CoreDNS; it reruns on every Tilt start, replaces its earlier rule and deletes the earlier
 check Job, so the check runs again. Before the workloads

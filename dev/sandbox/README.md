@@ -17,9 +17,10 @@ Every stage starts only after the previous gate holds, so a green `make sandbox/
 | Path | Content |
 | --- | --- |
 | `Tiltfile` | reads the settings and composes the stages; nothing else |
-| `lib/` | the [function library](#function-library) of the stages and modules, and the composition steps of the `Tiltfile` |
+| `lib/` | the [function library](#function-library) that stages and modules are written with, and the composition steps of the `Tiltfile` |
 | `config/` | `settings.env` (every switch and version) and `tools.env` (the pinned CLIs) |
-| `platform/` | what every gateway needs ([README](platform/README.md)) |
+| `platform/` | what every gateway needs ([README](platform/README.md)) and the platform stage, with the cilium-l2 forwarder and the in-cluster DNS of the sandbox names |
+| `e2e/` | the e2e stage |
 | `cni/<name>/` | a CNI module, selected by `CNI`, with its own README |
 | `gateways/<name>/` | a gateway module, selected by `GATEWAY`, with its own README |
 | `workloads/` | the mock services chart and the backend releases every gateway is tested with ([README](workloads/README.md)) |
@@ -178,13 +179,14 @@ one-line reason in its README.
 
 ## Function library
 
-`lib/sandbox.star` holds what every stage and module declares its resources with; its header and each function's
-docstring state the contract, so this README does not repeat the signatures. Its functions each describe one resource
-and register nothing, and one function registers a list of them in order with one label, every path relative to
-`cfg.module_dir` and every release with `cfg.helm_flags`. A resource without `after=` waits for the one declared before
-it, the first for `deps`, so a list reads as the install order. What serves one stage only lives in that stage's
-folder, and the other files of `lib/` hold the composition steps of the `Tiltfile`. A module that does not fit the
-library may call `helm_resource` directly, with `cfg.helm_flags`.
+`lib/` holds what every stage and module is written with, one file per purpose; each file's header and each function's
+docstring state the contract, so this README does not repeat the signatures. `resources.star` has the functions that each
+describe one resource and register nothing; `stage.star` has the one that registers a list of them in order with one
+label, every path relative to `cfg.module_dir` and every release with `cfg.helm_flags`. A resource without `after=` waits
+for the one declared before it, the first for `deps`, so a list reads as the install order. `modules.star` builds the
+`setup` of a CNI or gateway module on them, and `derive.star` has the values a module derives before it declares its
+releases. What serves one stage only lives in that stage's folder. A module that does not fit the library may call
+`helm_resource` directly, with `cfg.helm_flags`.
 
 ## CI
 
@@ -201,8 +203,8 @@ The end-to-end workflow has two independent axes. The suite is `short` (skips th
 | Run | Suite | Setups |
 | --- | --- | --- |
 | pull request, no label | short | default |
-| pull request with label `e2e/tests-full` | full | default |
-| pull request with label `e2e/setups-all` | short | all |
+| pull request with label e2e/tests-full | full | default |
+| pull request with label e2e/setups-all | short | all |
 | pull request with both labels | full | all |
 | merge queue | full | all |
 | manual run (`gh workflow run sandbox-e2e.yaml -f tests=full -f setups=all`) | input `tests` (`full` or `short`) | input `setups` (`all` or `default`) |

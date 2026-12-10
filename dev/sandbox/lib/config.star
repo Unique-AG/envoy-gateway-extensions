@@ -1,5 +1,4 @@
 # Settings and cfg, the one object every stage and module gets (README.md#module-contract).
-load('forwarder.star', 'forwarder')
 
 # Tilt flags for the switches, by flag name.
 _SWITCHES = {'cni': 'CNI', 'gateway': 'GATEWAY', 'depth': 'E2E_DEPTH'}
@@ -39,8 +38,9 @@ def _sandbox_values(settings, repo):
         watch_file(repo + '/' + path)
     return decode_json(str(local(args + ['sandbox/values'] + names, dir=repo, quiet=True, echo_off=True)))
 
-def new_config(settings, repo):
-    """Returns cfg: the settings, the derived ingress values and the shared Helm flags; repo is the repository root."""
+def new_config(settings, repo, forwarder):
+    """Returns cfg: the settings, the derived ingress values and the shared Helm flags; repo is the repository root and
+    forwarder the stage function that cfg.host_path adds in cilium-l2 mode."""
     # helm --wait runs inside Tilt's apply command; the 30 s default kills a slow install and leaves a pending release.
     update_settings(k8s_upsert_timeout_secs=600)
 

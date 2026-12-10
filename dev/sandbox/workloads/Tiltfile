@@ -2,7 +2,8 @@
 # the sandbox Gateway (cfg.sandbox). Everything attaches to that Gateway, so the stage never depends on the gateway
 # choice. It builds the mock services image, installs their chart and the real application charts, then checks every
 # route the suite depends on.
-load('../lib/sandbox.star', 'ready_http', 'release', 'stage')
+load('../lib/resources.star', 'ready_http', 'release')
+load('../lib/stage.star', 'stage')
 
 def _spread(release_name):
     """Spreads the replicas of a release over the workers, with a mild preference for the apps pool. Only the pods of

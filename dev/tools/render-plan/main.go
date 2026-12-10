@@ -21,7 +21,7 @@ import (
 	"strings"
 )
 
-// release is one entry of the plan file; the keys are those of release() in dev/sandbox/lib/sandbox.star.
+// release is one entry of the plan file; the keys are those of release() in dev/sandbox/lib/resources.star.
 type release struct {
 	Name      string   `json:"name"`
 	Namespace string   `json:"namespace"`

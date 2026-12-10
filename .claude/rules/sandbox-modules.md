@@ -16,7 +16,7 @@ Judgment rules:
 - Every switch, chart version, tool pin, and port or name the whole sandbox shares goes into
   `dev/sandbox/config/settings.env` (one `KEY=VALUE` per line, no quotes); no module hard-codes one of them. An image is pinned
   once, where it is used. A version line carries a `# renovate:` comment.
-- Every install is a real Helm release with `cfg.helm_flags` (`release()` of `dev/sandbox/lib/sandbox.star` adds them), so
+- Every install is a real Helm release with `cfg.helm_flags` (`release()` of `dev/sandbox/lib/resources.star` adds them), so
   a failed release fails the chain.
 - Each stage gates the next on a readiness check that proves the behaviour (Programmed and answering HTTPS), not on
   pods merely running.

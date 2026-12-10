@@ -1,6 +1,8 @@
 # Gateway module (contract: ../../README.md#module-contract). The install order is the order of the releases below.
 load('../../lib/config.star', 'read_env')
-load('../../lib/sandbox.star', 'capped_replicas', 'gateway_module', 'release', 'sources_checksum')
+load('../../lib/derive.star', 'capped_replicas', 'sources_checksum')
+load('../../lib/modules.star', 'gateway_module')
+load('../../lib/resources.star', 'release')
 
 # The release name of the kong/ingress chart: its instance label selects the pods, its name prefixes the Deployment and
 # the proxy Service. The chart values below take it from here; e2e.env, a plain file, is checked against it.

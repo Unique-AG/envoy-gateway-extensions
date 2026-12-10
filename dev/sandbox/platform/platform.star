@@ -1,6 +1,7 @@
 # Platform stage: what every gateway needs, whatever the CNI and the gateway module (platform/README.md).
-load('config.star', 'with_dir')
-load('sandbox.star', 'release', 'stage')
+load('../lib/config.star', 'with_dir')
+load('../lib/resources.star', 'release')
+load('../lib/stage.star', 'stage')
 
 def gateway_api_crds(cfg, deps):
     """The Gateway API CRDs, shared by every gateway module. k8s_yaml cannot take a URL, and Tilt does not track CRD

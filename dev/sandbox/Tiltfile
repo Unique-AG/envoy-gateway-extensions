@@ -15,12 +15,13 @@ check_settings(settings)
 # Pinned extensions: without a ref, ext:// resolves to whatever the shared per-user cache holds. The files loaded
 # below load an ext:// extension, so they come after this: the first ext:// load would register the unpinned repo.
 v1alpha1.extension_repo(name='default', url='https://github.com/tilt-dev/tilt-extensions', ref=settings['TILT_EXTENSIONS_REF'])
-load('lib/e2e.star', 'e2e')
+load('e2e/e2e.star', 'e2e')
 load('lib/modules.star', 'load_module')
-load('lib/platform.star', 'platform')
-load('lib/sandbox.star', 'write_render_plan')
+load('lib/render_plan.star', 'write_render_plan')
+load('platform/forwarder/forwarder.star', 'forwarder')
+load('platform/platform.star', 'platform')
 
-cfg = new_config(settings, repo)
+cfg = new_config(settings, repo, forwarder)
 # Render-plan mode (make static/render) runs offline: no cluster to check.
 if not cfg.render_plan:
     check_cluster(cfg)

@@ -1,5 +1,6 @@
 # CNI module (contract: ../../README.md#module-contract): Cilium, plus the announced LB IP in cilium-l2 mode.
-load('../../lib/sandbox.star', 'cni_module', 'release')
+load('../../lib/modules.star', 'cni_module')
+load('../../lib/resources.star', 'release')
 
 def setup(cfg):
     return cni_module(cfg, ['nodeport', 'cilium-l2'], [

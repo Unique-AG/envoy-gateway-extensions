@@ -1,4 +1,4 @@
-# The parts a release renders. lib/platform.star installs the chart twice: sandbox-namespaces (namespaces) before
+# The parts a release renders. platform.star installs the chart twice: sandbox-namespaces (namespaces) before
 # cert-manager, sandbox-certs (certificates) after it, because the issuers and Certificates need cert-manager's CRDs.
 parts: [namespaces, certificates]
 

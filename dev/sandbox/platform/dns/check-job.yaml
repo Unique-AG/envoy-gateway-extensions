@@ -1,4 +1,4 @@
-# The in-cluster name check of gateway_module() in lib/sandbox.star, which sets the environment: CHECK_HOST, a sandbox
+# The in-cluster name check of gateway_module() in lib/modules.star, which sets the environment: CHECK_HOST, a sandbox
 # name the gateway serves, CHECK_URL on port 443, GATEWAY_SERVICE, the DNS name of the gateway's Service. The pod
 # resolves CHECK_HOST through CoreDNS, wants the Service address (never 127.0.0.1), then wants any HTTP answer to
 # CHECK_URL with the certificate verified against the sandbox CA. It runs in the namespace of the CA Secret and mounts
