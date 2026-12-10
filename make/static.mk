@@ -85,7 +85,7 @@ image/multiarch: ## Check that every image pinned by digest is a multi-platform 
 static/helm: tools/install ## helm lint of the local charts
 	$(foreach f,$(KIND_NETWORKING_FILES),$(HELM) lint $(KIND_CHART) $(KIND_VALUES) -f $(f) &&) true
 	$(HELM) lint $(FORWARDER_CHART) $(FWD_VALUES)
-	$(foreach c,$(filter-out $(KIND_CHART) $(FORWARDER_CHART),$(HELM_CHARTS)),$(HELM) lint --strict $(c) --set lbIP=$(LB_IP) --set domain=$(SANDBOX_DOMAIN) $(SANDBOX_SET) &&) true
+	$(foreach c,$(filter-out $(KIND_CHART) $(FORWARDER_CHART),$(HELM_CHARTS)),$(HELM) lint --strict $(c) --set lbIP=$(LB_IP) --set domain=$(SANDBOX_DOMAIN) --set kongRelease=lint $(SANDBOX_SET) &&) true
 
 # Renders what the sandbox installs: the kind config here, every Helm release of the Tiltfile through dev/tools/render-plan,
 # which has Tilt write the releases with the values it passes (and fails when Tilt installs a release the plan lacks).

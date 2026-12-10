@@ -25,7 +25,6 @@ func TestContractMatchesMockServices(t *testing.T) {
 		Roles []struct {
 			Name     string `json:"name"`
 			Port     int    `json:"port"`
-			Route    string `json:"route"`
 			Endpoint string `json:"endpoint"`
 		} `json:"roles"`
 	}
@@ -42,16 +41,39 @@ func TestContractMatchesMockServices(t *testing.T) {
 			t.Errorf("identity provider is %s:%d in the mock-services values, the contract says %s:%d",
 				role.Name, role.Port, IdPService, IdPPort)
 		}
-		cfg, err := LoadConfig(env(map[string]string{"GATEWAY_DOMAIN": "example.test"}))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if want := role.Route + ".example.test"; cfg.Hosts.IdP != want {
-			t.Errorf("default identity provider host is %s, the mock-services route says %s", cfg.Hosts.IdP, want)
-		}
 	}
 	if !found {
 		t.Fatal("no roles entry has endpoint idp")
+	}
+}
+
+// The defaults of the suite's hosts are the labels of settings.env, which make exports as GATEWAY_HOST_*.
+func TestContractDefaultHostsMatchSettings(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile(settingsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadConfig(env(map[string]string{"GATEWAY_DOMAIN": "example.test"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"SANDBOX_HOST_SERVICES=": cfg.Hosts.Services, "SANDBOX_HOST_WEB=": cfg.Hosts.Web,
+		"SANDBOX_HOST_IDP=": cfg.Hosts.IdP, "SANDBOX_HOST_DOCS=": cfg.Hosts.Docs,
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		for prefix, host := range want {
+			if label, ok := strings.CutPrefix(line, prefix); ok {
+				if host != label+".example.test" {
+					t.Errorf("%s%s in settings.env, the suite's default host is %s", prefix, label, host)
+				}
+				delete(want, prefix)
+			}
+		}
+	}
+	for prefix := range want {
+		t.Errorf("settings.env has no %s", strings.TrimSuffix(prefix, "="))
 	}
 }
 

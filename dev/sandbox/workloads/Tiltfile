@@ -39,10 +39,9 @@ def backend_service(cfg, name, values, host, version, after, image, gateway, cha
                    image=image, after=after)
 
 def setup(cfg, deps):
-    domain = cfg.domain
     port = cfg.host_port
-    services = 'gateway.' + domain
-    web = 'next.' + domain
+    services = cfg.hosts.services
+    web = cfg.hosts.web
 
     source = cfg.repo + '/test/mock-services'
     image = cfg.pin('MOCK_SERVICES_IMAGE')
@@ -65,7 +64,7 @@ def setup(cfg, deps):
             'https://%s:%d/sandbox-echo/probe' % (services, port),
             'https://%s:%d/sandbox-echo-v2/probe' % (services, port),
             'https://%s:%d/sandbox-stream/probe' % (services, port),
-            'https://%s.%s:%d/oauth/v2/keys' % (cfg.sandbox['idp']['route'], domain, port),
+            'https://%s:%d/oauth/v2/keys' % (cfg.hosts.idp, port),
             'https://%s:%d/sandbox-web/healthz' % (web, port),
         ], after=['sandbox-echo', 'sandbox-echo-v2', 'sandbox-stream', 'sandbox-web']),
     ], deps)

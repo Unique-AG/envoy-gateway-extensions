@@ -33,6 +33,8 @@ def _sandbox_values(settings, repo):
     to one reloads the Tiltfile."""
     args = ['make', '--no-print-directory', '-s']
     names = ['GATEWAY=' + settings['GATEWAY'], 'GATEWAY_REF=' + settings['GATEWAY_REF'], 'SANDBOX_CA_SECRET=' + settings['SANDBOX_CA_SECRET']]
+    # The host labels reach the program as the SANDBOX_HOST_* variables make exports.
+    names += ['%s=%s' % (key, value) for key, value in settings.items() if key.startswith('SANDBOX_HOST_')]
     for path in str(local(args + ['sandbox/values-files'] + names, dir=repo, quiet=True, echo_off=True)).split():
         watch_file(repo + '/' + path)
     return decode_json(str(local(args + ['sandbox/values'] + names, dir=repo, quiet=True, echo_off=True)))
@@ -82,6 +84,8 @@ def new_config(settings, repo):
         context='kind-' + settings['SANDBOX_CLUSTER'],
         domain=domain,
         sandbox=sandbox,
+        # The full names of the test hosts (services, web, idp, docs), each a label of the sandbox object under the domain.
+        hosts=struct(**{role: label + '.' + domain for role, label in sandbox['hosts'].items()}),
         ingress_mode=ingress_mode,
         lb_ip=lb_ip,
         host_ip=lb_ip if l2_direct else '127.0.0.1',

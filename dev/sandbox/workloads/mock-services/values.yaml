@@ -6,8 +6,8 @@ image:
   repository: ""
   tag: ""
 
-# Set by the function library from the sandbox object: sandbox.gateway is the Gateway the route of an entry attaches to
-# (no default, the chart fails without it).
+# Set by the function library from the sandbox object: sandbox.gateway is the Gateway the route of an entry attaches to,
+# sandbox.hosts the host labels a routeFrom names (no default, the chart fails without them).
 sandbox: {}
 
 # One Deployment and Service per entry, both named name in namespace:
@@ -17,8 +17,9 @@ sandbox: {}
 #   pinned               runs on worker 1 (sandbox.unique.test/ingress), which the node-level tests never disrupt
 #   spread               one replica per worker: a required topology spread on the hostname
 #   podDisruptionBudget  a drain evicts one replica at a time, as the backend charts' budgets do for the backends
-#   route                an HTTPRoute on <route>.<domain> to the Service, without plugins; role idp needs it, its
-#                        issuer is https://<route>.<domain>
+#   route                an HTTPRoute on <route>.<domain> to the Service, without plugins
+#   routeFrom            as route, the label being the host of that role in sandbox.hosts (idp); role idp needs one of
+#                        the two, its issuer is https://<host>
 #   endpoint             the key (idp, apprepo, ticketRedis) under which the sandbox object publishes name, namespace,
 #                        port and route of the entry to the gateway configuration; every key is set once
 #   projectID            role idp: the identity provider project the role claim is minted under (published too)
@@ -34,7 +35,7 @@ roles:
     replicas: 1
     strategy: Recreate
     pinned: true
-    route: id
+    routeFrom: idp
     endpoint: idp
     # The Zitadel project the gateway's JWT plugin is configured with.
     projectID: "000000000000000001"

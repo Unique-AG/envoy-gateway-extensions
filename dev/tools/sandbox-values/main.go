@@ -3,6 +3,7 @@
 // Tilt passes it to every local chart (--set-json sandbox=...) and make static/render passes the same, so there is one
 // derivation. The names come from the settings, the endpoints from the roles of the mock-services chart and the
 // listeners from the gateway module's chart values.
+// The four test host labels come from the environment (SANDBOX_HOST_*), where make exports every setting.
 // Usage: go run ./sandbox-values -gateway-ref <namespace/name> -ca-secret <namespace/name> -roles <values file>
 // -listeners <values file>
 package main
@@ -13,6 +14,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 
 	"sigs.k8s.io/yaml"
@@ -35,13 +37,52 @@ type caSecret struct {
 	SecretName string `json:"secretName"`
 }
 
-// endpoint is a mock service as the gateway configuration names it; Route (the host under the sandbox domain) and
-// ProjectID belong to the identity provider only.
+// Host roles of the test hosts, each set by SANDBOX_HOST_<ROLE>.
+const (
+	hostServices = "services"
+	hostWeb      = "web"
+	hostIdP      = "idp"
+	hostDocs     = "docs"
+)
+
+// hostRoles lists the roles in the order of the sandbox object.
+var hostRoles = []string{hostServices, hostWeb, hostIdP, hostDocs}
+
+// hosts are the labels the test hosts have under the sandbox domain.
+type hosts struct {
+	Services string `json:"services"`
+	Web      string `json:"web"`
+	IdP      string `json:"idp"`
+	Docs     string `json:"docs"`
+}
+
+// dnsLabel matches one lowercase DNS label.
+var dnsLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
+
+// readHosts reads SANDBOX_HOST_<ROLE> through getenv; each must be one DNS label and no two may be equal.
+func readHosts(getenv func(string) string) (hosts, map[string]string, error) {
+	byRole := map[string]string{}
+	seen := map[string]string{}
+	for _, role := range hostRoles {
+		key := "SANDBOX_HOST_" + strings.ToUpper(role)
+		label := strings.TrimSpace(getenv(key))
+		if !dnsLabel.MatchString(label) || len(label) > 63 {
+			return hosts{}, nil, fmt.Errorf("%s %q must be one DNS label (lowercase letters, digits and hyphens)", key, label)
+		}
+		if other, dup := seen[label]; dup {
+			return hosts{}, nil, fmt.Errorf("%s and %s are both %q: every test host needs its own label", key, other, label)
+		}
+		seen[label] = key
+		byRole[role] = label
+	}
+	return hosts{Services: byRole[hostServices], Web: byRole[hostWeb], IdP: byRole[hostIdP], Docs: byRole[hostDocs]}, byRole, nil
+}
+
+// endpoint is a mock service as the gateway configuration names it; ProjectID belongs to the identity provider only.
 type endpoint struct {
 	Name      string `json:"name"`
 	Namespace string `json:"namespace"`
 	Port      int    `json:"port"`
-	Route     string `json:"route,omitempty"`
 	ProjectID string `json:"projectID,omitempty"`
 }
 
@@ -54,6 +95,7 @@ type listener struct {
 type values struct {
 	Gateway     gateway    `json:"gateway"`
 	CA          caSecret   `json:"ca"`
+	Hosts       hosts      `json:"hosts"`
 	IdP         endpoint   `json:"idp"`
 	AppRepo     endpoint   `json:"apprepo"`
 	TicketRedis endpoint   `json:"ticketRedis"`
@@ -74,7 +116,6 @@ type roleEntry struct {
 	Name      string `json:"name"`
 	Namespace string `json:"namespace"`
 	Port      int    `json:"port"`
-	Route     string `json:"route"`
 	Endpoint  string `json:"endpoint"`
 	ProjectID string `json:"projectID"`
 }
@@ -103,12 +144,12 @@ func endpoints(rolesYAML []byte) (map[string]endpoint, error) {
 		if r.Name == "" || r.Namespace == "" || r.Port < 1 || r.Port > 65535 {
 			return nil, fmt.Errorf("roles %s: endpoint %s needs name, namespace and a port from 1 to 65535", r.Name, r.Endpoint)
 		}
-		if r.Endpoint == endpointIdP && (r.Route == "" || r.ProjectID == "") {
-			return nil, fmt.Errorf("roles %s: endpoint %s needs route and projectID", r.Name, r.Endpoint)
+		if r.Endpoint == endpointIdP && r.ProjectID == "" {
+			return nil, fmt.Errorf("roles %s: endpoint %s needs projectID", r.Name, r.Endpoint)
 		}
 		e := endpoint{Name: r.Name, Namespace: r.Namespace, Port: r.Port}
 		if r.Endpoint == endpointIdP {
-			e.Route, e.ProjectID = r.Route, r.ProjectID
+			e.ProjectID = r.ProjectID
 		}
 		found[r.Endpoint] = e
 	}
@@ -120,13 +161,15 @@ func endpoints(rolesYAML []byte) (map[string]endpoint, error) {
 	return found, nil
 }
 
-// listeners returns gateway.listeners of the gateway module's chart values; a host must be present (an empty one is
-// the domain itself) and neither a host nor a Secret name may repeat.
-func listeners(chartYAML []byte) ([]listener, error) {
+// listeners returns gateway.listeners of the gateway module's chart values with their hosts resolved; an entry has a
+// host (empty is the domain itself) or a hostFrom naming one of the host roles, and neither a host nor a Secret name
+// may repeat.
+func listeners(chartYAML []byte, byRole map[string]string) ([]listener, error) {
 	var doc struct {
 		Gateway struct {
 			Listeners []struct {
 				Host       *string `json:"host"`
+				HostFrom   string  `json:"hostFrom"`
 				SecretName string  `json:"secretName"`
 			} `json:"listeners"`
 		} `json:"gateway"`
@@ -140,20 +183,31 @@ func listeners(chartYAML []byte) ([]listener, error) {
 	hosts, secrets := map[string]bool{}, map[string]bool{}
 	var out []listener
 	for i, l := range doc.Gateway.Listeners {
-		if l.Host == nil || l.SecretName == "" {
-			return nil, fmt.Errorf("gateway.listeners[%d] needs host (empty for the domain itself) and secretName", i)
+		if (l.Host == nil) == (l.HostFrom == "") || l.SecretName == "" {
+			return nil, fmt.Errorf("gateway.listeners[%d] needs secretName and either host (empty for the domain itself) or hostFrom", i)
 		}
-		if hosts[*l.Host] || secrets[l.SecretName] {
-			return nil, fmt.Errorf("gateway.listeners[%d]: host %q or secretName %q repeats", i, *l.Host, l.SecretName)
+		host := ""
+		if l.HostFrom != "" {
+			label, ok := byRole[l.HostFrom]
+			if !ok {
+				return nil, fmt.Errorf("gateway.listeners[%d]: hostFrom %q is none of %s", i, l.HostFrom, strings.Join(hostRoles, ", "))
+			}
+			host = label
+		} else {
+			host = *l.Host
 		}
-		hosts[*l.Host], secrets[l.SecretName] = true, true
-		out = append(out, listener{Host: *l.Host, SecretName: l.SecretName})
+		if hosts[host] || secrets[l.SecretName] {
+			return nil, fmt.Errorf("gateway.listeners[%d]: host %q or secretName %q repeats", i, host, l.SecretName)
+		}
+		hosts[host], secrets[l.SecretName] = true, true
+		out = append(out, listener{Host: host, SecretName: l.SecretName})
 	}
 	return out, nil
 }
 
-// build derives the sandbox object from the two settings and the contents of the two values files.
-func build(gatewayRef, caRef string, rolesYAML, chartYAML []byte) (values, error) {
+// build derives the sandbox object from the settings (the two references and the host labels) and the contents of
+// the two values files.
+func build(gatewayRef, caRef string, getenv func(string) string, rolesYAML, chartYAML []byte) (values, error) {
 	var v values
 	var err error
 	if v.Gateway.Namespace, v.Gateway.Name, err = namespacedName("GATEWAY_REF", gatewayRef); err != nil {
@@ -162,18 +216,22 @@ func build(gatewayRef, caRef string, rolesYAML, chartYAML []byte) (values, error
 	if v.CA.Namespace, v.CA.SecretName, err = namespacedName("SANDBOX_CA_SECRET", caRef); err != nil {
 		return values{}, err
 	}
+	var byRole map[string]string
+	if v.Hosts, byRole, err = readHosts(getenv); err != nil {
+		return values{}, err
+	}
 	eps, err := endpoints(rolesYAML)
 	if err != nil {
 		return values{}, err
 	}
 	v.IdP, v.AppRepo, v.TicketRedis = eps[endpointIdP], eps[endpointAppRepo], eps[endpointTicketRedis]
-	if v.Listeners, err = listeners(chartYAML); err != nil {
+	if v.Listeners, err = listeners(chartYAML, byRole); err != nil {
 		return values{}, err
 	}
 	return v, nil
 }
 
-func run(gatewayRef, caRef, rolesPath, listenersPath string) (string, error) {
+func run(gatewayRef, caRef string, getenv func(string) string, rolesPath, listenersPath string) (string, error) {
 	//nolint:gosec // G304: the paths are the command-line arguments make gives this repository program.
 	roles, err := os.ReadFile(rolesPath)
 	if err != nil {
@@ -184,7 +242,7 @@ func run(gatewayRef, caRef, rolesPath, listenersPath string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("read listeners: %w", err)
 	}
-	v, err := build(gatewayRef, caRef, roles, chart)
+	v, err := build(gatewayRef, caRef, getenv, roles, chart)
 	if err != nil {
 		return "", err
 	}
@@ -201,7 +259,7 @@ func main() {
 	rolesPath := flag.String("roles", "", "values file of the mock-services chart")
 	listenersPath := flag.String("listeners", "", "chart values file of the gateway module")
 	flag.Parse()
-	out, err := run(*gatewayRef, *caRef, *rolesPath, *listenersPath)
+	out, err := run(*gatewayRef, *caRef, os.Getenv, *rolesPath, *listenersPath)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sandbox-values:", err)
 		os.Exit(1)

@@ -1,6 +1,6 @@
 {{- if has "config" .Values.parts }}
 {{- with .Values.docsRedirect }}
-{{- $host := include "sandbox-kong.host" (dict "host" .host "root" $) }}
+{{- $host := include "sandbox-kong.host" (dict "entry" . "root" $) }}
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:

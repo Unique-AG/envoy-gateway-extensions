@@ -28,6 +28,7 @@ func TestLoadConfigDefaultsAndOverrides(t *testing.T) {
 		"GATEWAY_DOMAIN":        "127.0.0.1.nip.io",
 		"GATEWAY_PORT":          "8443",
 		"GATEWAY_HOST_WEB":      "web.example.test",
+		"GATEWAY_HOST_DOCS":     "manual.example.test",
 		"GATEWAY_FALLBACK_ADDR": "127.0.0.1:8443",
 		"E2E_KNOWN_FINDINGS":    "T-05, T-24",
 		"E2E_CAPABILITIES":      "cilium-network-policy",
@@ -39,7 +40,7 @@ func TestLoadConfigDefaultsAndOverrides(t *testing.T) {
 		t.Fatal(err)
 	}
 	if cfg.Hosts.Services != "gateway.127.0.0.1.nip.io" || cfg.Hosts.Web != "web.example.test" ||
-		cfg.Hosts.IdP != "id.127.0.0.1.nip.io" || cfg.Hosts.Docs != "docs.127.0.0.1.nip.io" {
+		cfg.Hosts.IdP != "id.127.0.0.1.nip.io" || cfg.Hosts.Docs != "manual.example.test" {
 		t.Errorf("hosts: %+v", cfg.Hosts)
 	}
 	if cfg.IngressMode != ModeNodePort || cfg.ReadyTimeout != 30*time.Second {

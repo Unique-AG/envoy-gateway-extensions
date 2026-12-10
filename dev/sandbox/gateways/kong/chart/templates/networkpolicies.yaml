@@ -4,7 +4,7 @@
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
-  name: {{ .Values.kongRelease }}-gateway
+  name: {{ include "sandbox-kong.release" . }}-gateway
   namespace: {{ .Release.Namespace }}
 spec:
   description: "Network policy for the Kong gateway"
@@ -34,7 +34,7 @@ spec:
             {{- toYaml .Values.networkPolicy.prometheus | nindent 12 }}
       toPorts:
         - ports:
-            - port: "8100"
+            - port: {{ include "sandbox-kong.statusPort" . | quote }}
               protocol: TCP
   egress:
     {{- include "sandbox-kong.dnsEgress" . | nindent 4 }}
@@ -56,7 +56,7 @@ spec:
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
-  name: {{ .Values.kongRelease }}-controller
+  name: {{ include "sandbox-kong.release" . }}-controller
   namespace: {{ .Release.Namespace }}
 spec:
   description: "Network policy for the Kong ingress controller"

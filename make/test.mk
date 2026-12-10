@@ -31,6 +31,10 @@ test/fuzz/%:
 # Environment of the e2e tests; the Tiltfile's e2e resource runs make test/e2e, so this is the only definition.
 # Module e2e.env files add to it; comma lists are joined, other keys: the gateway module wins.
 export GATEWAY_DOMAIN := $(SANDBOX_DOMAIN)
+export GATEWAY_HOST_SERVICES := $(SANDBOX_HOST_SERVICES).$(SANDBOX_DOMAIN)
+export GATEWAY_HOST_WEB := $(SANDBOX_HOST_WEB).$(SANDBOX_DOMAIN)
+export GATEWAY_HOST_IDP := $(SANDBOX_HOST_IDP).$(SANDBOX_DOMAIN)
+export GATEWAY_HOST_DOCS := $(SANDBOX_HOST_DOCS).$(SANDBOX_DOMAIN)
 export GATEWAY_PORT := $(if $(L2_DIRECT),443,$(if $(L2_FORWARDER),$(FORWARDER_HTTPS_PORT),$(SANDBOX_HOST_PORT)))
 export GATEWAY_FALLBACK_ADDR := $(if $(L2_DIRECT),$(LB_IP),127.0.0.1):$(GATEWAY_PORT)
 ifneq ($(L2_DIRECT),)

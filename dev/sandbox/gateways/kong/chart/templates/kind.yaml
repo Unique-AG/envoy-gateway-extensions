@@ -7,7 +7,7 @@
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
-  name: {{ .Values.kongRelease }}-controller-webhook-kind
+  name: {{ include "sandbox-kong.release" . }}-controller-webhook-kind
   namespace: {{ .Release.Namespace }}
 spec:
   description: "Admission webhook calls of the API server to the Kong controller on kind"
@@ -27,10 +27,10 @@ spec:
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
-  name: {{ .Values.kongRelease }}-gateway-metrics-kind
+  name: {{ include "sandbox-kong.release" . }}-gateway-metrics-kind
   namespace: {{ .Release.Namespace }}
 spec:
-  description: "Kong metrics (status port 8100) through the sandbox node port"
+  description: "Kong metrics (status port {{ include "sandbox-kong.statusPort" . }}) through the sandbox node port"
   endpointSelector:
     matchLabels:
       {{- $gateway | nindent 6 }}
@@ -41,7 +41,7 @@ spec:
         - remote-node
       toPorts:
         - ports:
-            - port: "8100"
+            - port: {{ include "sandbox-kong.statusPort" . | quote }}
               protocol: TCP
 {{- end }}
 {{- with .Values.kind.metricsNodePort }}
@@ -50,7 +50,7 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ $.Values.kongRelease }}-gateway-metrics
+  name: {{ include "sandbox-kong.release" $ }}-gateway-metrics
   namespace: {{ $.Release.Namespace }}
   annotations:
     ignore-check.kube-linter.io/dangling-service: "Selects the gateway pods of the Kong Helm release, which is not part of this chart"
@@ -61,8 +61,8 @@ spec:
     {{- $gateway | nindent 4 }}
   ports:
     - name: status
-      port: 8100
-      targetPort: 8100
+      port: {{ include "sandbox-kong.statusPort" $ }}
+      targetPort: {{ include "sandbox-kong.statusPort" $ }}
       nodePort: {{ . }}
       protocol: TCP
 {{- end }}

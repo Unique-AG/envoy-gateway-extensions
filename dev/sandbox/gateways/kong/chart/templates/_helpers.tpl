@@ -8,15 +8,30 @@
 {{ required "sandbox.gateway.name is required: the Gateway the workloads attach to" (.Values.sandbox.gateway).name }}
 {{- end }}
 
-{{/* A host (dict host root): the name under the domain, or the domain itself for an empty host. */}}
+{{/* The host of an entry with host or hostFrom (dict entry root): the name under the domain, or the domain itself for an
+empty host; hostFrom names a test host of the sandbox object (services, web, idp, docs). */}}
 {{- define "sandbox-kong.host" -}}
 {{- $domain := include "sandbox-kong.domain" .root }}
-{{- if .host }}{{ printf "%s.%s" .host $domain }}{{ else }}{{ $domain }}{{ end }}
+{{- $label := .entry.host }}
+{{- if .entry.hostFrom }}
+{{- $label = required (printf "sandbox.hosts.%s is required" .entry.hostFrom) (index (.root.Values.sandbox.hosts | default dict) .entry.hostFrom) }}
+{{- end }}
+{{- if $label }}{{ printf "%s.%s" $label $domain }}{{ else }}{{ $domain }}{{ end }}
+{{- end }}
+
+{{/* The release of the kong/ingress chart, which the Tiltfile sets. */}}
+{{- define "sandbox-kong.release" -}}
+{{ required "kongRelease is required: the release name of the kong/ingress chart" .Values.kongRelease }}
+{{- end }}
+
+{{/* The status port of the Kong gateway. */}}
+{{- define "sandbox-kong.statusPort" -}}
+{{ required "statusPort is required: the status port of the kong/ingress chart" .Values.statusPort }}
 {{- end }}
 
 {{/* The labels of the pods of one component (gateway or controller) of the Kong release. */}}
 {{- define "sandbox-kong.selector" -}}
-app.kubernetes.io/instance: {{ .root.Values.kongRelease }}
+app.kubernetes.io/instance: {{ include "sandbox-kong.release" .root }}
 app.kubernetes.io/name: {{ .component }}
 {{- end }}
 

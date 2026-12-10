@@ -1,6 +1,6 @@
 {{- $gateway := required "sandbox.gateway is required: the Gateway the routes attach to" .Values.sandbox.gateway }}
 {{- range .Values.roles }}
-{{- if .route }}
+{{- if or .route .routeFrom }}
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute

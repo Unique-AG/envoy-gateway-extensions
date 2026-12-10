@@ -70,7 +70,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 			Services: or(getenv("GATEWAY_HOST_SERVICES"), "gateway."+domain),
 			Web:      or(getenv("GATEWAY_HOST_WEB"), "next."+domain),
 			IdP:      or(getenv("GATEWAY_HOST_IDP"), "id."+domain),
-			Docs:     "docs." + domain,
+			Docs:     or(getenv("GATEWAY_HOST_DOCS"), "docs."+domain),
 			Apex:     domain,
 		},
 		Addr:         strings.TrimSpace(getenv("GATEWAY_ADDR")),

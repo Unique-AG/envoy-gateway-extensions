@@ -20,7 +20,7 @@ spec:
   listeners:
     {{- range .Values.gateway.listeners }}
     - name: {{ .name }}
-      hostname: {{ include "sandbox-kong.host" (dict "host" .host "root" $) | quote }}
+      hostname: {{ include "sandbox-kong.host" (dict "entry" . "root" $) | quote }}
       protocol: HTTPS
       port: 443
       allowedRoutes:
