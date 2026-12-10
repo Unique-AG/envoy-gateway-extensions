@@ -71,6 +71,14 @@ flowchart LR
 The measured differences (outage on a rolling restart, client IP, restarts) are in
 [Ingress modes](../../dev/sandbox/README.md#ingress-modes).
 
+### Inside the cluster
+
+The sandbox names resolve to 127.0.0.1 through nip.io, which inside a pod is the pod itself. CoreDNS therefore answers
+every name under the sandbox domain with the address of the gateway's Service, which the gateway module declares, so a
+pod that calls `https://<name>.<domain>/` reaches the gateway on port 443 without internet DNS. Before the workloads
+start, a Job proves it from a pod: the name resolves to the Service, not to 127.0.0.1, and the gateway answers HTTPS with
+a certificate of the sandbox CA. Details are in [Hostnames](../../dev/sandbox/platform/README.md#hostnames-nipio).
+
 ## The suite
 
 `test/e2e/` knows nothing gateway-specific. It reads its environment (domain, port, CA, known findings, the gateway
@@ -105,6 +113,7 @@ A gateway module has the same obligations whatever it installs. The Kong module 
 | --- | --- | --- |
 | Entry point | `Tiltfile` with `setup(cfg, deps)`, built with `gateway_module()` of `dev/sandbox/lib/sandbox.star` | the same |
 | Ready means | Gateway `sandbox-gateway` in `system` is Programmed and answers HTTPS on the host port of the mode | the same, checked by a curl resource with retries |
+| In-cluster names | `service` of `gateway_module()` names Kong's proxy Service | the same, naming the Service its controller creates for the Gateway |
 | Gateway API CRDs | uses the ones `dev/sandbox/lib/platform.star` installs | the same, never its own |
 | Gateway class and data plane | `GatewayClass` `kong`; Kong's chart creates the proxy Service | its own `GatewayClass` and the Envoy Gateway chart; the Service shape per mode is set through the controller's proxy configuration, because the controller creates the Service |
 | Service per mode | as the [module contract](../../dev/sandbox/README.md#module-contract) defines it per ingress mode | the same result |

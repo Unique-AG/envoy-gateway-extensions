@@ -46,4 +46,5 @@ def setup(cfg, deps):
             'overlays/kind/metrics-nodeport.yaml',
         ], namespace='system', cluster_kinds=['KongClusterPlugin']),
     # The docs redirect needs no backend: a 301 shows that the listener, the route and the gateway work.
-    ], 'https://docs.%s:%d/' % (cfg.domain, cfg.host_port), deps)
+    # The chart's proxy Service answers the sandbox names inside the cluster (TLS on port 443).
+    ], 'https://docs.%s:%d/' % (cfg.domain, cfg.host_port), deps, service='system/kong-gateway-proxy')

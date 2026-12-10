@@ -142,15 +142,85 @@ def cni_module(cfg, modes, releases):
     _check_modes(cfg, modes)
     return stage(cfg, 'cni', releases)
 
-def gateway_module(cfg, modes, releases, ready_url, deps):
+def gateway_module(cfg, modes, releases, ready_url, deps, service):
     """The setup(cfg, deps) of a gateway module: fails for an ingress mode not in modes, registers the releases as
     stage gateway after deps, then <module>-ready, a ready_http() of ready_url through the host path of the mode.
-    Returns <module>-ready: Gateway system/sandbox-gateway is Programmed and answers HTTPS on the host port."""
+    service is the namespace/name of the gateway's Service, which serves HTTPS on port 443 inside the cluster:
+    gateway-dns makes CoreDNS answer every name under cfg.domain with it (after deps, beside the releases), and
+    gateway-dns-check proves from a pod that the host of ready_url resolves to it and answers HTTPS on 443.
+    Returns gateway-dns-check: Gateway system/sandbox-gateway is Programmed and answers HTTPS on the host port and,
+    by a sandbox name, inside the cluster."""
     _check_modes(cfg, modes)
     last = stage(cfg, 'gateway', releases, deps)
     ready = cfg.module + '-ready'
     ready_http(ready, ready_url).register(cfg, 'gateway', cfg.host_path([last]))
-    return ready
+    job = decode_yaml(read_file('platform/dns/check-job.yaml'))
+    _gateway_dns(cfg, _service_host(service), job, deps)
+    return _gateway_dns_check(cfg, _service_host(service), job, ready_url, [ready, 'gateway-dns'])
+
+def _service_host(service):
+    parts = service.split('/')
+    if len(parts) != 2 or not parts[0] or not parts[1]:
+        fail("gateway service must be namespace/name, got '%s'" % service)
+    return '%s.%s.svc.cluster.local' % (parts[1], parts[0])
+
+# Marks the lines gateway-dns adds to the Corefile, so a rerun replaces them instead of adding more.
+_DNS_MARKER = '# gateway sandbox: names under the sandbox domain answer with the gateway Service'
+
+def _gateway_dns(cfg, service_host, job, deps):
+    """gateway-dns: a rewrite rule in the Corefile of kube-system/coredns that answers every name under cfg.domain
+    with service_host (the rest of the Corefile stays as kind created it), then a rollout restart of CoreDNS so the
+    rule is live when the resource is done. Pods then reach the gateway offline instead of nip.io's 127.0.0.1, which in
+    a pod is the pod itself. It also deletes the check Job of an earlier session: Tilt re-applies an unchanged Job as
+    a no-op and would report its old result."""
+    corefile = str(local(['kubectl', '--context', cfg.context, '-n', 'kube-system', 'get', 'configmap', 'coredns',
+                          '-o', 'jsonpath={.data.Corefile}'], quiet=True, echo_off=True))
+    lines = []
+    skip = False
+    for line in corefile.split('\n'):
+        # The marker line and the rule line after it are the ones an earlier run added.
+        if line.strip() == _DNS_MARKER:
+            skip = True
+            continue
+        if skip:
+            skip = False
+            continue
+        lines.append(line)
+    if '.:53 {' not in lines:
+        fail('gateway-dns: the CoreDNS Corefile has no ".:53 {" server block')
+    # rewrite runs before the kubernetes plugin whatever its line; answer auto puts the queried name back into the answer.
+    rule = 'rewrite name regex ^(.+\\.)?%s\\.$ %s answer auto' % (cfg.domain.replace('.', '\\.'), service_host)
+    at = lines.index('.:53 {') + 1
+    lines = lines[:at] + ['    ' + _DNS_MARKER, '    ' + rule] + lines[at:]
+    patch = encode_json({'data': {'Corefile': '\n'.join(lines)}})
+    if "'" in patch:
+        fail('gateway-dns: the CoreDNS Corefile contains a single quote')
+    kubectl = 'kubectl --context %s -n kube-system ' % cfg.context
+    local_resource(
+        'gateway-dns',
+        cmd='kubectl --context %s -n %s delete job %s --ignore-not-found && ' % (
+            cfg.context, job['metadata']['namespace'], job['metadata']['name']) +
+            kubectl + "patch configmap coredns --type merge -p '%s' && " % patch.strip() +
+            kubectl + 'rollout restart deployment/coredns && ' + kubectl + 'rollout status deployment/coredns --timeout=2m',
+        resource_deps=deps,
+        labels=['gateway'],
+    )
+
+def _gateway_dns_check(cfg, service_host, job, ready_url, deps):
+    """gateway-dns-check: the Job of platform/dns/check-job.yaml, with the host and path of ready_url on port 443.
+    Ready when the Job has completed; a failed Job fails the run with its log line."""
+    url = ready_url if type(ready_url) == 'string' else ready_url[0]
+    host = url.split('/')[2].split(':')[0]
+    if not host.endswith('.' + cfg.domain):
+        fail('gateway-dns-check: the ready URL host %s is not under %s' % (host, cfg.domain))
+    job['spec']['template']['spec']['containers'][0]['env'] = [
+        {'name': 'CHECK_HOST', 'value': host},
+        {'name': 'CHECK_URL', 'value': 'https://%s/%s' % (host, '/'.join(url.split('/')[3:]))},
+        {'name': 'GATEWAY_SERVICE', 'value': service_host},
+    ]
+    k8s_yaml(encode_yaml(job))
+    k8s_resource(job['metadata']['name'], resource_deps=deps, labels=['gateway'])
+    return job['metadata']['name']
 
 def capped_replicas(cfg):
     """cfg.gateway_replicas, capped at the worker count: a required anti-affinity leaves a Pending pod (and a

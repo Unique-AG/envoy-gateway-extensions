@@ -1,4 +1,4 @@
-# Gateway-level routes of the sandbox Kong configuration: the docs redirect (also the kong-ready check).
+# Gateway-level routes of the sandbox Kong configuration: the docs redirect (also the kong-ready and gateway-dns-check checks).
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute

@@ -31,6 +31,7 @@ The folders carry no install order: the `Tiltfile` sets it through `resource_dep
 | `kong-config` | GatewayClass, network policy, Gateway `sandbox-gateway`, routes, plugins, `overlays/kind/metrics-nodeport.yaml`, the two additive policies `overlays/kind/networkpolicy-webhook.yaml` and `overlays/kind/networkpolicy-metrics.yaml` |
 | `forwarder` | `cilium-l2` mode only, started through `cfg.host_path` |
 | `kong-ready` | curl with retries until `docs.<NIP_DOMAIN>` answers 301 through the mode's host port (no DNS: `--connect-to`, `--insecure` because it only checks readiness) |
+| `gateway-dns`, `gateway-dns-check` | from `gateway_module()`: pods resolve the sandbox names to the proxy Service `kong-gateway-proxy` (TLS on 443), and a Job checks `docs.<NIP_DOMAIN>` from a pod ([in-cluster names](../../platform/README.md#hostnames-nipio)) |
 
 `GATEWAY_REPLICAS` is capped at `WORKER_NODES` with a log line: required anti-affinity would leave a Pending pod and
 `helm --wait` would time out.

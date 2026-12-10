@@ -120,7 +120,7 @@ module folder has the same shape:
 | `e2e.env` | the e2e keys it adds, for example `E2E_CAPABILITIES` | `E2E_KNOWN_FINDINGS` (each with its reason), `E2E_CAPABILITIES`, `GATEWAY_WORKLOAD`, `GATEWAY_POD_SELECTOR`, optional `GATEWAY_METRICS_PATH` |
 | `README.md` | what it installs, measured facts | its resources, the deviations from a production setup, the known findings |
 | values and manifests | `values.yaml`; optional `kind-networking.yaml`, a values file of the kind chart with only a `networking:` block | its values and manifests, for example `base/` and `overlays/kind/` |
-| Ready means | the last release of the CNI is deployed with its pods ready: pods can network (the `cilium-l2` release applies the LB IP pool and policy and does not wait for them) | Gateway `sandbox-gateway` in `system` is Programmed and answers HTTPS on the mode's host port, checked by a curl resource with retries |
+| Ready means | the last release of the CNI is deployed with its pods ready: pods can network (the `cilium-l2` release applies the LB IP pool and policy and does not wait for them) | Gateway `sandbox-gateway` in `system` is Programmed and answers HTTPS on the mode's host port, checked by a curl resource with retries, and a pod reaches it by a sandbox name ([in-cluster names](platform/README.md#hostnames-nipio)) |
 
 The `Tiltfile` expects nothing else by name: the ready resource a module returns is the only resource the next stage
 waits for. Module resources carry the label `cni` or `gateway` and must not reuse a resource name of the platform, the
@@ -128,7 +128,8 @@ workloads or the e2e stage. `setup` fails for an ingress mode the module does no
 the platform (never its own) and the listener Secrets of `platform/base/` in `system`; per mode it serves `nodeport` as
 NodePort 30443 with `externalTrafficPolicy: Cluster` and `cilium-l2` as `type: LoadBalancer` pinned to `cfg.lb_ip`
 (annotation `lbipam.cilium.io/ips`) with `externalTrafficPolicy: Local`, optionally metrics on NodePort 30100, and runs
-`gateway_replicas` proxy pods on workers only, one per worker. Every module gets `cfg`, a struct built once by
+`gateway_replicas` proxy pods on workers only, one per worker. It names the Service that serves HTTPS on port 443 inside the cluster (`service` of
+`gateway_module()`); pods resolve every sandbox name to it. Every module gets `cfg`, a struct built once by
 `lib/config.star`:
 
 | Attribute | Content |
