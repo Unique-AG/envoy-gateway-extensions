@@ -451,6 +451,11 @@ func TestEveryRuleFails(t *testing.T) {
 			".github/workflows/go-tools.yaml", "R14", "take the platforms from make image/meta",
 		},
 		{
+			"company domain in a document",
+			map[string]string{"docs/README.md": "# Index\n\nSee [pins](reference/pins.md) and [record](decisions/0001-record-decisions.md).\n\nhost: x." + "unique" + ".ai\n"},
+			"docs/README.md", "R15", "company domain",
+		},
+		{
 			"workflow of a module that does not exist",
 			map[string]string{".github/workflows/go-gone.yaml": strings.ReplaceAll(goToolsWorkflow, "tools", "gone")},
 			".github/workflows/go-gone.yaml", "R11", `module "dev/gone" of ./.github/actions/go-module is not a Go module`,

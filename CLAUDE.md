@@ -34,7 +34,8 @@ Everything runs through make; nothing is installed globally. The sandbox CLIs co
 ## Hard boundaries
 
 - The repository is public: no internal hostnames, ticket keys, customer or production data, secrets or personal
-  paths, in code, comments, docs, commits or pull requests.
+  paths, in code, comments, docs, commits or pull requests. `make policy/repo` scans every file for the shapes of
+  company domains, issue keys, private registries and infrastructure paths; name no real environment or customer.
 - No shell scripts. Logic goes into Go (`dev/tools/`) or a short make recipe; workflow steps call make targets.
 - Every pin carries a `# renovate:` comment, and every image digest is a multi-platform index (`make image/multiarch`).
   Renovate is the only updater.

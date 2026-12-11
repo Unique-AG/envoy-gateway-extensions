@@ -36,7 +36,7 @@ spec:
   ca:
     secretName: {{ $ca.secretName }}
 {{- range required "sandbox.listeners is required: the Gateway listeners of the gateway module" .Values.sandbox.listeners }}
-{{- /* A host and its wildcard; a wildcard host (*.mcp) and its apex; the empty host is the domain itself. */}}
+{{- /* A host and its wildcard; a wildcard host (*.wild) and its apex; the empty host is the domain itself. */}}
 {{- $names := list .host (printf "*.%s" .host) }}
 {{- if eq .host "" }}
 {{- $names = list "" "*" }}

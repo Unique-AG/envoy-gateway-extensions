@@ -7,7 +7,7 @@ metrics, the network policy contract and behaviour across nodes during
 restarts, pod kills and drains.
 
 The suite knows nothing gateway-specific. It needs only environment
-variables, so the same `go test` runs against the kind sandbox, AKS or QA.
+variables, so the same `go test` runs against the kind sandbox or a managed cluster.
 
 The module has two test levels: the unit tests of its helpers (`make test/unit`,
 no cluster) and the e2e tests themselves (`make sandbox/start` for the whole chain,
@@ -77,7 +77,7 @@ provider and the node-level disruptions.
 | `GATEWAY_ADDR` | no | `host:port` dialled for every host |
 | `GATEWAY_FALLBACK_ADDR` | no | dialled when `api.<domain>` does not resolve |
 | `GATEWAY_CA_SECRET` | no | kind sandbox only: `namespace/name` of a Secret whose `ca.crt` key verifies the gateway. The Kubernetes API has no per-key read, so the read returns every key of the Secret (the dummy CA's `tls.key` too); only `ca.crt` is used. Refused unless `E2E_KUBE_CONTEXT` starts with `kind-` |
-| `GATEWAY_CA_FILE` | no | PEM file with the CA, for AKS, QA or any cluster other than the sandbox |
+| `GATEWAY_CA_FILE` | no | PEM file with the CA, for a managed cluster or any other cluster than the sandbox |
 | `GATEWAY_METRICS_URL` | no | Prometheus endpoint of the gateway for T-25 |
 | `E2E_KNOWN_FINDINGS` | no | test IDs of known gateway gaps (see below) |
 | `E2E_CAPABILITIES` | no | for example `cilium-network-policy`, needed by T-26 and the black-holed cases of T-28, and `mock-idp`, which selects the token source (see below) |
@@ -248,9 +248,9 @@ The LoadBalancer IP is served by the gateway pod on the L2 lease holder only
 | T-37 | target is the pod on the lease holder; other-replica check skipped with the T-35 message |
 | T-38 | skipped: `cilium-l2: draining the lease holder moves the lease and drops requests by design` |
 
-## Against AKS or QA
+## Against a managed cluster
 
-Set `GATEWAY_DOMAIN` to the environment's domain, `GATEWAY_CA_FILE` only when
+Set `GATEWAY_DOMAIN` to the domain of the shared test environment, `GATEWAY_CA_FILE` only when
 the certificates are not publicly trusted, and leave `E2E_KUBE_CONTEXT`
 unset there. T-36 to T-38 refuse any cluster other than the kind sandbox, and
 `GATEWAY_CA_SECRET` refuses any context other than a kind one. Without `mock-idp` the token tests need the machine

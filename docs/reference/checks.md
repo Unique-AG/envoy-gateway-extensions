@@ -49,6 +49,7 @@ each check function states its rule. In short:
 | One entry point | `CLAUDE.md` uses an `@` import, a nested `CLAUDE.md` exists, or the files of another coding agent are tracked |
 | Claude Code files | `.claude/` holds more than the rule files and a deny-only `settings.json` |
 | Rule files | a rule has no valid front matter with a `paths:` list, or a pattern matches no tracked file |
+| Identifiers | any file holds the shape of a company domain, an Atlassian host, an issue key, a private registry host (Azure, AWS, Google) or a GitOps infrastructure path; the finding names the kind and the line, never the match. The patterns describe shapes only and are in `dev/tools/repo-check/identifiers.go`; no file is exempt |
 | Shell scripts | a tracked file is a shell script (by name or by shebang) |
 | Chart sources and platforms | a `*_CHART_VERSION` pin has no `*_CHART_REPO` that its Renovate comment names, a workflow or action spells out a platform (`linux/amd64`) instead of taking it from `make image/meta`, or the Gateway reference of `GATEWAY_REF` is spelled out outside `settings.env` |
 | Pins reference | `docs/reference/pins.md` differs from what `make policy/pins` generates |

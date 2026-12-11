@@ -3,7 +3,7 @@
 A sandbox Kong configuration modelled on a typical production setup (the versions are `KONG_CHART_VERSION` and
 `KONG_PLUGINS_CHART_VERSION` in `settings.env`, and the images in `values-kong.yaml`): two controller replicas, an autoscaled gateway behind a `LoadBalancer`
 Service with `externalTrafficPolicy: Local`, Cilium network policies, the JWT and app-repository plugins of `kong-plugins`,
-CORS, WebSocket tickets in Redis and the HTTPS listeners of a production Gateway. Everything runs from public images and charts; no registry login
+CORS, WebSocket tickets in Redis and the HTTPS listeners of a production-style Gateway. Everything runs from public images and charts; no registry login
 is needed.
 
 The upstream charts get values files: the base values first, then the kind changes. Kong's own objects come from the local chart `chart/`, whose templates hold no host or endpoint: every host is
@@ -105,7 +105,7 @@ the suite therefore cannot show:
 
 | Area | Same as production |
 | --- | --- |
-| Images and charts | Kong 3.9.5 (same digest, other registry), the `ingress` chart version, the plugin chart version, Gateway API standard CRDs, cert-manager version |
+| Images and charts | the Kong version, the `ingress` chart version, the plugin chart version, Gateway API standard CRDs, cert-manager version |
 | Gateway and controller | controller replicas and PodDisruptionBudget, gateway PodDisruptionBudget, grace periods, priority class, resource requests and limits, DB-less mode, controller flags and feature gates |
 | Service | `LoadBalancer` with `externalTrafficPolicy: Local`, TLS-only proxy listeners, nginx environment (timeouts, buffers, body size) |
 | Gateway API objects | GatewayClass, HTTPS listeners that terminate TLS, one Secret each |
@@ -121,7 +121,7 @@ the suite therefore cannot show:
 | Gateway scaling | two replicas, no autoscaler | kind has no metrics server |
 | Gateway placement | one pod per worker, `maxSurge: 0` | [Pod placement](#pod-placement) |
 | Controller placement | pinned to worker 1 | keeps the node-level tests away from the leader |
-| Images | public images, no pull secret | no private registry on a laptop |
+| Images | public images, no pull secret | public images, no pull secret needed |
 | Certificates | one Certificate per listener from a local CA | ACME cannot reach kind; no Gateway shim |
 | Names | `*.nip.io` hosts, the Gateway named by `GATEWAY_REF` | no public DNS |
 | Config reload | checksum annotation on the pod template | no Reloader on kind |
@@ -148,9 +148,9 @@ the suite therefore cannot show:
 | Reload and secret rotation | no Reloader, no secret operator | configuration changes without a restart |
 | Real services | mocks | route count and sync time, backend keep-alive, streaming headers, request sizes, API keys against the real app repository |
 | Observability pipeline | not installed | alert and dashboard correctness |
-| Controller hand-over and Cilium identity propagation for a new gateway pod | controllers pinned, no churn with real policies | 5xx during rollouts and drains: a 21 s controller hand-over measured here, 1 to 3 s of dropped controller-to-gateway connections reported from production |
+| Controller hand-over and Cilium identity propagation for a new gateway pod | controllers pinned, no churn with real policies | 5xx during rollouts and drains: a 21 s controller hand-over measured here, dropped controller connections have been observed on real clusters |
 | Zones | kind has none | the controller's zone spread is a no-op |
-| Listener set | the sandbox has exact-host listeners only, one per name; production serves the same API, www and root names under a second hostname (an alias listener per name) and the sandbox models none of them | precedence between wildcard, apex and exact listeners and the certificate each presents, and the routes and certificates of the alias names |
+| Listener set | a handful of exact-host listeners and one wildcard, with no route behind most of them; a real gateway can serve the same names under more than one hostname (an alias listener per name) and the sandbox models none of them | precedence between wildcard, apex and exact listeners and the certificate each presents, and the routes and certificates of the alias names |
 | Cluster admission policies | not installed | a policy that blocks a Kong or plugin change |
 | Identity provider features | mock or one Zitadel | federation, MFA, e-mail, real claim shapes, key rotation timing |
 

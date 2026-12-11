@@ -84,7 +84,7 @@ func TestLoadConfigRejectsBadValues(t *testing.T) {
 
 func TestLoadConfigRefusesTheCASecretOutsideKind(t *testing.T) {
 	t.Parallel()
-	for _, kubeContext := range []string{"", "aks-qa"} {
+	for _, kubeContext := range []string{"", "managed-cluster"} {
 		_, err := LoadConfig(env(map[string]string{
 			"GATEWAY_DOMAIN": "example.test", "GATEWAY_CA_SECRET": "cert-manager/ca", "E2E_KUBE_CONTEXT": kubeContext,
 		}))
@@ -142,7 +142,7 @@ func TestLoadConfigIdP(t *testing.T) {
 		"service not namespaced":   {map[string]string{"GATEWAY_IDP_SERVICE": "zitadel", "GATEWAY_IDP_HEALTH_PATH": "/healthz"}, "GATEWAY_IDP_SERVICE"},
 		"service without health":   {map[string]string{"GATEWAY_IDP_SERVICE": "idp/zitadel"}, "GATEWAY_IDP_HEALTH_PATH"},
 		"secret not namespaced":    {map[string]string{"GATEWAY_IDP_CLIENTS_SECRET": "clients"}, "GATEWAY_IDP_CLIENTS_SECRET"},
-		"secret outside kind":      {map[string]string{"GATEWAY_IDP_CLIENTS_SECRET": "idp/clients", "E2E_KUBE_CONTEXT": "aks-qa"}, "use GATEWAY_IDP_CLIENTS_FILE outside the kind sandbox"},
+		"secret outside kind":      {map[string]string{"GATEWAY_IDP_CLIENTS_SECRET": "idp/clients", "E2E_KUBE_CONTEXT": "managed-cluster"}, "use GATEWAY_IDP_CLIENTS_FILE outside the kind sandbox"},
 		"secret without a context": {map[string]string{"GATEWAY_IDP_CLIENTS_SECRET": "idp/clients", "E2E_KUBE_CONTEXT": ""}, "use GATEWAY_IDP_CLIENTS_FILE outside the kind sandbox"},
 	} {
 		if _, err := LoadConfig(with(c.values)); err == nil || !strings.Contains(err.Error(), c.want) {

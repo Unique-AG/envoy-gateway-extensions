@@ -191,11 +191,11 @@ func TestVerifySandbox(t *testing.T) {
 		context string
 		want    string
 	}{
-		"not a kind context": {sandboxCluster(2, 2), "aks-qa", "not a kind context"},
+		"not a kind context": {sandboxCluster(2, 2), "managed-cluster", "not a kind context"},
 		"other kind cluster": {sandboxCluster(2, 2), "kind-other", "is not the kind sandbox"},
 		"cloud nodes": {[]runtime.Object{&corev1.Node{
-			ObjectMeta: metav1.ObjectMeta{Name: "aks-1", Labels: map[string]string{IngressLabel: "true"}},
-			Spec:       corev1.NodeSpec{ProviderID: "azure:///subscriptions/x/aks-1"},
+			ObjectMeta: metav1.ObjectMeta{Name: "managed-1", Labels: map[string]string{IngressLabel: "true"}},
+			Spec:       corev1.NodeSpec{ProviderID: "cloud:///zone/managed-1"},
 		}}, "kind-gateway-sandbox", "is not the kind sandbox"},
 		"no worker 1": {
 			[]runtime.Object{node("gateway-sandbox-worker", nil), node("gateway-sandbox-worker2", nil)},
