@@ -30,3 +30,9 @@ def check_cluster(cfg):
     if workers != cfg.workers or cni != cfg.settings['CNI']:
         fail('cluster has %d workers and CNI %s, run make sandbox/down first (wanted %d workers and CNI %s)' % (
             workers, cni, cfg.workers, cfg.settings['CNI']))
+    # Two identity providers would both claim the IdP host, so a cluster serves the one it was created for. A cluster
+    # created before the label existed records none and is let through.
+    idp = nodes[0]['metadata'].get('labels', {}).get('sandbox.unique.test/idp', '') if nodes else ''
+    if idp and idp != cfg.settings['IDP']:
+        fail('cluster was created for IDP %s, run make sandbox/down first (wanted IDP %s; make sandbox/up defaults to %s, IDP=%s keeps this cluster)' % (
+            idp, cfg.settings['IDP'], cfg.settings['UP_IDP'], idp))

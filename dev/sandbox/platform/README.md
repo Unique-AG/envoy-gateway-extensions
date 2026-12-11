@@ -25,8 +25,8 @@ resources below and returns `certs-ready`.
 ## Cluster
 
 `make sandbox/cluster` renders `kind/` into `.tools/kind-config.yaml` and creates the cluster. The node labels record
-the shape (`sandbox.unique.test/cni`, `sandbox.unique.test/pool`), and the `Tiltfile` fails with "cluster has N workers
-and CNI X, run make sandbox/down first" when they differ from the settings, so a deleted `.tools/` needs only
+the shape (`sandbox.unique.test/cni`, `sandbox.unique.test/idp`, `sandbox.unique.test/pool`), and the `Tiltfile` fails with "cluster has N workers
+and CNI X, run make sandbox/down first" (or "created for IDP X") when they differ from the settings, so a deleted `.tools/` needs only
 `make sandbox/cluster` again.
 
 ## Isolation

@@ -17,6 +17,7 @@ const (
 	ciliumNetworks = "../../../dev/sandbox/cni/cilium/kind-networking.yaml"
 
 	labelCNI     = "sandbox.unique.test/cni"
+	labelIDP     = "sandbox.unique.test/idp"
 	labelPool    = "sandbox.unique.test/pool"
 	labelIngress = "sandbox.unique.test/ingress"
 
@@ -31,6 +32,7 @@ func values() []string {
 	return []string{
 		"--set", "clusterName=" + clusterName,
 		"--set", "cni=cilium",
+		"--set", "idp=zitadel",
 		"--set", fmt.Sprintf("metricsHostPort=%d", metricsHostPort),
 		"--set", fmt.Sprintf("metricsNodePort=%d", metricsNodePort),
 	}
@@ -102,6 +104,9 @@ func TestTwoWorkers(t *testing.T) {
 	for i, n := range cfg.Nodes {
 		if n.Labels[labelCNI] != "cilium" {
 			t.Errorf("node %d: label %s = %q, want cilium", i, labelCNI, n.Labels[labelCNI])
+		}
+		if n.Labels[labelIDP] != "zitadel" {
+			t.Errorf("node %d: label %s = %q, want zitadel", i, labelIDP, n.Labels[labelIDP])
 		}
 		if i == 0 {
 			if _, ok := n.Labels[labelPool]; ok {
@@ -184,7 +189,7 @@ func TestNoNetworkingBlockWithoutCNIFile(t *testing.T) {
 
 func TestMissingValueFails(t *testing.T) {
 	t.Parallel()
-	for _, key := range []string{"clusterName", "cni", "metricsHostPort", "metricsNodePort"} {
+	for _, key := range []string{"clusterName", "cni", "idp", "metricsHostPort", "metricsNodePort"} {
 		t.Run(key, func(t *testing.T) {
 			t.Parallel()
 			out, err := helmTemplate(t, append(values(), "--set", key+"=")...)

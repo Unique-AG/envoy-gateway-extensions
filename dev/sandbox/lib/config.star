@@ -60,6 +60,10 @@ def new_config(settings, repo, forwarder):
         """The oci:// reference of the application chart name, in CHART_REGISTRY."""
         return pin('CHART_REGISTRY') + '/' + name
 
+    def url(host, path=''):
+        """The URL a browser opens for a host and path: the host port, left out when it is 443."""
+        return 'https://%s%s%s' % (host, '' if host_port == 443 else ':%d' % host_port, path)
+
     def host_path(deps, url):
         """The resources a check of url (one URL or a list, as ready_http takes) through the host port waits for:
         deps, plus the forwarder, which is ready when the first URL answers (none without the forwarder)."""
@@ -90,6 +94,7 @@ def new_config(settings, repo, forwarder):
         # Every helm_resource of every stage uses these: --wait orders the chain, --create-namespace is safe.
         helm_flags=['--wait', '--timeout=5m', '--create-namespace'],
         host_path=host_path,
+        url=url,
         # Set in render-plan mode, where no cluster exists: every release() adds its entry to releases.
         render_plan=settings['RENDER_PLAN'],
         releases=[],

@@ -6,12 +6,22 @@
 SETTINGS := dev/sandbox/config/settings.env
 comma := ,
 
+# Whether IDP was given on the command line or in the environment, before the defaults below set it.
+IDP_ORIGIN := $(origin IDP)
+
 # A Make variable or an environment variable wins over the default in settings.env.
 define set_default
 $(eval _k := $(word 1,$(subst =, ,$(1))))$(eval $(_k) ?= $(patsubst $(_k)=%,%,$(1)))
 endef
 $(foreach kv,$(shell grep -E '^[A-Z][A-Z0-9_]*=' $(SETTINGS)),$(call set_default,$(kv)))
 export $(shell sed -n 's/^\([A-Z][A-Z0-9_]*\)=.*/\1/p' $(SETTINGS))
+
+# make sandbox/up, the interactive target, runs UP_IDP unless IDP is given; the headless targets and the tests keep IDP.
+ifneq ($(filter sandbox/up,$(MAKECMDGOALS)),)
+ifeq ($(IDP_ORIGIN),undefined)
+IDP := $(UP_IDP)
+endif
+endif
 
 # The sandbox CLIs come from .tools/bin (make tools/install), never from a global install. Recipes name
 # them by path because make runs a plain command line through the PATH it started with; PATH serves Tilt and shell lines.

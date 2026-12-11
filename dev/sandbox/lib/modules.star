@@ -21,13 +21,14 @@ def cni_module(cfg, releases):
     awaited (the L2 release only applies objects)."""
     return stage(cfg, 'cni', releases)
 
-def idp_module(cfg, releases, ready_url, deps):
+def idp_module(cfg, releases, ready_url, deps, links=None):
     """The setup(cfg, deps) of an identity provider module: registers the releases as stage idp after deps, then
     idp-ready, a ready_http() of ready_url (the key set of the identity provider, through the sandbox Gateway) that
     waits for the last release. Returns idp-ready: the identity provider answers on
     its host through the gateway. The gateway stage has gated on the host path already, so no forwarder is declared
-    here."""
-    return stage(cfg, 'idp', releases + [ready_http('idp-ready', ready_url)], deps)
+    here. links, a list of (URL, name) pairs, are the pages of the identity provider a person opens; the Tilt UI shows
+    them on idp-ready."""
+    return stage(cfg, 'idp', releases + [ready_http('idp-ready', ready_url, links=links)], deps)
 
 def gateway_module(cfg, releases, ready_url, deps, service):
     """The setup(cfg, deps) of a gateway module: registers the releases as stage gateway after deps, then

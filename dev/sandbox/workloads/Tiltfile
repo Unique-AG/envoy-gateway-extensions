@@ -64,5 +64,6 @@ def setup(cfg, deps):
             'https://%s:%d/sandbox-echo-v2/probe' % (services, port),
             'https://%s:%d/sandbox-stream/probe' % (services, port),
             'https://%s:%d/sandbox-web/healthz' % (web, port),
-        ], after=['sandbox-echo', 'sandbox-echo-v2', 'sandbox-stream', 'sandbox-web']),
+        ], after=['sandbox-echo', 'sandbox-echo-v2', 'sandbox-stream', 'sandbox-web'],
+            links=[(cfg.url(services, '/sandbox-echo/probe'), 'Gateway echo probe')]),
     ], deps)

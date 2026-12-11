@@ -90,11 +90,12 @@ def manifests(name, files, namespace=None, cluster_kinds=[], after=None):
 
     return struct(name=name, after=after, register=register)
 
-def ready_http(name, url, after=None):
+def ready_http(name, url, after=None, links=None):
     """A curl check of one URL or a list of URLs that must all answer 2xx or 3xx. --connect-to dials cfg.host_ip and
     cfg.host_port, so it needs no DNS; the suite verifies the certificate chain. Every URL
     retries while the gateway still answers 503, which it does for a few seconds after its Gateway is Programmed.
-    Several URLs run as one curl with --fail-early: without it only the last transfer sets curl's exit status."""
+    Several URLs run as one curl with --fail-early: without it only the last transfer sets curl's exit status.
+    links is a list of (URL, name) pairs the Tilt UI shows on the resource, for the pages a person opens."""
     urls = [url] if type(url) == 'string' else url
     if not urls:
         fail('ready_http %s: url is required' % name)
@@ -108,6 +109,7 @@ def ready_http(name, url, after=None):
                 '--retry', '60', '--retry-all-errors', '--retry-delay', '2', '--retry-max-time', '240',
                 '--connect-to', address, u,
             ]
-        local_resource(name, cmd=cmd, resource_deps=resource_deps, labels=[label])
+        local_resource(name, cmd=cmd, resource_deps=resource_deps, labels=[label],
+                       links=[link(target, title) for target, title in (links or [])])
 
     return struct(name=name, after=after, register=register)

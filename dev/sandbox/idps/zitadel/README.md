@@ -65,9 +65,9 @@ API call.
 
 ## Browser walkthrough
 
-Start the sandbox with `make sandbox/up IDP=zitadel` (or `make sandbox/start IDP=zitadel`). The certificates are the
+Start the sandbox with `make sandbox/up` (it runs Zitadel unless `IDP` is given; `make sandbox/start IDP=zitadel` is the same chain without the UI). The certificates are the
 sandbox's own and no browser trusts them: open each host once in a new tab and accept the warning, otherwise the page
-cannot reach it. The URLs below use the default port 443; when the forwarder falls back to `FORWARDER_FALLBACK_HTTPS_PORT`, add that port to each host.
+cannot reach it. The URLs below use the default port 443; when the forwarder falls back to `FORWARDER_FALLBACK_HTTPS_PORT`, add that port to each host. The links are in the Tilt UI, on `idp-ready` (sign-in page, Console) and `apps-ready` (gateway echo probe), with the port the sandbox resolved.
 
 1. Accept the certificate of `https://gateway.127.0.0.1.nip.io/sandbox-echo/probe`, of
    `https://id.127.0.0.1.nip.io/.well-known/openid-configuration` and of the page itself.

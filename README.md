@@ -44,7 +44,7 @@ there. macOS and Linux on amd64 and arm64 are supported; Windows is not.
 
 ```sh
 make sandbox/doctor          # check the tools, install the pinned ones and show their versions
-make sandbox/up              # cluster, then the Tilt UI, installs everything, no tests
+make sandbox/up              # cluster, then the Tilt UI, installs everything with Zitadel (IDP=mock for the mock), no tests
 make sandbox/start           # same chain without the UI and without tests, exits non-zero on the first failure
 make test/e2e                # full test suite against the running sandbox, node-level tests last
 make sandbox/e2e             # the headless chain and the tests in one run (E2E_DEPTH picks how many)

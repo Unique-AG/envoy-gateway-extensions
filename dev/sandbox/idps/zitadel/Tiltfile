@@ -59,4 +59,7 @@ def setup(cfg, deps):
     # the key set, and the sign-in page on the web host, on the host path.
     ], ['https://%s:%d/.well-known/openid-configuration' % (host, cfg.host_port),
         'https://%s:%d/oauth/v2/keys' % (host, cfg.host_port),
-        'https://%s:%d%s/' % (cfg.hosts.web, cfg.host_port, client_path)], deps)
+        'https://%s:%d%s/' % (cfg.hosts.web, cfg.host_port, client_path)], deps, links=[
+        (cfg.url(cfg.hosts.web, client_path + '/'), 'Sign-in page'),
+        (cfg.url(host, '/ui/console'), 'Zitadel Console'),
+    ])

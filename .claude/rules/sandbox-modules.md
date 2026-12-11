@@ -22,7 +22,8 @@ Judgment rules:
   pods merely running.
 - Dummy credentials go into `dummySecrets` of `dev/sandbox/platform/base/values.yaml`, or, when only one module uses
   them, into that module's `values.yaml`; either way the value says it is not real.
-- Cluster-shape keys take effect only at `make sandbox/cluster`; say so when you change one (`make sandbox/down` first).
+- Cluster-shape keys (among them `CNI` and `IDP`, recorded in the node labels) take effect only at `make sandbox/cluster`; say so when you change one (`make sandbox/down` first).
+- Only `make sandbox/up` defaults to Zitadel (`UP_IDP`); the headless targets, the suite and CI default to the mock and must stay that way.
 - Isolation: the kube config and Helm repositories stay under `.tools/`; never write the global ones.
 - A README or header states purpose, contract and measured facts; it does not copy resource names, ports, versions or
   file lists that the settings and the files already show.

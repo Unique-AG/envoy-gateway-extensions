@@ -38,7 +38,7 @@ on your own `PATH`. macOS and Linux on amd64 and arm64 only.
 | --- | --- |
 | `make sandbox/doctor` | checks the tools, installs the pinned ones and prints their versions (and checks the forwarder ports) |
 | `make sandbox/cluster` | Docker network, kind cluster (a no-op when it exists), kube config in `.tools/` (restored when deleted) |
-| `make sandbox/up` | `sandbox/cluster`, then `tilt up` on `SANDBOX_TILT_PORT`, always without the e2e stage (`make test/e2e` runs the tests) |
+| `make sandbox/up` | `sandbox/cluster`, then `tilt up` on `SANDBOX_TILT_PORT`, always without the e2e stage (`make test/e2e` runs the tests); with `IDP=zitadel` unless `IDP` is given, see [Variables and precedence](#variables-and-precedence) |
 | `make sandbox/start` | `sandbox/cluster`, then `tilt ci` with `START_TIMEOUT`, always without the e2e stage; exits non-zero on the first failed resource |
 | `make sandbox/e2e` | `sandbox/cluster`, then `tilt ci` with `CI_TIMEOUT` and the e2e stage per `E2E_DEPTH`; exits non-zero on the first failed resource |
 | `make test/e2e` | the suite as plain `go test` against the running sandbox, the node-level package last and on its own (what Tilt's `e2e` resource runs); `GO_TEST_FLAGS=-short` for the short run |
@@ -67,7 +67,8 @@ The defaults are in `config/settings.env`.
 
 | Knob | Takes effect |
 | --- | --- |
-| `CNI`, `IDP`, `GATEWAY` | the module folders `cni/$CNI`, `idps/$IDP` and `gateways/$GATEWAY`; `CNI` at `make sandbox/cluster` only |
+| `CNI`, `IDP`, `GATEWAY` | the module folders `cni/$CNI`, `idps/$IDP` and `gateways/$GATEWAY`; `CNI` and `IDP` at `make sandbox/cluster` only |
+| `UP_IDP` | the `IDP` of `make sandbox/up` when none is given on the command line or in the environment (`IDP=mock make sandbox/up` for the mock); `sandbox/start`, `sandbox/e2e`, `test/e2e`, CI and the static checks keep `IDP` |
 | `E2E_DEPTH` | `short` skips the long tests (those that skip under `-short`), `full` adds them, among them the disruptive node-level tests, `off` stops after the workloads; applies to `make sandbox/e2e` only, `make sandbox/up` and `make sandbox/start` never run the tests (`tilt args -- --depth=short` on the running session adds them) |
 | `GATEWAY_REPLICAS` | capped at the two workers, on the next `make sandbox/up` |
 | `FORWARDER` | `on` (default) carries the host ports through the forwarder, `off` (Linux only) dials the LB IP directly, see [Ingress](#ingress) |
@@ -79,7 +80,8 @@ The defaults are in `config/settings.env`.
 Cluster-shape keys (marked in `config/settings.env`) take effect at `make sandbox/cluster` only; changing them needs
 `make sandbox/down` first. The `Tiltfile`
 reads the shape from the node labels and fails with "cluster has N workers and CNI X, run make sandbox/down first" when
-they differ. `SANDBOX_DOMAIN` is the one source of every sandbox host: the library passes it to every local chart as
+they differ, and with "cluster was created for IDP X" when the identity provider differs (two of them would both claim
+the IdP host), so `make sandbox/up` after a `make sandbox/start` of the mock fails until `make sandbox/down` or `IDP=mock`. `SANDBOX_DOMAIN` is the one source of every sandbox host: the library passes it to every local chart as
 its `domain` value, and the readiness checks, the in-cluster names and the e2e tests derive their hosts from it. It
 takes effect on the next `make sandbox/up`; [Hostnames](platform/README.md#hostnames) covers a name without public DNS.
 `make sandbox/values` prints the `sandbox` object (the Gateway, the CA Secret, the hosts, the listeners, the endpoints of
@@ -116,6 +118,9 @@ restart has about 5 s of outage at the lease move, 2 to 7 lost requests of about
 replicas (one serving pod, the other is a standby); the client address at the backend is the forwarder's (never the
 Mac's). The forwarder, its ports and the restart of a stopped sandbox are in
 [platform/README.md](platform/README.md#forwarder).
+
+The URLs a person opens in a browser are links in the Tilt UI, on `idp-ready` and `apps-ready`, built with the host port
+the sandbox resolved.
 
 ## What the sandbox does not model
 

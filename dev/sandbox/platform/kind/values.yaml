@@ -2,6 +2,7 @@
 # second copy of a setting here.
 clusterName: ""
 cni: ""
+idp: ""
 metricsHostPort: ""
 metricsNodePort: ""
 

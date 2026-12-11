@@ -20,7 +20,7 @@ Everything runs through make; nothing is installed globally. The sandbox CLIs co
 - `make check`: every check that needs no cluster, image build or long run, as CI runs them.
 - `make sandbox/up` (Tilt UI) or `make sandbox/start` (same chain, no UI, fails on the first error), then
   `make test/e2e`; `make sandbox/e2e` is `sandbox/start` plus the tests in one run. `make sandbox/down` deletes everything. Defaults in `dev/sandbox/config/settings.env`, override as
-  `make sandbox/up KEY=value`.
+  `make sandbox/up KEY=value`. Only `sandbox/up` defaults to `IDP=zitadel` (`UP_IDP`); the rest default to the mock.
 - `eval "$(make -s tools/env)"` puts the pinned CLIs first on your `PATH`.
 
 ## Done means

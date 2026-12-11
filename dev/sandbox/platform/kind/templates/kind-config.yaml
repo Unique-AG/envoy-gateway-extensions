@@ -9,10 +9,12 @@ nodes:
   - role: control-plane
     labels:
       sandbox.unique.test/cni: {{ required "cni is required" .Values.cni | quote }}
+      sandbox.unique.test/idp: {{ required "idp is required" .Values.idp | quote }}
   # Worker 1 hosts the gateway pool and the ingress side (the controllers, the metrics host port); worker 2 the apps.
   - role: worker
     labels:
       sandbox.unique.test/cni: {{ .Values.cni | quote }}
+      sandbox.unique.test/idp: {{ .Values.idp | quote }}
       sandbox.unique.test/pool: gateway
       sandbox.unique.test/ingress: "true"
     # The host port reaches worker 1 only: the node-level tests never disturb it.
@@ -24,4 +26,5 @@ nodes:
   - role: worker
     labels:
       sandbox.unique.test/cni: {{ .Values.cni | quote }}
+      sandbox.unique.test/idp: {{ .Values.idp | quote }}
       sandbox.unique.test/pool: apps
