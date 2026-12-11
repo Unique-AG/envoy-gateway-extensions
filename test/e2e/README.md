@@ -71,8 +71,8 @@ provider and the node-level disruptions.
 
 | Variable | Required | Meaning |
 | --- | --- | --- |
-| `GATEWAY_DOMAIN` | yes | base domain; hosts `api.`, `app.`, `id.`, `docs.`, `api-extra.` and the apex derive from it. Without it the suite stops with one message. |
-| `GATEWAY_HOST_SERVICES`, `GATEWAY_HOST_WEB`, `GATEWAY_HOST_IDP`, `GATEWAY_HOST_DOCS`, `GATEWAY_HOST_EXTRA` | no | override the derived services, web, IdP, docs and extra-listener hosts; in the sandbox `make` exports all five from the `SANDBOX_HOST_*` settings |
+| `GATEWAY_DOMAIN` | yes | base domain; hosts `api.`, `app.`, `id.`, `docs.` and the apex derive from it. Without it the suite stops with one message. |
+| `GATEWAY_HOST_SERVICES`, `GATEWAY_HOST_WEB`, `GATEWAY_HOST_IDP`, `GATEWAY_HOST_DOCS` | no | override the derived services, web, IdP and docs hosts; in the sandbox `make` exports all four from the `SANDBOX_HOST_*` settings |
 | `GATEWAY_PORT` | no | HTTPS port in the URLs, default 443 |
 | `GATEWAY_ADDR` | no | `host:port` dialled for every host |
 | `GATEWAY_FALLBACK_ADDR` | no | dialled when `api.<domain>` does not resolve |

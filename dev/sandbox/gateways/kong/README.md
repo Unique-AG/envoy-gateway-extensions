@@ -150,7 +150,7 @@ the suite therefore cannot show:
 | Observability pipeline | not installed | alert and dashboard correctness |
 | Controller hand-over and Cilium identity propagation for a new gateway pod | controllers pinned, no churn with real policies | 5xx during rollouts and drains: a 21 s controller hand-over measured here, 1 to 3 s of dropped controller-to-gateway connections reported from production |
 | Zones | kind has none | the controller's zone spread is a no-op |
-| Listener set | the sandbox has exact-host listeners only | precedence between wildcard, apex and exact listeners and the certificate each presents |
+| Listener set | the sandbox has exact-host listeners only, one per name; production serves the same API, www and root names under a second hostname (an alias listener per name) and the sandbox models none of them | precedence between wildcard, apex and exact listeners and the certificate each presents, and the routes and certificates of the alias names |
 | Cluster admission policies | not installed | a policy that blocks a Kong or plugin change |
 | Identity provider features | mock or one Zitadel | federation, MFA, e-mail, real claim shapes, key rotation timing |
 

@@ -73,7 +73,7 @@ The defaults are in `config/settings.env`.
 | `GATEWAY_REPLICAS` | capped at the two workers, on the next `make sandbox/up` |
 | `FORWARDER` | `on` (default) carries the host ports through the forwarder, `off` (Linux only) dials the LB IP directly, see [Ingress](#ingress) |
 | `SANDBOX_METRICS_NODE_PORT`, `SANDBOX_METRICS_HOST_PORT` | the NodePort of the gateway's metrics (status) port on worker 1 and the host port the kind config maps to it, at `make sandbox/cluster` only |
-| `SANDBOX_HOST_SERVICES`, `SANDBOX_HOST_WEB`, `SANDBOX_HOST_IDP`, `SANDBOX_HOST_DOCS`, `SANDBOX_HOST_EXTRA` | the label of each test host under `SANDBOX_DOMAIN`; every label must differ |
+| `SANDBOX_HOST_SERVICES`, `SANDBOX_HOST_WEB`, `SANDBOX_HOST_IDP`, `SANDBOX_HOST_DOCS` | the label of each test host under `SANDBOX_DOMAIN`; every label must differ |
 | `GATEWAY_REF`, `SANDBOX_CA_SECRET` | the Gateway (`<namespace>/<name>`) the routes attach to and the Secret of the sandbox CA, each defined once |
 | `CILIUM_CHART_REPO`, `CERT_MANAGER_CHART_REPO`, `KONG_CHART_REPO`, `CHART_REGISTRY` | where each chart comes from, next to its version; `make policy/repo` keeps them in step with the Renovate comment |
 

@@ -40,7 +40,7 @@ func TestLoadConfigDefaultsAndOverrides(t *testing.T) {
 		t.Fatal(err)
 	}
 	if cfg.Hosts.Services != "api.127.0.0.1.nip.io" || cfg.Hosts.Web != "web.example.test" ||
-		cfg.Hosts.IdP != "id.127.0.0.1.nip.io" || cfg.Hosts.Docs != "manual.example.test" || cfg.Hosts.Extra != "api-extra.127.0.0.1.nip.io" {
+		cfg.Hosts.IdP != "id.127.0.0.1.nip.io" || cfg.Hosts.Docs != "manual.example.test" {
 		t.Errorf("hosts: %+v", cfg.Hosts)
 	}
 	if cfg.ReadyTimeout != 30*time.Second {
