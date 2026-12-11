@@ -1,0 +1,21 @@
+name: Sandbox tools
+description: >-
+  Installs the sandbox CLIs at the versions pinned in dev/sandbox/config/tools.env into .tools/bin through make
+  tools (each checked against the checksum its project publishes); every make target finds them there. Needs Go
+  (actions/setup-go).
+
+runs:
+  using: composite
+  steps:
+    # Keyed on the runner platform and the pins only, so a pin change downloads anew. The callers grant contents: read
+    # only, and make tools/install re-downloads whenever a stamp does not match the pins or the binary no longer matches the
+    # sha256 in its stamp.
+    - name: Cache the pinned tools
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .tools/bin
+        key: sandbox-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('dev/sandbox/config/tools.env') }}
+
+    - name: Install the sandbox CLIs
+      shell: bash
+      run: make tools/install

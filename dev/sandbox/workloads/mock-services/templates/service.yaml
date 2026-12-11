@@ -1,0 +1,20 @@
+{{- range .Values.roles }}
+{{- $port := include "mock-services.portName" . }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .name }}
+  namespace: {{ .namespace }}
+  {{- with include "mock-services.annotations" (dict "role" . "deployment" false) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
+spec:
+  selector:
+    app.kubernetes.io/name: {{ .name }}
+  ports:
+    - name: {{ $port }}
+      port: {{ .port }}
+      targetPort: {{ $port }}
+{{- end }}

@@ -1,0 +1,191 @@
+# Set by the function library from SANDBOX_DOMAIN: every host of the chart is a name under it (no default, the chart
+# fails without it).
+domain: ""
+
+# Set by the function library from the sandbox object (the names the stages share): gateway is the Gateway the routes of
+# the workloads attach to, idp, apprepo and ticketRedis are the mock services the plugin configuration calls (name,
+# namespace, port; the identity provider also route and projectID). No default, the chart fails without them.
+sandbox: {}
+
+# The parts a release renders. The Tiltfile installs the chart twice: kong-env (environment) before the Kong release,
+# whose pods read it only at start, and kong-config (config) after it, because the plugins need Kong's CRDs.
+parts: [environment, config]
+
+# The release of the kong/ingress chart: its instance label selects the gateway and controller pods, and its name
+# prefixes the names of the policies and the metrics Service. Set by the Tiltfile (no default, the chart fails without it).
+kongRelease: ""
+
+# The status port of the kong/ingress chart, which the metrics Service and the network policies open.
+statusPort: 8100
+
+# The ingress class of the Kong controller, on every KongClusterPlugin.
+ingressClass: kong
+
+# Environment ConfigMaps of the Kong gateway and controller pods, by name (the Kong values read them with envFrom).
+environment:
+  kong-gateway-environment:
+    KONG_ANONYMOUS_REPORTS: "off"
+    KONG_LOG_LEVEL: info
+    # Kong by default does not limit the max body size. Change it here, if needed:
+    # KONG_NGINX_HTTP_CLIENT_MAX_BODY_SIZE: 1024m
+    KONG_NGINX_HTTP_CLIENT_BODY_BUFFER_SIZE: 2048m # large file uploads to the backend
+    # HSTS on every response; only TLS listeners exist, the header keeps browsers on HTTPS.
+    KONG_NGINX_PROXY_ADD_HEADER: Strict-Transport-Security "max-age=31536000; includeSubDomains" always
+    # Login callbacks of single-page frontends carry many large cookies (session, CSRF, consent, analytics).
+    # With nginx's default buffer sizes such a request fails with 502 Bad Gateway.
+    KONG_NGINX_PROXY_CLIENT_BODY_BUFFER_SIZE: 32k
+    KONG_NGINX_PROXY_LARGE_CLIENT_HEADER_BUFFERS: "8 128k"
+    KONG_NGINX_PROXY_PROXY_BUFFERS: "4 32k"
+    KONG_NGINX_PROXY_PROXY_BUFFER_SIZE: 32k
+    KONG_NGINX_PROXY_PROXY_BUSY_BUFFERS_SIZE: 32k
+  kong-controller-environment:
+    CONTROLLER_ANONYMOUS_REPORTS: "false"
+    CONTROLLER_LOG_LEVEL: info
+    CONTROLLER_FEATURE_GATES: "RewriteURIs=true"
+    CONTROLLER_PROXY_SYNC_SECONDS: "3"
+
+# The GatewayClass, served by the Kong controller in unmanaged mode.
+gatewayClass:
+  name: kong
+  controllerName: konghq.com/kic-gateway-controller
+  annotations:
+    konghq.com/gatewayclass-unmanaged: "true"
+
+# The Gateway (named by sandbox.gateway): one HTTPS listener per host, each with its own listener Secret, issued by the
+# sandbox CA. host is relative to domain; an empty host is the domain itself; hostFrom names a test host of the sandbox
+# object (SANDBOX_HOST_*). This list is the only one: the platform
+# issues a Certificate for every entry.
+gateway:
+  listeners:
+    - {name: https-web, hostFrom: web, secretName: web-gateway-tls}
+    - {name: https-services, hostFrom: services, secretName: services-gateway-tls}
+    - {name: https-nested, host: nested.sandbox, secretName: nested-gateway-tls}
+    - {name: https-zitadel, hostFrom: idp, secretName: zitadel-gateway-tls}
+    - {name: https-short, host: short, secretName: short-gateway-tls}
+    - {name: https-docs, hostFrom: docs, secretName: docs-gateway-tls}
+    - {name: https-wildcard, host: "*.wild", secretName: wildcard-gateway-tls}
+# The docs redirect: a gateway-level route without a backend, a 301 to an external documentation site. The readiness
+# checks call it. host or hostFrom as in the listeners.
+docsRedirect:
+  name: docs-redirect
+  namespace: ops # to keep backward compatibility
+  hostFrom: docs
+  redirect:
+    hostname: docs.example.com
+    path: /overview
+
+# KongClusterPlugins by name: plugin, global (applied to every route) and config. config is a template, so a host
+# names {{ .Values.domain }} or an endpoint of .Values.sandbox (the JWKS, app repository and Redis endpoints are mock
+# services of the workloads stage). A value that is only a template takes the YAML type of its result.
+clusterPlugins:
+  unique-global-cors:
+    plugin: cors
+    global: true
+    config:
+      # The browser origins of the IdP module (sandbox.browserOrigins, empty when no browser signs in) follow the fixed ones.
+      origins: >-
+        {{- concat (list
+        (printf "https://%s" .Values.domain)
+        (printf "https://www.%s" .Values.domain)
+        (printf "https://%s.%s" .Values.sandbox.hosts.web .Values.domain)
+        (printf "https://client-a.%s" .Values.domain)
+        (printf "https://client-b.%s" .Values.domain)
+        (printf "https://client-c.%s" .Values.domain)
+        ) .Values.sandbox.browserOrigins | toYaml | nindent 2 }}
+  # The JWT plugin with signed WebSocket ticket records (kong-plugins 2.8.0).
+  unique-jwt-auth:
+    plugin: unique-jwt-auth
+    config:
+      algorithm: RS256
+      allowed_iss:
+        - "{{ .Values.sandbox.idp.issuer }}"
+      jwks_extra_headers:
+        forwarded: "host={{ .Values.sandbox.hosts.idp }}.{{ .Values.domain }}"
+      jwks_uri: "http://{{ .Values.sandbox.idp.name }}.{{ .Values.sandbox.idp.namespace }}:{{ .Values.sandbox.idp.port }}/oauth/v2/keys"
+      ssl_verify: false
+      uri_param_names:
+        - "token"
+      zitadel_project_id: '{{ .Values.sandbox.idp.projectID | quote }}'
+      ws_ticket_enabled: true
+      ticket_record_secret: "{vault://env/ws-ticket-record-secret}"
+      ticket_allowed_origins: >-
+        {{- concat (list
+        (printf "https://%s.%s" .Values.sandbox.hosts.web .Values.domain)
+        ) .Values.sandbox.browserOrigins | toYaml | nindent 2 }}
+      ticket_mint_path_suffixes:
+        - /auth/ticket
+      ticket_upgrade_paths:
+        - /browser-bridge/ws
+        - /speech/ws/
+      ticket_upgrade_path_suffixes:
+        - /graphql
+      redis_host: "{{ .Values.sandbox.ticketRedis.name }}.{{ .Values.sandbox.ticketRedis.namespace }}.svc.cluster.local"
+      redis_port: "{{ .Values.sandbox.ticketRedis.port }}"
+      redis_database: 7
+      redis_password: "{vault://env/ws-ticket-redis-password}"
+  unique-global-drop-headers:
+    plugin: request-transformer
+    global: true
+    config:
+      remove:
+        headers:
+          - x-service-id
+  # pre-function, not request-transformer: KIC generates a route-level request-transformer for every
+  # URLRewrite filter, which shadows unique-global-drop-headers above.
+  unique-global-clear-service-id:
+    plugin: pre-function
+    global: true
+    config:
+      access:
+        - |
+          kong.service.request.clear_header("x-service-id")
+  unique-app-repo-auth:
+    plugin: unique-app-repo-auth
+    config:
+      app_repository_url: >-
+        http://{{ .Values.sandbox.apprepo.name }}.{{ .Values.sandbox.apprepo.namespace }}.svc:{{ .Values.sandbox.apprepo.port }}
+  unique-block-route:
+    plugin: request-termination
+    config:
+      status_code: 403
+      message: This route is blocked.
+  unique-route-metrics:
+    plugin: prometheus
+    config:
+      status_code_metrics: true
+      latency_metrics: true
+      bandwidth_metrics: true
+      upstream_health_metrics: false
+  # Strips Upgrade and Connection on the Next.js frontend routes, which take no WebSocket upgrades.
+  unique-strip-upgrade:
+    plugin: request-transformer
+    config:
+      remove:
+        headers:
+          # Must include x-service-id: Kong runs one request-transformer instance per
+          # request (route-level shadows global), so this set must be a superset of
+          # unique-global-drop-headers above on every route it's attached to.
+          - x-service-id
+          - upgrade
+          - connection
+
+# Cilium network policies of the gateway and controller pods: the clients they admit besides each other.
+networkPolicy:
+  # The in-cluster Prometheus, on the gateway's status port.
+  prometheus:
+    k8s:io.kubernetes.pod.namespace: system
+    k8s:app.kubernetes.io/name: prometheus
+    k8s:app.kubernetes.io/instance: kube-prometheus-stack
+  # The agent through which a managed control plane calls the controller's admission webhook.
+  webhookClient:
+    k8s:io.kubernetes.pod.namespace: kube-system
+    k8s:app: konnectivity-agent
+
+# The changes kind needs, apart so that everything above reads like a deployable setup (reasons: the module README).
+kind:
+  # Two additive policies: the API server calls the admission webhook directly, and the metrics node port reaches the
+  # status port from outside the cluster.
+  policies: true
+  # The gateway's status port as this NodePort, which the kind config maps to the metrics host port; the Tiltfile sets
+  # it from SANDBOX_METRICS_NODE_PORT, 0 leaves it out.
+  metricsNodePort: 0

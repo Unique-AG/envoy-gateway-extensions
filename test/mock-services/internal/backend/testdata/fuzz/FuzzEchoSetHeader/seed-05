@@ -1,0 +1,2 @@
+go test fuzz v1
+string("X-Utf8:\u00e4")

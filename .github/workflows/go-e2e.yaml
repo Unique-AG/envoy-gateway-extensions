@@ -1,0 +1,67 @@
+name: "Go · e2e"
+
+# The Go checks of the test/e2e module, through the make targets a developer runs (steps in
+# .github/actions/go-module). dev/tools/** is in the paths because
+# dev/tools/go.mod pins the linters every module runs; the kind chart and the CNI networking files are there because
+# the kindconfig tests render them.
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - test/e2e/**
+      - dev/sandbox/platform/kind/**
+      - dev/sandbox/cni/*/kind-networking.yaml
+      - dev/tools/**
+      - go.work
+      - .golangci.yml
+      - Makefile
+      - make/**
+      - .github/workflows/go-e2e.yaml
+      - .github/actions/go-module/**
+  merge_group:
+    types: [checks_requested]
+    branches:
+      - main
+  push:
+    branches:
+      - main
+    paths:
+      - test/e2e/**
+      - dev/sandbox/platform/kind/**
+      - dev/sandbox/cni/*/kind-networking.yaml
+      - dev/tools/**
+      - go.work
+      - .golangci.yml
+      - Makefile
+      - make/**
+      - .github/workflows/go-e2e.yaml
+      - .github/actions/go-module/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  go:
+    name: Go (e2e)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Go checks
+        uses: ./.github/actions/go-module
+        with:
+          module: test/e2e

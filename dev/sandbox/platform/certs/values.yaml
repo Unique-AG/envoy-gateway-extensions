@@ -1,0 +1,4 @@
+# The startup API check stays on: the install only finishes once the webhook answers,
+# so the issuers and Certificates applied next are not rejected.
+crds:
+  enabled: true

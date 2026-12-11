@@ -1,0 +1,55 @@
+# Gateway module (contract: ../../README.md#module-contract). The install order is the order of the releases below.
+load('../../lib/config.star', 'read_env')
+load('../../lib/derive.star', 'capped_replicas', 'sources_checksum')
+load('../../lib/modules.star', 'gateway_module')
+load('../../lib/resources.star', 'release')
+
+# The release name of the kong/ingress chart: its instance label selects the pods, its name prefixes the Deployment and
+# the proxy Service. The chart values below take it from here; e2e.env, a plain file, is checked against it.
+KONG_RELEASE = 'kong'
+
+def setup(cfg, deps):
+    # The Gateway lives in the release namespace, so the releases follow the namespace of the sandbox Gateway.
+    namespace = cfg.sandbox['gateway']['namespace']
+    replicas = capped_replicas(cfg)
+    plugins_values = 'values-plugins.yaml'
+    workload = '%s/%s-gateway' % (namespace, KONG_RELEASE)
+    e2e_env = read_env(cfg.module_dir + '/e2e.env')
+    if e2e_env.get('GATEWAY_WORKLOAD') != workload or 'app.kubernetes.io/instance=' + KONG_RELEASE not in e2e_env.get('GATEWAY_POD_SELECTOR', '').split(','):
+        fail('e2e.env: GATEWAY_WORKLOAD must be %s and GATEWAY_POD_SELECTOR must select app.kubernetes.io/instance=%s (KONG_RELEASE)' % (workload, KONG_RELEASE))
+    # The sources of the ConfigMaps the pods read: the chart's environment part and the plugins' values.
+    sources = ['chart/values.yaml', 'chart/templates/environment.yaml', plugins_values]
+
+    # The pods read the environment ConfigMaps and the plugin ConfigMaps only at start, and kind runs no Reloader
+    # for the reload annotations of the Kong values: a pod-template checksum of their sources rolls the pods on a change.
+    checksum = sources_checksum(cfg, sources, extra=[cfg.pin('KONG_PLUGINS_CHART_VERSION')])
+    kong_set = {'gateway.replicaCount': replicas}
+    if replicas == 1:
+        # The chart refuses a PodDisruptionBudget on a single replica.
+        kong_set['gateway.podDisruptionBudget.enabled'] = 'false'
+    kong_set_string = {
+        # The anti-affinity of values-kong-kind.yaml names the instance of the pods it spreads.
+        'gateway.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].labelSelector.matchLabels.app\\.kubernetes\\.io/instance': KONG_RELEASE,
+        'gateway.podAnnotations.checksum/sources': checksum,
+        'controller.podAnnotations.checksum/sources': checksum,
+        # The address Cilium announces for the proxy Service.
+        'gateway.proxy.annotations.lbipam\\.cilium\\.io/ips': cfg.lb_ip,
+    }
+
+    return gateway_module(cfg, [
+        # The chart only creates ConfigMaps: no pods to wait for.
+        release('kong-plugins', cfg.registry_chart('kong-plugins'), namespace,
+                version=cfg.pin('KONG_PLUGINS_CHART_VERSION'), values=[plugins_values], wait='none'),
+        # The environment ConfigMaps must exist before the Kong pods start, or helm --wait never finishes.
+        release('kong-env', 'chart', namespace, set={'parts': '{environment}'}, wait='none'),
+        # The kind changes come after the base values, then the LoadBalancer's.
+        release(KONG_RELEASE, 'kong/ingress', namespace, repo=cfg.pin('KONG_CHART_REPO'),
+                version=cfg.pin('KONG_CHART_VERSION'),
+                values=['values-kong.yaml', 'values-kong-kind.yaml'],
+                set=kong_set, set_string=kong_set_string, deps=sources),
+        # Gateway, routes, plugins and the network policies; the Kong CRDs come with the Kong release.
+        release('kong-config', 'chart', namespace, wait='none',
+                set={'parts': '{config}', 'kind.metricsNodePort': cfg.metrics_node_port, 'kongRelease': KONG_RELEASE}),
+    # The docs redirect needs no backend: a 301 shows that the listener, the route and the gateway work.
+    # The chart's proxy Service answers the sandbox names inside the cluster (TLS on port 443).
+    ], 'https://%s:%d/' % (cfg.hosts.docs, cfg.host_port), deps, service='%s/%s-gateway-proxy' % (namespace, KONG_RELEASE))

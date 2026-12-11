@@ -1,0 +1,93 @@
+# Workloads stage: setup(cfg, deps) returns the name of the resource whose readiness means the apps answer through
+# the sandbox Gateway (cfg.sandbox). Everything attaches to that Gateway, so the stage never depends on the gateway
+# choice, and it never depends on the identity provider module either. It installs the mock services (the image is
+# built by the Tiltfile) and the real application charts, then checks every route the suite depends on.
+load('../lib/config.star', 'read_env')
+load('../lib/resources.star', 'ready_http', 'release')
+load('../lib/stage.star', 'stage')
+
+# Where the guide role serves its page (Path in test/mock-services/internal/guide; the route of values.yaml matches it).
+GUIDE_PATH = '/sandbox-guide/'
+
+def _spread(release_name):
+    """Spreads the replicas of a release over the workers, with a mild preference for the apps pool. Only the pods of
+    the current revision count (pod-template-hash): when the old pods counted, a rollout found them on both workers
+    and put both new replicas on the apps worker, and a drain of that worker took every replica. The chart's schema
+    takes no topology spread constraints, and a required anti-affinity would leave a drained replica Pending with two
+    workers; the node-level tests check the spread before a drain and restore it after one (cluster.Rebalance)."""
+    return encode_json({
+        'nodeAffinity': {
+            'preferredDuringSchedulingIgnoredDuringExecution': [{
+                'weight': 50,
+                'preference': {'matchExpressions': [{'key': 'sandbox.unique.test/pool', 'operator': 'In', 'values': ['apps']}]},
+            }],
+        },
+        'podAntiAffinity': {
+            'preferredDuringSchedulingIgnoredDuringExecution': [{
+                'weight': 100,
+                'podAffinityTerm': {
+                    'topologyKey': 'kubernetes.io/hostname',
+                    'labelSelector': {'matchLabels': {'app.kubernetes.io/instance': release_name}},
+                    'matchLabelKeys': ['pod-template-hash'],
+                },
+            }],
+        },
+    })
+
+def backend_service(cfg, name, values, host, version, after, image, gateway, chart='backend-service', set={}):
+    """A release of an application chart of cfg.registry_chart() in apps: the Tilt image, its routes on host, attached to
+    gateway (name and namespace), its replicas spread over the workers. set adds further --set values."""
+    routes = {'routes.hostname': host, 'routes.gateway.name': gateway['name'], 'routes.gateway.namespace': gateway['namespace']}
+    routes.update(set)
+    return release(name, cfg.registry_chart(chart), 'apps', version=version, values=values,
+                   set=routes, extra=['--set-json=affinity=' + _spread(name)],
+                   image=image, after=after)
+
+def _guide(cfg):
+    """The settings of the guide page: every link as a browser dials it (host and port resolved), and, for an identity
+    provider with a login, the dummy test user from the module's values."""
+    settings = cfg.settings
+    guide = {
+        'idp': settings['IDP'], 'gateway': settings['GATEWAY'], 'cni': settings['CNI'], 'forwarder': settings['FORWARDER'] != 'off',
+        'servicesURL': cfg.url(cfg.hosts.services), 'appURL': cfg.url(cfg.hosts.web), 'idpURL': cfg.url(cfg.hosts.idp),
+        'docsURL': cfg.url(cfg.hosts.docs), 'tiltURL': 'http://localhost:%s' % settings['SANDBOX_TILT_PORT'],
+    }
+    metrics_path = read_env('gateways/%s/e2e.env' % settings['GATEWAY']).get('GATEWAY_METRICS_PATH', '')
+    if metrics_path:
+        guide['metricsURL'] = 'http://127.0.0.1:%s%s' % (settings['SANDBOX_METRICS_HOST_PORT'], metrics_path)
+    if guide['idp'] == 'zitadel':
+        module = decode_yaml(read_file('idps/zitadel/values.yaml'))
+        guide['signInPath'] = module['identities']['client']['path']
+        guide['login'] = {'name': module['identities']['humanUser']['email'], 'password': module['credentials']['humanPassword']}
+        guide['machineUser'] = module['identities']['machineUsers'][0]['id']
+    return guide
+
+def setup(cfg, deps):
+    port = cfg.host_port
+    services = cfg.hosts.services
+    web = cfg.hosts.web
+
+    image = cfg.pin('MOCK_SERVICES_IMAGE')
+    mocks = ['mock-services']
+
+    backend = cfg.pin('BACKEND_SERVICE_CHART_VERSION')
+    gateway = cfg.sandbox['gateway']
+    # The header route of echo-v2 names the Gateway in its first parent reference, a list the values file keeps.
+    echo_v2_parent = 'extraRoutes.versioned-2026-03-01.parentRefs[0].'
+    return stage(cfg, 'apps', [
+        release('mock-services', 'mock-services', 'apps', image=image, extra=['--set-json=guide=' + encode_json(_guide(cfg))]),
+        backend_service(cfg, 'sandbox-echo', ['values-backend.yaml', 'values-echo.yaml'], services, backend, mocks, image, gateway),
+        backend_service(cfg, 'sandbox-echo-v2', ['values-backend.yaml', 'values-echo-v2.yaml'], services, backend, mocks, image, gateway,
+                        set={echo_v2_parent + 'name': gateway['name'], echo_v2_parent + 'namespace': gateway['namespace']}),
+        backend_service(cfg, 'sandbox-stream', ['values-backend.yaml', 'values-stream.yaml'], services, backend, mocks, image, gateway),
+        backend_service(cfg, 'sandbox-web', ['values-web.yaml'], web, cfg.pin('WEB_APP_CHART_VERSION'), mocks, image, gateway, chart='web-app'),
+        # The probe routes need no token; the web app and the guide go through the web host.
+        ready_http('apps-ready', [
+            'https://%s:%d/sandbox-echo/probe' % (services, port),
+            'https://%s:%d/sandbox-echo-v2/probe' % (services, port),
+            'https://%s:%d/sandbox-stream/probe' % (services, port),
+            'https://%s:%d/sandbox-web/healthz' % (web, port),
+            'https://%s:%d%s' % (web, port, GUIDE_PATH),
+        ], after=['sandbox-echo', 'sandbox-echo-v2', 'sandbox-stream', 'sandbox-web'],
+            links=[(cfg.url(web, GUIDE_PATH), 'Sandbox guide'), (cfg.url(services, '/sandbox-echo/probe'), 'Gateway echo probe')]),
+    ], deps)

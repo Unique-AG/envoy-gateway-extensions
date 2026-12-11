@@ -1,0 +1,39 @@
+# Shared by every backend-service release of the workloads stage.
+# The image, the hostname, the Gateway of the routes and the affinity come from the Tiltfile.
+env:
+  MOCK_ROLE: backend
+  MOCK_PORT: "8080"
+  # The prefixes the versioned and scoped routes keep.
+  MOCK_ROUTE_PREFIXES: /public,/scoped
+
+# Two replicas, spread over the workers: a drained worker can evict one of them (the chart's
+# PodDisruptionBudget allows one unavailable) and the node-level tests find a backend on another node.
+replicaCount: 2
+
+# No Prometheus Operator CRDs on kind.
+prometheus:
+  enabled: false
+
+# The mock services start at once; the chart defaults wait 10 s before the first probe.
+probes:
+  readiness:
+    httpGet:
+      path: /probe
+      port: http
+    initialDelaySeconds: 1
+    periodSeconds: 2
+    failureThreshold: 6
+  liveness:
+    httpGet:
+      path: /probe
+      port: http
+    initialDelaySeconds: 5
+    periodSeconds: 5
+    failureThreshold: 6
+  startup:
+    httpGet:
+      path: /probe
+      port: http
+    initialDelaySeconds: 1
+    periodSeconds: 2
+    failureThreshold: 30

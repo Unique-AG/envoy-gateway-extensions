@@ -1,0 +1,36 @@
+# The parts a release renders. platform.star installs the chart twice: sandbox-namespaces (namespaces) before
+# cert-manager, sandbox-certs (certificates) after it, because the issuers and Certificates need cert-manager's CRDs.
+parts: [namespaces, certificates]
+
+# Set by the function library from SANDBOX_DOMAIN: every listener host is a name under it (no default, the chart fails
+# without it).
+domain: ""
+
+# Set by the function library from the sandbox object (the names the stages share): ca is the Secret of the sandbox CA,
+# gateway names the namespace of the listener Secrets, listeners are the Gateway listeners of the gateway module
+# (host, secretName). The certificates part issues one Certificate per listener from the sandbox CA, under the Secret
+# name the Gateway references; a deployment would get the same Secrets from cert-manager's Gateway API support and the
+# ACME issuer, which cannot run on kind. No default, the chart fails without them.
+sandbox: {}
+
+# ops holds the docs redirect of the Kong configuration.
+namespaces: [system, apps, cache, cert-manager, ops]
+
+# DUMMY VALUES for the local kind sandbox, not secrets. Names, namespaces and keys are the ones the Kong configuration
+# reads (a deployment would create them with External Secrets); the values only say what they are.
+dummySecrets:
+  - name: ws-ticket-record-secret
+    namespace: system
+    stringData:
+      secret: dummy-ws-ticket-secret-not-real
+  - name: redis-replication-auth
+    namespace: system
+    stringData:
+      username: default
+      password: dummy-redis-password-not-real
+  # The sandbox Redis reads its password from this copy; the gateway reads the one in system.
+  - name: redis-replication-auth
+    namespace: cache
+    stringData:
+      username: default
+      password: dummy-redis-password-not-real

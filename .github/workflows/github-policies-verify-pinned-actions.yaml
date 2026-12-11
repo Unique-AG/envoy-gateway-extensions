@@ -1,8 +1,8 @@
 name: "GitHub · Policies · Verify · Pinned Actions"
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -14,6 +14,10 @@ on:
     paths:
       - .github/workflows/**
       - .github/actions/**
+  merge_group:
+    types: [checks_requested]
+    branches:
+      - main
 
 jobs:
   check-pinned-actions:
@@ -23,6 +27,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Verify pinned actions
-        uses: unique-ag/actions/github/policies/verify-pinned-actions@84a4f60c0a56daae108b22e096b72bb10f476d08 # main
+        uses: unique-ag/actions/github/policies/verify-pinned-actions@9524ae40b5c9e274735d1aea8435b90ed3e33ee0 # verify-pinned-actions@1.0.0

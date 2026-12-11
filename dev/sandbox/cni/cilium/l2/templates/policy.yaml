@@ -1,0 +1,13 @@
+apiVersion: cilium.io/v2alpha1
+kind: CiliumL2AnnouncementPolicy
+metadata:
+  name: sandbox-l2
+spec:
+  loadBalancerIPs: true
+  interfaces:
+    - ^eth0$
+  # The control-plane node never serves the gateway, so it never announces the IP.
+  nodeSelector:
+    matchExpressions:
+      - key: node-role.kubernetes.io/control-plane
+        operator: DoesNotExist

@@ -1,0 +1,14 @@
+# IdP module: the mock identity provider (contract: ../../README.md#module-contract). The mock is a
+# plain Service behind the sandbox Gateway.
+load('../../lib/modules.star', 'idp_module')
+load('../../lib/resources.star', 'release')
+
+def setup(cfg, deps):
+    host = cfg.hosts.idp
+    # The chart is the one of the workloads' mock services; this release installs only the role of values.yaml.
+    return idp_module(cfg, [
+        release('mock-idp', '../../workloads/mock-services', 'system', values=['values.yaml'], image=cfg.pin('MOCK_SERVICES_IMAGE')),
+    ], 'https://%s:%d/oauth/v2/keys' % (host, cfg.host_port), deps, links=[
+        (cfg.url(host, '/oauth/v2/keys'), 'Key set'),
+        (cfg.url(host, '/.well-known/openid-configuration'), 'Discovery'),
+    ])

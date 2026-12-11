@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sandbox guide</title>
+  <link rel="stylesheet" href="guide.css">
+</head>
+<body>
+  <main>
+    <h1>Sandbox guide</h1>
+    <p class="note">A local test setup of an API gateway on kind. The certificates are the sandbox's own and no browser
+      trusts them: open each host once in a new tab and accept the warning, or links and the sign-in page cannot reach it.</p>
+
+    <section>
+      <h2>Components</h2>
+      <table>
+        <tbody>
+          {{- range .Components}}
+          <tr><th scope="row">{{.Name}}</th><td>{{.Detail}}</td></tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>Endpoints</h2>
+      <table>
+        <thead><tr><th scope="col">What</th><th scope="col">URL</th><th scope="col">Notes</th></tr></thead>
+        <tbody>
+          {{- range .Endpoints}}
+          <tr><th scope="row">{{.Name}}</th><td><a href="{{.URL}}">{{.URL}}</a></td><td>{{.Note}}</td></tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>Test credentials</h2>
+      <p class="dummy">Dummy values for this local cluster, not secrets.</p>
+      {{- if .Zitadel}}
+      <table>
+        <tbody>
+          <tr><th scope="row">Login name</th><td><code>{{.Login.Name}}</code></td></tr>
+          <tr><th scope="row">Password</th><td><code>{{.Login.Password}}</code></td></tr>
+          <tr><th scope="row">Machine user</th><td><code>{{.MachineUser}}</code> (the default of <code>make sandbox/idp-token</code>; its client secret stays in the cluster)</td></tr>
+        </tbody>
+      </table>
+      {{- else}}
+      <p>The mock identity provider has no users and no login: it mints a token for any subject you ask for.</p>
+      {{- end}}
+    </section>
+
+    <section>
+      <h2>Flows</h2>
+      {{- if .Zitadel}}
+      <h3>Sign in and call the gateway</h3>
+      <ol>
+        <li>Open <a href="{{.ProbeURL}}">the API probe</a> and <a href="{{.IdPURL}}/.well-known/openid-configuration">the discovery document</a> once and accept the certificate warning of each.</li>
+        <li>Open <a href="{{.SignInURL}}">the sign-in page</a> and press <strong>Sign in</strong>.</li>
+        <li>Enter the login name and the password above. The page shows the claims of the access token.</li>
+        <li>Press <strong>GET /sandbox-echo/echo</strong>: it calls the gateway with the token and shows what the echo service saw.</li>
+        <li>Press <strong>Mint a ticket and subscribe</strong>: it posts to <code>/sandbox-echo/auth/ticket</code> and opens the ticketed WebSocket, which streams three messages and completes.</li>
+      </ol>
+      {{- else}}
+      <p class="note">The mock has no login page, so there is no browser sign-in: use a token from its endpoint.</p>
+      {{- end}}
+
+      <h3>A token for curl</h3>
+      <ol>
+        {{- if .Zitadel}}
+        <li>Run <code>make sandbox/idp-token</code> in the repository: it prints the access token of the machine user on stdout.</li>
+        {{- else}}
+        <li>Mint a token (the answer is JSON with <code>token</code>); a body such as <code>{"variant":"expired"}</code> mints a bad one:
+          <pre>{{.IdPToken}}</pre></li>
+        {{- end}}
+        <li>Call the gateway with it:
+          <pre>{{.CurlEcho}}</pre></li>
+        <li>Mint a WebSocket ticket the same way, then open <code>/sandbox-echo/graphql?ticket=&lt;ticket&gt;</code> over <code>wss</code> with the subprotocol <code>graphql-transport-ws</code>:
+          <pre>{{.CurlMint}}</pre></li>
+        {{- if .Zitadel}}
+        <li><code>make sandbox/ca</code> writes the sandbox CA to a file, to pass to <code>curl --cacert</code> instead of <code>-k</code>.</li>
+        {{- end}}
+      </ol>
+
+      <h3>What to expect with a bad token</h3>
+      <p>The gateway refuses the request with 401 or 403, on its own and without reaching the backend; the same holds for an expired token, one signed by an unknown key or one issued by another issuer.</p>
+      <pre>{{.CurlBad}}</pre>
+    </section>
+  </main>
+</body>
+</html>

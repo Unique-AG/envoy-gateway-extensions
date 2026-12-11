@@ -1,0 +1,211 @@
+name: "Sandbox · E2E"
+
+# Fresh kind sandbox on a Linux runner: the whole Tilt chain, then the suite. The sandbox has one shape (Cilium announcing
+# the LB IP, two workers), so two things pick what runs:
+#   suite: short (default on pull requests) skips the long tests; full adds them, among them the disruptive node-level
+#          tests (label e2e/tests-full)
+#   legs:  one per identity provider, written out below on purpose (a policy change is a reviewed edit): the mock
+#          always, the real Zitadel in the merge queue and in a pull request that changes the Zitadel module, the
+#          suite's token source or this file, so the module is tested before the queue
+# The merge queue always runs the full suite on every leg. A manual run takes the suite and the legs as inputs.
+# The host reaches LB_IP on the sandbox network directly (FORWARDER=off), which only Linux can do.
+#
+# The workflow has no path filter: a required workflow that a path filter skips leaves its check pending and blocks
+# the merge. The plan job decides instead, and the aggregate job "Sandbox e2e" always reports; it is the only e2e
+# check that a ruleset needs to require. This workflow must never read secrets: merge groups run in the context of
+# the base repository.
+
+on:
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+  merge_group:
+    types: [checks_requested]
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: "short: the short suite; full: the full suite with the node-level tests"
+        type: choice
+        options:
+          - full
+          - short
+        default: full
+      idp:
+        description: "the identity provider legs: both, only the mock or only the real Zitadel"
+        type: choice
+        options:
+          - both
+          - mock
+          - zitadel
+        default: both
+
+permissions:
+  contents: read
+
+# Pull requests: a newer event (push, label change) replaces the running check. Merge groups have their own ref and
+# are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+# Where the diagnostics and logs of a run go; make sandbox/diagnostics writes to the same directory.
+env:
+  CI_DIR: .tools/ci
+
+jobs:
+  plan:
+    name: Sandbox e2e plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Merge queue: the full suite on both legs. Dispatch: the inputs. Pull requests: the label for the suite, the
+    # Zitadel paths for the Zitadel leg.
+    outputs:
+      legs: >-
+        ${{ github.event_name == 'merge_group' && 'both'
+        || github.event_name == 'workflow_dispatch' && inputs.idp
+        || steps.zitadel.outputs.changed == 'true' && 'both'
+        || 'mock' }}
+      run: >-
+        ${{ github.event_name == 'workflow_dispatch'
+        || steps.changes.outputs.relevant == 'true'
+        || contains(github.event.pull_request.labels.*.name, 'e2e/tests-full') }}
+      tests: >-
+        ${{ github.event_name == 'merge_group' && 'full'
+        || github.event_name == 'workflow_dispatch' && inputs.tests
+        || contains(github.event.pull_request.labels.*.name, 'e2e/tests-full') && 'full'
+        || 'short' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # Pull requests check out the test merge commit, whose first parent is the base.
+      - name: Sandbox paths changed
+        id: changes
+        if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
+        env:
+          BASE: ${{ github.event.merge_group.base_sha || 'HEAD^1' }}
+        run: echo "relevant=$(make -s --no-print-directory sandbox/e2e-changed BASE="$BASE")" >> "$GITHUB_OUTPUT"
+
+      # Only pull requests: the merge queue and a manual run pick their legs without it.
+      - name: Zitadel paths changed
+        id: zitadel
+        if: ${{ github.event_name == 'pull_request' }}
+        run: echo "changed=$(make -s --no-print-directory sandbox/zitadel-changed BASE=HEAD^1)" >> "$GITHUB_OUTPUT"
+
+  # The legs axis picks the identity providers, the tests axis the suite of every leg. Leg names leave out the suite,
+  # so a label change keeps the same check names, and contain no commas (the ignored input of gatekeeper is a comma
+  # list). GO_TEST_FLAGS goes through env, never into a script.
+  e2e:
+    name: Sandbox e2e · ${{ matrix.idp }}
+    needs: plan
+    if: ${{ needs.plan.outputs.run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ needs.plan.outputs.tests == 'full' && 60 || 30 }}
+    strategy:
+      fail-fast: false
+      matrix: >-
+        ${{ fromJSON(needs.plan.outputs.legs == 'both'
+        && '{"include":[{"idp":"mock"},{"idp":"zitadel"}]}'
+        || needs.plan.outputs.legs == 'zitadel'
+        && '{"include":[{"idp":"zitadel"}]}'
+        || '{"include":[{"idp":"mock"}]}') }}
+    env:
+      IDP: ${{ matrix.idp }}
+      FORWARDER: "off"
+      GO_TEST_FLAGS: ${{ needs.plan.outputs.tests == 'short' && '-short' || '' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: test/e2e/go.mod
+          cache-dependency-path: |
+            test/mock-services/go.sum
+            test/e2e/go.sum
+            dev/tools/go.sum
+
+      - name: Install the sandbox CLIs
+        uses: ./.github/actions/sandbox-tools
+
+      # kind's known issue for multi-node clusters on Linux: the default inotify limits run out ("too many open files").
+      - name: Raise inotify limits
+        run: sudo sysctl -w fs.inotify.max_user_watches=524288 fs.inotify.max_user_instances=512
+
+      - name: Check tools
+        run: make sandbox/doctor
+
+      - name: Create cluster
+        run: make sandbox/cluster
+
+      # The suite runs in the next step with its own log; this step only installs the chain.
+      - name: Install the sandbox (tilt ci)
+        run: |
+          mkdir -p "$CI_DIR"
+          make sandbox/start TILT_CI_FLAGS="--output-snapshot-on-exit $CI_DIR/tilt-snapshot.json" 2>&1 | tee "$CI_DIR/tilt.log"
+
+      # Short skips the long tests (those that skip under -short). Full adds them, among them the disruptive
+      # node-level tests. The node-level package always runs on its own and last.
+      - name: Suite
+        run: make test/e2e 2>&1 | tee "$CI_DIR/e2e.log"
+
+      - name: Collect diagnostics
+        if: ${{ failure() }}
+        uses: ./.github/actions/sandbox-diagnostics
+
+      - name: Upload logs
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sandbox-e2e-logs-${{ matrix.idp }}
+          path: ${{ env.CI_DIR }}/
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Delete the sandbox
+        if: ${{ always() }}
+        run: make sandbox/down
+
+  # The only e2e check a ruleset requires: its name is stable while the legs change with the identity providers. It never
+  # sits behind a condition, because a job skipped by a condition reports success.
+  result:
+    name: Sandbox e2e
+    needs:
+      - plan
+      - e2e
+    if: ${{ always() }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - name: Requested axes and result
+        env:
+          RUN: ${{ needs.plan.outputs.run }}
+          PLAN_RESULT: ${{ needs.plan.result }}
+          E2E_RESULT: ${{ needs.e2e.result }}
+          NOTE: >-
+            ${{ needs.plan.outputs.run != 'true'
+            && 'No sandbox, mock services, suite or e2e workflow file changed and no e2e label set: no cluster was started.'
+            || format('Requested: {0} suite ({1}); identity providers: {2}. The merge queue always runs the full
+            suite with the mock and the real Zitadel before merging; the label e2e/tests-full requests the full suite
+            here.',
+            needs.plan.outputs.tests,
+            github.event_name,
+            needs.plan.outputs.legs == 'both' && 'mock and zitadel' || needs.plan.outputs.legs) }}
+        run: |
+          echo "::notice title=Sandbox e2e::$NOTE"
+          printf '### Sandbox e2e\n\n%s\n\nLegs: %s\n' "$NOTE" "$E2E_RESULT" >> "$GITHUB_STEP_SUMMARY"
+          test "$PLAN_RESULT" = success
+          test "$RUN" != true || test "$E2E_RESULT" = success

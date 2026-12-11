@@ -1,0 +1,77 @@
+# Set by the function library from SANDBOX_DOMAIN: the sandbox domain, which every host is built from (no default, the
+# chart fails without it). Set by the release: the image Tilt builds from test/mock-services/, whose name is
+# MOCK_SERVICES_IMAGE (Tilt replaces the untagged name with the image it just built).
+domain: ""
+image:
+  repository: ""
+  tag: ""
+
+# Set by the function library from the sandbox object: sandbox.gateway is the Gateway the route of an entry attaches to,
+# sandbox.hosts the host labels a routeFrom names and sandbox.idp.issuer the issuer of role idp (no default, the chart
+# fails without them).
+sandbox: {}
+
+# Set by the release of role guide: the settings of the guide page, the JSON document of MOCK_GUIDE_CONFIG (the fields
+# are those of Config in test/mock-services/internal/guide).
+guide: {}
+
+# One Deployment and Service per entry, both named name in namespace. These are the roles of the workloads stage; the
+# identity provider module's release replaces them with the roles of its own values file. The fields:
+#   role                 MOCK_ROLE of the mock-services image (idp, apprepo, webclient, guide), or none for the upstream image of upstream:
+#   port                 container and Service port (named http, or upstream.name)
+#   replicas, strategy   as in a Deployment
+#   pinned               runs on worker 1 (sandbox.unique.test/ingress), which the node-level tests never disrupt
+#   spread               one replica per worker: a required topology spread on the hostname
+#   podDisruptionBudget  a drain evicts one replica at a time, as the backend charts' budgets do for the backends
+#   route                an HTTPRoute on <route>.<domain> to the Service, without plugins
+#   routeFrom            as route, the label being the host of that role in sandbox.hosts (idp); role idp needs one of
+#                        the two
+#   routePath            the path prefix the route of route or routeFrom matches (default /)
+#   configMap            a ConfigMap of the Deployment's namespace, mounted read-only at /config
+#   endpoint             the key (idp, apprepo, ticketRedis) under which the sandbox object publishes name, namespace,
+#                        port and route of the entry to the gateway configuration; every key is set once
+#   projectID            role idp: the identity provider project the role claim is minted under (published too)
+#   env                  extra container env; the values are templates, so they can name {{ .Values.domain }}
+#   annotations          on the Deployment and the Service (kube-linter ignores with their reason)
+roles:
+  # The sandbox guide under /sandbox-guide on the web host (the path the role serves; internal/guide).
+  - name: sandbox-guide
+    namespace: apps
+    role: guide
+    port: 8080
+    replicas: 1
+    pinned: true
+    routeFrom: web
+    routePath: /sandbox-guide
+  # The app repository (API keys).
+  - name: node-app-repository
+    namespace: apps
+    role: apprepo
+    port: 8088
+    endpoint: apprepo
+    replicas: 2
+    spread: true
+    podDisruptionBudget: true
+  # Redis 8 of the WebSocket tickets, pinned so a restart never drops tickets; the password comes from the dummy Secret
+  # that the gateway also reads.
+  - name: redis-replication-master
+    namespace: cache
+    role: none
+    port: 6379
+    endpoint: ticketRedis
+    replicas: 1
+    strategy: Recreate
+    pinned: true
+    upstream:
+      name: redis
+      image: redis:8.0-alpine@sha256:5f61955be8ab2ccee9372b84ae4d4da2e2b156f87281e3f218544055e7ee04d4
+      command: ["sh", "-c", 'exec redis-server --save "" --appendonly no --requirepass "$REDIS_PASSWORD"']
+    env:
+      - name: REDIS_PASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: redis-replication-auth
+            key: password
+    annotations:
+      ignore-check.kube-linter.io/run-as-non-root: "Ticket store mock service with the upstream image defaults; sandbox only"
+      ignore-check.kube-linter.io/no-read-only-root-fs: "Ticket store mock service with the upstream image defaults; sandbox only"

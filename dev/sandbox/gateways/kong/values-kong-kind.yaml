@@ -1,0 +1,47 @@
+# kind changes applied after values-kong.yaml (see README.md for the reasons).
+# The controllers stay on worker 1, which the node-level tests never disrupt. A drain that evicts the leader with a
+# backend pod leaves Kong on the gone pod's address until a new leader syncs (about 20 s, see BASELINE.md), so the
+# drain test would measure the controller hand-over instead of the drain.
+controller:
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: sandbox.unique.test/ingress
+                operator: In
+                values: ["true"]
+
+gateway:
+  # Cilium announces the address of this Service, which the Tiltfile pins with the annotation lbipam.cilium.io/ips from
+  # LB_IP. Local keeps the client address and serves from the pods on the node that holds the announcement.
+  proxy:
+    type: LoadBalancer
+    externalTrafficPolicy: Local
+  autoscaling:
+    enabled: false
+  serviceMonitor:
+    enabled: false
+  # Production sets no gateway placement or update strategy; these two stay because of the ingress, see the pod
+  # placement section of README.md. Cilium's L2 announcement ignores externalTrafficPolicy: Local and may hold the
+  # address on a worker without a gateway pod, which drops the traffic, so every worker runs one. With every worker
+  # taken a surge pod cannot be scheduled, and the default maxUnavailable of 0 would stall the rollout.
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: sandbox.unique.test/pool
+                operator: Exists
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - topologyKey: kubernetes.io/hostname
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: gateway
+              # app.kubernetes.io/instance is set by the Tiltfile from the release name.

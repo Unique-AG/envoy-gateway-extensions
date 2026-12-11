@@ -1,0 +1,20 @@
+{{- if has "namespaces" .Values.parts }}
+{{- range .Values.namespaces }}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ . }}
+{{- end }}
+{{- range .Values.dummySecrets }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ .name }}
+  namespace: {{ .namespace }}
+type: Opaque
+stringData:
+  {{- toYaml .stringData | nindent 2 }}
+{{- end }}
+{{- end }}
