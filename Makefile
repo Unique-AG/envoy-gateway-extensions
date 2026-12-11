@@ -16,8 +16,9 @@ endef
 $(foreach kv,$(shell grep -E '^[A-Z][A-Z0-9_]*=' $(SETTINGS)),$(call set_default,$(kv)))
 export $(shell sed -n 's/^\([A-Z][A-Z0-9_]*\)=.*/\1/p' $(SETTINGS))
 
-# make sandbox/up, the interactive target, runs UP_IDP unless IDP is given; the headless targets and the tests keep IDP.
-ifneq ($(filter sandbox/up,$(MAKECMDGOALS)),)
+# make sandbox/up, the interactive target, and the host access to what it started (sandbox/idp-token, sandbox/ca) use
+# UP_IDP unless IDP is given; the headless targets and the tests keep IDP.
+ifneq ($(filter sandbox/up sandbox/idp-token sandbox/ca,$(MAKECMDGOALS)),)
 ifeq ($(IDP_ORIGIN),undefined)
 IDP := $(UP_IDP)
 endif

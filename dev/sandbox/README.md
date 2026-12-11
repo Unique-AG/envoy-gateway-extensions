@@ -42,7 +42,7 @@ on your own `PATH`. macOS and Linux on amd64 and arm64 only.
 | `make sandbox/start` | `sandbox/cluster`, then `tilt ci` with `START_TIMEOUT`, always without the e2e stage; exits non-zero on the first failed resource |
 | `make sandbox/e2e` | `sandbox/cluster`, then `tilt ci` with `CI_TIMEOUT` and the e2e stage per `E2E_DEPTH`; exits non-zero on the first failed resource |
 | `make test/e2e` | the suite as plain `go test` against the running sandbox, the node-level package last and on its own (what Tilt's `e2e` resource runs); `GO_TEST_FLAGS=-short` for the short run |
-| `make sandbox/idp-token` | with `IDP=zitadel`: prints a real access token of a machine user (`IDP_USER`, default `sandbox-user-1`) on stdout, for `curl -H "Authorization: Bearer $(make -s sandbox/idp-token)"`; it reads the generated credentials from the cluster and verifies the gateway against the sandbox CA |
+| `make sandbox/idp-token` | for the Zitadel module (the default of this target, like `sandbox/up`): prints a real access token of a machine user (`IDP_USER`, default `sandbox-user-1`) on stdout, for `curl -H "Authorization: Bearer $(make -s sandbox/idp-token)"`; it reads the generated credentials from the cluster and verifies the gateway against the sandbox CA |
 | `make sandbox/ca` | writes the public certificate of the sandbox CA to `CA_FILE` (`.tools/sandbox-ca.crt`); only for whoever wants to import it, see [the Zitadel module](idps/zitadel/README.md#browser-walkthrough) for why that is not the default |
 | `make sandbox/restore` | after a killed node-level run: uncordons every worker and waits until every Deployment is Available |
 | `make sandbox/down` | `tilt down`, the forwarder, the cluster and the Docker network |
@@ -68,7 +68,7 @@ The defaults are in `config/settings.env`.
 | Knob | Takes effect |
 | --- | --- |
 | `CNI`, `IDP`, `GATEWAY` | the module folders `cni/$CNI`, `idps/$IDP` and `gateways/$GATEWAY`; `CNI` and `IDP` at `make sandbox/cluster` only |
-| `UP_IDP` | the `IDP` of `make sandbox/up` when none is given on the command line or in the environment (`IDP=mock make sandbox/up` for the mock); `sandbox/start`, `sandbox/e2e`, `test/e2e`, CI and the static checks keep `IDP` |
+| `UP_IDP` | the `IDP` of `make sandbox/up`, `sandbox/idp-token` and `sandbox/ca` when none is given on the command line or in the environment (`IDP=mock make sandbox/up` for the mock); `sandbox/start`, `sandbox/e2e`, `test/e2e`, CI and the static checks keep `IDP` |
 | `E2E_DEPTH` | `short` skips the long tests (those that skip under `-short`), `full` adds them, among them the disruptive node-level tests, `off` stops after the workloads; applies to `make sandbox/e2e` only, `make sandbox/up` and `make sandbox/start` never run the tests (`tilt args -- --depth=short` on the running session adds them) |
 | `GATEWAY_REPLICAS` | capped at the two workers, on the next `make sandbox/up` |
 | `FORWARDER` | `on` (default) carries the host ports through the forwarder, `off` (Linux only) dials the LB IP directly, see [Ingress](#ingress) |

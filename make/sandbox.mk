@@ -104,7 +104,7 @@ IDP_USER ?= sandbox-user-1
 CA_FILE ?= $(CURDIR)/.tools/sandbox-ca.crt
 
 # stdout is the token alone, so make -s sandbox/idp-token can sit in a command substitution.
-sandbox/idp-token: ## Print an access token of a machine user (IDP_USER) of IDP=zitadel on stdout
+sandbox/idp-token: ## Print an access token of a machine user (IDP_USER) of the identity provider on stdout (IDP defaults to UP_IDP)
 	@$(MAKE) --no-print-directory -s tools/install >&2
 	@$(SANDBOX_ACCESS) token $(SANDBOX_ACCESS_FLAGS) -addr $(if $(L2_DIRECT),$(LB_IP),127.0.0.1):$(BROWSER_PORT) -user $(IDP_USER)
 
