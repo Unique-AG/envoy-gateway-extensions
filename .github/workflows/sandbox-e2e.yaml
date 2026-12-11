@@ -1,16 +1,14 @@
 name: "Sandbox · E2E"
 
-# Fresh kind sandbox on a Linux runner: the whole Tilt chain, then the suite. Two independent axes pick what runs:
-#   suite:  short (default on pull requests) skips the long tests; full adds them, among them the disruptive node-level
-#           tests (label e2e/tests-full)
-#   setups: default (the INGRESS_MODE and WORKER_NODES of the settings) or all (nodeport and cilium-l2, 1 and 2
-#           workers, written out below on purpose: a policy change is a reviewed edit; label e2e/setups-all)
-# The merge queue always runs both axes in full. A manual run takes both as inputs.
-# The setups "all" also run the real Zitadel (idp axis) on nodeport and cilium-l2 with 2 workers; the other legs run
-# the mock identity provider. A pull request that changes the Zitadel module, the suite's token source or this file
-# adds one Zitadel leg to its default one, so the module is tested before the queue; a manual run picks the identity
-# provider of the default leg.
-# cilium-l2 runs without the forwarder (FORWARDER=off): on Linux the host reaches LB_IP on the sandbox network directly.
+# Fresh kind sandbox on a Linux runner: the whole Tilt chain, then the suite. The sandbox has one shape (Cilium announcing
+# the LB IP, two workers), so two things pick what runs:
+#   suite: short (default on pull requests) skips the long tests; full adds them, among them the disruptive node-level
+#          tests (label e2e/tests-full)
+#   legs:  one per identity provider, written out below on purpose (a policy change is a reviewed edit): the mock
+#          always, the real Zitadel in the merge queue and in a pull request that changes the Zitadel module, the
+#          suite's token source or this file, so the module is tested before the queue
+# The merge queue always runs the full suite on every leg. A manual run takes the suite and the legs as inputs.
+# The host reaches LB_IP on the sandbox network directly (FORWARDER=off), which only Linux can do.
 #
 # The workflow has no path filter: a required workflow that a path filter skips leaves its check pending and blocks
 # the merge. The plan job decides instead, and the aggregate job "Sandbox e2e" always reports; it is the only e2e
@@ -35,20 +33,14 @@ on:
           - full
           - short
         default: full
-      setups:
-        description: "default: the default setup of the settings; all: nodeport and cilium-l2, 1 and 2 workers"
-        type: choice
-        options:
-          - all
-          - default
-        default: all
       idp:
-        description: "the identity provider of the default setup (the setups all run both)"
+        description: "the identity provider legs: both, only the mock or only the real Zitadel"
         type: choice
         options:
+          - both
           - mock
           - zitadel
-        default: mock
+        default: both
 
 permissions:
   contents: read
@@ -72,38 +64,29 @@ jobs:
     name: Sandbox e2e plan
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # Merge queue: both axes. Dispatch: the inputs. Pull requests: one label per axis.
+    # Merge queue: the full suite on both legs. Dispatch: the inputs. Pull requests: the label for the suite, the
+    # Zitadel paths for the Zitadel leg.
     outputs:
-      default-ingress-mode: ${{ steps.defaults.outputs.ingress-mode }}
-      default-workers: ${{ steps.defaults.outputs.workers }}
-      default-idp: ${{ github.event_name == 'workflow_dispatch' && inputs.idp || 'mock' }}
-      zitadel-changed: ${{ steps.zitadel.outputs.changed == 'true' }}
+      legs: >-
+        ${{ github.event_name == 'merge_group' && 'both'
+        || github.event_name == 'workflow_dispatch' && inputs.idp
+        || steps.zitadel.outputs.changed == 'true' && 'both'
+        || 'mock' }}
       run: >-
         ${{ github.event_name == 'workflow_dispatch'
         || steps.changes.outputs.relevant == 'true'
-        || contains(github.event.pull_request.labels.*.name, 'e2e/tests-full')
-        || contains(github.event.pull_request.labels.*.name, 'e2e/setups-all') }}
+        || contains(github.event.pull_request.labels.*.name, 'e2e/tests-full') }}
       tests: >-
         ${{ github.event_name == 'merge_group' && 'full'
         || github.event_name == 'workflow_dispatch' && inputs.tests
         || contains(github.event.pull_request.labels.*.name, 'e2e/tests-full') && 'full'
         || 'short' }}
-      setups: >-
-        ${{ github.event_name == 'merge_group' && 'all'
-        || github.event_name == 'workflow_dispatch' && inputs.setups
-        || contains(github.event.pull_request.labels.*.name, 'e2e/setups-all') && 'all'
-        || 'default' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-
-      # The leg of the default setups: whatever the settings default to.
-      - name: Default setup
-        id: defaults
-        run: make -s --no-print-directory sandbox/default-setup >> "$GITHUB_OUTPUT"
 
       # Pull requests check out the test merge commit, whose first parent is the base.
       - name: Sandbox paths changed
@@ -113,18 +96,17 @@ jobs:
           BASE: ${{ github.event.merge_group.base_sha || 'HEAD^1' }}
         run: echo "relevant=$(make -s --no-print-directory sandbox/e2e-changed BASE="$BASE")" >> "$GITHUB_OUTPUT"
 
-      # Only pull requests: the merge queue gets the Zitadel legs from the setups axis.
+      # Only pull requests: the merge queue and a manual run pick their legs without it.
       - name: Zitadel paths changed
         id: zitadel
         if: ${{ github.event_name == 'pull_request' }}
         run: echo "changed=$(make -s --no-print-directory sandbox/zitadel-changed BASE=HEAD^1)" >> "$GITHUB_OUTPUT"
 
-  # The setups axis picks the legs, the idp axis their identity provider, the tests axis the suite of every leg. Leg
-  # names leave out the suite, so a label change keeps the same check names, and contain no commas (the ignored input
-  # of gatekeeper is a comma list). Mock legs keep the name without an idp; matrix.idp-suffix is empty for them.
-  # FORWARDER=off only affects cilium-l2. GO_TEST_FLAGS goes through env, never into a script.
+  # The legs axis picks the identity providers, the tests axis the suite of every leg. Leg names leave out the suite,
+  # so a label change keeps the same check names, and contain no commas (the ignored input of gatekeeper is a comma
+  # list). GO_TEST_FLAGS goes through env, never into a script.
   e2e:
-    name: Sandbox e2e · ${{ matrix.ingress-mode }} · workers ${{ matrix.workers }}${{ matrix.idp-suffix }}
+    name: Sandbox e2e · ${{ matrix.idp }}
     needs: plan
     if: ${{ needs.plan.outputs.run == 'true' }}
     runs-on: ubuntu-latest
@@ -132,22 +114,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix: >-
-        ${{ fromJSON(needs.plan.outputs.setups == 'all'
-        && '{"include":[
-        {"ingress-mode":"nodeport","workers":1,"idp":"mock","idp-suffix":""},
-        {"ingress-mode":"nodeport","workers":2,"idp":"mock","idp-suffix":""},
-        {"ingress-mode":"cilium-l2","workers":1,"idp":"mock","idp-suffix":""},
-        {"ingress-mode":"cilium-l2","workers":2,"idp":"mock","idp-suffix":""},
-        {"ingress-mode":"nodeport","workers":2,"idp":"zitadel","idp-suffix":" · zitadel"},
-        {"ingress-mode":"cilium-l2","workers":2,"idp":"zitadel","idp-suffix":" · zitadel"}]}'
-        || format('{{"include":[{{"ingress-mode":"{0}","workers":{1},"idp":"{2}","idp-suffix":"{3}"}}{4}]}}',
-        needs.plan.outputs.default-ingress-mode, needs.plan.outputs.default-workers,
-        needs.plan.outputs.default-idp, needs.plan.outputs.default-idp == 'zitadel' && ' · zitadel' || '',
-        needs.plan.outputs.zitadel-changed == 'true' && needs.plan.outputs.default-idp != 'zitadel'
-        && ',{"ingress-mode":"nodeport","workers":2,"idp":"zitadel","idp-suffix":" · zitadel"}' || '')) }}
+        ${{ fromJSON(needs.plan.outputs.legs == 'both'
+        && '{"include":[{"idp":"mock"},{"idp":"zitadel"}]}'
+        || needs.plan.outputs.legs == 'zitadel'
+        && '{"include":[{"idp":"zitadel"}]}'
+        || '{"include":[{"idp":"mock"}]}') }}
     env:
-      INGRESS_MODE: ${{ matrix.ingress-mode }}
-      WORKER_NODES: ${{ matrix.workers }}
       IDP: ${{ matrix.idp }}
       FORWARDER: "off"
       GO_TEST_FLAGS: ${{ needs.plan.outputs.tests == 'short' && '-short' || '' }}
@@ -186,8 +158,7 @@ jobs:
           make sandbox/start TILT_CI_FLAGS="--output-snapshot-on-exit $CI_DIR/tilt-snapshot.json" 2>&1 | tee "$CI_DIR/tilt.log"
 
       # Short skips the long tests (those that skip under -short). Full adds them, among them the disruptive
-      # node-level tests. The node-level package always runs on its own and last. The suite itself skips what a topology
-      # cannot run (node-level tests need 2 workers and 2 gateway replicas).
+      # node-level tests. The node-level package always runs on its own and last.
       - name: Suite
         run: make test/e2e 2>&1 | tee "$CI_DIR/e2e.log"
 
@@ -199,7 +170,7 @@ jobs:
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: sandbox-e2e-logs-${{ matrix.ingress-mode }}-${{ matrix.workers }}-${{ matrix.idp }}
+          name: sandbox-e2e-logs-${{ matrix.idp }}
           path: ${{ env.CI_DIR }}/
           retention-days: 14
           if-no-files-found: warn
@@ -208,7 +179,7 @@ jobs:
         if: ${{ always() }}
         run: make sandbox/down
 
-  # The only e2e check a ruleset requires: its name is stable while the legs change with the setups axis. It never
+  # The only e2e check a ruleset requires: its name is stable while the legs change with the identity providers. It never
   # sits behind a condition, because a job skipped by a condition reports success.
   result:
     name: Sandbox e2e
@@ -227,18 +198,12 @@ jobs:
           NOTE: >-
             ${{ needs.plan.outputs.run != 'true'
             && 'No sandbox, mock services, suite or e2e workflow file changed and no e2e label set: no cluster was started.'
-            || format('Requested: {0} suite on {1} ({2}); identity providers: {3}. The merge queue always runs the full
-            suite on every setup, with the mock and the real Zitadel, before merging; the labels e2e/tests-full and
-            e2e/setups-all request each axis here.',
+            || format('Requested: {0} suite ({1}); identity providers: {2}. The merge queue always runs the full
+            suite with the mock and the real Zitadel before merging; the label e2e/tests-full requests the full suite
+            here.',
             needs.plan.outputs.tests,
-            needs.plan.outputs.setups == 'all' && 'every setup'
-            || format('the default setup ({0}, {1} workers)',
-            needs.plan.outputs.default-ingress-mode, needs.plan.outputs.default-workers),
             github.event_name,
-            needs.plan.outputs.setups == 'all' && 'mock and zitadel'
-            || needs.plan.outputs.default-idp == 'zitadel' && 'zitadel'
-            || needs.plan.outputs.zitadel-changed == 'true' && 'mock and zitadel'
-            || 'mock') }}
+            needs.plan.outputs.legs == 'both' && 'mock and zitadel' || needs.plan.outputs.legs) }}
         run: |
           echo "::notice title=Sandbox e2e::$NOTE"
           printf '### Sandbox e2e\n\n%s\n\nLegs: %s\n' "$NOTE" "$E2E_RESULT" >> "$GITHUB_STEP_SUMMARY"

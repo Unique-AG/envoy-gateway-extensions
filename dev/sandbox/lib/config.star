@@ -40,22 +40,16 @@ def _sandbox_values(settings, repo):
 
 def new_config(settings, repo, forwarder):
     """Returns cfg: the settings, the derived ingress values and the shared Helm flags; repo is the repository root and
-    forwarder the stage function that cfg.host_path adds in cilium-l2 mode."""
+    forwarder the stage function that cfg.host_path adds unless the host dials the LB IP directly."""
     # helm --wait runs inside Tilt's apply command; the 30 s default kills a slow install and leaves a pending release.
     update_settings(k8s_upsert_timeout_secs=600)
 
     domain = settings['SANDBOX_DOMAIN']
     sandbox = _sandbox_values(settings, repo)
-    ingress_mode = settings['INGRESS_MODE']
     lb_ip = settings['LB_IP']
-    # cilium-l2 without the forwarder: the host dials the LB IP on the sandbox network directly (Linux only).
-    l2_direct = ingress_mode == 'cilium-l2' and settings['FORWARDER'] == 'off'
-    if l2_direct:
-        host_port = 443
-    elif ingress_mode == 'cilium-l2':
-        host_port = int(settings['FORWARDER_HTTPS_PORT'])
-    else:
-        host_port = int(settings['SANDBOX_HOST_PORT'])
+    # Without the forwarder the host dials the LB IP on the sandbox network directly (Linux only).
+    l2_direct = settings['FORWARDER'] == 'off'
+    host_port = 443 if l2_direct else int(settings['FORWARDER_HTTPS_PORT'])
 
     def pin(key):
         if key not in settings:
@@ -68,8 +62,8 @@ def new_config(settings, repo, forwarder):
 
     def host_path(deps, url):
         """The resources a check of url (one URL or a list, as ready_http takes) through the host port waits for:
-        deps, plus the forwarder in cilium-l2 mode, which is ready when the first URL answers."""
-        if ingress_mode != 'cilium-l2' or l2_direct:
+        deps, plus the forwarder, which is ready when the first URL answers (none without the forwarder)."""
+        if l2_direct:
             return deps
         probe_url = url if type(url) == 'string' else url[0]
         # repo is the value of cfg.repo: host_path must not capture cfg, a struct that reaches itself cannot be frozen.
@@ -86,13 +80,12 @@ def new_config(settings, repo, forwarder):
         sandbox=sandbox,
         # The full names of the test hosts (services, web, idp, docs), each a label of the sandbox object under the domain.
         hosts=struct(**{role: label + '.' + domain for role, label in sandbox['hosts'].items()}),
-        ingress_mode=ingress_mode,
         lb_ip=lb_ip,
         host_ip=lb_ip if l2_direct else '127.0.0.1',
         host_port=host_port,
-        node_port=int(settings['SANDBOX_NODE_PORT']),
         metrics_node_port=int(settings['SANDBOX_METRICS_NODE_PORT']),
-        worker_nodes=int(settings['WORKER_NODES']),
+        # The kind config renders two workers, always (platform/kind).
+        workers=2,
         gateway_replicas=int(settings['GATEWAY_REPLICAS']),
         # Every helm_resource of every stage uses these: --wait orders the chain, --create-namespace is safe.
         helm_flags=['--wait', '--timeout=5m', '--create-namespace'],

@@ -40,7 +40,6 @@ export GATEWAY_FALLBACK_ADDR := $(if $(L2_DIRECT),$(LB_IP),127.0.0.1):$(GATEWAY_
 ifneq ($(L2_DIRECT),)
 export GATEWAY_ADDR := $(LB_IP):$(GATEWAY_PORT)
 endif
-export E2E_INGRESS_MODE := $(INGRESS_MODE)
 export E2E_KUBE_CONTEXT := $(CONTEXT)
 export GATEWAY_CA_SECRET := $(SANDBOX_CA_SECRET)
 define e2e_set
@@ -57,7 +56,7 @@ endif
 IDP_ISSUER_ENV = GATEWAY_IDP_ISSUER="$$($(SANDBOX_VALUES) -issuer)" || exit 1; export GATEWAY_IDP_ISSUER;
 
 # One export line with the environment above, for go test run by hand in test/e2e: eval "$(make -s test/e2e-env)".
-e2e_env_keys := GATEWAY_DOMAIN GATEWAY_HOST_SERVICES GATEWAY_HOST_WEB GATEWAY_HOST_IDP GATEWAY_HOST_DOCS GATEWAY_PORT GATEWAY_FALLBACK_ADDR GATEWAY_ADDR GATEWAY_CA_SECRET GATEWAY_METRICS_URL E2E_INGRESS_MODE E2E_KUBE_CONTEXT KUBECONFIG
+e2e_env_keys := GATEWAY_DOMAIN GATEWAY_HOST_SERVICES GATEWAY_HOST_WEB GATEWAY_HOST_IDP GATEWAY_HOST_DOCS GATEWAY_PORT GATEWAY_FALLBACK_ADDR GATEWAY_ADDR GATEWAY_CA_SECRET GATEWAY_METRICS_URL E2E_KUBE_CONTEXT KUBECONFIG
 sq := '
 test/e2e-env: ## Print the export line of the e2e environment for a standalone go test run
 	@$(IDP_ISSUER_ENV) echo 'export $(foreach k,$(sort $(e2e_env_keys) $(e2e_keys)),$(if $($(k)),$(k)=$(sq)$($(k))$(sq)))' "GATEWAY_IDP_ISSUER='$$GATEWAY_IDP_ISSUER'"
@@ -65,7 +64,7 @@ test/e2e-env: ## Print the export line of the e2e environment for a standalone g
 # The full run against the running sandbox (make test/e2e GO_TEST_FLAGS=-short for the short run).
 # The node-level package restarts, kills and drains pods, so it runs on its own and last; the other packages come from
 # go list, so a test added to nodelevel never runs twice.
-# The forwarder of cilium-l2 mode is started here; one that Tilt runs with the same ports is reused.
+# The forwarder is started here; one that Tilt runs with the same ports is reused.
 test/e2e: tools/install sandbox/modules $(if $(L2_FORWARDER),sandbox/forwarder/up) ## Run the e2e tests against a running sandbox, node-level tests last
 	$(IDP_ISSUER_ENV) cd test/e2e && go test -count=1 -timeout 60m $(GO_TEST_FLAGS) $$(go list ./... | grep -v '/nodelevel$$')
 	$(IDP_ISSUER_ENV) cd test/e2e && go test -count=1 -timeout 60m $(GO_TEST_FLAGS) ./nodelevel/

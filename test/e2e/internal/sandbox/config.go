@@ -12,10 +12,7 @@ import (
 	"time"
 )
 
-// Ingress modes as named by E2E_INGRESS_MODE.
 const (
-	ModeNodePort  = "nodeport"
-	ModeCiliumL2  = "cilium-l2"
 	defaultPort   = 443
 	defaultReady  = 90 * time.Second
 	capabilitySep = ","
@@ -45,7 +42,6 @@ type Config struct {
 	Hosts         Hosts
 	Addr          string // GATEWAY_ADDR: dialled for every host when set
 	FallbackAddr  string // GATEWAY_FALLBACK_ADDR: dialled when the services host does not resolve
-	IngressMode   string
 	CASecret      string // namespace/name
 	CAFile        string
 	MetricsURL    string
@@ -85,7 +81,6 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		},
 		Addr:         strings.TrimSpace(getenv("GATEWAY_ADDR")),
 		FallbackAddr: strings.TrimSpace(getenv("GATEWAY_FALLBACK_ADDR")),
-		IngressMode:  or(getenv("E2E_INGRESS_MODE"), ModeNodePort),
 		CASecret:     strings.TrimSpace(getenv("GATEWAY_CA_SECRET")),
 		CAFile:       strings.TrimSpace(getenv("GATEWAY_CA_FILE")),
 		MetricsURL:   strings.TrimSpace(getenv("GATEWAY_METRICS_URL")),
@@ -116,9 +111,6 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		if _, _, err := net.SplitHostPort(addr); err != nil {
 			errs = append(errs, fmt.Errorf("%s=%q is not host:port: %w", name, addr, err))
 		}
-	}
-	if cfg.IngressMode != ModeNodePort && cfg.IngressMode != ModeCiliumL2 {
-		errs = append(errs, fmt.Errorf("E2E_INGRESS_MODE=%q: want %s or %s", cfg.IngressMode, ModeNodePort, ModeCiliumL2))
 	}
 	if cfg.CASecret != "" {
 		if _, _, err := SplitNamespaced(cfg.CASecret); err != nil {

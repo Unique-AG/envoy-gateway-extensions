@@ -30,4 +30,4 @@ PodDisruptionBudget. The backend charts take only an affinity: a preferred anti-
 the pods of the current revision only (`matchLabelKeys: [pod-template-hash]`); counting the old pods let a rollout put
 both replicas on one worker, and a drain of that worker then took every replica. Nothing moves pods back after a drain:
 the node-level tests check the spread before the drain (T-38) and restart a backend whose Ready pods sit on one worker
-when they restore the cluster (and on their first run). With `WORKER_NODES=1` all replicas share the worker.
+when they restore the cluster (and on their first run).

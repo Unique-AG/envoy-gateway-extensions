@@ -1,7 +1,3 @@
-{{- $workers := int (required "workers is required" .Values.workers) -}}
-{{- if or (lt $workers 1) (gt $workers 4) -}}
-{{- fail (printf "workers must be between 1 and 4, got %d" $workers) -}}
-{{- end -}}
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 name: {{ required "clusterName is required" .Values.clusterName }}
@@ -13,23 +9,19 @@ nodes:
   - role: control-plane
     labels:
       sandbox.unique.test/cni: {{ required "cni is required" .Values.cni | quote }}
-  {{- range $i := until $workers }}
-  {{- $n := add1 $i }}
+  # Worker 1 hosts the gateway pool and the ingress side (the controllers, the metrics host port); worker 2 the apps.
   - role: worker
     labels:
-      sandbox.unique.test/cni: {{ $.Values.cni | quote }}
-      sandbox.unique.test/pool: {{ ternary "gateway" "apps" (eq (int (mod $n 2)) 1) }}
-      {{- if eq $n 1 }}
+      sandbox.unique.test/cni: {{ .Values.cni | quote }}
+      sandbox.unique.test/pool: gateway
       sandbox.unique.test/ingress: "true"
-    # Host ports reach worker 1 only: the node-level tests never disturb it.
+    # The host port reaches worker 1 only: the node-level tests never disturb it.
     extraPortMappings:
-      - containerPort: {{ required "nodePort is required" $.Values.nodePort }}
-        hostPort: {{ required "hostPort is required" $.Values.hostPort }}
+      - containerPort: {{ required "metricsNodePort is required" .Values.metricsNodePort }}
+        hostPort: {{ required "metricsHostPort is required" .Values.metricsHostPort }}
         listenAddress: 127.0.0.1
         protocol: TCP
-      - containerPort: {{ required "metricsNodePort is required" $.Values.metricsNodePort }}
-        hostPort: {{ required "metricsHostPort is required" $.Values.metricsHostPort }}
-        listenAddress: 127.0.0.1
-        protocol: TCP
-      {{- end }}
-  {{- end }}
+  - role: worker
+    labels:
+      sandbox.unique.test/cni: {{ .Values.cni | quote }}
+      sandbox.unique.test/pool: apps

@@ -5,14 +5,14 @@ paths:
 
 # Sandbox and modules
 
-The module contract, the settings, both ingress modes and the readiness gates are defined in `dev/sandbox/README.md`.
+The module contract, the settings, the ingress and the readiness gates are defined in `dev/sandbox/README.md`.
 Read it before you change a Tiltfile or a module; link to it instead of restating it.
 
 Judgment rules:
 
 - A new CNI, gateway or identity provider is a new folder under `dev/sandbox/cni/`, `dev/sandbox/gateways/` or
   `dev/sandbox/idps/` with the contract files. `dev/sandbox/Tiltfile` and the Makefile do not change for a module.
-- A module supports both ingress modes (`nodeport` and `cilium-l2`) or fails clearly in `setup` for the one it lacks.
+- A module works with the LoadBalancer address Cilium announces (`cilium-l2`), the sandbox's only ingress.
 - Every switch, chart version, tool pin, and port or name the whole sandbox shares goes into
   `dev/sandbox/config/settings.env` (one `KEY=VALUE` per line, no quotes); no module hard-codes one of them. An image is pinned
   once, where it is used. A version line carries a `# renovate:` comment.

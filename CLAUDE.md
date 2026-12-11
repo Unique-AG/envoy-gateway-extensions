@@ -27,7 +27,7 @@ Everything runs through make; nothing is installed globally. The sandbox CLIs co
 
 - `make check` passes. CI runs the same targets, so a green local run predicts a green pull request.
 - A change to the sandbox, a module, the mock services or the suite also passes `make sandbox/e2e` and `make test/e2e`, or gets the
-  `e2e/tests-full` and `e2e/setups-all` labels on its pull request.
+  `e2e/tests-full` label on its pull request.
 - Documentation changes in the same pull request. `make policy/repo` fails on a stale make target, path, link or anchor
   in any Markdown file and on a stale pins page.
 
@@ -42,7 +42,7 @@ Everything runs through make; nothing is installed globally. The sandbox CLIs co
   to it.
 - Known gateway gaps follow the suite's contract: `Findingf` only for a documented insecure outcome, listed in the
   module's `E2E_KNOWN_FINDINGS` with a reason (`test/e2e/README.md`).
-- The ingress modes and the module contract are defined in `dev/sandbox/README.md`; link to it, do not restate it.
+- The ingress and the module contract are defined in `dev/sandbox/README.md`; link to it, do not restate it.
 - Never run `docker system prune` or remove Docker or kind resources the sandbox did not create; use `make sandbox/down`.
 - The sandbox keeps its kube config and Helm repositories under `.tools/`; never touch the global ones.
 
@@ -62,5 +62,5 @@ Everything runs through make; nothing is installed globally. The sandbox CLIs co
 
 - [docs/README.md](docs/README.md): index of all documentation and the component READMEs, by audience and kind.
 - [CONTRIBUTING.md](CONTRIBUTING.md): pull requests, labels, workflow requirements, repository settings.
-- [dev/sandbox/README.md](dev/sandbox/README.md): module contract, settings, ingress modes, CI runs.
+- [dev/sandbox/README.md](dev/sandbox/README.md): module contract, settings, ingress, CI runs.
 - [test/e2e/README.md](test/e2e/README.md): test IDs, environment, known findings, node-level tests.

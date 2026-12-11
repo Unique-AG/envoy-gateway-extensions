@@ -14,7 +14,7 @@ The role itself is described in [test/mock-services/README.md](../../../../test/
 
 The release uses the chart of the workloads' mock services
 ([`workloads/mock-services`](../../workloads/mock-services/values.yaml)) with `values.yaml` replacing its roles, so the
-identity provider and the other mock services are separate releases of one chart. Both ingress modes work: the mock is a
+identity provider and the other mock services are separate releases of one chart. The mock is a
 plain Service behind the sandbox Gateway. `idp-ready` proves the key set through the gateway on the identity provider
 host, as the gateway's JWT plugin fetches it.
 

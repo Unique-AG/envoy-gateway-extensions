@@ -101,7 +101,7 @@ func TestT35GatewayReplicaSpread(t *testing.T) {
 				r.Errorf("%d gateway pods on %s, want exactly one per worker", count, node)
 			}
 		}
-		if skip := cluster.CiliumL2Skip(cluster.CheckSpreadTraffic, env.Cfg.IngressMode); skip != "" {
+		if skip := cluster.CiliumL2Skip(cluster.CheckSpreadTraffic); skip != "" {
 			r.Logf("traffic check skipped: %s", skip)
 			return
 		}
@@ -131,7 +131,7 @@ func TestT36RollingRestart(t *testing.T) {
 	sandbox.Long(t)
 	env := sandbox.Get(t)
 	env.Run(t, "T-36", func(r *sandbox.Recorder) {
-		if skip := cluster.CiliumL2Skip(cluster.CheckRollingRestart, env.Cfg.IngressMode); skip != "" {
+		if skip := cluster.CiliumL2Skip(cluster.CheckRollingRestart); skip != "" {
 			r.Skipf("%s", skip)
 		}
 		n := setup(env, r, true)
@@ -213,19 +213,16 @@ func TestT37PodKillOpenStreams(t *testing.T) {
 			return out
 		}
 
-		// Pick the gateway pod: in cilium-l2 the one on the lease holder, else
-		// any outside worker 1 that carries streams.
+		// Pick the gateway pod on the lease holder: the only one that serves.
 		candidates := n.topo.KillTargets()
-		if env.Cfg.IngressMode == sandbox.ModeCiliumL2 {
-			holder, err := cluster.L2LeaseHolder(ctx, n.cs, n.namespace)
-			if err != nil {
-				r.Fatalf("%v", err)
-			}
-			if holder == n.topo.Worker1 {
-				r.Skipf("cilium-l2: the L2 lease holder is worker 1 (%s), which node-level tests never disrupt", holder)
-			}
-			candidates = slices.DeleteFunc(candidates, func(p corev1.Pod) bool { return p.Spec.NodeName != holder })
+		holder, err := cluster.L2LeaseHolder(ctx, n.cs, n.namespace)
+		if err != nil {
+			r.Fatalf("%v", err)
 		}
+		if holder == n.topo.Worker1 {
+			r.Skipf("cilium-l2: the L2 lease holder is worker 1 (%s), which node-level tests never disrupt", holder)
+		}
+		candidates = slices.DeleteFunc(candidates, func(p corev1.Pod) bool { return p.Spec.NodeName != holder })
 		var victim corev1.Pod
 		for round := 0; round < 3 && victim.Name == ""; round++ {
 			open()
@@ -253,7 +250,7 @@ func TestT37PodKillOpenStreams(t *testing.T) {
 			r.Fatalf("%v", err)
 		}
 		expectEnded(r, "gateway pod "+victim.Name, affected, streamEnd)
-		if skip := cluster.CiliumL2Skip(cluster.CheckOtherReplica, env.Cfg.IngressMode); skip != "" {
+		if skip := cluster.CiliumL2Skip(cluster.CheckOtherReplica); skip != "" {
 			r.Logf("other-replica check skipped: %s", skip)
 		} else {
 			for _, s := range others {
@@ -403,7 +400,7 @@ func TestT38NodeDrain(t *testing.T) {
 	sandbox.Long(t)
 	env := sandbox.Get(t)
 	env.Run(t, "T-38", func(r *sandbox.Recorder) {
-		if skip := cluster.CiliumL2Skip(cluster.CheckNodeDrain, env.Cfg.IngressMode); skip != "" {
+		if skip := cluster.CiliumL2Skip(cluster.CheckNodeDrain); skip != "" {
 			r.Skipf("%s", skip)
 		}
 		n := setup(env, r, true)

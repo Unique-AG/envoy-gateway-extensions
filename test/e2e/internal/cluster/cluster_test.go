@@ -82,9 +82,9 @@ func TestNodeLevelSkipNamesTheCounts(t *testing.T) {
 		replicas       int32
 		want           string
 	}{
-		{1, 1, 1, "node-level: needs ≥ 2 workers and ≥ 2 gateway replicas, found 1 workers and 1 replicas (set WORKER_NODES and GATEWAY_REPLICAS)"},
-		{2, 1, 1, "node-level: needs ≥ 2 workers and ≥ 2 gateway replicas, found 2 workers and 1 replicas (set WORKER_NODES and GATEWAY_REPLICAS)"},
-		{1, 1, 2, "node-level: needs ≥ 2 workers and ≥ 2 gateway replicas, found 1 workers and 2 replicas (set WORKER_NODES and GATEWAY_REPLICAS)"},
+		{1, 1, 1, "node-level: needs ≥ 2 workers and ≥ 2 gateway replicas, found 1 workers and 1 replicas (the sandbox has two workers; set GATEWAY_REPLICAS)"},
+		{2, 1, 1, "node-level: needs ≥ 2 workers and ≥ 2 gateway replicas, found 2 workers and 1 replicas (the sandbox has two workers; set GATEWAY_REPLICAS)"},
+		{1, 1, 2, "node-level: needs ≥ 2 workers and ≥ 2 gateway replicas, found 1 workers and 2 replicas (the sandbox has two workers; set GATEWAY_REPLICAS)"},
 		// A configured replica that is not Ready is a failure of the tests, not a reason to skip them.
 		{2, 1, 2, ""},
 		{2, 2, 2, ""},
@@ -244,12 +244,12 @@ func TestCiliumL2SkipMessages(t *testing.T) {
 		CheckNodeDrain:      "cilium-l2: draining the lease holder moves the lease and drops requests by design",
 	}
 	for check, msg := range want {
-		if got := CiliumL2Skip(check, "cilium-l2"); got != msg {
+		if got := CiliumL2Skip(check); got != msg {
 			t.Errorf("%s: got %q, want %q", check, got, msg)
 		}
-		if got := CiliumL2Skip(check, "nodeport"); got != "" {
-			t.Errorf("%s in nodeport: got %q, want no skip", check, got)
-		}
+	}
+	if got := CiliumL2Skip("T-01"); got != "" {
+		t.Errorf("a check without a skip: got %q", got)
 	}
 }
 

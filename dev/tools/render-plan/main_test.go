@@ -26,19 +26,21 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// fakeTilt writes a plan of two releases to --render-plan and reports them on stdout as tilt does: "a" is the same in
-// every mode, "b" differs by mode. FAKE_DROP leaves "a" out of the plan.
+// fakeTilt writes a plan of two releases to --render-plan and reports them on stdout as tilt does: "a" is the same for
+// every identity provider, "b" differs by it. FAKE_DROP leaves "a" out of the plan.
 func fakeTilt() {
-	var planFile string
+	var planFile, idp string
 	for _, a := range os.Args {
 		if v, ok := strings.CutPrefix(a, "--render-plan="); ok {
 			planFile = v
 		}
+		if v, ok := strings.CutPrefix(a, "--idp="); ok {
+			idp = v
+		}
 	}
-	mode := os.Getenv("INGRESS_MODE")
 	plan := []release{
 		{Name: "a", Namespace: "ns", Chart: "chart-a", Repo: "https://repo.example.test", Args: []string{"--version=1"}},
-		{Name: "b", Namespace: "ns", Chart: "dir/b", Local: true, Image: "img", Args: []string{"--set=mode=" + mode}},
+		{Name: "b", Namespace: "ns", Chart: "dir/b", Local: true, Image: "img", Args: []string{"--set=idp=" + idp}},
 	}
 	if os.Getenv("FAKE_DROP") != "" {
 		plan = plan[1:]
@@ -129,19 +131,19 @@ func TestFileName(t *testing.T) {
 	t.Parallel()
 	local := release{Name: "base", Local: true}
 	remote := release{Name: "kong"}
-	one := []variant{{local, combo{"cilium", "kong", "mock", "nodeport"}}}
+	one := []variant{{local, combo{"cilium", "kong", "mock"}}}
 	if got := fileName(one[0], one); got != "local-base.yaml" {
 		t.Fatalf("got %q", got)
 	}
-	byMode := []variant{{remote, combo{"cilium", "kong", "mock", "nodeport"}}, {remote, combo{"cilium", "kong", "mock", "cilium-l2"}}}
-	if got := fileName(byMode[1], byMode); got != "upstream-kong-cilium-l2.yaml" {
+	byGateway := []variant{{remote, combo{"cilium", "kong", "mock"}}, {remote, combo{"cilium", "other", "mock"}}}
+	if got := fileName(byGateway[1], byGateway); got != "upstream-kong-other.yaml" {
 		t.Fatalf("got %q", got)
 	}
-	byGateway := []variant{{remote, combo{"cilium", "kong", "mock", "nodeport"}}, {remote, combo{"cilium", "other", "mock", "cilium-l2"}}}
-	if got := fileName(byGateway[1], byGateway); got != "upstream-kong-other-cilium-l2.yaml" {
+	byCNI := []variant{{remote, combo{"cilium", "kong", "mock"}}, {remote, combo{"calico", "kong", "mock"}}}
+	if got := fileName(byCNI[1], byCNI); got != "upstream-kong-calico.yaml" {
 		t.Fatalf("got %q", got)
 	}
-	byIdP := []variant{{local, combo{"cilium", "kong", "mock", "nodeport"}}, {local, combo{"cilium", "kong", "zitadel", "nodeport"}}}
+	byIdP := []variant{{local, combo{"cilium", "kong", "mock"}}, {local, combo{"cilium", "kong", "zitadel"}}}
 	if got := fileName(byIdP[1], byIdP); got != "local-base-zitadel.yaml" {
 		t.Fatalf("got %q", got)
 	}
@@ -150,9 +152,9 @@ func TestFileName(t *testing.T) {
 func TestVariants(t *testing.T) {
 	t.Parallel()
 	a := release{Name: "a", Args: []string{"1"}}
-	b1 := release{Name: "b", Args: []string{"nodeport"}}
-	b2 := release{Name: "b", Args: []string{"cilium-l2"}}
-	c1, c2 := combo{"c", "g", "i", "nodeport"}, combo{"c", "g", "i", "cilium-l2"}
+	b1 := release{Name: "b", Args: []string{"i1"}}
+	b2 := release{Name: "b", Args: []string{"i2"}}
+	c1, c2 := combo{"c", "g", "i1"}, combo{"c", "g", "i2"}
 	got := variants(map[combo][]release{c1: {a, b1}, c2: {a, b2}}, []combo{c1, c2})
 	if len(got["a"]) != 1 || len(got["b"]) != 2 {
 		t.Fatalf("got %d variants of a and %d of b, want 1 and 2", len(got["a"]), len(got["b"]))
@@ -170,7 +172,7 @@ func fakeConfig(t *testing.T) config {
 	}
 	return config{
 		tilt: exe, helm: exe, tiltfile: "Tiltfile", out: filepath.Join(t.TempDir(), "out"),
-		cnis: []string{"c"}, gateways: []string{"g"}, idps: []string{"i"}, modes: []string{"nodeport", "cilium-l2"}, apiVersions: []string{"x/v1"},
+		cnis: []string{"c"}, gateways: []string{"g"}, idps: []string{"i1", "i2"}, apiVersions: []string{"x/v1"},
 	}
 }
 
@@ -188,7 +190,7 @@ func TestRunRendersEveryVariantOnce(t *testing.T) {
 	for _, e := range entries {
 		names = append(names, e.Name())
 	}
-	want := []string{"local-b-cilium-l2.yaml", "local-b-nodeport.yaml", "upstream-a.yaml"}
+	want := []string{"local-b-i1.yaml", "local-b-i2.yaml", "upstream-a.yaml"}
 	if !slices.Equal(names, want) {
 		t.Fatalf("got %v, want %v", names, want)
 	}

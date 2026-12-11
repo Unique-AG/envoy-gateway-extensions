@@ -52,25 +52,19 @@ in [dev/sandbox/README.md](../../dev/sandbox/README.md#module-contract); the ste
 
 ## Ingress paths
 
-`INGRESS_MODE` selects how the host reaches the gateway. Both modes run on the same cluster.
+Cilium announces the address of the gateway's `LoadBalancer` Service on the sandbox network, and the host reaches it
+over that address.
 
 ```mermaid
 flowchart LR
-    subgraph nodeport [nodeport, default]
-        h1[Host port] --> w1[Worker 1 NodePort] --> g1[Any gateway pod]
-    end
-    subgraph l2 [cilium-l2, opt-in]
-        h2[Host 443] --> fwd[Envoy forwarder container] --> lb[LB IP announced by Cilium] --> g2[Gateway pod on the lease holder]
-    end
+    h[Host 443] --> fwd[Envoy forwarder container] --> lb[LB IP announced by Cilium] --> g[Gateway pod on the lease holder]
 ```
 
-- `nodeport` needs no extra component and spreads requests over all gateway replicas.
-- `cilium-l2` uses a `LoadBalancer` Service whose address Cilium announces on the sandbox network. Docker Desktop's
-  network is not routable from the host, so one Envoy container forwards the host ports to that address. With
-  `FORWARDER=off` (Linux only) the host dials the address directly.
+Docker Desktop's network is not routable from the host, so one Envoy container forwards the host ports to that
+address. With `FORWARDER=off` (Linux only) the host dials the address directly.
 
-The measured differences (outage on a rolling restart, client IP, restarts) are in
-[Ingress modes](../../dev/sandbox/README.md#ingress-modes).
+The measured properties (outage on a rolling restart, client IP, restarts) are in
+[Ingress](../../dev/sandbox/README.md#ingress).
 
 ### Inside the cluster
 
@@ -113,11 +107,11 @@ A gateway module has the same obligations whatever it installs. The Kong module 
 | Obligation | Kong module today | Envoy Gateway module needs |
 | --- | --- | --- |
 | Entry point | `Tiltfile` with `setup(cfg, deps)`, built with `gateway_module()` of `dev/sandbox/lib/modules.star` | the same |
-| Ready means | the Gateway `GATEWAY_REF` is Programmed and answers HTTPS on the host port of the mode | the same, checked by a curl resource with retries |
+| Ready means | the Gateway `GATEWAY_REF` is Programmed and answers HTTPS on the host port | the same, checked by a curl resource with retries |
 | In-cluster names | `service` of `gateway_module()` names Kong's proxy Service | the same, naming the Service its controller creates for the Gateway |
 | Gateway API CRDs | uses the ones `dev/sandbox/platform/platform.star` installs | the same, never its own |
-| Gateway class and data plane | `GatewayClass` `kong`; Kong's chart creates the proxy Service | its own `GatewayClass` and the Envoy Gateway chart; the Service shape per mode is set through the controller's proxy configuration, because the controller creates the Service |
-| Service per mode | as the [module contract](../../dev/sandbox/README.md#module-contract) defines it per ingress mode | the same result |
+| Gateway class and data plane | `GatewayClass` `kong`; Kong's chart creates the proxy Service | its own `GatewayClass` and the Envoy Gateway chart; the Service shape is set through the controller's proxy configuration, because the controller creates the Service |
+| Service | a LoadBalancer pinned to the announced LB IP, as the [module contract](../../dev/sandbox/README.md#module-contract) defines it | the same result |
 | Replicas | `gateway_replicas` pods, one per worker | the same |
 | Listener Secrets | issued in `system` by the `listeners` of `dev/sandbox/platform/base/values.yaml` | the same; another Secret name means another entry there |
 | Behaviour under test | implemented by the `kong-plugins` chart against the mock services | implemented with Envoy Gateway's resources and this repository's external authorization service |

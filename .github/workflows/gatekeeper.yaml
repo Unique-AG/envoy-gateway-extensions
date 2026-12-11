@@ -53,6 +53,4 @@ jobs:
           # same commit, which this action would count as failed. Keep this list equal to the job names of
           # sandbox-e2e.yaml.
           ignored: "Sandbox e2e plan,Sandbox e2e,\
-            Sandbox e2e · nodeport · workers 1,Sandbox e2e · nodeport · workers 2,\
-            Sandbox e2e · cilium-l2 · workers 1,Sandbox e2e · cilium-l2 · workers 2,\
-            Sandbox e2e · nodeport · workers 2 · zitadel,Sandbox e2e · cilium-l2 · workers 2 · zitadel"
+            Sandbox e2e · mock,Sandbox e2e · zitadel"

@@ -6,8 +6,7 @@ Service with `externalTrafficPolicy: Local`, Cilium network policies, the JWT an
 CORS, WebSocket tickets in Redis and the HTTPS listeners of a production Gateway. Everything runs from public images and charts; no registry login
 is needed.
 
-The upstream charts get values files: the base values first, then the kind changes of both ingress modes, then those of
-the mode. Kong's own objects come from the local chart `chart/`, whose templates hold no host or endpoint: every host is
+The upstream charts get values files: the base values first, then the kind changes. Kong's own objects come from the local chart `chart/`, whose templates hold no host or endpoint: every host is
 a name under the `domain` value, which the function library sets from `SANDBOX_DOMAIN`, and the rest of the
 configuration is in `chart/values.yaml`, where the block `kind` holds the sandbox-only additions. So everything but the
 `kind` files and block reads like a deployable setup, and those list every deviation.
@@ -18,7 +17,7 @@ configuration is in `chart/values.yaml`, where the block `kind` holds the sandbo
 | `e2e.env` | the e2e keys of this gateway and its known findings, each with its reason |
 | `values-plugins.yaml` | values of the `kong-plugins` chart, which ships the plugin code |
 | `values-kong.yaml` | values of the Kong release: images, replicas, Service, environment, plugins |
-| `values-kong-kind.yaml`, `values-kong-<mode>.yaml` | the kind changes of the Kong release, for both modes and per mode |
+| `values-kong-kind.yaml` | the kind changes of the Kong release |
 | `chart/` | local chart: environment ConfigMaps, GatewayClass, the Gateway named by `GATEWAY_REF`, the docs redirect, the plugin configuration, network policies and, in `kind`, the metrics NodePort and two additive policies |
 | `BASELINE.md` | the measured result of every e2e test |
 
@@ -31,13 +30,13 @@ twice: its `environment` part before the Kong release and its `config` part afte
 | --- | --- |
 | `kong-plugins` | OCI chart `kong-plugins` (`KONG_PLUGINS_CHART_VERSION`), release in `system`, values `values-plugins.yaml` |
 | `kong-env` | release of `chart/` with `parts={environment}`: the two environment ConfigMaps; they must exist before the Kong pods start, or `helm --wait` never finishes |
-| `kong` | chart `kong/ingress` (`KONG_CHART_VERSION`), release `KONG_RELEASE` of the Tiltfile in `system`: `values-kong.yaml`, `values-kong-kind.yaml`, `values-kong-<mode>.yaml`, `gateway.replicaCount` |
+| `kong` | chart `kong/ingress` (`KONG_CHART_VERSION`), release `KONG_RELEASE` of the Tiltfile in `system`: `values-kong.yaml`, `values-kong-kind.yaml`, `gateway.replicaCount` |
 | `kong-config` | release of `chart/` with `parts={config}`: GatewayClass, network policies, the Gateway, the docs redirect, plugins and the `kind` additions |
-| `forwarder` | `cilium-l2` mode only, started through `cfg.host_path`, which probes the ready URL |
-| `kong-ready` | curl with retries until the docs host (`SANDBOX_HOST_DOCS`) answers 301 through the mode's host port (no DNS: `--connect-to`, `--insecure` because it only checks readiness) |
+| `forwarder` | started through `cfg.host_path`, which probes the ready URL (not with `FORWARDER=off`) |
+| `kong-ready` | curl with retries until the docs host (`SANDBOX_HOST_DOCS`) answers 301 through the host port (no DNS: `--connect-to`, `--insecure` because it only checks readiness) |
 | `gateway-dns`, `gateway-dns-check` | from `gateway_module()`: pods resolve the sandbox names to the proxy Service `kong-gateway-proxy` (TLS on 443), and a Job checks the docs host from a pod ([in-cluster names](../../platform/README.md#hostnames)) |
 
-`GATEWAY_REPLICAS` is capped at `WORKER_NODES` with a log line: required anti-affinity would leave a Pending pod and
+`GATEWAY_REPLICAS` is capped at the two workers with a log line: required anti-affinity would leave a Pending pod and
 `helm --wait` would time out.
 With one replica the gateway PodDisruptionBudget of the base values is switched off (`gateway.podDisruptionBudget.enabled=false`):
 the chart refuses a budget on a single replica.
@@ -54,7 +53,7 @@ new leader syncs (see BASELINE.md, Notes), and T-38 would measure that hand-over
 | --- | --- | --- |
 | `values-plugins.yaml` (chart `kong-plugins`, `KONG_PLUGINS_CHART_VERSION` in `settings.env`) | `prometheus.enabled: false` | The chart's PrometheusRule needs the Prometheus Operator CRDs, which kind does not have. Plugin Lua code comes from the chart's ConfigMaps (no custom Kong image). |
 | chart `kong/ingress` from `charts.konghq.com` (`KONG_CHART_VERSION` in `settings.env`) | release `kong` in `system` | none; the Kong CRDs come with the chart. |
-| `values-kong.yaml` | public images `docker.io/kong/kong` and `docker.io/kong/kubernetes-ingress-controller`, each pinned to its upstream multi-arch index digest; no pull secret; `serviceMonitor`, gateway autoscaling, `LoadBalancer` Service with `externalTrafficPolicy: Local` | `values-kong-kind.yaml`: `serviceMonitor.enabled: false`; `gateway.autoscaling.enabled: false` with `gateway.replicaCount` from `GATEWAY_REPLICAS` (no metrics-server on kind); required node affinity to workers, required anti-affinity on hostname, `maxSurge: 0` / `maxUnavailable: 1`; controller pods pinned to worker 1 by a required node affinity. `values-kong-nodeport.yaml`: `proxy.type: NodePort`, the TLS node port set by the Tiltfile from `SANDBOX_NODE_PORT`, `externalTrafficPolicy: Cluster` (the host port reaches worker 1 only and kind has no load balancer health check that would steer around a restarting local pod). `values-kong-cilium-l2.yaml`: `proxy.type: LoadBalancer` and `externalTrafficPolicy: Local` as in the base values, the address is pinned by `--set-string` of the annotation `lbipam.cilium.io/ips` from `LB_IP`. Everything else unchanged (controller spread constraints, PDBs, grace period, priority class). |
+| `values-kong.yaml` | public images `docker.io/kong/kong` and `docker.io/kong/kubernetes-ingress-controller`, each pinned to its upstream multi-arch index digest; no pull secret; `serviceMonitor`, gateway autoscaling, `LoadBalancer` Service with `externalTrafficPolicy: Local` | `values-kong-kind.yaml`: `proxy.type: LoadBalancer` and `externalTrafficPolicy: Local` as in the base values, the address pinned by `--set-string` of the annotation `lbipam.cilium.io/ips` from `LB_IP`; `serviceMonitor.enabled: false`; `gateway.autoscaling.enabled: false` with `gateway.replicaCount` from `GATEWAY_REPLICAS` (no metrics-server on kind); required node affinity to workers, required anti-affinity on hostname, `maxSurge: 0` / `maxUnavailable: 1`; controller pods pinned to worker 1 by a required node affinity. Everything else unchanged (controller spread constraints, PDBs, grace period, priority class). |
 | `environment`, `gatewayClass` of `chart/values.yaml` | environment ConfigMaps in the release namespace, GatewayClass `kong` | none |
 | Secret `ws-ticket-record-secret` | read by the gateway pods (`customEnv`) | From `dummySecrets` of `dev/sandbox/platform/base/values.yaml`: namespace `system`, key `secret`, dummy value. A deployment would create it with a password generator such as External Secrets, which kind does not run. |
 | Secret `redis-replication-auth` | read by the gateway pods (`customEnv`) | From `dummySecrets` of `dev/sandbox/platform/base/values.yaml`: keys `username` and `password`, in `system` and in `cache`; the sandbox Redis reads its password from the same Secret. |
@@ -80,8 +79,8 @@ new leader syncs (see BASELINE.md, Notes), and T-38 would measure that hand-over
   The webhook policy of `kind.policies` is an additive sandbox-only policy that admits the API server on port 8080 and nothing else.
 - Kong answers 503 for a few seconds after the Gateway is Programmed; `kong-ready` and the suite's readiness wait retry.
 - The CORS origins and `ticket_allowed_origins` are port-less, as a deployment on port 443 has them. The suite sends
-  that origin (T-08, T-20), so the checks do not depend on the host port. A browser on the `nodeport` URL
-  (`:8443`) sends `Origin: https://next.<SANDBOX_DOMAIN>:8443`, which both refuse; the sandbox has no browser client.
+  that origin (T-08, T-20), so the checks do not depend on the host port. A browser on a forwarder fallback port sends
+  an origin with that port; an identity provider module with `browserSignIn: true` adds it (`sandbox.browserOrigins`).
 - A variant behind an external load balancer (`KONG_REAL_IP_*`, `KONG_TRUSTED_IPS`, ClusterIP Service) is
   not part of this module; a separate gateway module would carry it.
 

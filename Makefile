@@ -1,5 +1,5 @@
 # Every target is named <domain>/<action> and lives in make/<domain>.mk; this file holds the settings, help and check.
-# Every key of dev/sandbox/config/settings.env can be overridden: make sandbox/up INGRESS_MODE=cilium-l2.
+# Every key of dev/sandbox/config/settings.env can be overridden: make sandbox/up LB_IP=172.30.255.201.
 .DEFAULT_GOAL := help
 .PHONY: help check
 

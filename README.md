@@ -38,7 +38,7 @@ The deliverables first, then their tests and the development environment:
 
 A local kind cluster that runs a gateway configuration modelled on a typical production setup with dummy backends,
 used to test a gateway black-box. Everything lives in `dev/sandbox/`; its [README](./dev/sandbox/README.md) holds the
-requirements, the module contract, the settings and the ingress modes. The CLIs the sandbox needs are not installed
+requirements, the module contract, the settings and the ingress. The CLIs the sandbox needs are not installed
 globally: `make tools/install` downloads the pinned versions into `.tools/bin`, and every make target uses them from
 there. macOS and Linux on amd64 and arm64 are supported; Windows is not.
 

@@ -8,7 +8,7 @@ routingMode: native
 autoDirectNodeRoutes: true
 ipv4NativeRoutingCIDR: 10.0.0.0/8
 
-# On in both ingress modes so switching INGRESS_MODE needs no Cilium change.
+# Cilium announces the LB IP of the gateway Service on the sandbox network.
 l2announcements:
   enabled: true
 

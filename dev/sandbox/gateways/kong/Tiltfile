@@ -9,7 +9,6 @@ load('../../lib/resources.star', 'release')
 KONG_RELEASE = 'kong'
 
 def setup(cfg, deps):
-    mode = cfg.ingress_mode
     # The Gateway lives in the release namespace, so the releases follow the namespace of the sandbox Gateway.
     namespace = cfg.sandbox['gateway']['namespace']
     replicas = capped_replicas(cfg)
@@ -33,23 +32,20 @@ def setup(cfg, deps):
         'gateway.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].labelSelector.matchLabels.app\\.kubernetes\\.io/instance': KONG_RELEASE,
         'gateway.podAnnotations.checksum/sources': checksum,
         'controller.podAnnotations.checksum/sources': checksum,
+        # The address Cilium announces for the proxy Service.
+        'gateway.proxy.annotations.lbipam\\.cilium\\.io/ips': cfg.lb_ip,
     }
-    if mode == 'nodeport':
-        # The host port reaches this NodePort; the kind config maps it from the same setting.
-        kong_set['gateway.proxy.tls.nodePort'] = cfg.node_port
-    if mode == 'cilium-l2':
-        kong_set_string['gateway.proxy.annotations.lbipam\\.cilium\\.io/ips'] = cfg.lb_ip
 
-    return gateway_module(cfg, ['nodeport', 'cilium-l2'], [
+    return gateway_module(cfg, [
         # The chart only creates ConfigMaps: no pods to wait for.
         release('kong-plugins', cfg.registry_chart('kong-plugins'), namespace,
                 version=cfg.pin('KONG_PLUGINS_CHART_VERSION'), values=[plugins_values], wait='none'),
         # The environment ConfigMaps must exist before the Kong pods start, or helm --wait never finishes.
         release('kong-env', 'chart', namespace, set={'parts': '{environment}'}, wait='none'),
-        # The kind changes of both modes come after the base values, then the ingress mode's own.
+        # The kind changes come after the base values, then the LoadBalancer's.
         release(KONG_RELEASE, 'kong/ingress', namespace, repo=cfg.pin('KONG_CHART_REPO'),
                 version=cfg.pin('KONG_CHART_VERSION'),
-                values=['values-kong.yaml', 'values-kong-kind.yaml', 'values-kong-%s.yaml' % mode],
+                values=['values-kong.yaml', 'values-kong-kind.yaml'],
                 set=kong_set, set_string=kong_set_string, deps=sources),
         # Gateway, routes, plugins and the network policies; the Kong CRDs come with the Kong release.
         release('kong-config', 'chart', namespace, wait='none',

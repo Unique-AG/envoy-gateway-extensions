@@ -14,7 +14,7 @@ under `.github/workflows/`. The rules a contributor follows are in [CONTRIBUTING
 | `go.mod` and `go.sum` are tidy and verified | `make go/tidy-check` |
 | Fuzz targets of each module (`FUZZ_TARGETS` in its `module.mk`) | `make test/fuzz` |
 | Every image pinned by digest is a multi-platform index | `make image/multiarch` |
-| Helm charts lint, and every release Tilt installs renders with the values Tilt passes (a render plan of the Tiltfile, per CNI, gateway and ingress mode; a release missing from it fails) into `.tools/static` | `make static/helm`, `make static/render` |
+| Helm charts lint, and every release Tilt installs renders with the values Tilt passes (a render plan of the Tiltfile, per CNI, gateway and identity provider module; a release missing from it fails) into `.tools/static` | `make static/helm`, `make static/render` |
 | Kubernetes manifests match their schemas | `make static/kubeconform` |
 | Kubernetes manifests follow best practice | `make static/kube-linter` |
 | YAML style | `make static/yaml` |
@@ -65,7 +65,7 @@ workflow, `go-<name>.yaml` after the last segment of its path. Every Go job runs
 a path filter skips reports no check, and `gatekeeper` waits only for the checks that report, so none of them is
 required on its own.
 
-The end-to-end depth, the labels `e2e/tests-full` and `e2e/setups-all`, the identity provider (mock or Zitadel) of each leg
+The end-to-end depth, the label `e2e/tests-full`, the identity provider (mock or Zitadel) of each leg
 and what each run starts are described in
 [CI in dev/sandbox/README.md](../../dev/sandbox/README.md#ci). The repository settings that make a check required are listed
 in [CONTRIBUTING.md](../../CONTRIBUTING.md#repository-settings).

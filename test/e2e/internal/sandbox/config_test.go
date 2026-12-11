@@ -43,8 +43,8 @@ func TestLoadConfigDefaultsAndOverrides(t *testing.T) {
 		cfg.Hosts.IdP != "id.127.0.0.1.nip.io" || cfg.Hosts.Docs != "manual.example.test" {
 		t.Errorf("hosts: %+v", cfg.Hosts)
 	}
-	if cfg.IngressMode != ModeNodePort || cfg.ReadyTimeout != 30*time.Second {
-		t.Errorf("mode %q timeout %s", cfg.IngressMode, cfg.ReadyTimeout)
+	if cfg.ReadyTimeout != 30*time.Second {
+		t.Errorf("timeout %s", cfg.ReadyTimeout)
 	}
 	if !cfg.KnownFindings["T-05"] || !cfg.KnownFindings["T-24"] || cfg.KnownFindings["T-10"] {
 		t.Errorf("known findings: %v", cfg.KnownFindings)
@@ -69,14 +69,13 @@ func TestLoadConfigRejectsBadValues(t *testing.T) {
 	_, err := LoadConfig(env(map[string]string{
 		"GATEWAY_DOMAIN":     "example.test",
 		"GATEWAY_PORT":       "http",
-		"E2E_INGRESS_MODE":   "loadbalancer",
 		"E2E_KNOWN_FINDINGS": "T-01,T-05",
 		"GATEWAY_CA_SECRET":  "sandbox-ca",
 	}))
 	if err == nil {
 		t.Fatal("want an error")
 	}
-	for _, want := range []string{"GATEWAY_PORT", "E2E_INGRESS_MODE", "T-01", "GATEWAY_CA_SECRET"} {
+	for _, want := range []string{"GATEWAY_PORT", "T-01", "GATEWAY_CA_SECRET"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error does not mention %s: %v", want, err)
 		}

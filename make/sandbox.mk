@@ -1,7 +1,7 @@
 # The kind sandbox: plain kind creates the cluster, Tilt installs everything inside it (see dev/sandbox/README.md).
 .PHONY: sandbox/modules sandbox/values sandbox/values-files sandbox/network sandbox/cluster sandbox/up sandbox/start sandbox/e2e sandbox/e2e-changed sandbox/restore
 .PHONY: sandbox/forwarder/config sandbox/forwarder/up sandbox/forwarder/run sandbox/forwarder/serve sandbox/forwarder/down
-.PHONY: sandbox/lb-ip sandbox/default-setup sandbox/down sandbox/doctor sandbox/diagnostics sandbox/idp-token sandbox/ca
+.PHONY: sandbox/lb-ip sandbox/down sandbox/doctor sandbox/diagnostics sandbox/idp-token sandbox/ca
 
 # kind reuses an existing Docker network of this name instead of using the shared network kind.
 export KIND_EXPERIMENTAL_DOCKER_NETWORK := $(DOCKER_NETWORK)
@@ -9,8 +9,7 @@ export KIND_EXPERIMENTAL_DOCKER_NETWORK := $(DOCKER_NETWORK)
 CONTEXT := kind-$(SANDBOX_CLUSTER)
 KIND_NETWORKING := $(wildcard dev/sandbox/cni/$(CNI)/kind-networking.yaml)
 # The kind config chart takes every value from the settings (the static checks render it with the same ones).
-KIND_VALUES := --set clusterName=$(SANDBOX_CLUSTER) --set cni=$(CNI) --set workers=$(WORKER_NODES) --set hostPort=$(SANDBOX_HOST_PORT) \
-	--set metricsHostPort=$(SANDBOX_METRICS_HOST_PORT) --set nodePort=$(SANDBOX_NODE_PORT) --set metricsNodePort=$(SANDBOX_METRICS_NODE_PORT)
+KIND_VALUES := --set clusterName=$(SANDBOX_CLUSTER) --set cni=$(CNI) --set metricsHostPort=$(SANDBOX_METRICS_HOST_PORT) --set metricsNodePort=$(SANDBOX_METRICS_NODE_PORT)
 # Tilt resolves every path of the Tiltfiles against the directory of this file.
 TILTFILE := dev/sandbox/Tiltfile
 TILT_BASE := --file $(TILTFILE) --port $(SANDBOX_TILT_PORT) --context $(CONTEXT)
@@ -20,12 +19,12 @@ TILT_ARGS := $(TILT_BASE) $(TILT_FLAGS)
 # sandbox/up never registers the e2e stage, whatever E2E_DEPTH says.
 TILT_UP_ARGS := $(TILT_BASE) -- $(TILT_MODULES) --depth=off
 
-# cilium-l2 with FORWARDER=off (Linux): the e2e tests dial LB_IP:443 on the sandbox network, no forwarder runs.
-L2_DIRECT := $(and $(filter cilium-l2,$(INGRESS_MODE)),$(filter off,$(FORWARDER)))
-L2_FORWARDER := $(if $(L2_DIRECT),,$(filter cilium-l2,$(INGRESS_MODE)))
+# FORWARDER=off (Linux): the e2e tests dial LB_IP:443 on the sandbox network, no forwarder runs.
+L2_DIRECT := $(filter off,$(FORWARDER))
+L2_FORWARDER := $(if $(L2_DIRECT),,yes)
 # The port a client dials on the host: derived once here for the e2e tests and for the issuer and the origins of the
 # sandbox object (make sandbox/values).
-BROWSER_PORT := $(if $(L2_DIRECT),443,$(if $(L2_FORWARDER),$(FORWARDER_HTTPS_PORT),$(SANDBOX_HOST_PORT)))
+BROWSER_PORT := $(if $(L2_DIRECT),443,$(FORWARDER_HTTPS_PORT))
 
 # A module is the folder of its name: dev/sandbox/cni/$(CNI), dev/sandbox/idps/$(IDP) and dev/sandbox/gateways/$(GATEWAY).
 require_module = $(if $(wildcard dev/sandbox/$(2)/$(3)/Tiltfile),,$(error unknown $(1) module '$(3)' (no dev/sandbox/$(2)/$(3)/Tiltfile); available: $(notdir $(patsubst %/,%,$(dir $(wildcard dev/sandbox/$(2)/*/Tiltfile))))))
@@ -37,9 +36,9 @@ sandbox/modules: sandbox/lb-ip ## Check the module names, the domain and LB_IP b
 	$(call require_module,gateway,gateways,$(GATEWAY))
 	$(if $(SANDBOX_DOMAIN),,$(error SANDBOX_DOMAIN must not be empty: every sandbox host is a name under it))
 
-# Only cilium-l2 mode announces LB_IP; a wrong address there fails late, at the forwarder or the readiness check.
-sandbox/lb-ip: ## Check that LB_IP lies inside DOCKER_SUBNET (cilium-l2 mode)
-	$(if $(filter cilium-l2,$(INGRESS_MODE)),cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./lbip-check -ip $(LB_IP) -subnet $(DOCKER_SUBNET),@:)
+# A wrong LB_IP fails late, at the forwarder or the readiness check.
+sandbox/lb-ip: ## Check that LB_IP lies inside DOCKER_SUBNET
+	cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./lbip-check -ip $(LB_IP) -subnet $(DOCKER_SUBNET)
 
 # The sandbox object every local chart gets (the Gateway, the CA Secret, the mock endpoints, the IdP's issuer and the
 # browser origins, the listeners), derived once from the settings and three values files: Tilt reads it from here and make
@@ -81,12 +80,6 @@ sandbox/start: sandbox/cluster ## Create the cluster and bring it up without UI 
 
 sandbox/e2e: sandbox/cluster ## Create the cluster, bring it up without UI and run the e2e tests (E2E_DEPTH)
 	$(TILT) ci --timeout $(CI_TIMEOUT) $(TILT_CI_FLAGS) $(TILT_ARGS)
-
-# The default setup as step outputs for $GITHUB_OUTPUT: the one leg of the default setups of the e2e workflow, so a new
-# default in the settings (or an override through the environment) changes that leg with no workflow edit.
-sandbox/default-setup: ## Print the default setup (ingress mode, workers) as key=value lines
-	@echo ingress-mode=$(INGRESS_MODE)
-	@echo workers=$(WORKER_NODES)
 
 # Paths whose change needs a sandbox end-to-end run. The plan job of sandbox-e2e.yaml asks with BASE=<commit>;
 # a developer: make sandbox/e2e-changed BASE=origin/main. Prints true or false. An unusable BASE prints true, so the

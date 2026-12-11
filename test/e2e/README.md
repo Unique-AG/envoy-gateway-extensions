@@ -44,14 +44,14 @@ target, with `-short` for `E2E_DEPTH=short` (the default) and without it for
 Standalone:
 
 ```sh
-eval "$(make -s test/e2e-env)"   # from the repository root; takes INGRESS_MODE and the other settings like any target
+eval "$(make -s test/e2e-env)"   # from the repository root; takes the settings like any target
 cd test/e2e
 go test -timeout 60m -short $(go list ./... | grep -v '/nodelevel$')   # quick run, long tests skipped
 go test -timeout 60m -short ./nodelevel/                               # node-level last, on its own
 ```
 
 `make -s test/e2e-env` prints one `export` line with every variable `make test/e2e` sets, from the settings and the
-modules' `e2e.env`, so it matches the ingress mode you pass it. Drop `-short` from both commands for the full run.
+modules' `e2e.env`, so it matches the settings you pass it. Drop `-short` from both commands for the full run.
 
 The node-level tests restart, kill and drain gateway and backend pods, so run
 them after the other packages and never in parallel with them (`go test ./...`
@@ -79,7 +79,6 @@ provider and the node-level disruptions.
 | `GATEWAY_CA_SECRET` | no | kind sandbox only: `namespace/name` of a Secret whose `ca.crt` key verifies the gateway. The Kubernetes API has no per-key read, so the read returns every key of the Secret (the dummy CA's `tls.key` too); only `ca.crt` is used. Refused unless `E2E_KUBE_CONTEXT` starts with `kind-` |
 | `GATEWAY_CA_FILE` | no | PEM file with the CA, for AKS, QA or any cluster other than the sandbox |
 | `GATEWAY_METRICS_URL` | no | Prometheus endpoint of the gateway for T-25 |
-| `E2E_INGRESS_MODE` | no | `nodeport` (default) or `cilium-l2`, for the node-level skips |
 | `E2E_KNOWN_FINDINGS` | no | test IDs of known gateway gaps (see below) |
 | `E2E_CAPABILITIES` | no | for example `cilium-network-policy`, needed by T-26 and the black-holed cases of T-28, and `mock-idp`, which selects the token source (see below) |
 | `GATEWAY_IDP_ISSUER` | no | the `iss` of the identity provider's tokens, default `https://<IdP host>`; the alg-none token of T-02 carries it |
@@ -213,10 +212,10 @@ helper fails the test, and a unit test keeps this table equal to `MockIdPOnly` i
 T-34 to T-38 need `E2E_KUBE_CONTEXT`, `GATEWAY_WORKLOAD`,
 `GATEWAY_POD_SELECTOR`, at least 2 workers and at least 2 Ready gateway
 replicas; otherwise each skips with
-`node-level: needs ≥ 2 workers and ≥ 2 gateway replicas, found N workers and M replicas (set WORKER_NODES and GATEWAY_REPLICAS)`.
+`node-level: needs ≥ 2 workers and ≥ 2 gateway replicas, found N workers and M replicas (the sandbox has two workers; set GATEWAY_REPLICAS)`.
 
-- Worker 1 (label `sandbox.unique.test/ingress=true`) holds the host port
-  mappings: it is never drained and the tests never delete a pod on it. The
+- Worker 1 (label `sandbox.unique.test/ingress=true`) holds the metrics host
+  port mapping: it is never drained and the tests never delete a pod on it. The
   rolling restart of T-36 replaces every gateway pod, the one on worker 1 too.
 - T-28 and T-36 to T-38 disrupt the cluster and fail at once unless it is the
   kind sandbox: `E2E_KUBE_CONTEXT` is `kind-<name>`, every node has the kind
@@ -239,10 +238,10 @@ replicas; otherwise each skips with
   (enough replicas and PodDisruptionBudgets that allow it), or the drain times
   out with the eviction error of the blocked pod.
 
-In `E2E_INGRESS_MODE=cilium-l2` the LoadBalancer IP is served by the gateway
-pod on the L2 lease holder only (`externalTrafficPolicy: Local`):
+The LoadBalancer IP is served by the gateway pod on the L2 lease holder only
+(`externalTrafficPolicy: Local`):
 
-| Test | cilium-l2 behaviour |
+| Test | Behaviour |
 | --- | --- |
 | T-35 | placement checked; traffic check skipped: `cilium-l2: Local policy serves from the L2 lease holder's pod only` |
 | T-36 | skipped: `cilium-l2: the L2 lease move drops 2 to 7 requests per restart, measured` |

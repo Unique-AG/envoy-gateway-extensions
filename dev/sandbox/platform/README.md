@@ -2,16 +2,16 @@
 
 What every gateway module needs, whatever the CNI and the gateway: the kind cluster, the Gateway API CRDs, the
 namespaces, the dummy Secrets, the sandbox CA with the listener certificates, the in-cluster names of the sandbox domain
-and, in `cilium-l2` mode, the forwarder.
+and the forwarder.
 This folder holds the data; the stage is `platform()` in [`platform.star`](platform.star), which installs the
 resources below and returns `certs-ready`.
 
 | Path | Content |
 | --- | --- |
-| `kind/` | Helm chart that renders the kind config from `WORKER_NODES`, the ports and the CNI's networking block |
+| `kind/` | Helm chart that renders the kind config (one control-plane, two workers, the metrics host port, the CNI's networking block) |
 | `base/` | Helm chart of the namespaces, the dummy Secrets (dummy values under the names, namespaces and keys the Kong configuration and Redis read, not secrets), the CA issuers and one Certificate per listener of the `sandbox` object |
 | `certs/` | values of the cert-manager chart |
-| `forwarder/` | chart of the Envoy config of the `cilium-l2` ingress mode, rendered by `make sandbox/forwarder/config` |
+| `forwarder/` | chart of the Envoy config of the forwarder, rendered by `make sandbox/forwarder/config` |
 | `dns/` | the Job that checks the in-cluster names ([Hostnames](#hostnames)) |
 
 | Tilt resource | Ready means |
@@ -20,7 +20,7 @@ resources below and returns `certs-ready`.
 | `sandbox-namespaces` | release of `base/` with `parts={namespaces}`: the namespaces and the dummy Secrets exist |
 | `cert-manager` | the release is installed and its webhook answers |
 | `sandbox-certs`, `certs-ready` | release of `base/` with `parts={certificates}`, installed after cert-manager because it needs its CRDs; the CA issuer and every Certificate in `system` are Ready |
-| `forwarder` | `cilium-l2` mode with `FORWARDER=on` only: the docs route answers through the forwarder |
+| `forwarder` | `FORWARDER=on` only: the docs route answers through the forwarder |
 
 ## Cluster
 
@@ -50,7 +50,7 @@ names adds a listener to `gateway.listeners` in its own `chart/values.yaml`; `ma
 
 ## Forwarder
 
-In `cilium-l2` mode Cilium announces `LB_IP` on the sandbox network and one Envoy container, `<SANDBOX_CLUSTER>-fwd`,
+Cilium announces `LB_IP` on the sandbox network and one Envoy container, `<SANDBOX_CLUSTER>-fwd`,
 forwards the host ports `FORWARDER_HTTP_PORT` and `FORWARDER_HTTPS_PORT` (bound to 127.0.0.1 only, like the
 kind port mappings) to it, because Docker Desktop's VM network is not routable from the Mac. The forwarder is a Tilt
 resource while Tilt runs (it serves the container through `make sandbox/forwarder/serve`); `make test/e2e` reuses a running forwarder or starts the same container itself, detached with
@@ -62,7 +62,7 @@ that ports 80 and 443 are free or held by the forwarder; otherwise it prints the
 
 `FORWARDER=off` (Linux only) skips the forwarder: the host routes the sandbox subnet through its Docker bridge, so it
 dials `LB_IP:443` directly. Tilt's readiness checks connect to `LB_IP`, and `make test/e2e` exports
-`GATEWAY_ADDR=<LB_IP>:443`, so the e2e tests resolve nothing. The end-to-end workflow runs `cilium-l2` this way; it has
+`GATEWAY_ADDR=<LB_IP>:443`, so the e2e tests resolve nothing. The end-to-end workflow runs this way; it has
 not been run on a developer machine. On macOS keep the default `FORWARDER=on`.
 
 ### After a Docker Desktop restart
@@ -70,12 +70,12 @@ not been run on a developer machine. On macOS keep the default `FORWARDER=on`.
 A Docker Desktop restart stops every container. kind nodes have restart policy `on-failure`, so they may stay down; the
 forwarder of `make test/e2e` (`--restart unless-stopped`) comes back on its own.
 
-1. `docker ps -a --filter name=gateway-sandbox` lists the nodes (and the forwarder in `cilium-l2` mode); start any
+1. `docker ps -a --filter name=gateway-sandbox` lists the nodes (and the forwarder); start any
    that is `Exited` with `docker start`.
 2. `kubectl --kubeconfig .tools/kubeconfig get nodes` shows all nodes Ready within a few minutes.
 3. `make sandbox/start` finishes green without recreating the cluster; if not, `make sandbox/down && make sandbox/start`.
-4. In `cilium-l2` mode with `FORWARDER=on`, the forwarder Tilt ran during `make sandbox/start` ended with it: start the
-   persistent one with `make sandbox/forwarder/up` (same `INGRESS_MODE` and forwarder ports). Then the curl to
+4. With `FORWARDER=on`, the forwarder Tilt ran during `make sandbox/start` ended with it: start the
+   persistent one with `make sandbox/forwarder/up` (same forwarder ports). Then the curl to
    the docs host (`SANDBOX_HOST_DOCS`) answers 301 again.
 
 ## Hostnames
@@ -83,7 +83,7 @@ forwarder of `make test/e2e` (`--restart unless-stopped`) comes back on its own.
 Every sandbox host is a name under `SANDBOX_DOMAIN`. Its default, `127.0.0.1.nip.io`, resolves every name to loopback
 through the public wildcard DNS service nip.io, without root or `/etc/hosts` lines. Public DNS needs internet access,
 and corporate DNS or router DNS-rebind protection can block answers that point at 127.0.0.1. The e2e tests then dial
-`GATEWAY_FALLBACK_ADDR` (127.0.0.1 and the mode's port) with the requested Host header and TLS server name and log the
+`GATEWAY_FALLBACK_ADDR` (127.0.0.1 and the forwarder port) with the requested Host header and TLS server name and log the
 path they used; the readiness checks never resolve the names. A domain without public DNS (`SANDBOX_DOMAIN=sandbox.example.test make sandbox/start`)
 takes the same path. A browser needs `/etc/hosts` lines (root) or another resolver in either case.
 

@@ -33,11 +33,10 @@ KIND_NETWORKING_FILES := $(sort $(wildcard dev/sandbox/cni/*/kind-networking.yam
 # The sandbox object, as Tilt passes it to every local chart; derived once per run (static/helm lints with it).
 SANDBOX_JSON = $(or $(_sandbox_json),$(eval _sandbox_json := $(shell $(MAKE) --no-print-directory -s sandbox/values))$(or $(_sandbox_json),$(error make sandbox/values printed nothing)))
 SANDBOX_SET = --set-json 'sandbox=$(SANDBOX_JSON)'
-# What static/render evaluates the Tiltfile for: every module folder and both ingress modes.
+# What static/render evaluates the Tiltfile for: every module folder.
 RENDER_CNIS := $(subst $(space),$(comma),$(notdir $(patsubst %/,%,$(dir $(wildcard dev/sandbox/cni/*/Tiltfile)))))
 RENDER_GATEWAYS := $(subst $(space),$(comma),$(notdir $(patsubst %/,%,$(dir $(wildcard dev/sandbox/gateways/*/Tiltfile)))))
 RENDER_IDPS := $(subst $(space),$(comma),$(notdir $(patsubst %/,%,$(dir $(wildcard dev/sandbox/idps/*/Tiltfile)))))
-RENDER_MODES := nodeport,cilium-l2
 # The application charts render routes and Cilium network policies only when the cluster serves those APIs, which the
 # sandbox installs before them (the Gateway API CRDs, Cilium).
 APP_API_VERSIONS := gateway.networking.k8s.io/v1,gateway.networking.k8s.io/v1/HTTPRoute,cilium.io/v2,cilium.io/v2/CiliumNetworkPolicy
@@ -96,7 +95,7 @@ static/render: tools/install ## Render the charts and manifests the Tiltfiles ap
 	@rm -rf $(STATIC) && mkdir -p $(STATIC)
 	$(foreach f,$(KIND_NETWORKING_FILES),$(HELM) template sandbox-kind $(KIND_CHART) $(KIND_VALUES) --set cni=$(notdir $(patsubst %/,%,$(dir $(f)))) -f $(f) > $(STATIC)/kind-config-$(notdir $(patsubst %/,%,$(dir $(f)))).yaml &&) true
 	cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./render-plan -tilt $(TILT) -helm $(HELM) -tiltfile $(CURDIR)/$(TILTFILE) \
-		-out $(CURDIR)/$(STATIC) -cni '$(RENDER_CNIS)' -gateway '$(RENDER_GATEWAYS)' -idp '$(RENDER_IDPS)' -modes '$(RENDER_MODES)' -api-versions '$(APP_API_VERSIONS)'
+		-out $(CURDIR)/$(STATIC) -cni '$(RENDER_CNIS)' -gateway '$(RENDER_GATEWAYS)' -idp '$(RENDER_IDPS)' -api-versions '$(APP_API_VERSIONS)'
 
 # The Kubernetes schemas are those of the kind node image's version. The web-app render is not schema-checked: the chart
 # emits the annotation konghq.com/plugins twice on one route (its own and the extraAnnotations of values-web.yaml), which

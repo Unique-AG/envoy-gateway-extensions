@@ -5,13 +5,13 @@ default CNI and without kube-proxy (`kind-networking.yaml`), so they stay NotRea
 
 | File | Purpose |
 | --- | --- |
-| `Tiltfile` | `setup(cfg)`: Helm release `cilium`; in `cilium-l2` mode also the release `cilium-l2` |
+| `Tiltfile` | `setup(cfg)`: Helm releases `cilium` and `cilium-l2` |
 | `values.yaml` | kube-proxy replacement, native routing, L2 announcements, one operator replica, Gateway API off |
 | `kind-networking.yaml` | `networking:` block the kind config chart copies |
 | `l2/` | chart with the LB IP pool `sandbox-pool` (`LB_IP`/32) and the L2 policy `sandbox-l2` |
 | `e2e.env` | the e2e capabilities this CNI adds |
 
-Both ingress modes are supported. `l2announcements.enabled` is on in both, so switching `INGRESS_MODE` needs no Cilium change.
+`l2announcements.enabled` is on: Cilium announces the LB IP of the gateway Service over L2.
 
 ## Measured routing facts
 

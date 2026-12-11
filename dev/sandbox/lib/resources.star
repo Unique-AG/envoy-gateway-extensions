@@ -15,14 +15,14 @@ def module_path(base, path):
     return base + '/' + path if base else path
 
 def release(name, chart, namespace, version=None, values=[], set={}, set_string={}, extra=[], deps=[], repo=None,
-            image=None, wait='pods', when=True, after=None):
+            image=None, wait='pods', after=None):
     """A Helm release in namespace, installed with helm upgrade --install and cfg.helm_flags.
 
     chart is an oci:// reference, a repository chart 'name/chart' with repo= its URL (registers the resource
     helm-repo-<name>), or a local chart folder relative to the stage's folder. values are values files (in order),
     set and set_string map keys to values (--set, --set-string), extra are further helm flags, deps further files that
     re-run the release on a change. image= names a Tilt image whose repository and tag go into image.repository and
-    image.tag. wait is pods or none. when=False drops the release, so a list can hold a mode-specific one. A local
+    image.tag. wait is pods or none. A local
     chart also gets cfg.domain as its value domain, the one source of every sandbox host, and cfg.sandbox as its value
     sandbox, the names the stages share."""
     if not chart:
@@ -31,9 +31,6 @@ def release(name, chart, namespace, version=None, values=[], set={}, set_string=
         fail("release %s: wait must be pods or none, got '%s'" % (name, wait))
     if repo and len(chart.split('/')) != 2:
         fail("release %s: chart must be 'name/chart' with repo=, got '%s'" % (name, chart))
-    if not when:
-        return None
-
     def register(cfg, label, resource_deps):
         local = not repo and not chart.startswith('oci://')
         chart_ref = module_path(cfg.module_dir, chart) if local else chart

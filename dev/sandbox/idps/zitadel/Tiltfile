@@ -1,5 +1,5 @@
-# IdP module: the official Zitadel with its login UI (contract: ../../README.md#module-contract). Both ingress modes
-# work: Zitadel is a plain Service behind the sandbox Gateway, and its issuer follows the browser port of the mode.
+# IdP module: the official Zitadel with its login UI (contract: ../../README.md#module-contract). Zitadel is a
+# plain Service behind the sandbox Gateway, and its issuer follows the browser port.
 load('../../lib/modules.star', 'idp_module')
 load('../../lib/resources.star', 'release')
 
@@ -43,7 +43,7 @@ def setup(cfg, deps):
         'roles[0].env[1].value': client_path, 'roles[0].env[2].value': services_origin,
     }
 
-    return idp_module(cfg, ['nodeport', 'cilium-l2'], [
+    return idp_module(cfg, [
         # Postgres and the credentials before Zitadel, which reads them at its first start.
         release('zitadel-database', 'chart', namespace, values=['values.yaml'], set={'parts': '{database}'}),
         release(ZITADEL_RELEASE, 'zitadel/zitadel', namespace, repo=cfg.pin('ZITADEL_CHART_REPO'),

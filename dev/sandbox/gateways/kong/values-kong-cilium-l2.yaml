@@ -1,6 +1,0 @@
-# cilium-l2 mode: the Service keeps the type and policy of the base values. The LB IP annotation is set by the
-# Tiltfile from LB_IP (--set-string gateway.proxy.annotations.lbipam\.cilium\.io/ips).
-gateway:
-  proxy:
-    type: LoadBalancer
-    externalTrafficPolicy: Local

@@ -127,7 +127,7 @@ func (t Topology) NodeLevelSkip(replicas int32) string {
 	if len(t.Workers) >= 2 && replicas >= 2 {
 		return ""
 	}
-	return fmt.Sprintf("node-level: needs ≥ 2 workers and ≥ 2 gateway replicas, found %d workers and %d replicas (set WORKER_NODES and GATEWAY_REPLICAS)",
+	return fmt.Sprintf("node-level: needs ≥ 2 workers and ≥ 2 gateway replicas, found %d workers and %d replicas (the sandbox has two workers; set GATEWAY_REPLICAS)",
 		len(t.Workers), replicas)
 }
 
@@ -182,7 +182,7 @@ func (t Topology) DrainTarget(backendPods []corev1.Pod) (string, error) {
 	return best, nil
 }
 
-// Disruptive checks that cilium-l2 mode skips, keyed for CiliumL2Skip.
+// Disruptive checks the sandbox skips, keyed for CiliumL2Skip.
 const (
 	CheckSpreadTraffic  = "T-35 traffic"
 	CheckRollingRestart = "T-36"
@@ -190,12 +190,10 @@ const (
 	CheckNodeDrain      = "T-38"
 )
 
-// CiliumL2Skip returns the skip message of a check in cilium-l2 mode and ""
-// in any other mode: Local policy serves only from the L2 lease holder.
-func CiliumL2Skip(check, mode string) string {
-	if mode != "cilium-l2" {
-		return ""
-	}
+// CiliumL2Skip returns the skip message of a check the L2 announcement makes
+// meaningless ("" for a check that runs): Local policy serves only from the
+// L2 lease holder.
+func CiliumL2Skip(check string) string {
 	switch check {
 	case CheckSpreadTraffic, CheckOtherReplica:
 		return "cilium-l2: Local policy serves from the L2 lease holder's pod only"

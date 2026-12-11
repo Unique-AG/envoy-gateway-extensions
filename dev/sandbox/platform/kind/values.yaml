@@ -2,10 +2,7 @@
 # second copy of a setting here.
 clusterName: ""
 cni: ""
-workers: ""
-hostPort: ""
 metricsHostPort: ""
-nodePort: ""
 metricsNodePort: ""
 
 # A CNI module supplies its kind networking block (for example disableDefaultCNI) through

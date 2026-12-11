@@ -1,4 +1,4 @@
-# cilium-l2 ingress mode: one Envoy as a plain TCP forwarder on the sandbox Docker network.
+# One Envoy as a plain TCP forwarder on the sandbox Docker network.
 # The host ports reach the two listeners here, which forward to the announced LB IP, because Docker Desktop's VM
 # network is not routable from the host.
 admin:

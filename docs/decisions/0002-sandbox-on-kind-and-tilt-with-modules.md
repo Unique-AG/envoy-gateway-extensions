@@ -30,5 +30,5 @@ are modules under `dev/sandbox/cni/` and `dev/sandbox/gateways/`: a folder with 
   so a comparison needs no change to the shared parts.
 - The sandbox depends on Docker and on a few CLIs, which `make tools/install` pins and installs, and a run takes minutes
   rather than seconds.
-- The ingress path of a laptop differs from a production load balancer. Two ingress modes make the difference explicit
-  instead of hiding it.
+- The ingress path of a laptop differs from a production load balancer. The sandbox makes the difference explicit
+  instead of hiding it: Cilium announces a LoadBalancer address and a forwarder carries the host ports to it.

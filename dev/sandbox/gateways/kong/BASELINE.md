@@ -2,7 +2,7 @@
 
 What the suite measured against the sandbox Kong configuration of this module (Kong 3.9.5, KIC 3.5.15, kong-plugins 2.9.0,
 chart `ingress` 0.24.0, Cilium 1.20.4), `make test/e2e` on the default topology (1 control-plane, 2 workers, 2 gateway replicas,
-`INGRESS_MODE=nodeport`, Docker Desktop on macOS, arm64). A passing test means Kong keeps the behaviour a replacement
+the nodeport ingress that was the sandbox's default then, Docker Desktop on macOS, arm64). A passing test means Kong keeps the behaviour a replacement
 gateway must keep; a known finding is a measured gap, listed in `e2e.env` with its reason (see `README.md`).
 
 | Test | Result | Measured |
