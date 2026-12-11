@@ -80,6 +80,7 @@ func TestContractDefaultHostsMatchSettings(t *testing.T) {
 	want := map[string]string{
 		"SANDBOX_HOST_SERVICES=": cfg.Hosts.Services, "SANDBOX_HOST_WEB=": cfg.Hosts.Web,
 		"SANDBOX_HOST_IDP=": cfg.Hosts.IdP, "SANDBOX_HOST_DOCS=": cfg.Hosts.Docs,
+		"SANDBOX_HOST_EXTRA=": cfg.Hosts.Extra,
 	}
 	for _, line := range strings.Split(string(data), "\n") {
 		for prefix, host := range want {

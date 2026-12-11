@@ -24,7 +24,7 @@ const chartYAML = "gateway:\n" +
 
 // testEnv is the host settings of settings.env, except for the overrides.
 func testEnv(overrides map[string]string) func(string) string {
-	env := map[string]string{"SANDBOX_DOMAIN": "example.test", "SANDBOX_HOST_SERVICES": "gateway", "SANDBOX_HOST_WEB": "next", "SANDBOX_HOST_IDP": "id", "SANDBOX_HOST_DOCS": "docs"}
+	env := map[string]string{"SANDBOX_DOMAIN": "example.test", "SANDBOX_HOST_SERVICES": "api", "SANDBOX_HOST_WEB": "app", "SANDBOX_HOST_IDP": "id", "SANDBOX_HOST_DOCS": "docs", "SANDBOX_HOST_EXTRA": "api-extra"}
 	for k, v := range overrides {
 		env[k] = v
 	}
@@ -47,7 +47,7 @@ func TestBuild(t *testing.T) {
 	}
 	want := `{"gateway":{"name":"main-gateway","namespace":"system"},` +
 		`"ca":{"namespace":"cert-manager","secretName":"sandbox-ca"},` +
-		`"hosts":{"services":"gateway","web":"web1","idp":"id","docs":"docs"},` +
+		`"hosts":{"services":"api","web":"web1","idp":"id","docs":"docs","extra":"api-extra"},` +
 		`"idp":{"name":"zitadel","namespace":"system","port":8080,"projectID":"000000000000000001","issuer":"https://id.example.test"},` +
 		`"apprepo":{"name":"node-app-repository","namespace":"apps","port":8088},` +
 		`"ticketRedis":{"name":"redis-replication-master","namespace":"cache","port":6379},` +
@@ -66,8 +66,8 @@ func TestBuildBrowserSignIn(t *testing.T) {
 		wantIssuer string
 		wantOrigin []string
 	}{
-		{name: "port in the issuer and origin", port: 8443, wantIssuer: "https://id.example.test:8443", wantOrigin: []string{"https://next.example.test:8443"}},
-		{name: "default port stays out", port: 443, wantIssuer: "https://id.example.test", wantOrigin: []string{"https://next.example.test"}},
+		{name: "port in the issuer and origin", port: 8443, wantIssuer: "https://id.example.test:8443", wantOrigin: []string{"https://app.example.test:8443"}},
+		{name: "default port stays out", port: 443, wantIssuer: "https://id.example.test", wantOrigin: []string{"https://app.example.test"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -131,7 +131,9 @@ func TestBuildErrors(t *testing.T) {
 		{name: "listener with unknown role", chart: "gateway: {listeners: [{hostFrom: nope, secretName: a}]}", want: `hostFrom "nope"`},
 		{name: "host not a label", env: map[string]string{"SANDBOX_HOST_IDP": "a.b"}, want: "SANDBOX_HOST_IDP"},
 		{name: "host unset", env: map[string]string{"SANDBOX_HOST_DOCS": ""}, want: "SANDBOX_HOST_DOCS"},
-		{name: "hosts equal", env: map[string]string{"SANDBOX_HOST_WEB": "gateway"}, want: "own label"},
+		{name: "extra unset", env: map[string]string{"SANDBOX_HOST_EXTRA": ""}, want: "SANDBOX_HOST_EXTRA"},
+		{name: "extra equals services", env: map[string]string{"SANDBOX_HOST_EXTRA": "api"}, want: "own label"},
+		{name: "hosts equal", env: map[string]string{"SANDBOX_HOST_WEB": "api"}, want: "own label"},
 		{name: "domain unset", env: map[string]string{"SANDBOX_DOMAIN": ""}, want: "SANDBOX_DOMAIN"},
 		{name: "port unset", port: -1, want: "browser port"},
 		{

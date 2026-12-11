@@ -97,3 +97,29 @@ func TestBackendConfig(t *testing.T) {
 		})
 	}
 }
+
+func TestGuideConfig(t *testing.T) {
+	t.Parallel()
+	valid := `{"idp":"mock","gateway":"kong","cni":"cilium","servicesURL":"https://a.test","appURL":"https://b.test","idpURL":"https://c.test","docsURL":"https://d.test"}`
+	cases := map[string]struct{ raw, wantErr string }{
+		"valid":         {raw: valid},
+		"missing":       {wantErr: "MOCK_GUIDE_CONFIG"},
+		"not JSON":      {raw: "idp=mock", wantErr: "guide config"},
+		"unknown field": {raw: `{"idp":"mock","typo":1}`, wantErr: "guide config"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got, err := guideConfig(mapEnv(map[string]string{"MOCK_GUIDE_CONFIG": tc.raw}))
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("error %v, want one containing %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil || got.IdP != "mock" || got.AppURL != "https://b.test" {
+				t.Fatalf("got %+v err %v", got, err)
+			}
+		})
+	}
+}

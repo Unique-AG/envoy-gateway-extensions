@@ -11,7 +11,7 @@ exits with a message naming the variable that is missing or malformed. The sandb
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `MOCK_ROLE` | none, required | `backend`, `idp`, `apprepo`, `webclient`, `hostproxy` or `idp-setup` |
+| `MOCK_ROLE` | none, required | `backend`, `idp`, `apprepo`, `webclient`, `guide`, `hostproxy` or `idp-setup` |
 | `MOCK_PORT` | 8080 (backend, idp), 8088 (apprepo) | listen port |
 | `MOCK_INSTANCE` | hostname | name reported by the backend in its answers (use the pod name) |
 | `MOCK_UPLOAD_LIMIT` | 536870912 | largest `PUT /upload` body in bytes (backend) |
@@ -20,7 +20,8 @@ exits with a message naming the variable that is missing or malformed. The sandb
 | `MOCK_IDP_ISSUER` | none, required (idp) | `iss` claim and discovery base, an `http(s)` URL without trailing slash; the `unknown-issuer` token uses the same URL with the first host label replaced by `unknown-issuer` |
 | `MOCK_IDP_PROJECT_ID` | none, required (idp) | project of the roles claim and the `aud` claim |
 | `MOCK_WEB_CONFIG_DIR` | none, required (webclient) | directory with one file per published identity provider setting (`issuer`, `clientId`, `scope`), read on every request; the sandbox mounts the ConfigMap the setup run fills |
-| `MOCK_WEB_SERVICES_ORIGIN` | none, required (webclient) | `https` origin of the gateway host the page calls with its token, such as `https://gateway.example.test:8443` |
+| `MOCK_WEB_SERVICES_ORIGIN` | none, required (webclient) | `https` origin of the gateway host the page calls with its token, such as `https://api.example.test:8443` |
+| `MOCK_GUIDE_CONFIG` | none, required (guide) | one JSON document with the settings of the page: the identity provider (`mock` or `zitadel`), the gateway and CNI modules, the origins of the four test hosts, the optional metrics and Tilt URLs and, for Zitadel, the sign-in path and the dummy test user; an unknown field is an error (`Config` in `internal/guide`) |
 | `MOCK_PROXY_TARGET` | none, required (hostproxy) | `http` upstream URL without path, such as `http://login.example.test:3000` |
 | `MOCK_WEB_PATH` | `/sandbox-client` | route prefix the page is served under, no trailing slash |
 | `MOCK_SETUP_CONFIG` | none, required (idp-setup) | path of the JSON file that says what to provision and where to publish it ([idp-setup](#idp-setup)) |
@@ -93,6 +94,19 @@ security policy that allows only its own script and the two hosts it talks to.
 | `GET <path>/` | the page; `<path>` itself redirects to it |
 | `GET <path>/app.js`, `GET <path>/app.css` | its script and style |
 | `GET <path>/config.json` | `issuer`, `clientId`, `scope` from the files of `MOCK_WEB_CONFIG_DIR` and `servicesOrigin`; 503 until the setup run has published them |
+
+## guide
+
+The sandbox guide: one static page, rendered once at start from `MOCK_GUIDE_CONFIG`, so every link carries the host and
+port the sandbox resolved. It lists the components, every endpoint as a link, the dummy test credentials (labelled as
+such) and the short flows to try, for the identity provider named in the config: the mock has no login, so its page
+shows the token endpoint instead of the sign-in page. It has no script at all and its content security policy allows
+only its own style sheet. The sandbox serves it under `/sandbox-guide/` on the web host.
+
+| Endpoint | Behaviour |
+| --- | --- |
+| `GET /sandbox-guide/` | the page; `/sandbox-guide` itself redirects to it |
+| `GET /sandbox-guide/guide.css` | its style |
 
 ## hostproxy
 

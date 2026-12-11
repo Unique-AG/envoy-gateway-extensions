@@ -11,9 +11,13 @@ image:
 # fails without them).
 sandbox: {}
 
+# Set by the release of role guide: the settings of the guide page, the JSON document of MOCK_GUIDE_CONFIG (the fields
+# are those of Config in test/mock-services/internal/guide).
+guide: {}
+
 # One Deployment and Service per entry, both named name in namespace. These are the roles of the workloads stage; the
 # identity provider module's release replaces them with the roles of its own values file. The fields:
-#   role                 MOCK_ROLE of the mock-services image (idp, apprepo, webclient), or none for the upstream image of upstream:
+#   role                 MOCK_ROLE of the mock-services image (idp, apprepo, webclient, guide), or none for the upstream image of upstream:
 #   port                 container and Service port (named http, or upstream.name)
 #   replicas, strategy   as in a Deployment
 #   pinned               runs on worker 1 (sandbox.unique.test/ingress), which the node-level tests never disrupt
@@ -30,6 +34,15 @@ sandbox: {}
 #   env                  extra container env; the values are templates, so they can name {{ .Values.domain }}
 #   annotations          on the Deployment and the Service (kube-linter ignores with their reason)
 roles:
+  # The sandbox guide under /sandbox-guide on the web host (the path the role serves; internal/guide).
+  - name: sandbox-guide
+    namespace: apps
+    role: guide
+    port: 8080
+    replicas: 1
+    pinned: true
+    routeFrom: web
+    routePath: /sandbox-guide
   # The app repository (API keys).
   - name: node-app-repository
     namespace: apps

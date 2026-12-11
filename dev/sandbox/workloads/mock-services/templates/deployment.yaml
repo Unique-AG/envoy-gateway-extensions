@@ -73,6 +73,11 @@ spec:
             - name: MOCK_IDP_PROJECT_ID
               value: {{ required (printf "roles %s: role idp needs projectID" .name) .projectID | quote }}
             {{- end }}
+            {{- if eq .role "guide" }}
+            {{- /* The page's settings, one JSON document the release sets as guide (every link of the page depends on them). */}}
+            - name: MOCK_GUIDE_CONFIG
+              value: {{ required "guide is required: the settings of the guide page" $.Values.guide | toJson | quote }}
+            {{- end }}
             {{- with .env }}
             {{- tpl (toYaml .) $ | nindent 12 }}
             {{- end }}

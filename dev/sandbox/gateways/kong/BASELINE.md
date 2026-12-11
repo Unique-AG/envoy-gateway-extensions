@@ -31,7 +31,7 @@ not recorded again since. The tests that do not depend on the ingress run unchan
 | T-18 large upload | pass | NodePort | 500 MB passes, 520 MB gets the app's 413 |
 | T-19 large headers | pass | NodePort | a 100 KiB header reaches the backend |
 | T-20 CORS preflight | pass | NodePort | allowed origin gets the allow headers, others not; no `Access-Control-Allow-Credentials: true`; the requested `authorization` and `content-type` are allowed |
-| T-21 blocked paths and redirects | pass | NodePort | `/sandbox-echo/metrics` 403, root of `next.` 302 to the app, `docs.` 301 |
+| T-21 blocked paths and redirects | pass | NodePort | `/sandbox-echo/metrics` 403, root of `app.` 302 to the app, `docs.` 301 |
 | T-22 Upgrade removed on frontends | **known finding** | NodePort | over HTTP/1.1 the `Upgrade` and `Connection` headers reach the web app and the request hangs: Kong 3.9.5 sets `upstream_upgrade` and `upstream_connection` in the router phase, before `unique-strip-upgrade` runs. Over HTTP/2 a client's `upgrade` header also reaches the web app, with or without `unique-strip-upgrade` (a client such as curl never sends it there) |
 | T-23 health probes | pass | NodePort | probe routes of `sandbox-echo`, `sandbox-echo-v2` and `sandbox-stream` answer 200 |
 | T-24 client IP | **known finding** | NodePort | Kong appends the peer address to a client's `X-Forwarded-For`, so the leftmost entry at the backend is the spoofed value; `X-Real-IP` is the real peer |

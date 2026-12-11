@@ -24,9 +24,13 @@ func TestNewHandlerPicksRoleAndPort(t *testing.T) {
 			t.Errorf("role %s: handler %v port %q err %v, want port %s", role, handler, got, err, port)
 		}
 	}
-	web := mapEnv(map[string]string{"MOCK_WEB_CONFIG_DIR": "/config", "MOCK_WEB_SERVICES_ORIGIN": "https://gateway.mock.test:8443"})
+	web := mapEnv(map[string]string{"MOCK_WEB_CONFIG_DIR": "/config", "MOCK_WEB_SERVICES_ORIGIN": "https://api.mock.test:8443"})
 	if handler, port, err := newHandler("webclient", web); err != nil || handler == nil || port != "8080" {
 		t.Errorf("role webclient: handler %v port %q err %v, want port 8080", handler, port, err)
+	}
+	guideEnv := mapEnv(map[string]string{"MOCK_GUIDE_CONFIG": `{"idp":"mock","gateway":"kong","cni":"cilium","servicesURL":"https://api.mock.test","appURL":"https://app.mock.test","idpURL":"https://id.mock.test","docsURL":"https://docs.mock.test"}`})
+	if handler, port, err := newHandler("guide", guideEnv); err != nil || handler == nil || port != "8080" {
+		t.Errorf("role guide: handler %v port %q err %v, want port 8080", handler, port, err)
 	}
 	proxy := mapEnv(map[string]string{"MOCK_PROXY_TARGET": "http://login.mock.test:3000"})
 	if handler, port, err := newHandler("hostproxy", proxy); err != nil || handler == nil || port != "8080" {

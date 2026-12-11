@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/backend"
+	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/guide"
 	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/idp"
 	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/webclient"
 )
@@ -116,6 +117,16 @@ func webclientConfig(getenv env) (webclient.Config, error) {
 		return webclient.Config{}, err
 	}
 	return webclient.Config{Path: or(getenv("MOCK_WEB_PATH"), webclient.DefaultPath), ConfigDir: dir, ServicesOrigin: origin}, nil
+}
+
+// guideConfig reads the guide page's settings: one JSON document, because every link of the page depends on the
+// deployment's hosts and port.
+func guideConfig(getenv env) (guide.Config, error) {
+	raw, err := required(getenv, "MOCK_GUIDE_CONFIG")
+	if err != nil {
+		return guide.Config{}, err
+	}
+	return guide.Parse(raw)
 }
 
 func required(getenv env, name string) (string, error) {

@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-const servicesOrigin = "https://gateway.example.test:8443"
+const servicesOrigin = "https://api.example.test:8443"
 
 // publish writes the files the setup run publishes into a new directory.
 func publish(t *testing.T, files map[string]string) string {
@@ -92,7 +92,7 @@ func TestContentSecurityPolicyNamesOnlyThePageAndItsHosts(t *testing.T) {
 	csp := get(t, newServer(t, published(t)), http.MethodGet, "/sandbox-client/").header.Get("Content-Security-Policy")
 	for _, want := range []string{
 		"default-src 'none'", "script-src 'self'", "frame-ancestors 'none'",
-		"connect-src 'self' " + servicesOrigin + " wss://gateway.example.test:8443 https://id.example.test:8443;",
+		"connect-src 'self' " + servicesOrigin + " wss://api.example.test:8443 https://id.example.test:8443;",
 	} {
 		if !strings.Contains(csp, want) {
 			t.Errorf("policy %q lacks %q", csp, want)
@@ -100,7 +100,7 @@ func TestContentSecurityPolicyNamesOnlyThePageAndItsHosts(t *testing.T) {
 	}
 	// Before the setup run publishes the issuer the page still loads, and the policy leaves the issuer out.
 	early := get(t, newServer(t, t.TempDir()), http.MethodGet, "/sandbox-client/").header.Get("Content-Security-Policy")
-	if !strings.Contains(early, "connect-src 'self' "+servicesOrigin+" wss://gateway.example.test:8443;") {
+	if !strings.Contains(early, "connect-src 'self' "+servicesOrigin+" wss://api.example.test:8443;") {
 		t.Errorf("policy before publishing: %q", early)
 	}
 }
@@ -179,7 +179,7 @@ func TestNewChecksItsConfig(t *testing.T) {
 		"no directory":       {Config{ServicesOrigin: servicesOrigin}, "config directory"},
 		"path without slash": {Config{Path: "client", ConfigDir: "d", ServicesOrigin: servicesOrigin}, "path must"},
 		"trailing slash":     {Config{Path: "/client/", ConfigDir: "d", ServicesOrigin: servicesOrigin}, "path must"},
-		"origin is http":     {Config{ConfigDir: "d", ServicesOrigin: "http://gateway.example.test"}, "services origin"},
+		"origin is http":     {Config{ConfigDir: "d", ServicesOrigin: "http://api.example.test"}, "services origin"},
 		"origin has a path":  {Config{ConfigDir: "d", ServicesOrigin: servicesOrigin + "/x"}, "services origin"},
 		"origin is empty":    {Config{ConfigDir: "d"}, "services origin"},
 	}

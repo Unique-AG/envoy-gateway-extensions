@@ -71,11 +71,11 @@ provider and the node-level disruptions.
 
 | Variable | Required | Meaning |
 | --- | --- | --- |
-| `GATEWAY_DOMAIN` | yes | base domain; hosts `gateway.`, `next.`, `id.`, `docs.` and the apex derive from it. Without it the suite stops with one message. |
-| `GATEWAY_HOST_SERVICES`, `GATEWAY_HOST_WEB`, `GATEWAY_HOST_IDP`, `GATEWAY_HOST_DOCS` | no | override the derived services, web, IdP and docs hosts; in the sandbox `make` exports all four from the `SANDBOX_HOST_*` settings |
+| `GATEWAY_DOMAIN` | yes | base domain; hosts `api.`, `app.`, `id.`, `docs.`, `api-extra.` and the apex derive from it. Without it the suite stops with one message. |
+| `GATEWAY_HOST_SERVICES`, `GATEWAY_HOST_WEB`, `GATEWAY_HOST_IDP`, `GATEWAY_HOST_DOCS`, `GATEWAY_HOST_EXTRA` | no | override the derived services, web, IdP, docs and extra-listener hosts; in the sandbox `make` exports all five from the `SANDBOX_HOST_*` settings |
 | `GATEWAY_PORT` | no | HTTPS port in the URLs, default 443 |
 | `GATEWAY_ADDR` | no | `host:port` dialled for every host |
-| `GATEWAY_FALLBACK_ADDR` | no | dialled when `gateway.<domain>` does not resolve |
+| `GATEWAY_FALLBACK_ADDR` | no | dialled when `api.<domain>` does not resolve |
 | `GATEWAY_CA_SECRET` | no | kind sandbox only: `namespace/name` of a Secret whose `ca.crt` key verifies the gateway. The Kubernetes API has no per-key read, so the read returns every key of the Secret (the dummy CA's `tls.key` too); only `ca.crt` is used. Refused unless `E2E_KUBE_CONTEXT` starts with `kind-` |
 | `GATEWAY_CA_FILE` | no | PEM file with the CA, for AKS, QA or any cluster other than the sandbox |
 | `GATEWAY_METRICS_URL` | no | Prometheus endpoint of the gateway for T-25 |
@@ -107,7 +107,7 @@ or its cooperation run only with the mock (next section).
 
 ### Dial path
 
-Before the first test the suite resolves `gateway.<domain>` once and logs the
+Before the first test the suite resolves `api.<domain>` once and logs the
 path it uses: `dns`, `addr` (`GATEWAY_ADDR`) or `fallback` with the reason.
 The domain may have no public DNS at all, and DNS-rebind protection in corporate
 or home routers may drop answers that point at 127.0.0.1. With the fallback every connection
@@ -117,7 +117,7 @@ tested as with DNS.
 
 ### Readiness
 
-The suite polls `gateway.<domain>/sandbox-echo/probe` until it answers 200 or
+The suite polls `api.<domain>/sandbox-echo/probe` until it answers 200 or
 `E2E_READY_TIMEOUT` passes. Gateways answer 503 for a few seconds after they
 report their Gateway as Programmed; the wait absorbs that.
 

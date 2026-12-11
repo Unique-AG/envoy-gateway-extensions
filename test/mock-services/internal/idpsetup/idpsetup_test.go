@@ -241,7 +241,7 @@ func testConfig(t *testing.T, apiURL, gatewayURL string) Config {
 			ID: "sandbox-human-1", GivenName: "Sandbox", FamilyName: "Human", Email: "h@sandbox.test",
 			Password: "Dummy-1-not-real", Roles: []string{"admin"},
 		},
-		Client: Client{ID: "sandbox-client", Name: "sandbox-client", RedirectURIs: []string{"https://next.example.test:8443/c/"}},
+		Client: Client{ID: "sandbox-client", Name: "sandbox-client", RedirectURIs: []string{"https://app.example.test:8443/c/"}},
 		//nolint:gosec // G101: the name of a Secret object, not a credential.
 		Outputs: Outputs{Namespace: "idp", ConfigMap: "idp-sandbox", Secret: "idp-sandbox-clients"},
 	}
@@ -338,7 +338,7 @@ func TestRunAdjustsDriftedState(t *testing.T) {
 	h.zitadel.authz["sandbox-user-2"] = []string{"admin"}
 	h.zitadel.authz["sandbox-user-1"] = []string{"viewer"}
 	h.kube.objects["/api/v1/namespaces/idp/secrets/idp-sandbox-clients"][clientsKey] = base64.StdEncoding.EncodeToString([]byte("not json"))
-	h.cfg.Client.RedirectURIs = []string{"https://next.example.test/c/"}
+	h.cfg.Client.RedirectURIs = []string{"https://app.example.test/c/"}
 	if err := run(ctx, h.cfg, h.deps); err != nil {
 		t.Fatalf("second run: %v", err)
 	}

@@ -60,7 +60,7 @@ gateway:
     - {name: https-web, hostFrom: web, secretName: web-gateway-tls}
     - {name: https-services, hostFrom: services, secretName: services-gateway-tls}
     - {name: https-api, host: api.sandbox, secretName: api-gateway-tls}
-    - {name: https-api-extra, host: api, secretName: api-extra-gateway-tls}
+    - {name: https-api-extra, hostFrom: extra, secretName: api-extra-gateway-tls}
     - {name: https-zitadel, hostFrom: idp, secretName: zitadel-gateway-tls}
     - {name: https-api-shorturl, host: s, secretName: shorturl-gateway-tls}
     - {name: https-www, host: www.sandbox, secretName: www-gateway-tls}

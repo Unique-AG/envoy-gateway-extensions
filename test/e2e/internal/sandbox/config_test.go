@@ -39,8 +39,8 @@ func TestLoadConfigDefaultsAndOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Hosts.Services != "gateway.127.0.0.1.nip.io" || cfg.Hosts.Web != "web.example.test" ||
-		cfg.Hosts.IdP != "id.127.0.0.1.nip.io" || cfg.Hosts.Docs != "manual.example.test" {
+	if cfg.Hosts.Services != "api.127.0.0.1.nip.io" || cfg.Hosts.Web != "web.example.test" ||
+		cfg.Hosts.IdP != "id.127.0.0.1.nip.io" || cfg.Hosts.Docs != "manual.example.test" || cfg.Hosts.Extra != "api-extra.127.0.0.1.nip.io" {
 		t.Errorf("hosts: %+v", cfg.Hosts)
 	}
 	if cfg.ReadyTimeout != 30*time.Second {
@@ -52,10 +52,10 @@ func TestLoadConfigDefaultsAndOverrides(t *testing.T) {
 	if !cfg.HasCapability("cilium-network-policy") {
 		t.Errorf("capabilities: %v", cfg.Capabilities)
 	}
-	if got := cfg.URL(cfg.Hosts.Services, "/x"); got != "https://gateway.127.0.0.1.nip.io:8443/x" {
+	if got := cfg.URL(cfg.Hosts.Services, "/x"); got != "https://api.127.0.0.1.nip.io:8443/x" {
 		t.Errorf("URL: %s", got)
 	}
-	if got := cfg.WSURL(cfg.Hosts.Services, "/x"); got != "wss://gateway.127.0.0.1.nip.io:8443/x" {
+	if got := cfg.WSURL(cfg.Hosts.Services, "/x"); got != "wss://api.127.0.0.1.nip.io:8443/x" {
 		t.Errorf("WSURL: %s", got)
 	}
 	cfg.Port = 443

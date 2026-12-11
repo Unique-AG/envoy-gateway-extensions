@@ -20,7 +20,7 @@ import (
 // streamServer serves /sse and a graphql-transport-ws /graphql shaped like the backend.
 func streamServer(t *testing.T) *Env {
 	t.Helper()
-	const host = "gateway.sandbox.test"
+	const host = "api.sandbox.test"
 	caPEM, cert := testCA(t, host)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/sse", func(w http.ResponseWriter, r *http.Request) {

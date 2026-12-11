@@ -15,6 +15,7 @@ import (
 
 	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/apprepo"
 	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/backend"
+	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/guide"
 	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/hostproxy"
 	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/idp"
 	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/idpsetup"
@@ -146,8 +147,18 @@ func newHandler(role string, getenv env) (http.Handler, string, error) {
 			return nil, "", err
 		}
 		handler = srv
+	case "guide":
+		cfg, err := guideConfig(getenv)
+		if err != nil {
+			return nil, "", err
+		}
+		srv, err := guide.New(cfg)
+		if err != nil {
+			return nil, "", err
+		}
+		handler = srv
 	default:
-		return nil, "", fmt.Errorf("MOCK_ROLE must be backend, idp, apprepo, webclient, hostproxy or idp-setup, got %q", role)
+		return nil, "", fmt.Errorf("MOCK_ROLE must be backend, idp, apprepo, webclient, guide, hostproxy or idp-setup, got %q", role)
 	}
 	port, err := listenPort(getenv, defaultPort)
 	if err != nil {

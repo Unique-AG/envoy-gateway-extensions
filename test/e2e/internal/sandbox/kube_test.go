@@ -21,7 +21,7 @@ func caSecret(data map[string][]byte) *corev1.Secret {
 
 func TestLoadCAUsesOnlyCACrt(t *testing.T) {
 	t.Parallel()
-	caPEM, _ := testCA(t, "gateway.sandbox.test")
+	caPEM, _ := testCA(t, "api.sandbox.test")
 	cs := fake.NewClientset(caSecret(map[string][]byte{
 		"ca.crt":  caPEM,
 		"tls.crt": []byte("not a certificate"),

@@ -28,10 +28,11 @@ var ErrNoDomain = errors.New("GATEWAY_DOMAIN is not set: export the gateway's ba
 
 // Hosts are the virtual hosts the suite talks to.
 type Hosts struct {
-	Services string // gateway.<domain>: backend-service routes
-	Web      string // next.<domain>: web-app routes
+	Services string // api.<domain>: backend-service routes
+	Web      string // app.<domain>: web-app routes
 	IdP      string // id.<domain>: identity provider route
 	Docs     string // docs.<domain>: redirect route
+	Extra    string // api-extra.<domain>: a listener of the Gateway without a route
 	Apex     string // <domain>
 }
 
@@ -73,10 +74,11 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		Domain: domain,
 		Port:   defaultPort,
 		Hosts: Hosts{
-			Services: or(getenv("GATEWAY_HOST_SERVICES"), "gateway."+domain),
-			Web:      or(getenv("GATEWAY_HOST_WEB"), "next."+domain),
+			Services: or(getenv("GATEWAY_HOST_SERVICES"), "api."+domain),
+			Web:      or(getenv("GATEWAY_HOST_WEB"), "app."+domain),
 			IdP:      or(getenv("GATEWAY_HOST_IDP"), "id."+domain),
 			Docs:     or(getenv("GATEWAY_HOST_DOCS"), "docs."+domain),
+			Extra:    or(getenv("GATEWAY_HOST_EXTRA"), "api-extra."+domain),
 			Apex:     domain,
 		},
 		Addr:         strings.TrimSpace(getenv("GATEWAY_ADDR")),

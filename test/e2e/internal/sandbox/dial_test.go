@@ -71,7 +71,7 @@ func testCA(t *testing.T, hosts ...string) (caPEM []byte, cert tls.Certificate) 
 
 func TestFailingResolverDialsFallbackWithHostAndServerName(t *testing.T) {
 	t.Parallel()
-	const host = "gateway.sandbox.test"
+	const host = "api.sandbox.test"
 	caPEM, cert := testCA(t, host)
 	type seen struct{ host, sni string }
 	got := make(chan seen, 1)
@@ -126,7 +126,7 @@ func TestFailingResolverDialsFallbackWithHostAndServerName(t *testing.T) {
 
 func TestDialPathPrefersAddrThenDNS(t *testing.T) {
 	t.Parallel()
-	cfg := Config{Hosts: Hosts{Services: "gateway.sandbox.test"}, Addr: "10.0.0.1:443", FallbackAddr: "127.0.0.1:8443"}
+	cfg := Config{Hosts: Hosts{Services: "api.sandbox.test"}, Addr: "10.0.0.1:443", FallbackAddr: "127.0.0.1:8443"}
 	path, err := ChooseDialPath(context.Background(), cfg, &failingResolver{})
 	if err != nil || path.Kind != PathAddr || path.Addr != "10.0.0.1:443" {
 		t.Fatalf("GATEWAY_ADDR: %+v %v", path, err)
@@ -145,7 +145,7 @@ func TestDialPathPrefersAddrThenDNS(t *testing.T) {
 
 func TestClientRejectsUnknownCA(t *testing.T) {
 	t.Parallel()
-	const host = "gateway.sandbox.test"
+	const host = "api.sandbox.test"
 	_, cert := testCA(t, host)
 	otherCA, _ := testCA(t, "other.test")
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))

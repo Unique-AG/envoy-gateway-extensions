@@ -4,7 +4,7 @@
 // (--set-json sandbox=...) and make static/render passes the same, so there is one derivation. The names come from the
 // settings, the endpoints from the roles of the mock-services chart and of the selected identity provider module, and
 // the listeners from the gateway module's chart values.
-// The four test host labels and the domain come from the environment (SANDBOX_HOST_*, SANDBOX_DOMAIN), where make
+// The five test host labels and the domain come from the environment (SANDBOX_HOST_*, SANDBOX_DOMAIN), where make
 // exports every setting; the port browsers dial is derived once by make and passed as -browser-port.
 // Usage: go run ./sandbox-values -gateway-ref <namespace/name> -ca-secret <namespace/name> -roles <values file>
 // [-roles <values file>] -idp <values file> -listeners <values file> -browser-port <port> [-issuer]
@@ -46,10 +46,11 @@ const (
 	hostWeb      = "web"
 	hostIdP      = "idp"
 	hostDocs     = "docs"
+	hostExtra    = "extra"
 )
 
 // hostRoles lists the roles in the order of the sandbox object.
-var hostRoles = []string{hostServices, hostWeb, hostIdP, hostDocs}
+var hostRoles = []string{hostServices, hostWeb, hostIdP, hostDocs, hostExtra}
 
 // hosts are the labels the test hosts have under the sandbox domain.
 type hosts struct {
@@ -57,6 +58,7 @@ type hosts struct {
 	Web      string `json:"web"`
 	IdP      string `json:"idp"`
 	Docs     string `json:"docs"`
+	Extra    string `json:"extra"`
 }
 
 // dnsLabel matches one lowercase DNS label.
@@ -78,7 +80,7 @@ func readHosts(getenv func(string) string) (hosts, map[string]string, error) {
 		seen[label] = key
 		byRole[role] = label
 	}
-	return hosts{Services: byRole[hostServices], Web: byRole[hostWeb], IdP: byRole[hostIdP], Docs: byRole[hostDocs]}, byRole, nil
+	return hosts{Services: byRole[hostServices], Web: byRole[hostWeb], IdP: byRole[hostIdP], Docs: byRole[hostDocs], Extra: byRole[hostExtra]}, byRole, nil
 }
 
 // endpoint is a mock service as the gateway configuration names it; ProjectID and Issuer belong to the identity
