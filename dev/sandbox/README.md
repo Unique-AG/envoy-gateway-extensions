@@ -120,10 +120,54 @@ replicas (one serving pod, the other is a standby); the client address at the ba
 Mac's). The forwarder, its ports and the restart of a stopped sandbox are in
 [platform/README.md](platform/README.md#forwarder).
 
-The URLs a person opens in a browser are links in the Tilt UI, on `idp-ready` and `apps-ready`, built with the host port
-the sandbox resolved. The first link of `apps-ready` is the sandbox guide under `/sandbox-guide/` on the web host: components,
-every endpoint as a link, the dummy test credentials and short flows, for the identity provider the sandbox runs
-([guide role](../../test/mock-services/README.md#guide)).
+## Links in the Tilt UI
+
+The pages a person opens in a browser are links in the Tilt UI (`make sandbox/up`, at `http://localhost:<SANDBOX_TILT_PORT>`, 10351 by
+default). They appear on the resources `idp-ready` and `apps-ready` once those are green, and they are built from the hosts
+`app`, `api` and `id` under `SANDBOX_DOMAIN` and the host port the sandbox resolved. The URLs below are the defaults on port
+443; when the forwarder falls back to `FORWARDER_FALLBACK_HTTPS_PORT`, the port is part of every URL, as in the Tilt links.
+The sandbox certificates are its own: open each host once in a new tab and accept the warning, or run `make sandbox/ca` and
+trust the CA ([Zitadel module](idps/zitadel/README.md#browser-walkthrough) says why that is not the default).
+
+**Sandbox guide**: `https://app.127.0.0.1.nip.io/sandbox-guide/` (`apps-ready`, both identity providers). It is the first
+link and is rendered from the sandbox's settings, so it shows what this sandbox runs.
+
+- the components: cluster, CNI, gateway, identity provider, mock services, forwarder
+- a table of every endpoint as a link, among them the metrics port on the host and the Tilt UI
+- the dummy test credentials, labelled as dummy
+- the short flows: sign in, call the echo route with a token, mint a ticket and open the WebSocket, get a token for curl,
+  and what a bad token gets
+
+**Sign-in page**: `https://app.127.0.0.1.nip.io/sandbox-client/` (`idp-ready`, Zitadel only). A test client with
+Authorization Code and PKCE.
+
+- sign in at the Zitadel login page and read the claims of the access token
+- `GET /sandbox-echo/echo` calls the gateway with the token and shows what the echo service saw
+- mint a ticket and subscribe: posts to `/sandbox-echo/auth/ticket` and opens the ticketed WebSocket
+- sign out, which ends the session at Zitadel
+
+**Zitadel Console**: `https://id.127.0.0.1.nip.io/ui/console` (`idp-ready`, Zitadel only).
+
+- administer the instance as the test user of the guide
+
+**Key set**: `https://id.127.0.0.1.nip.io/oauth/v2/keys` (`idp-ready`, mock only).
+
+- read the keys the gateway checks tokens against
+
+**Discovery**: `https://id.127.0.0.1.nip.io/.well-known/openid-configuration` (`idp-ready`, mock only).
+
+- read the issuer and the key set location the mock publishes
+
+**Gateway echo probe**: `https://api.127.0.0.1.nip.io/sandbox-echo/probe` (`apps-ready`, both identity providers).
+
+- see the gateway answer 200 on a route without a token, proving the host path from the browser to a backend
+
+The Tilt UI itself is the entry point and is also a row of the guide. A token for a script comes from the machine user of
+Zitadel (`make sandbox/idp-token`, which follows `UP_IDP`); the mock mints tokens at `POST /sandbox/token` on the `id` host:
+
+```sh
+curl -k -H "Authorization: Bearer $(make -s sandbox/idp-token)" https://api.127.0.0.1.nip.io/sandbox-echo/echo
+```
 
 ## What the sandbox does not model
 

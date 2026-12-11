@@ -51,6 +51,8 @@ make sandbox/e2e             # the headless chain and the tests in one run (E2E_
 make sandbox/down            # delete the cluster, the Docker network and the forwarder
 ```
 
+The pages to open in a browser, and what each offers, are listed under [Links in the Tilt UI](./dev/sandbox/README.md#links-in-the-tilt-ui).
+
 The sandbox keeps its own kube config and Helm repositories under `.tools/`; your global ones are never read or written.
 
 A make target cannot change the shell it was started from. To use the pinned tools in your own shell, put `.tools/bin`
