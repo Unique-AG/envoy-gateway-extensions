@@ -49,6 +49,10 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args:
             - --config=/etc/ext-authz/config.yaml
+            - --jwt-addr=:{{ .Values.service.jwtGrpcPort }}
+            - --api-key-addr=:{{ .Values.service.apiKeyGrpcPort }}
+            - --metrics-addr=:{{ .Values.service.metricsPort }}
+            - --health-addr=:{{ .Values.service.healthPort }}
           ports:
             - name: grpc-jwt
               containerPort: {{ .Values.service.jwtGrpcPort }}
@@ -93,10 +97,16 @@ spec:
             - name: config
               mountPath: /etc/ext-authz
               readOnly: true
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
       volumes:
         - name: config
           configMap:
             name: {{ include "ext-authz.fullname" . }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

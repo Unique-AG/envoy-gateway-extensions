@@ -29,7 +29,7 @@ func (c *clock) Advance(d time.Duration) { c.now.Add(int64(d)) }
 
 func newVerifier(p *fakes.IdP, c *clock, audience string) *Verifier {
 	return New(Config{
-		Issuer: fakes.Issuer, Audience: audience, URL: p.KeySetURL(), HostHeader: fakes.PublicHost,
+		AllowPlaintext: true, Issuer: fakes.Issuer, Audience: audience, URL: p.KeySetURL(), HostHeader: fakes.PublicHost,
 		RefetchGrace: 10 * time.Second, Timeout: time.Second, Client: http.DefaultClient, Now: c.Now,
 	})
 }
@@ -202,7 +202,7 @@ func TestOutages(t *testing.T) {
 		p := fakes.NewIdP(t)
 		p.SetDelay(5 * time.Second)
 		v := New(Config{
-			Issuer: fakes.Issuer, URL: p.KeySetURL(), HostHeader: fakes.PublicHost,
+			AllowPlaintext: true, Issuer: fakes.Issuer, URL: p.KeySetURL(), HostHeader: fakes.PublicHost,
 			RefetchGrace: time.Second, Timeout: 100 * time.Millisecond, Now: newClock().Now,
 		})
 		start := time.Now()
@@ -216,7 +216,7 @@ func TestOutages(t *testing.T) {
 	t.Run("wrong host gets no key set", func(t *testing.T) {
 		t.Parallel()
 		p := fakes.NewIdP(t)
-		v := New(Config{Issuer: fakes.Issuer, URL: p.KeySetURL(), Timeout: time.Second, RefetchGrace: time.Second})
+		v := New(Config{AllowPlaintext: true, Issuer: fakes.Issuer, URL: p.KeySetURL(), Timeout: time.Second, RefetchGrace: time.Second})
 		if got := reasonOf(verifyErr(t, v, p.Token(t, fakes.Claims("u")))); got != "unavailable" {
 			t.Fatalf("got %q, want unavailable", got)
 		}
@@ -224,7 +224,7 @@ func TestOutages(t *testing.T) {
 	t.Run("bad URL", func(t *testing.T) {
 		t.Parallel()
 		p := fakes.NewIdP(t)
-		v := New(Config{Issuer: fakes.Issuer, URL: "http://[::1", Timeout: time.Second})
+		v := New(Config{AllowPlaintext: true, Issuer: fakes.Issuer, URL: "http://[::1", Timeout: time.Second})
 		if got := reasonOf(verifyErr(t, v, p.Token(t, fakes.Claims("u")))); got != "unavailable" {
 			t.Fatalf("got %q, want unavailable", got)
 		}
@@ -307,7 +307,7 @@ func TestOversizedKeySet(t *testing.T) {
 	t.Parallel()
 	p := fakes.NewIdP(t)
 	srv := newRawServer(t, strings.Repeat(" ", maxKeySetSize+1))
-	v := New(Config{Issuer: fakes.Issuer, URL: srv, Timeout: time.Second})
+	v := New(Config{AllowPlaintext: true, Issuer: fakes.Issuer, URL: srv, Timeout: time.Second})
 	if got := reasonOf(verifyErr(t, v, p.Token(t, fakes.Claims("u")))); got != "unavailable" {
 		t.Fatalf("got %q, want unavailable", got)
 	}
@@ -317,5 +317,67 @@ func TestRejectionMessage(t *testing.T) {
 	t.Parallel()
 	if got := (&Rejection{ReasonMalformed}).Error(); !strings.Contains(got, ReasonMalformed) {
 		t.Errorf("message %q lacks the reason", got)
+	}
+}
+
+func TestPlaintextKeySetRefused(t *testing.T) {
+	t.Parallel()
+	p := fakes.NewIdP(t)
+	v := New(Config{Issuer: fakes.Issuer, URL: p.KeySetURL(), HostHeader: fakes.PublicHost, Timeout: time.Second, RefetchGrace: time.Second})
+	if got := reasonOf(verifyErr(t, v, p.Token(t, fakes.Claims("u")))); got != "unavailable" {
+		t.Fatalf("got %q, want unavailable", got)
+	}
+	if p.Requests() != 0 {
+		t.Errorf("an http key set was fetched without AllowPlaintext")
+	}
+}
+
+func TestRedirectToPlaintextRefused(t *testing.T) {
+	t.Parallel()
+	p := fakes.NewIdP(t)
+	srv := httptest.NewTLSServer(http.RedirectHandler(p.KeySetURL(), http.StatusFound))
+	t.Cleanup(srv.Close)
+	v := New(Config{
+		AllowPlaintext: true, Issuer: fakes.Issuer, URL: srv.URL + "/keys", HostHeader: fakes.PublicHost,
+		Timeout: time.Second, RefetchGrace: time.Second, Client: srv.Client(),
+	})
+	if got := reasonOf(verifyErr(t, v, p.Token(t, fakes.Claims("u")))); got != "unavailable" {
+		t.Fatalf("got %q, want unavailable", got)
+	}
+	if p.Requests() != 0 {
+		t.Errorf("the key set was fetched over the redirect from https to http")
+	}
+}
+
+func TestCheckRedirect(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, from, to string
+		allowPlaintext bool
+		hops           int
+		ok             bool
+	}{
+		{"same host over https", "https://idp.test/keys", "https://idp.test/v2/keys", false, 1, true},
+		{"same host in other case", "https://idp.test/keys", "https://IDP.test/v2/keys", false, 1, true},
+		{"another host", "https://idp.test/keys", "https://other.test/keys", false, 1, false},
+		{"another port", "https://idp.test/keys", "https://idp.test:8443/keys", false, 1, false},
+		{"https to http", "https://idp.test/keys", "http://idp.test/keys", true, 1, false},
+		{"http to http with plaintext allowed", "http://idp.test/keys", "http://idp.test/v2/keys", true, 1, true},
+		{"http to http without plaintext allowed", "http://idp.test/keys", "http://idp.test/v2/keys", false, 1, false},
+		{"http to https", "http://idp.test/keys", "https://idp.test/keys", true, 1, true},
+		{"too many redirects", "https://idp.test/keys", "https://idp.test/v2/keys", false, maxRedirects, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			via := make([]*http.Request, c.hops)
+			for i := range via {
+				via[i] = httptest.NewRequest(http.MethodGet, c.from, http.NoBody)
+			}
+			err := checkRedirect(c.allowPlaintext)(httptest.NewRequest(http.MethodGet, c.to, http.NoBody), via)
+			if (err == nil) != c.ok {
+				t.Fatalf("error %v, want success %t", err, c.ok)
+			}
+		})
 	}
 }

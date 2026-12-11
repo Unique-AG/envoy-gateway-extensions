@@ -103,6 +103,20 @@ func TestRun(t *testing.T) {
 			wantParents: [][]string{{"system/new-gateway", "system/other"}},
 		},
 		{
+			name: "a route for the secondary only that names both keeps one reference to it",
+			in: strings.Replace(strings.Replace(routeWithPrimary, "  annotations:\n",
+				"  annotations:\n    sandbox.unique.test/only-gateway: secondary\n", 1),
+				"  rules:", "    - name: new-gateway\n      namespace: system\n  rules:", 1),
+			wantParents: [][]string{{"system/new-gateway"}},
+		},
+		{
+			name: "a route for the secondary only that names it first keeps one reference to it",
+			in: strings.Replace(strings.Replace(routeWithPrimary, "  annotations:\n",
+				"  annotations:\n    sandbox.unique.test/only-gateway: secondary\n", 1),
+				"  parentRefs:\n", "  parentRefs:\n    - name: new-gateway\n      namespace: system\n", 1),
+			wantParents: [][]string{{"system/new-gateway"}},
+		},
+		{
 			name:        "already a parent of both is unchanged",
 			in:          strings.Replace(routeWithPrimary, "  rules:", "    - name: new-gateway\n      namespace: system\n  rules:", 1),
 			wantParents: [][]string{{"system/old-gateway", "system/new-gateway"}},

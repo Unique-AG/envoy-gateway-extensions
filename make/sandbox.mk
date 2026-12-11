@@ -92,7 +92,8 @@ sandbox/e2e: sandbox/cluster ## Create the cluster, bring it up without UI and r
 # a developer: make sandbox/e2e-changed BASE=origin/main. Prints true or false. An unusable BASE prints true, so the
 # run is never skipped by mistake. The list names what the sandbox builds and runs (the server image, the e2e tests,
 # the tool installer), not every Go module, so it stays explicit.
-E2E_PATHS := dev/sandbox test/mock-services test/e2e services charts dev/tools/sandbox-tools dev/tools/route-parents dev/tools/forwarder-shift \
+E2E_PATHS := dev/sandbox test/mock-services test/e2e services charts dev/tools/sandbox-tools dev/tools/sandbox-values dev/tools/lbip-check \
+	dev/tools/route-parents dev/tools/forwarder-shift \
 	dev/tools/go.mod dev/tools/go.sum Makefile make go.work \
 	.github/actions/sandbox-tools .github/actions/sandbox-diagnostics .github/workflows/sandbox-e2e.yaml
 sandbox/e2e-changed: ## Print whether the change since BASE needs a sandbox end-to-end run

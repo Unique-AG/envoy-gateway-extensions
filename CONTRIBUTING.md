@@ -51,7 +51,7 @@ triage or write access, asks for more:
 Use `e2e/tests-full` for a change to the tests or to what they exercise. Locally, `make test/e2e` runs the full suite
 against the running sandbox (see [variables and precedence](./dev/sandbox/README.md#variables-and-precedence)). The label
 stays on the pull request, so every push runs the full suite; remove it to go back to the
-short run. A pull request that changes the Zitadel identity provider module, the code that provisions it or the suite's token source also gets a Zitadel leg without a label, and one that changes the service, the charts, the Envoy Gateway or combined module, the forwarder or the coexistence tests gets the `envoy-gateway` and `combined` legs. The merge queue always runs the full suite on every leg (mock, zitadel, envoy-gateway and combined) on the combined commit before a pull request merges, so a pull request can
+short run. A pull request that changes the Zitadel identity provider module, the code that provisions it or the suite's token source also gets a Zitadel leg without a label, and one that changes the service, the charts, the Envoy Gateway or combined module, the forwarder or the coexistence tests gets the `envoy-gateway` and `combined` legs. When the change touches a path the sandbox depends on, the merge queue runs the full suite on every leg (mock, zitadel, envoy-gateway and combined) on the combined commit before a pull request merges, so a pull request can
 be reviewed and queued after the short run. A run that fails in the queue removes the pull request from it; check the
 diagnostics artifact of the failed leg, fix the cause and queue the pull request again.
 

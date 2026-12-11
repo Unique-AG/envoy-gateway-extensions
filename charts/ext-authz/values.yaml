@@ -16,7 +16,7 @@ serviceAccount:
   name: ""
   annotations: {}
 
-# The ports are the service's fixed interface; the chart only exposes them.
+# The ports of the Service, the container and the listeners of the process alike.
 service:
   type: ClusterIP
   jwtGrpcPort: 9001
@@ -32,17 +32,24 @@ config:
     jwks-url: https://idp.example.com/oauth/v2/keys
     # The Host the key set request carries, for an identity provider that serves several hosts on one address.
     # jwks-host-header: idp.example.com
+    # Every endpoint must be https (Redis: TLS) unless the allow-plaintext of its section says otherwise; only for a
+    # network nobody else can read or write, such as a local cluster.
+    # allow-plaintext: false
     # audience: ""
     # project-id: ""
     # allowed-skew: 30s
     # refetch-grace: 30s
   api-key:
-    app-repository-url: http://app-repository.example.svc.cluster.local:8080
+    app-repository-url: https://app-repository.example.svc.cluster.local:8443
     # timeout: 2s
+    # allow-plaintext: false
   # WebSocket tickets are off while redis-addr is empty.
   ticket:
     redis-addr: ""
     # redis-db: 0
+    # A private CA of the store's TLS certificate, mounted with extraVolumes; default the system roots.
+    # redis-ca-file: /etc/ext-authz-redis-ca/ca.crt
+    # allow-plaintext: false
     # ttl: 20s
     # key-prefix: "ws_ticket:"
     # allowed-origins: []
@@ -63,6 +70,10 @@ secrets:
   appRepositoryToken: {name: "", key: token}
   # Required while tickets are on: the record is HMAC-signed, so every gateway that shares the Redis needs the same value.
   ticketRecordSecret: {name: "", key: secret}
+
+# Mounted into the service's container, such as a ConfigMap with the CA of ticket.redis-ca-file.
+extraVolumes: []
+extraVolumeMounts: []
 
 podAnnotations: {}
 podLabels: {}

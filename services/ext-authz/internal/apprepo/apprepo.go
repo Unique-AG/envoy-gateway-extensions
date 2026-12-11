@@ -47,11 +47,15 @@ type Answer struct {
 }
 
 // New returns a client for the app repository at baseURL; token, when set, goes out as a bearer token. Redirects are
-// not followed, so a key never travels to another host.
-func New(baseURL, token string, timeout time.Duration, client *http.Client) (*Client, error) {
+// not followed, so a key never travels to another host. baseURL must be https unless allowPlaintext is set: every call
+// carries the caller's API key.
+func New(baseURL, token string, timeout time.Duration, client *http.Client, allowPlaintext bool) (*Client, error) {
 	u, err := url.Parse(strings.TrimSuffix(baseURL, "/"))
 	if err != nil {
 		return nil, fmt.Errorf("parse the app repository URL: %w", err)
+	}
+	if u.Scheme != "https" && !allowPlaintext {
+		return nil, fmt.Errorf("app repository URL %s is not https", u.Redacted())
 	}
 	c := *client
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }

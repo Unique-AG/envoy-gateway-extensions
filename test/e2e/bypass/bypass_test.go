@@ -4,6 +4,7 @@ package bypass
 
 import (
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -72,6 +73,11 @@ func TestT43HeaderAndPathTricks(t *testing.T) {
 			r.Helper()
 			resp := raw(tgt.host, path, headers)
 			checked++
+			// A server error proves no rule refused the request, so it is no refusal.
+			if resp.Status >= http.StatusInternalServerError {
+				r.Errorf("%s: %s%s failed with %d instead of an answer: %s", what, tgt.host, path, resp.Status, sandbox.Snippet(resp.Body))
+				return
+			}
 			if !sandbox.Served(resp, tgt.app) {
 				refused++
 				return
@@ -139,6 +145,10 @@ func TestT43HeaderAndPathTricks(t *testing.T) {
 					headers := append(append([][2]string{}, route.base...), form.Headers...)
 					resp := raw(hosts.Services, route.path, headers)
 					echo, ok := resp.Echo()
+					if !ok && resp.Status >= http.StatusInternalServerError {
+						r.Errorf("%s: %s as %s failed with %d instead of an answer: %s", route.name, name, form.Label, resp.Status, sandbox.Snippet(resp.Body))
+						continue
+					}
 					if !ok {
 						refusedForms++
 						r.Logf("%s: %s as %s: refused with %d before the backend", route.name, name, form.Label, resp.Status)

@@ -149,13 +149,18 @@ func newService(cfg config.Config, log *slog.Logger) (*service, error) {
 		Verifier: keyset.New(keyset.Config{
 			Issuer: cfg.JWT.Issuer, Audience: cfg.JWT.Audience, URL: cfg.JWT.JWKSURL, HostHeader: cfg.JWT.JWKSHostHeader,
 			Leeway: cfg.JWT.AllowedSkew.D(), RefetchGrace: cfg.JWT.RefetchGrace.D(), Timeout: dep, Client: client,
+			AllowPlaintext: cfg.JWT.AllowPlaintext,
 		}),
 		ProjectID: cfg.JWT.ProjectID,
 	}
 	if cfg.TicketsEnabled() {
-		store := ticket.NewRedisStore(ticket.RedisConfig{
+		store, err := ticket.NewRedisStore(ticket.RedisConfig{
 			Addr: cfg.Ticket.RedisAddr, Password: cfg.Secrets.RedisPassword, DB: cfg.Ticket.RedisDB, Timeout: dep,
+			CAFile: cfg.Ticket.RedisCAFile, Plaintext: cfg.Ticket.AllowPlaintext,
 		})
+		if err != nil {
+			return nil, fmt.Errorf("set up the ticket store: %w", err)
+		}
 		s.closers = append(s.closers, store.Close)
 		jwtOpts.Tickets = &authz.Tickets{
 			Service: ticket.New(ticket.Config{
@@ -170,7 +175,8 @@ func newService(cfg config.Config, log *slog.Logger) (*service, error) {
 	s.jwt = authz.NewJWT(jwtOpts)
 	apiOpts := authz.APIKeyOptions{Common: common}
 	if cfg.APIKey.AppRepositoryURL != "" {
-		c, err := apprepo.New(cfg.APIKey.AppRepositoryURL, cfg.Secrets.AppRepositoryToken, cfg.APIKey.Timeout.D(), client)
+		c, err := apprepo.New(cfg.APIKey.AppRepositoryURL, cfg.Secrets.AppRepositoryToken, cfg.APIKey.Timeout.D(), client,
+			cfg.APIKey.AllowPlaintext)
 		if err != nil {
 			return nil, fmt.Errorf("set up the API-key mode: %w", err)
 		}

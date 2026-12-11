@@ -13,7 +13,8 @@ The chart exposes what the service fixes: one gRPC port per mode (JWT and API ke
 configuration file and secrets in environment variables. `values.yaml` shows the ports and the keys; nothing is
 renamed on the way.
 
-- `config` is written as the configuration file, as it is. A key left out keeps the service's default.
+- `config` is written as the configuration file, as it is. A key left out keeps the service's default, so every
+  dependency is reached over TLS unless its section sets `allow-plaintext`.
 - A secret is never a value: `secrets.*` names an existing Secret and the key in it, and a reference without a name is
   not passed to the pod. The ticket record secret must be the same for every gateway that shares the ticket store.
 - The pods change when the configuration changes (a checksum annotation), because the service reads its file once.
@@ -24,6 +25,7 @@ renamed on the way.
 | --- | --- |
 | `config` | the service's configuration; the endpoints in the defaults are placeholders, so replace them |
 | `secrets` | references to existing Secrets for the Redis password, the app repository token and the ticket record secret |
+| `extraVolumes`, `extraVolumeMounts` | files the configuration points to, such as the CA of the ticket store's TLS certificate |
 | `replicaCount`, `autoscaling` | two replicas by default; with autoscaling on, the replicas follow CPU |
 | `topologySpreadConstraints`, `affinity` | spread over nodes; `ScheduleAnyway` keeps a one-node cluster schedulable |
 | `podDisruptionBudget` | on by default, at most one pod unavailable |

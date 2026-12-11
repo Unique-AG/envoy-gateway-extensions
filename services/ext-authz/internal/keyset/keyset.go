@@ -12,6 +12,7 @@ import (
 	"io"
 	"math/big"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -45,6 +46,8 @@ const (
 	minKeyBits    = 2048
 	// maxKeyAge refreshes a key set that no unknown key ID has refreshed, so a withdrawn key stops passing.
 	maxKeyAge = time.Hour
+	// maxRedirects is the limit of Go's default redirect policy, which a custom policy replaces.
+	maxRedirects = 10
 )
 
 // Config says whose tokens to accept and where the keys are.
@@ -56,8 +59,10 @@ type Config struct {
 	Leeway       time.Duration
 	RefetchGrace time.Duration
 	Timeout      time.Duration // of one key-set request
-	Client       *http.Client
-	Now          func() time.Time // nil: time.Now
+	// AllowPlaintext permits an http URL. Without TLS anyone on the path could swap in a key of their own.
+	AllowPlaintext bool
+	Client         *http.Client     // its redirect policy is replaced by one that keeps to the host of URL
+	Now            func() time.Time // nil: time.Now
 }
 
 // Verifier checks tokens; it is safe for concurrent use.
@@ -86,6 +91,9 @@ func New(cfg Config) *Verifier {
 	if cfg.Client == nil {
 		cfg.Client = http.DefaultClient
 	}
+	client := *cfg.Client
+	client.CheckRedirect = checkRedirect(cfg.AllowPlaintext)
+	cfg.Client = &client
 	opts := []jwt.ParserOption{
 		jwt.WithValidMethods([]string{algorithm}),
 		jwt.WithIssuer(cfg.Issuer),
@@ -207,6 +215,23 @@ func (s keyState) lookup(kid string) jwt.VerificationKeySet {
 	return set
 }
 
+// checkRedirect follows a redirect only to the host of the first request and never from https to http; plaintext
+// hops need allowPlaintext.
+func checkRedirect(allowPlaintext bool) func(*http.Request, []*http.Request) error {
+	return func(req *http.Request, via []*http.Request) error {
+		first := via[0].URL
+		switch {
+		case len(via) >= maxRedirects:
+			return fmt.Errorf("stopped after %d redirects", maxRedirects)
+		case !strings.EqualFold(req.URL.Host, first.Host):
+			return fmt.Errorf("redirect to another host %q refused", req.URL.Host)
+		case req.URL.Scheme != "https" && (first.Scheme == "https" || !allowPlaintext):
+			return fmt.Errorf("redirect to %s refused: the key set must come over https", req.URL.Scheme)
+		}
+		return nil
+	}
+}
+
 // download fetches and parses the key set; every failure wraps ErrUnavailable.
 func (v *Verifier) download(ctx context.Context) (map[string]*rsa.PublicKey, error) {
 	ctx, cancel := context.WithTimeout(ctx, v.cfg.Timeout)
@@ -214,6 +239,9 @@ func (v *Verifier) download(ctx context.Context) (map[string]*rsa.PublicKey, err
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, v.cfg.URL, http.NoBody)
 	if err != nil {
 		return nil, fmt.Errorf("build the key-set request: %w: %w", ErrUnavailable, err)
+	}
+	if req.URL.Scheme != "https" && !v.cfg.AllowPlaintext {
+		return nil, fmt.Errorf("key-set URL %s is not https: %w", req.URL.Redacted(), ErrUnavailable)
 	}
 	if v.cfg.HostHeader != "" {
 		req.Header.Set("Forwarded", "host="+v.cfg.HostHeader)

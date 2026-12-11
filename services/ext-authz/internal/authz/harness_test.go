@@ -75,7 +75,7 @@ func newHarness(t *testing.T, opts ...harnessOption) *harness {
 	}
 	if !hc.nilVerify {
 		jwtOpts.Verifier = keyset.New(keyset.Config{
-			Issuer: fakes.Issuer, URL: h.idp.KeySetURL(), HostHeader: fakes.PublicHost,
+			AllowPlaintext: true, Issuer: fakes.Issuer, URL: h.idp.KeySetURL(), HostHeader: fakes.PublicHost,
 			RefetchGrace: 10 * time.Second, Timeout: common.DependencyTimeout, Client: &http.Client{},
 		})
 	}
@@ -90,7 +90,7 @@ func newHarness(t *testing.T, opts ...harnessOption) *harness {
 	}
 	apiOpts := APIKeyOptions{Common: common}
 	if !hc.noRepo {
-		c, err := apprepo.New(h.repo.URL(), "", common.DependencyTimeout, &http.Client{})
+		c, err := apprepo.New(h.repo.URL(), "", common.DependencyTimeout, &http.Client{}, true)
 		if err != nil {
 			t.Fatal(err)
 		}

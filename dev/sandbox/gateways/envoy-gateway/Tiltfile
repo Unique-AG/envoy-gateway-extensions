@@ -20,17 +20,24 @@ def _authz_config(cfg):
     """The configuration file of the ext-authz service: what the Kong plugins are configured with, from the sandbox object."""
     s = cfg.sandbox
     idp, repo, redis = s['idp'], s['apprepo'], s['ticketRedis']
+    # The identity provider, the app repository and Redis of the sandbox serve plaintext inside the cluster only, so
+    # each section opts out of the TLS the service requires by default.
     return {
         'jwt': {
             'issuer': idp['issuer'],
             'jwks-url': 'http://%s.%s:%d/oauth/v2/keys' % (idp['name'], idp['namespace'], idp['port']),
             'jwks-host-header': cfg.hosts.idp,
             'project-id': idp['projectID'],
+            'allow-plaintext': True,
         },
-        'api-key': {'app-repository-url': 'http://%s.%s.svc:%d' % (repo['name'], repo['namespace'], repo['port'])},
+        'api-key': {
+            'app-repository-url': 'http://%s.%s.svc:%d' % (repo['name'], repo['namespace'], repo['port']),
+            'allow-plaintext': True,
+        },
         'ticket': {
             'redis-addr': '%s.%s.svc.cluster.local:%d' % (redis['name'], redis['namespace'], redis['port']),
             'redis-db': 7,
+            'allow-plaintext': True,
             'allowed-origins': ['https://' + cfg.hosts.web] + s['browserOrigins'],
             'mint-path-suffix': '/auth/ticket',
             'redeem-paths': ['/browser-bridge/ws', '/speech/ws/'],
