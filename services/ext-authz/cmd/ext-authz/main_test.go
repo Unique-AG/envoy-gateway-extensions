@@ -1,0 +1,246 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"flag"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/alicebob/miniredis/v2"
+	authv3 "github.com/envoyproxy/go-control-plane/envoy/service/auth/v3"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+	healthv1 "google.golang.org/grpc/health/grpc_health_v1"
+
+	"github.com/Unique-AG/envoy-gateway-extensions/services/ext-authz/internal/config"
+	"github.com/Unique-AG/envoy-gateway-extensions/services/ext-authz/internal/fakes"
+)
+
+func TestParseFlags(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		args    []string
+		wantErr bool
+	}{
+		{"defaults", nil, false},
+		{"every flag", []string{
+			"--config", "/c.yaml", "--jwt-addr", ":1", "--api-key-addr", ":2", "--metrics-addr", ":3",
+			"--health-addr", ":4", "--shutdown-delay", "1s",
+		}, false},
+		{"unknown flag", []string{"--nope"}, true},
+		{"extra argument", []string{"serve"}, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := parseFlags(c.args, io.Discard)
+			if (err != nil) != c.wantErr {
+				t.Fatalf("error %v, want an error: %t", err, c.wantErr)
+			}
+		})
+	}
+	o, _ := parseFlags(nil, io.Discard)
+	if o.config != "/etc/ext-authz/config.yaml" || o.jwtAddr != ":9001" || o.apiKeyAddr != ":9002" ||
+		o.metricsAddr != ":9090" || o.healthAddr != ":8081" {
+		t.Errorf("defaults %+v differ from the fixed interface", o)
+	}
+}
+
+func TestHelp(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	if err := run(t.Context(), []string{"--help"}, os.Getenv, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), config.Reference) || !strings.Contains(out.String(), "-jwt-addr") {
+		t.Errorf("help lacks the flags or the configuration reference:\n%s", out.String())
+	}
+	_, err := parseFlags([]string{"-h"}, io.Discard)
+	if !errors.Is(err, flag.ErrHelp) {
+		t.Errorf("-h: %v, want flag.ErrHelp", err)
+	}
+}
+
+func TestRunErrors(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := run(t.Context(), []string{"--config", filepath.Join(dir, "missing.yaml")}, os.Getenv, io.Discard); err == nil {
+		t.Error("a missing configuration started the service")
+	}
+	if err := run(t.Context(), []string{"--bad"}, os.Getenv, io.Discard); err == nil {
+		t.Error("a bad flag started the service")
+	}
+	busy, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	path := writeConfig(t, "jwt:\n  issuer: https://i.test\n  jwks-url: http://127.0.0.1:1/keys\n")
+	args := []string{
+		"--config", path, "--jwt-addr", "127.0.0.1:0", "--api-key-addr", busy.Addr().String(),
+		"--metrics-addr", "127.0.0.1:0", "--health-addr", "127.0.0.1:0",
+	}
+	if err := run(t.Context(), args, os.Getenv, io.Discard); err == nil || !strings.Contains(err.Error(), "listen") {
+		t.Errorf("a busy port: %v, want a listen error", err)
+	}
+}
+
+func writeConfig(t *testing.T, doc string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func localListeners(t *testing.T) listeners {
+	t.Helper()
+	ls, err := listen(t.Context(), options{jwtAddr: "127.0.0.1:0", apiKeyAddr: "127.0.0.1:0", metricsAddr: "127.0.0.1:0", healthAddr: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ls
+}
+
+func httpGet(t *testing.T, url string) (int, string) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(body)
+}
+
+func TestServe(t *testing.T) {
+	t.Parallel()
+	idp := fakes.NewIdP(t)
+	repo := fakes.NewAppRepo(t)
+	redis := miniredis.RunT(t)
+	cfg, err := config.Parse([]byte("jwt:\n"+
+		"  issuer: "+fakes.Issuer+"\n"+
+		"  jwks-url: "+idp.KeySetURL()+"\n"+
+		"  jwks-host-header: "+fakes.PublicHost+"\n"+
+		"  project-id: \""+fakes.ProjectID+"\"\n"+
+		"api-key:\n"+
+		"  app-repository-url: "+repo.URL()+"\n"+
+		"ticket:\n"+
+		"  redis-addr: "+redis.Addr()+"\n"+
+		"  mint-path-suffix: /auth/ticket\n"+
+		"  redeem-path-suffixes: [/graphql]\n"), func(k string) string { return map[string]string{config.EnvTicketRecordSecret: "s"}[k] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	ls := localListeners(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- serve(ctx, cfg, ls, slog.New(slog.NewTextHandler(io.Discard, nil)), 0) }()
+
+	health, metricsURL := "http://"+ls.health.Addr().String(), "http://"+ls.metrics.Addr().String()+"/metrics"
+	waitReady(t, health+"/readyz")
+	if code, _ := httpGet(t, health+"/healthz"); code != http.StatusOK {
+		t.Errorf("/healthz %d", code)
+	}
+	for _, addr := range []net.Addr{ls.jwt.Addr(), ls.apiKey.Addr()} {
+		conn, err := grpc.NewClient(addr.String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		hr, err := healthv1.NewHealthClient(conn).Check(t.Context(), &healthv1.HealthCheckRequest{})
+		if err != nil || hr.GetStatus() != healthv1.HealthCheckResponse_SERVING {
+			t.Errorf("gRPC health on %s: %v %v", addr, hr, err)
+		}
+		resp, err := authv3.NewAuthorizationClient(conn).Check(t.Context(), &authv3.CheckRequest{})
+		if err != nil || resp.GetDeniedResponse().GetStatus().GetCode() != http.StatusUnauthorized {
+			t.Errorf("Check without credentials on %s: %v %v, want 401", addr, resp, err)
+		}
+		_ = conn.Close()
+	}
+	if _, body := httpGet(t, metricsURL); !strings.Contains(body, `ext_authz_decisions_total{mode="api_key",outcome="denied"} 1`) {
+		t.Errorf("metrics lack the API-key decision:\n%s", body)
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("serve: %v", err)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("serve did not stop")
+	}
+}
+
+func waitReady(t *testing.T, url string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if code, _ := httpGet(t, url); code == http.StatusOK {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s not ready", url)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestServeWithoutAppRepository(t *testing.T) {
+	t.Parallel()
+	cfg, err := config.Parse([]byte("jwt:\n  issuer: https://i.test\n  jwks-url: http://127.0.0.1:1/keys\n"), func(string) string { return "" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	ls := localListeners(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- serve(ctx, cfg, ls, slog.New(slog.NewTextHandler(io.Discard, nil)), 0) }()
+	waitReady(t, "http://"+ls.health.Addr().String()+"/readyz")
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := (&http.Client{Timeout: time.Second}).Get("http://" + ls.health.Addr().String() + "/readyz"); code != nil {
+		_ = code.Body.Close()
+		t.Error("the health port still answers after shutdown")
+	}
+}
+
+func TestServeStopsWhenAServerFails(t *testing.T) {
+	t.Parallel()
+	cfg, err := config.Parse([]byte("jwt:\n  issuer: https://i.test\n  jwks-url: http://127.0.0.1:1/keys\n"), func(string) string { return "" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	ls := localListeners(t)
+	_ = ls.metrics.Close()
+	err = serve(t.Context(), cfg, ls, slog.New(slog.NewTextHandler(io.Discard, nil)), 0)
+	if err == nil || !strings.Contains(err.Error(), "use of closed network connection") {
+		t.Fatalf("serve: %v, want the failed listener's error", err)
+	}
+}
+
+func TestServeBadAppRepositoryURL(t *testing.T) {
+	t.Parallel()
+	cfg := config.Config{}
+	cfg.JWT.Issuer, cfg.JWT.JWKSURL = "https://i.test", "http://127.0.0.1:1/keys"
+	cfg.APIKey.AppRepositoryURL = "http://[::1"
+	if err := serve(t.Context(), cfg, localListeners(t), slog.New(slog.NewTextHandler(io.Discard, nil)), 0); err == nil {
+		t.Fatal("a malformed app repository URL started the service")
+	}
+}

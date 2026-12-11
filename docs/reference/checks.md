@@ -14,6 +14,7 @@ under `.github/workflows/`. The rules a contributor follows are in [CONTRIBUTING
 | `go.mod` and `go.sum` are tidy and verified | `make go/tidy-check` |
 | Fuzz targets of each module (`FUZZ_TARGETS` in its `module.mk`) | `make test/fuzz` |
 | Every image pinned by digest is a multi-platform index | `make image/multiarch` |
+| The charts under `charts/` lint strictly, render with each values file and match the Kubernetes and Envoy Gateway schemas | `make charts/check` |
 | Helm charts lint, and every release Tilt installs renders with the values Tilt passes (a render plan of the Tiltfile, per CNI, gateway and identity provider module; a release missing from it fails) into `.tools/static` | `make static/helm`, `make static/render` |
 | Kubernetes manifests match their schemas | `make static/kubeconform` |
 | Kubernetes manifests follow best practice | `make static/kube-linter` |
@@ -21,7 +22,7 @@ under `.github/workflows/`. The rules a contributor follows are in [CONTRIBUTING
 | Workflow syntax and the shell in `run:` steps | `make static/workflows` |
 | The Renovate configuration is valid | `make policy/renovate` |
 | The Dockerfile follows best practice | `make image/lint` |
-| No HIGH or CRITICAL image vulnerability with a fix, per platform | `make image/scan-platforms` |
+| No HIGH or CRITICAL image vulnerability with a fix, per platform (`IMAGE_MODULE` picks the image) | `make image/scan-platforms` |
 | Repository rules that no other linter covers ([below](#what-make-policyrepo-verifies)) | `make policy/repo` |
 | No secrets in the working tree | `make policy/secrets` |
 | Final newline, line endings, whitespace and indentation | `make policy/editorconfig` |
@@ -29,6 +30,7 @@ under `.github/workflows/`. The rules a contributor follows are in [CONTRIBUTING
 | Actions are pinned to a commit SHA | none: the pinned-actions workflow |
 | The pull request title is a Conventional Commit with a scope | none: the `Gatekeeper` workflow |
 | Gateway behaviour in a real sandbox | `make sandbox/start`, `make test/e2e` |
+| Whether the change needs an end-to-end run, a Zitadel leg or the Envoy Gateway and combined legs | `make sandbox/e2e-changed`, `make sandbox/zitadel-changed`, `make sandbox/envoy-changed` |
 
 `make check` runs every target above that needs no cluster, image build or long run; its prerequisites in the root
 `Makefile` are the authoritative list. `make policy/pins` regenerates the [pins reference](pins.md), which
@@ -60,7 +62,8 @@ each check function states its rule. In short:
 
 ## Workflows
 
-One workflow per service holds its Go checks, fuzz targets and image. A Go module that is no service has its own
+One workflow per service holds its Go checks, fuzz targets and image; the service's workflow also checks the charts and
+holds the publishing jobs, which a repository variable turns on. A Go module that is no service has its own
 workflow, `go-<name>.yaml` after the last segment of its path. Every Go job runs the composite action
 `.github/actions/go-module`, and `make policy/repo` makes sure each module is in exactly one workflow. A workflow that
 a path filter skips reports no check, and `gatekeeper` waits only for the checks that report, so none of them is
@@ -68,5 +71,6 @@ required on its own.
 
 The end-to-end depth, the label `e2e/tests-full`, the identity provider (mock or Zitadel) of each leg
 and what each run starts are described in
-[CI in dev/sandbox/README.md](../../dev/sandbox/README.md#ci). The repository settings that make a check required are listed
+[CI in dev/sandbox/README.md](../../dev/sandbox/README.md#ci). What the checks have shown about the
+gateways is in the [evidence](evidence.md). The repository settings that make a check required are listed
 in [CONTRIBUTING.md](../../CONTRIBUTING.md#repository-settings).

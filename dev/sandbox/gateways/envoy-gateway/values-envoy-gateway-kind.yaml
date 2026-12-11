@@ -1,0 +1,14 @@
+# kind changes applied after values-envoy-gateway.yaml (see README.md for the reasons).
+# One controller, on worker 1, which the node-level tests never disrupt: a drain that evicts the controller together with
+# a backend pod would measure the controller's restart, not the drain.
+deployment:
+  replicas: 1
+  pod:
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: sandbox.unique.test/ingress
+                  operator: In
+                  values: ["true"]

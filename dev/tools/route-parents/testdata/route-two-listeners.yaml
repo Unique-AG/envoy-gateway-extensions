@@ -1,0 +1,9 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: two
+  namespace: apps
+spec:
+  parentRefs:
+    - {name: old-gateway, namespace: system, sectionName: https-web}
+    - {name: old-gateway, namespace: system, sectionName: https-services}

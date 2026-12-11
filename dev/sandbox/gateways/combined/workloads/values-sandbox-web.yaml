@@ -1,0 +1,22 @@
+# The chart writes the plugin annotation of its web route twice, which the route post-renderer's strict YAML parser
+# refuses; here the route carries it once. Kong strips the Upgrade header by that plugin; Envoy Gateway serves the route
+# as is (the README of this module says why).
+routes:
+  paths:
+    default:
+      enabled: false
+
+extraRoutes:
+  default:
+    enabled: true
+    annotations:
+      konghq.com/plugins: unique-route-metrics,unique-strip-upgrade
+    hostnames:
+      - "{{ .Values.routes.hostname }}"
+    parentRefs:
+      - group: gateway.networking.k8s.io
+        kind: Gateway
+    matches:
+      - path:
+          type: PathPrefix
+          value: /sandbox-web

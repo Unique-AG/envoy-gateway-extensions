@@ -24,7 +24,10 @@ const chartYAML = "gateway:\n" +
 
 // testEnv is the host settings of settings.env, except for the overrides.
 func testEnv(overrides map[string]string) func(string) string {
-	env := map[string]string{"SANDBOX_DOMAIN": "example.test", "SANDBOX_HOST_SERVICES": "api", "SANDBOX_HOST_WEB": "app", "SANDBOX_HOST_IDP": "id", "SANDBOX_HOST_DOCS": "docs"}
+	env := map[string]string{
+		"SANDBOX_DOMAIN": "example.test", "SANDBOX_HOST_SERVICES": "api", "SANDBOX_HOST_WEB": "app", "SANDBOX_HOST_IDP": "id", "SANDBOX_HOST_DOCS": "docs",
+		"LB_IP": "172.30.255.200", "LB_IP_ALT": "172.30.255.201",
+	}
 	for k, v := range overrides {
 		env[k] = v
 	}
@@ -52,7 +55,8 @@ func TestBuild(t *testing.T) {
 		`"apprepo":{"name":"node-app-repository","namespace":"apps","port":8088},` +
 		`"ticketRedis":{"name":"redis-replication-master","namespace":"cache","port":6379},` +
 		`"browserOrigins":[],` +
-		`"listeners":[{"host":"web1","secretName":"web-gateway-tls"},{"host":"","secretName":"root-gateway-tls"}]}`
+		`"listeners":[{"host":"web1","secretName":"web-gateway-tls"},{"host":"","secretName":"root-gateway-tls"}],` +
+		`"loadBalancerIPs":["172.30.255.200","172.30.255.201"]}`
 	if string(out) != want {
 		t.Fatalf("build:\n got %s\nwant %s", out, want)
 	}
@@ -134,6 +138,9 @@ func TestBuildErrors(t *testing.T) {
 		{name: "hosts equal", env: map[string]string{"SANDBOX_HOST_WEB": "api"}, want: "own label"},
 		{name: "domain unset", env: map[string]string{"SANDBOX_DOMAIN": ""}, want: "SANDBOX_DOMAIN"},
 		{name: "port unset", port: -1, want: "browser port"},
+		{name: "address unset", env: map[string]string{"LB_IP_ALT": ""}, want: "LB_IP_ALT"},
+		{name: "address no IP", env: map[string]string{"LB_IP": "172.30.255"}, want: "LB_IP"},
+		{name: "addresses equal", env: map[string]string{"LB_IP_ALT": "172.30.255.200"}, want: "its own address"},
 		{
 			name:  "repeated secret",
 			chart: "gateway: {listeners: [{host: a, secretName: s}, {host: b, secretName: s}]}",

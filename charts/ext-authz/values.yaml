@@ -1,0 +1,158 @@
+replicaCount: 2
+
+image:
+  repository: ghcr.io/unique-ag/ext-authz
+  # Defaults to the appVersion of the chart. A digest, when set, wins over the tag.
+  tag: ""
+  digest: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+# The ports are the service's fixed interface; the chart only exposes them.
+service:
+  type: ClusterIP
+  jwtGrpcPort: 9001
+  apiKeyGrpcPort: 9002
+  metricsPort: 9090
+  healthPort: 8081
+
+# The service's configuration file, written as it is (keys are those of the service README). Optional keys left out
+# keep the service's own default. The endpoints below are placeholders: the service refuses requests until they are set.
+config:
+  jwt:
+    issuer: https://idp.example.com
+    jwks-url: https://idp.example.com/oauth/v2/keys
+    # The Host the key set request carries, for an identity provider that serves several hosts on one address.
+    # jwks-host-header: idp.example.com
+    # audience: ""
+    # project-id: ""
+    # allowed-skew: 30s
+    # refetch-grace: 30s
+  api-key:
+    app-repository-url: http://app-repository.example.svc.cluster.local:8080
+    # timeout: 2s
+  # WebSocket tickets are off while redis-addr is empty.
+  ticket:
+    redis-addr: ""
+    # redis-db: 0
+    # ttl: 20s
+    # key-prefix: "ws_ticket:"
+    # allowed-origins: []
+    # mint-path-suffix: /auth/ticket
+    # redeem-paths: []
+    # redeem-path-suffixes: []
+  timeouts:
+    dependency: 2s
+  log:
+    level: info
+
+# Secrets stay out of the values: each one names an existing Secret and the key that holds the value. A secret without
+# a name is not passed to the pod.
+secrets:
+  # Optional; the password of ticket.redis-addr.
+  redisPassword: {name: "", key: password}
+  # Optional; the token the app repository call carries.
+  appRepositoryToken: {name: "", key: token}
+  # Required while tickets are on: the record is HMAC-signed, so every gateway that shares the Redis needs the same value.
+  ticketRecordSecret: {name: "", key: secret}
+
+podAnnotations: {}
+podLabels: {}
+priorityClassName: ""
+terminationGracePeriodSeconds: 30
+nodeSelector: {}
+tolerations: []
+# Without affinity, the pods prefer different nodes.
+affinity: {}
+# Spread over nodes; ScheduleAnyway keeps a one-node cluster schedulable, DoNotSchedule makes the spread a requirement.
+topologySpreadConstraints:
+  enabled: true
+  maxSkew: 1
+  topologyKey: kubernetes.io/hostname
+  whenUnsatisfiable: ScheduleAnyway
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 64Mi
+  limits:
+    cpu: "1"
+    memory: 128Mi
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+# The pod disruption budget; one of the two fields, the other is left out.
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+  minAvailable: null
+
+# Without autoscaling, replicaCount sets the replicas.
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+# Needs the Prometheus Operator CRDs, so it is off by default.
+serviceMonitor:
+  enabled: false
+  interval: 30s
+  labels: {}
+
+# Admits only the proxy pods on the gRPC ports and allows egress to the dependencies. flavor is kubernetes (the
+# networking.k8s.io NetworkPolicy) or cilium (a CiliumNetworkPolicy).
+networkPolicy:
+  enabled: true
+  flavor: kubernetes
+  # The pods that call the service. The namespace defaults to the release namespace.
+  proxy:
+    namespace: ""
+    podLabels:
+      app.kubernetes.io/component: proxy
+      app.kubernetes.io/managed-by: envoy-gateway
+  # Who may scrape the metrics port: pod peers of the kubernetes flavour, endpoint selectors of the cilium flavour.
+  metrics:
+    from: []
+    fromEndpoints: []
+  # Resolve names through the cluster DNS.
+  dns:
+    enabled: true
+    namespace: kube-system
+    podLabels:
+      k8s-app: kube-dns
+  # One entry per dependency. With neither `to` (kubernetes) nor `cilium` set, the rule opens the ports to any
+  # destination; narrow it to the dependency's pods, CIDRs or names. `cilium` is merged into the rule as it is
+  # (toEndpoints, toCIDR, toFQDNs, ...).
+  egress:
+    idp:
+      ports: [{port: 443, protocol: TCP}]
+      to: []
+      cilium: {}
+    appRepository:
+      ports: [{port: 8080, protocol: TCP}]
+      to: []
+      cilium: {}
+    redis:
+      ports: [{port: 6379, protocol: TCP}]
+      to: []
+      cilium: {}

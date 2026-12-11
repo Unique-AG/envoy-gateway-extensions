@@ -169,6 +169,28 @@ Zitadel (`make sandbox/idp-token`, which follows `UP_IDP`); the mock mints token
 curl -k -H "Authorization: Bearer $(make -s sandbox/idp-token)" https://api.127.0.0.1.nip.io/sandbox-echo/echo
 ```
 
+## Combined gateways
+
+A combined gateway module runs two gateway modules in one cluster, the way a migration runs the old and the new
+gateway side by side. Its `gateways.env` names them: `GATEWAY_PRIMARY` and `GATEWAY_SECONDARY`. Each has its own
+GatewayClass and Gateway. The primary takes `GATEWAY_REF` and `LB_IP`, as a single gateway does, and owns the
+in-cluster names, the metrics NodePort and the suite's default dial path. The secondary takes `GATEWAY_REF_ALT` and
+`LB_IP_ALT`. Its ready check is its own and it registers no DNS rule. Cilium announces both addresses for every module.
+
+Both gateways serve every route. Every release of a combined module runs a Helm post-renderer, built by
+`make sandbox/route-parents` into the Helm plugins under `.tools/`. It gives each HTTPRoute with a parent reference to
+`GATEWAY_REF` a copy of that reference to `GATEWAY_REF_ALT`. The charts stay unchanged, and the render that
+`make static/render` checks is the one that is installed. Annotations meant for one gateway (Kong's plugins) are ignored
+by the other. Policies that target a route by name (Envoy Gateway's) are ignored by Kong. A route whose behaviour
+lives only in such an annotation gets an overlay in the module's `workloads/`: one form both gateways understand, or
+one per gateway, marked with `sandbox.unique.test/only-gateway: primary` or `secondary` (the module README lists them).
+
+The forwarder moves new connections between the two gateways: `make sandbox/shift`
+([two gateways](platform/README.md#two-gateways)). The coexistence tests reach each gateway on its own address and drive
+the shift ([coexistence tests](../../test/e2e/README.md#coexistence-tests)). `make sandbox/e2e GATEWAY=<combined module>`
+runs them with the rest of the suite. A single-gateway module renders exactly as without this section: no
+`gateways.env`, no post-renderer, one forwarder upstream.
+
 ## What the sandbox does not model
 
 API-key and user-impersonation checks are not modelled here: the real platform enforces them at its own gateway, so the
@@ -211,7 +233,9 @@ pinned to `cfg.lb_ip` (annotation `lbipam.cilium.io/ips`) with `externalTrafficP
 | `metrics_node_port` | `SANDBOX_METRICS_NODE_PORT` as a number |
 | `hosts` | the full name of each test host (`services`, `web`, `idp`, `docs`) under the domain |
 | `registry_chart(name)` | the OCI reference of an application chart under `CHART_REGISTRY` |
-| `host_path` | function: `cfg.host_path(deps, url)` returns the resources a readiness check must wait for; unless `FORWARDER=off` it adds the forwarder, which probes `url` |
+| `host_path` | function: `cfg.host_path(deps, url)` returns the resources a readiness check must wait for; unless `FORWARDER=off` it adds the forwarder, ready once it listens on the host port, and the check itself proves `url` through it |
+| `gateway_role` | `primary`, or `secondary` for the second gateway of a [combined module](#combined-gateways), whose `cfg` (`secondary(cfg)` of `lib/config.star`) has `GATEWAY_REF_ALT` as the sandbox Gateway and its own `lb_ip`, `host_ip` and `host_port` |
+| `gateway_pair`, `route_parents` | the `gateways.env` of a combined module and the post-renderer flags every `release()` adds; both empty for one gateway |
 
 The e2e tests get the environment that `make/test.mk` derives from the settings, merged with the three modules' `e2e.env`
 (comma lists are joined, other keys: the gateway wins). It is computed once: Tilt's `e2e` resource runs `make test/e2e`, so the tests run
@@ -245,21 +269,32 @@ time to fetch, each keyed on what it was built from. Caches are restored only in
 nothing more; the image publishing job uses none. The target behind every quality bar is in
 [docs/reference/checks.md](../../docs/reference/checks.md).
 
-The end-to-end workflow runs one setup (Cilium announcing the LB IP, two workers, `FORWARDER=off`), so the suite and the
-identity provider legs are what vary. The suite is `short` (skips the long tests) or `full` (adds them, among them the
-node-level tests that restart, kill and drain pods). A leg runs one identity provider and is named
-`Sandbox e2e · mock` or `Sandbox e2e · zitadel`; the suite is not part of the name.
+The end-to-end workflow runs one setup (Cilium announcing the LB IP, two workers), so the suite and the legs are what
+vary. The suite is `short` (skips the long tests) or `full` (adds them, among them the node-level tests that restart,
+kill and drain pods). A leg is one gateway module with one identity provider, written out in the workflow, and is named
+`Sandbox e2e · <leg>`; the suite is not part of the name:
+
+| Leg | Gateway module | Identity provider | Forwarder |
+| --- | --- | --- | --- |
+| `mock` | Kong | mock | off |
+| `zitadel` | Kong | the real Zitadel | off |
+| `envoy-gateway` | Envoy Gateway with the service | mock | off |
+| `combined` | both side by side ([Combined gateways](#combined-gateways)) | mock | on |
+
+The combined leg needs the forwarder, because the traffic shift is the forwarder's. It runs as a container on the runner.
 
 | Run | Suite | Legs |
 | --- | --- | --- |
 | pull request, no label | short | mock |
 | pull request with label e2e/tests-full | full | mock |
-| merge queue | full | mock and zitadel |
-| manual run (`gh workflow run sandbox-e2e.yaml -f tests=full -f idp=both`) | input `tests` (`full` or `short`) | input `idp` (`both`, `mock` or `zitadel`) |
+| merge queue | full | every leg |
+| manual run (`gh workflow run sandbox-e2e.yaml -f tests=full -f idp=both -f gateways=all`) | input `tests` (`full` or `short`) | input `idp` (`both`, `mock` or `zitadel`) for the Kong legs, input `gateways` (`all` adds `envoy-gateway` and `combined`, `kong` leaves them out) |
 
 A pull request that changes the Zitadel module, the code that provisions it, the suite's token source or the workflow adds the
 Zitadel leg to its mock leg (`make sandbox/zitadel-changed BASE=origin/main` prints `true` or `false`), so the module
-is tested before the merge queue.
+is tested before the merge queue. A pull request that changes the service, the charts, the Envoy Gateway or combined
+module, the forwarder, the shift tooling or the coexistence tests adds the `envoy-gateway` and `combined` legs
+(`make sandbox/envoy-changed BASE=origin/main`).
 
 A pull request or merge group starts clusters only when a path the sandbox depends on changed (`E2E_PATHS` in
 `make/sandbox.mk`; `make sandbox/e2e-changed BASE=origin/main` prints `true` or `false`) or, on a pull request, when the

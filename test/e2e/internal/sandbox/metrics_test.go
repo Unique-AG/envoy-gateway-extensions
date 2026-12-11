@@ -3,6 +3,8 @@ package sandbox
 import (
 	"strings"
 	"testing"
+
+	"k8s.io/client-go/kubernetes/fake"
 )
 
 func TestParseMetricsAndRise(t *testing.T) {
@@ -61,5 +63,13 @@ func TestParseSeries(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestPodScraperFailsWithoutPods(t *testing.T) {
+	t.Parallel()
+	_, err := NewPodScraper(fake.NewClientset(), "system", "app=none", 9090, "/metrics").Scrape(t.Context())
+	if err == nil || !strings.Contains(err.Error(), "no pod matches app=none in system") {
+		t.Fatalf("got %v", err)
 	}
 }

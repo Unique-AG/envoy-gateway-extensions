@@ -1,0 +1,57 @@
+# Evidence
+
+What the sandbox answers about replacing Kong with Envoy Gateway and the external authorization service, one row per
+question, and what it cannot answer. A test ID is a row of the [test catalogue](../../test/e2e/README.md); the
+measured numbers per gateway are in the results files of the modules
+([Kong](../../dev/sandbox/gateways/kong/BASELINE.md), [Envoy Gateway](../../dev/sandbox/gateways/envoy-gateway/BASELINE.md)).
+Every number was taken on one macOS arm64 host with Docker Desktop, in a kind cluster of 1 control-plane and 2 workers,
+through the forwarder.
+
+| Status | Meaning |
+| --- | --- |
+| Answered | a test or a measurement in this repository answers it |
+| Re-rated | answered, but the finding changes how much the question matters |
+| Not covered | outside what this repository does, on purpose |
+| Not answerable on kind | needs something a kind cluster on a laptop does not have |
+
+## Questions the sandbox answers
+
+| Question | Status | Test or measurement | Reason and result |
+| --- | --- | --- | --- |
+| How much latency does the external authorization call add? | Answered | T-41, 2000 interleaved pairs after 200 warm-up pairs, a JWT route against a route without authentication | Envoy Gateway with the service: p50 2.03 ms against 1.23 ms (+0.80 ms), p99 6.46 ms against 4.53 ms (+1.93 ms). Kong with its plugin: p50 0.81 ms against 0.63 ms (+0.18 ms), p99 2.62 ms against 2.37 ms (+0.25 ms). A laptop measures the order of magnitude, not production figures |
+| Does Envoy Gateway work on the pinned Gateway API version, next to Kong? | Answered | the Envoy Gateway module installs on the Gateway API CRDs the platform installs (`GATEWAY_API_VERSION`); the combined module runs both on them; a manual run removed four optional route CRDs and restored them | the Gateway is programmed and every route accepted with the pinned version; without the four CRDs the controller skips their watches and keeps serving. Kong and Envoy Gateway attach their routes to the same CRDs without a conflict (T-39) |
+| Can a route be left without authentication under a Gateway-level policy? | Answered | T-14, T-44, and the no-auth route list of the umbrella chart | A route policy without `extAuth` replaces the Gateway's, so the route is public; the protected route on the same host and the JWT routes stay protected. The route policy repeats CORS and timeouts, because it replaces the Gateway's |
+| Can headers and query parameters be removed in another proxy product? | Not covered | none | out of scope: the repository compares Kong with Envoy Gateway only |
+| How does a Lua or Wasm extension name a cluster to call? | Answered | one manual experiment, kept in the [experiments](../../dev/sandbox/gateways/envoy-gateway/README.md#experiments) of the module | A script can call only a cluster the proxy already has, named `httproute/<namespace>/<route>/rule/<index>`; the name is derived, so renaming a route breaks the script. The policy is rejected while the controller has Lua off, and with a route deleted the request passes without the call (it fails open). This is why the decision logic is a service ([decision 0004](../decisions/0004-the-service-decides-the-gateway-attaches.md)) |
+| Does the ticket flow work, including the Socket.IO polling start? | Answered | T-07 to T-09, T-45, T-39 | One-use tickets: replay, unknown, expired and a disallowed or missing Origin are refused with 401; the polling start without an Upgrade is refused at the gateway and the same ticket then opens the upgrade; a ticket minted on one gateway is redeemed on the other |
+| What happens with large headers, large uploads, long-lived streams and long requests? | Answered | T-16 to T-19, T-42, and the 30-minute soak of T-42 | Envoy Gateway: a 124 KiB header passes and 140 KiB gets 431; a 1 GiB upload answers 200 in 7 s and a 2 GiB one in 13 s; an event stream with 300 s between events completes. Soak, 30 minutes: a request held for the whole time was answered 200, an active WebSocket stayed open for 30 minutes and 5 s, and an idle WebSocket was closed by the gateway after 20 minutes and 1 s, the idle timeout of the route. A longer run was not made, so a request longer than 30 minutes is not covered. Kong closes an idle WebSocket after 60 s (T-10) and answers 400 for a 140 KiB header; its soak was not run |
+| Can a client spoof identity headers or use path tricks to reach a protected route? | Answered, findings listed | T-04, T-05, T-21, T-22, T-24, T-43 | See [findings per gateway](#findings-per-gateway) |
+| Do the routes opted out of authentication stay open, and can a login be throttled? | Answered | T-44; a manual run of a local rate-limit policy on the identity provider route | The MCP host, SCIM, webhook and `.well-known` routes answer with no credentials, a malformed token and a valid token, and the protected routes stay protected. A local rate limit of ten requests accepted 10 and then answered 429 for the other 30 of 40, while a second route was unaffected |
+| Do both gateways serve the same routes, does a ticket cross gateways, and can the shift be rolled back? | Answered | T-39, T-40 | The same JWT and API key give the same identity at the backend from each gateway; the shift goes through 100/0, 50/50, 0/100 and back with no failed request; connections already open stay on their gateway |
+| Does the real external authorization protocol pass the contract suite? | Answered | T-01 to T-38 against Envoy Gateway with the service, in a full run | Every test passes except the three known findings below; the node-level tests that depend on the lease holder's pod are skipped on every gateway |
+
+## Findings per gateway
+
+A finding is a measured gap, listed in the module's `E2E_KNOWN_FINDINGS` with its reason, exactly as the module
+settings list it. Only a documented insecure outcome may be one ([known findings](../../test/e2e/README.md#known-findings)).
+
+| Gateway | Test | Finding |
+| --- | --- | --- |
+| Kong | T-05 | client copies of the identity headers reach the backend on the API-key route (two of the five), the scoped route and the frontend route |
+| Kong | T-22 | an `Upgrade` header reaches the web app over HTTP/1.1 and the request hangs: Kong sets the upgrade before the plugin that removes the header runs |
+| Kong | T-43 | three spellings get past a rule that names the exact one: underscore header names, forms of the blocked path with a valid token, and unresolved dot-segment climbs from the open prefixes |
+| Envoy Gateway | T-05 | a client's `x-user-id` and `x-company-id` reach the backend on the routes without authentication (the scoped and the frontend routes): the API-key mode reads both from the request, so the gateway cannot remove them early |
+| Envoy Gateway | T-22 | Envoy upgrades an HTTP/1.1 request before the route filter that removes the header runs, so the request is unanswered, as on Kong |
+| Envoy Gateway | T-43 | two forms of the blocked path with a valid token, `;x=1` and an encoded `#`, fall through to the JWT route and reach the backend |
+
+Kong has three more findings in its settings (T-10, T-24, T-28); the Kong results file gives their reasons. T-25
+(metrics) passes on Envoy Gateway: the proxies' own series cover the routes and the service counts the refusals.
+
+## What a kind cluster cannot answer
+
+| Question | Status | Reason |
+| --- | --- | --- |
+| How much load and capacity does the setup carry in production? | Not answerable on kind | one laptop, two proxies and two service replicas share the CPU of the test client; the numbers above show behaviour and order of magnitude, not capacity |
+| Can the production edge pool of the managed application gateway be switched between the gateways? | Not answerable on kind | the sandbox switches with a forwarder container; the production switch is a different product with its own health probes and connection draining |
+| Do tenant-specific networking and certificate chains work with Envoy Gateway? | Not answerable on kind | the sandbox has one network and one certificate authority of its own; tenants differ in both |
+| What does operational monitoring in production look like? | Not answerable on kind | the shipped dashboard and the metric names are tested, but alert rules, retention and on-call belong to the production monitoring stack |

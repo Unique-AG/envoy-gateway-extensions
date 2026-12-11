@@ -1,0 +1,278 @@
+// Command ext-authz serves Envoy's external authorization API: one gRPC port per auth mode, health and metrics.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	authv3 "github.com/envoyproxy/go-control-plane/envoy/service/auth/v3"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/health"
+	healthv1 "google.golang.org/grpc/health/grpc_health_v1"
+	"google.golang.org/grpc/keepalive"
+
+	"github.com/Unique-AG/envoy-gateway-extensions/services/ext-authz/internal/apprepo"
+	"github.com/Unique-AG/envoy-gateway-extensions/services/ext-authz/internal/authz"
+	"github.com/Unique-AG/envoy-gateway-extensions/services/ext-authz/internal/config"
+	"github.com/Unique-AG/envoy-gateway-extensions/services/ext-authz/internal/keyset"
+	"github.com/Unique-AG/envoy-gateway-extensions/services/ext-authz/internal/metrics"
+	"github.com/Unique-AG/envoy-gateway-extensions/services/ext-authz/internal/ticket"
+)
+
+// stopTimeout bounds the wait for Checks in flight once the listeners are closed.
+const stopTimeout = 10 * time.Second
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	err := run(ctx, os.Args[1:], os.Getenv, os.Stderr)
+	stop()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "ext-authz: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+// options are the command-line flags.
+type options struct {
+	config        string
+	jwtAddr       string
+	apiKeyAddr    string
+	metricsAddr   string
+	healthAddr    string
+	shutdownDelay time.Duration
+}
+
+func parseFlags(args []string, out io.Writer) (options, error) {
+	var o options
+	fs := flag.NewFlagSet("ext-authz", flag.ContinueOnError)
+	fs.SetOutput(out)
+	fs.StringVar(&o.config, "config", "/etc/ext-authz/config.yaml", "path of the YAML configuration file")
+	fs.StringVar(&o.jwtAddr, "jwt-addr", ":9001", "gRPC ext_authz address of the JWT mode (tokens and WebSocket tickets)")
+	fs.StringVar(&o.apiKeyAddr, "api-key-addr", ":9002", "gRPC ext_authz address of the API-key mode")
+	fs.StringVar(&o.metricsAddr, "metrics-addr", ":9090", "HTTP address of /metrics")
+	fs.StringVar(&o.healthAddr, "health-addr", ":8081", "HTTP address of /healthz (liveness) and /readyz (readiness)")
+	fs.DurationVar(&o.shutdownDelay, "shutdown-delay", 5*time.Second,
+		"after SIGTERM, how long the service keeps answering while unready before it closes its listeners")
+	fs.Usage = func() {
+		fmt.Fprint(fs.Output(), "Usage: ext-authz [flags]\n\nFlags:\n")
+		fs.PrintDefaults()
+		fmt.Fprint(fs.Output(), "\n"+config.Reference)
+	}
+	if err := fs.Parse(args); err != nil {
+		return o, fmt.Errorf("parse the flags: %w", err)
+	}
+	if fs.NArg() > 0 {
+		return o, fmt.Errorf("unexpected arguments %q", fs.Args())
+	}
+	return o, nil
+}
+
+// run reads the flags and the configuration, listens on every port and serves until ctx ends.
+func run(ctx context.Context, args []string, getenv func(string) string, stderr io.Writer) error {
+	o, err := parseFlags(args, stderr)
+	if errors.Is(err, flag.ErrHelp) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	cfg, err := config.Load(o.config, getenv)
+	if err != nil {
+		return err
+	}
+	log := slog.New(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: cfg.LogLevel()}))
+	ls, err := listen(ctx, o)
+	if err != nil {
+		return err
+	}
+	return serve(ctx, cfg, ls, log, o.shutdownDelay)
+}
+
+// listeners of the four ports, in the order of the flags.
+type listeners struct {
+	jwt, apiKey, metrics, health net.Listener
+}
+
+func listen(ctx context.Context, o options) (listeners, error) {
+	var lc net.ListenConfig
+	var ls listeners
+	targets := []struct {
+		addr string
+		dst  *net.Listener
+	}{{o.jwtAddr, &ls.jwt}, {o.apiKeyAddr, &ls.apiKey}, {o.metricsAddr, &ls.metrics}, {o.healthAddr, &ls.health}}
+	for i, t := range targets {
+		l, err := lc.Listen(ctx, "tcp", t.addr)
+		if err != nil {
+			for _, done := range targets[:i] {
+				_ = (*done.dst).Close()
+			}
+			return listeners{}, fmt.Errorf("listen on %s: %w", t.addr, err)
+		}
+		*t.dst = l
+	}
+	return ls, nil
+}
+
+// service is everything serve runs, built from the configuration.
+type service struct {
+	jwt, apiKey *authz.Server
+	metrics     *metrics.Metrics
+	closers     []func() error
+}
+
+func newService(cfg config.Config, log *slog.Logger) (*service, error) {
+	dep := cfg.Timeouts.Dependency.D()
+	client := &http.Client{Transport: &http.Transport{
+		DialContext:           (&net.Dialer{Timeout: dep, KeepAlive: 30 * time.Second}).DialContext,
+		MaxIdleConns:          64,
+		MaxIdleConnsPerHost:   16,
+		IdleConnTimeout:       60 * time.Second,
+		TLSHandshakeTimeout:   dep,
+		ResponseHeaderTimeout: dep,
+		ForceAttemptHTTP2:     true,
+	}}
+	s := &service{metrics: metrics.New()}
+	common := authz.Common{Metrics: s.metrics, Log: log, DependencyTimeout: dep}
+	jwtOpts := authz.JWTOptions{
+		Common: common,
+		Verifier: keyset.New(keyset.Config{
+			Issuer: cfg.JWT.Issuer, Audience: cfg.JWT.Audience, URL: cfg.JWT.JWKSURL, HostHeader: cfg.JWT.JWKSHostHeader,
+			Leeway: cfg.JWT.AllowedSkew.D(), RefetchGrace: cfg.JWT.RefetchGrace.D(), Timeout: dep, Client: client,
+		}),
+		ProjectID: cfg.JWT.ProjectID,
+	}
+	if cfg.TicketsEnabled() {
+		store := ticket.NewRedisStore(ticket.RedisConfig{
+			Addr: cfg.Ticket.RedisAddr, Password: cfg.Secrets.RedisPassword, DB: cfg.Ticket.RedisDB, Timeout: dep,
+		})
+		s.closers = append(s.closers, store.Close)
+		jwtOpts.Tickets = &authz.Tickets{
+			Service: ticket.New(ticket.Config{
+				Secret: []byte(cfg.Secrets.TicketRecordSecret), TTL: cfg.Ticket.TTL.D(), KeyPrefix: cfg.Ticket.KeyPrefix,
+			}, store),
+			MintPathSuffix:     cfg.Ticket.MintPathSuffix,
+			RedeemPaths:        cfg.Ticket.RedeemPaths,
+			RedeemPathSuffixes: cfg.Ticket.RedeemPathSuffixes,
+			AllowedOrigins:     cfg.Ticket.AllowedOrigins,
+		}
+	}
+	s.jwt = authz.NewJWT(jwtOpts)
+	apiOpts := authz.APIKeyOptions{Common: common}
+	if cfg.APIKey.AppRepositoryURL != "" {
+		c, err := apprepo.New(cfg.APIKey.AppRepositoryURL, cfg.Secrets.AppRepositoryToken, cfg.APIKey.Timeout.D(), client)
+		if err != nil {
+			return nil, fmt.Errorf("set up the API-key mode: %w", err)
+		}
+		apiOpts.Client = c
+	} else {
+		log.Warn("api-key.app-repository-url is not set: the API-key mode refuses every request")
+	}
+	s.apiKey = authz.NewAPIKey(apiOpts)
+	return s, nil
+}
+
+// serve runs the servers on ls until ctx ends, then turns unready, waits delay and stops them gracefully.
+func serve(ctx context.Context, cfg config.Config, ls listeners, log *slog.Logger, delay time.Duration) error {
+	svc, err := newService(cfg, log)
+	if err != nil {
+		for _, l := range []net.Listener{ls.jwt, ls.apiKey, ls.metrics, ls.health} {
+			_ = l.Close()
+		}
+		return err
+	}
+	healthSrv := health.NewServer()
+	grpcJWT, grpcAPIKey := newGRPC(svc.jwt, healthSrv), newGRPC(svc.apiKey, healthSrv)
+	var ready atomic.Bool
+	metricsMux := http.NewServeMux()
+	metricsMux.Handle("GET /metrics", svc.metrics.Handler())
+	healthMux := http.NewServeMux()
+	healthMux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok\n") })
+	healthMux.HandleFunc("GET /readyz", func(w http.ResponseWriter, _ *http.Request) {
+		if !ready.Load() {
+			http.Error(w, "shutting down", http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = io.WriteString(w, "ok\n")
+	})
+	httpMetrics := &http.Server{Handler: metricsMux, ReadHeaderTimeout: 5 * time.Second}
+	httpHealth := &http.Server{Handler: healthMux, ReadHeaderTimeout: 5 * time.Second}
+
+	errc := make(chan error, 4)
+	go func() { errc <- grpcJWT.Serve(ls.jwt) }()
+	go func() { errc <- grpcAPIKey.Serve(ls.apiKey) }()
+	go func() { errc <- httpMetrics.Serve(ls.metrics) }()
+	go func() { errc <- httpHealth.Serve(ls.health) }()
+	ready.Store(true)
+	log.Info("serving", "jwt", ls.jwt.Addr().String(), "api_key", ls.apiKey.Addr().String(),
+		"metrics", ls.metrics.Addr().String(), "health", ls.health.Addr().String(), "tickets", cfg.TicketsEnabled())
+
+	var failed error
+	pending := cap(errc)
+	select {
+	case <-ctx.Done():
+		log.Info("shutting down", "delay", delay)
+		ready.Store(false)
+		healthSrv.Shutdown()
+		time.Sleep(delay)
+	case failed = <-errc:
+		pending--
+		ready.Store(false)
+		healthSrv.Shutdown()
+	}
+	stopGRPC(grpcJWT)
+	stopGRPC(grpcAPIKey)
+	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopTimeout)
+	defer cancel()
+	errs := []error{failed}
+	for _, srv := range []*http.Server{httpMetrics, httpHealth} {
+		if err := srv.Shutdown(stopCtx); err != nil {
+			errs = append(errs, fmt.Errorf("stop the HTTP server: %w", err))
+		}
+	}
+	for range pending {
+		if err := <-errc; err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errs = append(errs, fmt.Errorf("serve: %w", err))
+		}
+	}
+	for _, c := range svc.closers {
+		errs = append(errs, c())
+	}
+	return errors.Join(errs...)
+}
+
+// newGRPC serves one mode and the standard health service, which both ports share.
+func newGRPC(srv authv3.AuthorizationServer, healthSrv healthv1.HealthServer) *grpc.Server {
+	g := grpc.NewServer(
+		// Envoy may keep its connection open without streams and ping it.
+		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: 10 * time.Second, PermitWithoutStream: true}),
+	)
+	authv3.RegisterAuthorizationServer(g, srv)
+	healthv1.RegisterHealthServer(g, healthSrv)
+	return g
+}
+
+// stopGRPC waits for the Checks in flight, at most stopTimeout.
+func stopGRPC(g *grpc.Server) {
+	done := make(chan struct{})
+	go func() {
+		g.GracefulStop()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(stopTimeout):
+		g.Stop()
+		<-done
+	}
+}

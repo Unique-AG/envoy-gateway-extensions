@@ -1,0 +1,32 @@
+# Gateway module (contract: ../../README.md#module-contract) that runs two gateway modules side by side, as
+# gateways.env names them: the primary owns the sandbox Gateway, LB_IP and the in-cluster names, the secondary its own
+# Gateway at LB_IP_ALT. Every route is on both (README.md of this folder).
+load('../../lib/config.star', 'read_env', 'secondary', 'with_dir')
+load('../../lib/modules.star', 'load_module')
+
+# The keys of e2e.env that describe the primary's pods and gaps: they must stay those of the primary's own e2e.env.
+_PRIMARY_KEYS = [
+    'E2E_KNOWN_FINDINGS', 'GATEWAY_WORKLOAD', 'GATEWAY_POD_SELECTOR', 'GATEWAY_METRICS_PATH', 'GATEWAY_SECURITY_METRIC_PATTERN',
+    'GATEWAY_SECURITY_METRIC_PODS', 'GATEWAY_SECURITY_METRIC_PORT', 'GATEWAY_SECURITY_METRIC_PATH',
+]
+
+def _listeners(module_dir):
+    return decode_yaml(read_file(module_dir + '/chart/values.yaml'))['gateway']['listeners']
+
+def setup(cfg, deps):
+    pair = cfg.gateway_pair
+    primary, primary_dir = load_module('gateway', 'gateways', pair['GATEWAY_PRIMARY'])
+    other, other_dir = load_module('gateway', 'gateways', pair['GATEWAY_SECONDARY'])
+    # The platform issues the listener certificates from the primary's list, which the secondary's Gateway uses too.
+    if _listeners(primary_dir) != _listeners(other_dir):
+        fail('%s and %s must list the same Gateway listeners' % (primary_dir, other_dir))
+    own, theirs = read_env(cfg.module_dir + '/e2e.env'), read_env(primary_dir + '/e2e.env')
+    for key in _PRIMARY_KEYS:
+        if own.get(key) != theirs.get(key):
+            fail('%s/e2e.env: %s must be that of %s/e2e.env' % (cfg.module_dir, key, primary_dir))
+    # The post-renderer every release of this module runs, built before the first one (also for make static/render).
+    local(['make', '--no-print-directory', '-s', 'sandbox/route-parents'], dir=cfg.repo, quiet=True, echo_off=True)
+    watch_file('../tools/route-parents')
+
+    ready = primary['setup'](with_dir(cfg, primary_dir), deps)
+    return other['setup'](with_dir(secondary(cfg), other_dir), [ready] if ready else deps)

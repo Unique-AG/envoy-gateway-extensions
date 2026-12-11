@@ -215,7 +215,10 @@ func TestT37PodKillOpenStreams(t *testing.T) {
 
 		// Pick the gateway pod on the lease holder: the only one that serves.
 		candidates := n.topo.KillTargets()
-		holder, err := cluster.L2LeaseHolder(ctx, n.cs, n.namespace)
+		if len(n.topo.GatewayPods) == 0 {
+			r.Fatalf("no Ready gateway pod to find the L2 lease by")
+		}
+		holder, err := cluster.L2LeaseHolder(ctx, n.cs, n.topo.GatewayPods[0])
 		if err != nil {
 			r.Fatalf("%v", err)
 		}

@@ -1,0 +1,3 @@
+go test fuzz v1
+string("/sandbox-echo/echo?token=a.b.c")
+string("Bearer a.b.c")

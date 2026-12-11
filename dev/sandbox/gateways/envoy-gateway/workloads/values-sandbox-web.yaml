@@ -1,0 +1,24 @@
+# The web route of the chart carries the Kong plugin that strips the Upgrade header. Here the route strips it with a
+# filter, under the name the chart gives its route (the no-auth list of values-extensions.yaml names it).
+routes:
+  paths:
+    default:
+      enabled: false
+
+extraRoutes:
+  default:
+    enabled: true
+    hostnames:
+      - "{{ .Values.routes.hostname }}"
+    parentRefs:
+      - group: gateway.networking.k8s.io
+        kind: Gateway
+    matches:
+      - path:
+          type: PathPrefix
+          value: /sandbox-web
+    filters:
+      - type: RequestHeaderModifier
+        requestHeaderModifier:
+          remove:
+            - Upgrade

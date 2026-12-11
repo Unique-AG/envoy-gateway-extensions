@@ -1,0 +1,100 @@
+{{- define "egx.fullname" -}}
+{{- if .Values.fullnameOverride }}
+{{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" }}
+{{- else }}
+{{- $name := default .Chart.Name .Values.nameOverride }}
+{{- if contains $name .Release.Name }}
+{{- .Release.Name | trunc 63 | trimSuffix "-" }}
+{{- else }}
+{{- printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- define "egx.labels" -}}
+helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
+app.kubernetes.io/name: {{ default .Chart.Name .Values.nameOverride }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+{{- end }}
+
+{{/* The name of the EnvoyProxy. */}}
+{{- define "egx.envoyProxyName" -}}
+{{- default (include "egx.fullname" .) .Values.envoyProxy.name }}
+{{- end }}
+
+{{/* The namespace of the Gateway and of its policies. */}}
+{{- define "egx.gatewayNamespace" -}}
+{{- default .Release.Namespace .Values.gateway.namespace }}
+{{- end }}
+
+{{/* The Service of the ext-authz release, named as the ext-authz chart names it. */}}
+{{- define "egx.authzService" -}}
+{{- $sub := index .Values "ext-authz" }}
+{{- if $sub.fullnameOverride }}
+{{- $sub.fullnameOverride | trunc 63 | trimSuffix "-" }}
+{{- else }}
+{{- $name := default "ext-authz" $sub.nameOverride }}
+{{- if contains $name .Release.Name }}
+{{- .Release.Name | trunc 63 | trimSuffix "-" }}
+{{- else }}
+{{- printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/* The extAuth block of a SecurityPolicy that calls the service on a port (dict root, port). The backend carries its
+namespace, which a ReferenceGrant admits when the policy lives elsewhere. */}}
+{{- define "egx.extAuth" -}}
+extAuth:
+  failOpen: {{ .root.Values.extAuth.failOpen }}
+  statusOnError: {{ .root.Values.extAuth.statusOnError }}
+  timeout: {{ .root.Values.extAuth.timeout }}
+  grpc:
+    backendRefs:
+      - group: ""
+        kind: Service
+        name: {{ include "egx.authzService" .root }}
+        namespace: {{ .root.Release.Namespace }}
+        port: {{ .port }}
+{{- end }}
+
+{{/* The cors block of a SecurityPolicy; nothing without origins. */}}
+{{- define "egx.cors" -}}
+{{- with .Values.extAuth.cors }}
+{{- if .allowOrigins }}
+cors:
+  allowOrigins:
+    {{- toYaml .allowOrigins | nindent 4 }}
+  allowMethods:
+    {{- toYaml .allowMethods | nindent 4 }}
+  allowHeaders:
+    {{- toYaml .allowHeaders | nindent 4 }}
+  {{- with .exposeHeaders }}
+  exposeHeaders:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  allowCredentials: {{ .allowCredentials }}
+  maxAge: {{ .maxAge }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/* The targetRefs of a policy for the HTTPRoutes of a list entry. */}}
+{{- define "egx.routeTargets" -}}
+targetRefs:
+  {{- range required "every route list entry needs routes" .routes }}
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: {{ . }}
+  {{- end }}
+{{- end }}
+
+{{/* The targetRefs of a policy for the Gateway. */}}
+{{- define "egx.gatewayTarget" -}}
+targetRefs:
+  - group: gateway.networking.k8s.io
+    kind: Gateway
+    name: {{ .Values.gateway.name }}
+{{- end }}

@@ -210,6 +210,31 @@ func TestGraphQLQueryFromIdentityHeaders(t *testing.T) {
 	}
 }
 
+func TestGraphQLWithoutUpgradeReportsTheRequest(t *testing.T) {
+	t.Parallel()
+	srv := newTestServer(t, 1024)
+	req, _ := http.NewRequest(http.MethodGet, srv.URL+"/graphql?ticket=abc&EIO=4&transport=polling", http.NoBody)
+	req.Header.Set("x-user-id", "u1")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var got struct {
+		Errors   []map[string]string `json:"errors"`
+		RawQuery string              `json:"rawQuery"`
+		Headers  map[string][]string `json:"headers"`
+		Instance string              `json:"instance"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusBadRequest || len(got.Errors) != 1 || got.RawQuery != "ticket=abc&EIO=4&transport=polling" ||
+		got.Headers["X-User-Id"][0] != "u1" || got.Instance == "" {
+		t.Errorf("status %d, body %+v", resp.StatusCode, got)
+	}
+}
+
 func wsURL(srv *httptest.Server, path string) string {
 	return "ws" + strings.TrimPrefix(srv.URL, "http") + path
 }

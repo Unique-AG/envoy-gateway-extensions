@@ -1,0 +1,25 @@
+# Values of the Envoy Gateway controller chart (gateway-helm): public images, each pinned to its upstream multi-arch
+# index digest; no pull secret. The proxy image is the one this controller release ships as its default (a controller
+# update moves it too), pinned so the sandbox does not move with the registry's tag.
+global:
+  images:
+    envoyGateway:
+      image: docker.io/envoyproxy/gateway:v1.10.1@sha256:2a44052a88f02ae07e693543b19f88a8b800e6487433b9ec63d3eefff05cf9fd
+    envoyProxy:
+      image: docker.io/envoyproxy/envoy:distroless-v1.40.2@sha256:09ca6f2140a61ad8df11779a4a30d52b48433d444466328494f9188c9c35eded
+
+# The CRDs come from their own release (the Gateway API CRDs from the platform stage), so the chart must not apply any.
+crds:
+  enabled: false
+
+config:
+  envoyGateway:
+    provider:
+      kubernetes:
+        # One proxy fleet per Gateway, in the namespace of the Gateway, where the policies and the backends' network
+        # policies refer to it.
+        deploy:
+          type: GatewayNamespace
+
+deployment:
+  replicas: 2

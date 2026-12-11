@@ -1,0 +1,109 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $np := .Values.networkPolicy }}
+{{- $proxyNamespace := include "ext-authz.proxyNamespace" . }}
+{{- $deps := list $np.egress.idp $np.egress.appRepository $np.egress.redis }}
+{{- if eq $np.flavor "kubernetes" }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "ext-authz.fullname" . }}
+  labels:
+    {{- include "ext-authz.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "ext-authz.selectorLabels" . | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $proxyNamespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml $np.proxy.podLabels | nindent 14 }}
+      ports:
+        - {port: {{ .Values.service.jwtGrpcPort }}, protocol: TCP}
+        - {port: {{ .Values.service.apiKeyGrpcPort }}, protocol: TCP}
+    {{- with $np.metrics.from }}
+    - from:
+        {{- toYaml . | nindent 8 }}
+      ports:
+        - {port: {{ $.Values.service.metricsPort }}, protocol: TCP}
+    {{- end }}
+  egress:
+    {{- if $np.dns.enabled }}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $np.dns.namespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml $np.dns.podLabels | nindent 14 }}
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    {{- end }}
+    {{- range $deps }}
+    - ports:
+        {{- toYaml .ports | nindent 8 }}
+      {{- with .to }}
+      to:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- end }}
+{{- else if eq $np.flavor "cilium" }}
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: {{ include "ext-authz.fullname" . }}
+  labels:
+    {{- include "ext-authz.labels" . | nindent 4 }}
+spec:
+  endpointSelector:
+    matchLabels:
+      {{- include "ext-authz.selectorLabels" . | nindent 6 }}
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: {{ $proxyNamespace }}
+            {{- range $key, $value := $np.proxy.podLabels }}
+            {{ printf "k8s:%s" $key }}: {{ $value | quote }}
+            {{- end }}
+      toPorts:
+        - ports:
+            - {port: {{ .Values.service.jwtGrpcPort | quote }}, protocol: TCP}
+            - {port: {{ .Values.service.apiKeyGrpcPort | quote }}, protocol: TCP}
+    {{- with $np.metrics.fromEndpoints }}
+    - fromEndpoints:
+        {{- toYaml . | nindent 8 }}
+      toPorts:
+        - ports:
+            - {port: {{ $.Values.service.metricsPort | quote }}, protocol: TCP}
+    {{- end }}
+  egress:
+    {{- if $np.dns.enabled }}
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: {{ $np.dns.namespace }}
+            {{- range $key, $value := $np.dns.podLabels }}
+            {{ printf "k8s:%s" $key }}: {{ $value | quote }}
+            {{- end }}
+      toPorts:
+        - ports:
+            - {port: "53", protocol: ANY}
+          rules:
+            dns:
+              - matchPattern: "*"
+    {{- end }}
+    {{- range $deps }}
+    {{- $ports := list }}
+    {{- range .ports }}
+    {{- $ports = append $ports (dict "port" (.port | toString) "protocol" (default "TCP" .protocol)) }}
+    {{- end }}
+    - {{- merge (dict "toPorts" (list (dict "ports" $ports))) (deepCopy .cilium) | toYaml | nindent 6 }}
+    {{- end }}
+{{- else }}
+{{- fail (printf "networkPolicy.flavor must be kubernetes or cilium, got %q" $np.flavor) }}
+{{- end }}
+{{- end }}

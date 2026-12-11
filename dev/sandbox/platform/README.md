@@ -20,7 +20,7 @@ resources below and returns `certs-ready`.
 | `sandbox-namespaces` | release of `base/` with `parts={namespaces}`: the namespaces and the dummy Secrets exist |
 | `cert-manager` | the release is installed and its webhook answers |
 | `sandbox-certs`, `certs-ready` | release of `base/` with `parts={certificates}`, installed after cert-manager because it needs its CRDs; the CA issuer and every Certificate in `system` are Ready |
-| `forwarder` | `FORWARDER=on` only: the docs route answers through the forwarder |
+| `forwarder` | `FORWARDER=on` only: the forwarder accepts connections on the host port; the gateway ready check behind it curls through that port |
 
 ## Cluster
 
@@ -64,6 +64,21 @@ that ports 80 and 443 are free or held by the forwarder; otherwise it prints the
 dials `LB_IP:443` directly. Tilt's readiness checks connect to `LB_IP`, and `make test/e2e` exports
 `GATEWAY_ADDR=<LB_IP>:443`, so the e2e tests resolve nothing. The end-to-end workflow runs this way; it has
 not been run on a developer machine. On macOS keep the default `FORWARDER=on`.
+
+### Two gateways
+
+With a combined gateway module ([combined gateways](../README.md#combined-gateways)) the forwarder is also the switch
+between the two gateways. Two more host ports, `FORWARDER_PRIMARY_HTTPS_PORT` and `FORWARDER_SECONDARY_HTTPS_PORT`,
+always reach `LB_IP` and `LB_IP_ALT`. `FORWARDER_HTTP_PORT` and `FORWARDER_HTTPS_PORT` spread new connections over both
+by weight. The weights live in two endpoint files under `.tools/`, mounted writable into the container. Envoy watches
+their folder and reloads on a rename.
+
+`make sandbox/shift WEIGHTS=<primary>/<secondary>` writes both files and renames them inside the container, so 0 to
+1000 each, `100/0` rolls back. A rename on the Mac side does not reach the container's file watch through Docker
+Desktop's file sharing. The forwarder starts at `100/0`. A weight applies to new TCP connections only: the forwarder
+is a TCP proxy, so a connection that is open (a keep-alive client, a WebSocket, an SSE stream) stays on the gateway it
+was opened on until it closes. Measured on macOS Docker Desktop, a new weight is in force about 0.1 to 0.2 s after
+`make sandbox/shift` starts, the `docker exec` included.
 
 ### After a Docker Desktop restart
 

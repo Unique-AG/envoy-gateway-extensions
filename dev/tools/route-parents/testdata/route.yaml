@@ -1,0 +1,17 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: echo
+  namespace: apps
+  annotations:
+    postrenderer.helm.sh/postrender-filename: 'chart/templates/routes.yaml'
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: old-gateway
+      namespace: system
+  rules:
+    - backendRefs:
+        - name: echo
+          port: 80

@@ -14,6 +14,8 @@ their own files: Go modules, workflow actions, Dockerfile base images and image 
 | `CILIUM_CHART_VERSION` | helm | `cilium` | `dev/sandbox/config/settings.env` |
 | `CERT_MANAGER_CHART_VERSION` | docker | `quay.io/jetstack/charts/cert-manager` | `dev/sandbox/config/settings.env` |
 | `KONG_CHART_VERSION` | helm | `ingress` | `dev/sandbox/config/settings.env` |
+| `ENVOY_GATEWAY_CHART_VERSION` | docker | `docker.io/envoyproxy/gateway-helm` | `dev/sandbox/config/settings.env` |
+| `ENVOY_GATEWAY_CRDS_CHART_VERSION` | docker | `docker.io/envoyproxy/gateway-crds-helm` | `dev/sandbox/config/settings.env` |
 | `ZITADEL_CHART_VERSION` | helm | `zitadel` | `dev/sandbox/config/settings.env` |
 | `KONG_PLUGINS_CHART_VERSION` | docker | `ghcr.io/unique-ag/helm-charts/kong-plugins` | `dev/sandbox/config/settings.env` |
 | `BACKEND_SERVICE_CHART_VERSION` | docker | `ghcr.io/unique-ag/helm-charts/backend-service` | `dev/sandbox/config/settings.env` |

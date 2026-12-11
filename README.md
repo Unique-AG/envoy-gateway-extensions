@@ -6,9 +6,11 @@ Extensions for [Envoy Gateway](https://gateway.envoyproxy.io/) used by the Uniqu
 
 ## Status
 
-Early development. There is no service code yet: the repository holds the gateway sandbox, its mock services and a black-box
-suite of the behaviour a gateway must keep, which the external authorization service and the Envoy Gateway configuration
-will be built against.
+Early development. The repository holds the external authorization service, the Helm charts that deploy it with Envoy
+Gateway, the gateway sandbox with its mock services, and a black-box suite of the behaviour a gateway must keep. The
+sandbox runs the current gateway, Envoy Gateway with the service, or both side by side; the
+[evidence](./docs/reference/evidence.md) says what that has shown and what a kind cluster cannot show. Publishing the
+image and the charts is off.
 
 ## Documentation
 
@@ -17,6 +19,7 @@ will be built against.
 - [Sandbox architecture](./docs/concepts/sandbox-architecture.md): how kind, Tilt, the modules, the ingress paths and the suite fit together.
 - [Checks](./docs/reference/checks.md): every quality bar, the make target that runs it and the workflow that enforces it.
 - [Pins](./docs/reference/pins.md): the pinned versions and where they live.
+- [Evidence](./docs/reference/evidence.md): the questions the sandbox answers, with the test or measurement behind each, and the ones it cannot answer.
 - [Decision records](./docs/decisions/README.md): why the repository is the way it is.
 - [CONTRIBUTING.md](./CONTRIBUTING.md): how to propose a change. Claude Code reads [CLAUDE.md](./CLAUDE.md) and the rules in `.claude/rules/`.
 
@@ -26,8 +29,8 @@ The deliverables first, then their tests and the development environment:
 
 | Path | Holds |
 | --- | --- |
-| `services/` | planned: the external authorization service |
-| `charts/` | planned: the Helm charts that deploy it |
+| `services/` | the external authorization service ([services/ext-authz](./services/ext-authz/README.md)) |
+| `charts/` | the Helm charts that deploy it ([charts/envoy-gateway-extensions](./charts/envoy-gateway-extensions/README.md)) |
 | `test/e2e/` | the e2e suite: black-box tests of the gateway's behaviour |
 | `test/mock-services/` | the mock services the sandbox runs |
 | `dev/sandbox/` | the kind sandbox, its settings and its CNI and gateway modules |
@@ -69,7 +72,8 @@ The Go modules are joined by `go.work`, which is for editors only: every per-mod
 `dev/tools/go.mod` and run through `go tool`, so nothing is installed globally; that module stays outside `go.work` and
 also holds the repository's own programs, which are linted and tested like every other module.
 
-`make check` runs every check that needs no cluster, the ones CI runs on a pull request; it passes before you push.
+`make check` runs every check that needs no cluster, the ones CI runs on a pull request; it passes before you push. The
+charts under `charts/` have their own checks (`make charts/check`, in `make/charts.mk`).
 `make help` lists every target with what it does, and [docs/reference/checks.md](./docs/reference/checks.md) maps each
 quality bar to its target.
 
@@ -95,6 +99,11 @@ on pushes to `main`, pushes one multi-platform image (the Go binary
 cross-compiled without emulation), tags it with a timestamp and the commit, and attaches provenance and an
 SPDX SBOM as signed attestations to the digest of the multi-platform index. `make image/meta` prints the image name,
 platforms and registry the workflow uses (`IMAGE_REGISTRY`, `MOCK_SERVICES_IMAGE` and `IMAGE_PLATFORMS`).
+
+Publishing the external authorization service's image and charts is off too, but by the repository variable
+`PUBLISH_EXT_AUTHZ`: unset, the publishing jobs of `.github/workflows/ext-authz.yaml` never run; set to `true`, they push
+the image to `ghcr.io/unique-ag/ext-authz` with the same attestations and the charts to `CHART_REGISTRY` (`make charts/publish`) on
+pushes to `main`. A chart version is published once; raise `version` in its `Chart.yaml` to release.
 
 - Pull request titles follow Conventional Commits and require a scope.
 - Dependencies are updated by Renovate.

@@ -1,0 +1,129 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ext-authz.fullname" . }}
+  labels:
+    {{- include "ext-authz.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  # A new pod starts before an old one stops, so a rollout never lowers the number of ready pods.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      {{- include "ext-authz.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        # The service reads its file once at start.
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "ext-authz.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "ext-authz.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: ext-authz
+          image: {{ include "ext-authz.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - --config=/etc/ext-authz/config.yaml
+          ports:
+            - name: grpc-jwt
+              containerPort: {{ .Values.service.jwtGrpcPort }}
+            - name: grpc-api-key
+              containerPort: {{ .Values.service.apiKeyGrpcPort }}
+            - name: metrics
+              containerPort: {{ .Values.service.metricsPort }}
+            - name: health
+              containerPort: {{ .Values.service.healthPort }}
+          {{- $env := list }}
+          {{- $env = append $env (include "ext-authz.secretEnv" (dict "env" "EXT_AUTHZ_REDIS_PASSWORD" "ref" .Values.secrets.redisPassword)) }}
+          {{- $env = append $env (include "ext-authz.secretEnv" (dict "env" "EXT_AUTHZ_APP_REPOSITORY_TOKEN" "ref" .Values.secrets.appRepositoryToken)) }}
+          {{- $env = append $env (include "ext-authz.secretEnv" (dict "env" "EXT_AUTHZ_TICKET_RECORD_SECRET" "ref" .Values.secrets.ticketRecordSecret)) }}
+          {{- $env = compact $env }}
+          {{- if $env }}
+          env:
+            {{- join "\n" $env | nindent 12 }}
+          {{- end }}
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: health
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: health
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: health
+            periodSeconds: 5
+            failureThreshold: 2
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/ext-authz
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "ext-authz.fullname" . }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      affinity:
+        {{- if .Values.affinity }}
+        {{- toYaml .Values.affinity | nindent 8 }}
+        {{- else }}
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    {{- include "ext-authz.selectorLabels" . | nindent 20 }}
+        {{- end }}
+      {{- if .Values.topologySpreadConstraints.enabled }}
+      topologySpreadConstraints:
+        - maxSkew: {{ .Values.topologySpreadConstraints.maxSkew }}
+          topologyKey: {{ .Values.topologySpreadConstraints.topologyKey }}
+          whenUnsatisfiable: {{ .Values.topologySpreadConstraints.whenUnsatisfiable }}
+          labelSelector:
+            matchLabels:
+              {{- include "ext-authz.selectorLabels" . | nindent 14 }}
+      {{- end }}

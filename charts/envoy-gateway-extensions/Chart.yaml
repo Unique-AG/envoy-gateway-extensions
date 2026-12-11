@@ -1,0 +1,10 @@
+apiVersion: v2
+name: envoy-gateway-extensions
+description: The Envoy Gateway objects around the external authorization service, and the service itself
+type: application
+version: 0.1.0
+appVersion: 0.1.0
+dependencies:
+  - name: ext-authz
+    version: 0.1.0
+    repository: file://../ext-authz
