@@ -66,6 +66,9 @@ linters:
             - github.com/Unique-AG/envoy-gateway-extensions
             - github.com/coder/websocket
             - github.com/golang-jwt/jwt/v5
+            # The official Zitadel client and its gRPC transport: the idp-setup role provisions a real Zitadel with them.
+            - github.com/zitadel/zitadel-go/v3
+            - google.golang.org/grpc
             - go.uber.org/goleak
             - k8s.io/api
             - k8s.io/apimachinery

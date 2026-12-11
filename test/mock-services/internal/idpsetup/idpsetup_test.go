@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,171 +13,14 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	userv2 "github.com/zitadel/zitadel-go/v3/pkg/client/zitadel/user/v2"
 )
-
-// fakeZitadel keeps the objects the API calls of a run create, answering as Zitadel does: 409 for an existing ID,
-// 404 for a missing one. writes counts the calls that change state.
-type fakeZitadel struct {
-	mu         sync.Mutex
-	orgs       map[string]string // ID -> primary domain
-	domains    map[string]bool
-	projects   map[string]bool
-	roles      map[string]bool
-	users      map[string]map[string]any // ID -> machine fields, or nil for a human
-	secrets    map[string]string
-	authz      map[string][]string // user ID -> roles
-	members    map[string]bool
-	apps       map[string][]string // app ID -> redirect URIs
-	writes     int
-	host, auth string
-}
-
-func newFakeZitadel() *fakeZitadel {
-	return &fakeZitadel{
-		orgs: map[string]string{}, domains: map[string]bool{}, projects: map[string]bool{}, roles: map[string]bool{},
-		users: map[string]map[string]any{}, secrets: map[string]string{}, authz: map[string][]string{},
-		members: map[string]bool{}, apps: map[string][]string{},
-	}
-}
 
 func reply(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
-}
-
-// exists answers 409 when ok is false (the object existed), else 200 and counts a write.
-func (f *fakeZitadel) exists(w http.ResponseWriter, existed bool, v any) {
-	if existed {
-		reply(w, http.StatusConflict, map[string]string{"code": "already_exists"})
-		return
-	}
-	f.writes++
-	reply(w, http.StatusOK, v)
-}
-
-// fakeRequest holds the nested request fields the fake reads.
-type fakeRequest struct {
-	Filters []struct {
-		InUserIDs struct {
-			IDs []string `json:"ids"`
-		} `json:"inUserIds"`
-	} `json:"filters"`
-	OIDC struct {
-		RedirectURIs []string `json:"redirectUris"`
-	} `json:"oidcConfiguration"`
-	RoleKeys []string `json:"roleKeys"`
-}
-
-func (f *fakeZitadel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.host, f.auth = r.Host, r.Header.Get("Authorization")
-	raw, _ := io.ReadAll(r.Body)
-	var body map[string]any
-	var req fakeRequest
-	_ = json.Unmarshal(raw, &body)
-	_ = json.Unmarshal(raw, &req)
-	str := func(k string) string { s, _ := body[k].(string); return s }
-	path := r.URL.Path
-	switch {
-	case path == "/zitadel.org.v2.OrganizationService/AddOrganization":
-		_, ok := f.orgs[str("orgId")]
-		if !ok {
-			f.orgs[str("orgId")] = ""
-		}
-		f.exists(w, ok, map[string]any{})
-	case strings.HasSuffix(path, "/domains"):
-		ok := f.domains[str("domain")]
-		f.domains[str("domain")] = true
-		f.exists(w, ok, map[string]any{})
-	case path == "/zitadel.org.v2.OrganizationService/ListOrganizations":
-		result := make([]any, 0, len(f.orgs))
-		for id, d := range f.orgs {
-			result = append(result, map[string]any{"id": id, "primaryDomain": d})
-		}
-		reply(w, http.StatusOK, map[string]any{"result": result})
-	case strings.HasSuffix(path, "/_set_primary"):
-		f.orgs[r.Header.Get("X-Zitadel-Orgid")] = strings.Split(path, "/")[6]
-		f.writes++
-		reply(w, http.StatusOK, map[string]any{})
-	case path == "/zitadel.project.v2.ProjectService/CreateProject":
-		ok := f.projects[str("projectId")]
-		f.projects[str("projectId")] = true
-		f.exists(w, ok, map[string]any{})
-	case path == "/zitadel.project.v2.ProjectService/AddProjectRole":
-		ok := f.roles[str("roleKey")]
-		f.roles[str("roleKey")] = true
-		f.exists(w, ok, map[string]any{})
-	case path == "/zitadel.user.v2.UserService/CreateUser":
-		if _, ok := f.users[str("userId")]; ok {
-			// Zitadel answers an existing user ID with a failed precondition, not a conflict.
-			reply(w, http.StatusBadRequest, map[string]string{"code": "failed_precondition"})
-			return
-		}
-		m, _ := body["machine"].(map[string]any)
-		f.users[str("userId")] = m
-		f.exists(w, false, map[string]any{})
-	case path == "/zitadel.user.v2.UserService/GetUserByID":
-		m, ok := f.users[str("userId")]
-		if !ok {
-			reply(w, http.StatusNotFound, map[string]any{})
-			return
-		}
-		user := map[string]any{}
-		if m != nil {
-			user["machine"] = map[string]any{"hasSecret": f.secrets[str("userId")] != "", "accessTokenType": m["accessTokenType"]}
-		}
-		reply(w, http.StatusOK, map[string]any{"user": user})
-	case strings.HasSuffix(path, "/secret"):
-		id := strings.Split(path, "/")[3]
-		f.secrets[id] = "secret-" + id + "-" + time.Now().Format(time.RFC3339Nano)
-		f.writes++
-		reply(w, http.StatusOK, map[string]any{"clientSecret": f.secrets[id]})
-	case path == "/zitadel.authorization.v2.AuthorizationService/ListAuthorizations":
-		id := req.Filters[0].InUserIDs.IDs[0]
-		var out []any
-		if roles, ok := f.authz[id]; ok {
-			var keys []any
-			for _, k := range roles {
-				keys = append(keys, map[string]any{"key": k})
-			}
-			out = append(out, map[string]any{"id": id, "project": map[string]any{"id": "000000000000000001"}, "roles": keys})
-		}
-		reply(w, http.StatusOK, map[string]any{"authorizations": out})
-	case path == "/zitadel.authorization.v2.AuthorizationService/CreateAuthorization":
-		_, ok := f.authz[str("userId")]
-		f.authz[str("userId")] = req.RoleKeys
-		f.exists(w, ok, map[string]any{})
-	case path == "/zitadel.authorization.v2.AuthorizationService/UpdateAuthorization":
-		f.authz[str("id")] = req.RoleKeys
-		f.writes++
-		reply(w, http.StatusOK, map[string]any{})
-	case path == "/zitadel.authorization.v2.AuthorizationService/DeleteAuthorization":
-		delete(f.authz, str("id"))
-		f.writes++
-		reply(w, http.StatusOK, map[string]any{})
-	case path == "/management/v1/orgs/me/members":
-		ok := f.members[str("userId")]
-		f.members[str("userId")] = true
-		f.exists(w, ok, map[string]any{})
-	case path == "/zitadel.application.v2.ApplicationService/GetApplication":
-		uris, ok := f.apps[str("applicationId")]
-		if !ok {
-			reply(w, http.StatusNotFound, map[string]any{})
-			return
-		}
-		reply(w, http.StatusOK, map[string]any{"application": map[string]any{"oidcConfiguration": map[string]any{
-			"clientId": "client-1", "redirectUris": uris, "postLogoutRedirectUris": uris,
-		}}})
-	case path == "/zitadel.application.v2.ApplicationService/CreateApplication",
-		path == "/zitadel.application.v2.ApplicationService/UpdateApplication":
-		f.apps[str("applicationId")] = req.OIDC.RedirectURIs
-		f.writes++
-		reply(w, http.StatusOK, map[string]any{"oidcConfiguration": map[string]any{"clientId": "client-1"}})
-	default:
-		reply(w, http.StatusTeapot, map[string]string{"unexpected": r.Method + " " + path})
-	}
 }
 
 // fakeKube serves the ConfigMap and the Secret the run writes, created empty as the chart does.
@@ -257,18 +99,18 @@ type harness struct {
 func newHarness(t *testing.T) harness {
 	t.Helper()
 	z := newFakeZitadel()
-	zs := httptest.NewServer(z)
+	apiURL := z.serve(t)
 	k := &fakeKube{objects: map[string]map[string]string{
 		"/api/v1/namespaces/idp/configmaps/idp-sandbox":      {},
 		"/api/v1/namespaces/idp/secrets/idp-sandbox-clients": {},
 	}}
 	ks := httptest.NewServer(k)
-	cfg := testConfig(t, zs.URL, "")
+	cfg := testConfig(t, apiURL, "")
 	gs := httptest.NewServer(fakeGateway(cfg.Issuer))
-	t.Cleanup(func() { zs.Close(); ks.Close(); gs.Close() })
+	t.Cleanup(func() { ks.Close(); gs.Close() })
 	cfg.GatewayURL = gs.URL
 	return harness{z, k, cfg, deps{
-		zitadel: zs.Client(), gateway: gs.Client(), kube: &kube{base: ks.URL, token: "sa", client: ks.Client()},
+		gateway: gs.Client(), kube: &kube{base: ks.URL, token: "sa", client: ks.Client()},
 		timing: timing{ready: time.Second, verify: time.Second, interval: 10 * time.Millisecond},
 	}}
 }
@@ -293,8 +135,9 @@ func TestRunProvisionsOnceAndThenChangesNothing(t *testing.T) {
 	if err := run(ctx, h.cfg, h.deps); err != nil {
 		t.Fatalf("first run: %v", err)
 	}
-	if h.zitadel.host != "id.example.test" || h.zitadel.auth != "Bearer admin-pat" {
-		t.Errorf("zitadel got host %q and %q, want the instance host and the admin token", h.zitadel.host, h.zitadel.auth)
+	if h.zitadel.authority != "id.example.test" || h.zitadel.instance != "id.example.test" || h.zitadel.auth != "Bearer admin-pat" {
+		t.Errorf("zitadel got authority %q, instance host %q and %q, want the instance host twice and the admin token",
+			h.zitadel.authority, h.zitadel.instance, h.zitadel.auth)
 	}
 	if got := h.zitadel.orgs["sandbox-company"]; got != "sandbox.test" {
 		t.Errorf("primary domain %q, want sandbox.test", got)
@@ -337,6 +180,7 @@ func TestRunAdjustsDriftedState(t *testing.T) {
 	// Roles changed in the Console, a secret lost from the Secret, new redirect URIs.
 	h.zitadel.authz["sandbox-user-2"] = []string{"admin"}
 	h.zitadel.authz["sandbox-user-1"] = []string{"viewer"}
+	h.zitadel.users["sandbox-user-2"].AccessTokenType = userv2.AccessTokenType_ACCESS_TOKEN_TYPE_BEARER
 	h.kube.objects["/api/v1/namespaces/idp/secrets/idp-sandbox-clients"][clientsKey] = base64.StdEncoding.EncodeToString([]byte("not json"))
 	h.cfg.Client.RedirectURIs = []string{"https://app.example.test/c/"}
 	if err := run(ctx, h.cfg, h.deps); err != nil {
@@ -348,11 +192,39 @@ func TestRunAdjustsDriftedState(t *testing.T) {
 	if _, ok := h.zitadel.authz["sandbox-user-1"]; ok {
 		t.Error("sandbox-user-1 keeps an authorization")
 	}
+	if h.zitadel.users["sandbox-user-2"].GetAccessTokenType() != userv2.AccessTokenType_ACCESS_TOKEN_TYPE_JWT {
+		t.Error("sandbox-user-2 keeps bearer access tokens")
+	}
 	if !slices.Equal(h.zitadel.apps["sandbox-client"], h.cfg.Client.RedirectURIs) {
 		t.Errorf("redirect URIs %v", h.zitadel.apps["sandbox-client"])
 	}
 	if c := h.clients(t); c.Clients[0].ClientSecret != h.zitadel.secrets["sandbox-user-1"] {
 		t.Error("the published secret is not the one zitadel holds")
+	}
+}
+
+func TestRunFailsWhenTheUserTypeIsWrong(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.zitadel.users["sandbox-user-1"] = nil // an existing human under a machine user's ID
+	err := run(context.Background(), h.cfg, h.deps)
+	if err == nil || !strings.Contains(err.Error(), "sandbox-user-1 exists but is not a machine user") {
+		t.Fatalf("got %v, want the user type error", err)
+	}
+}
+
+func TestRunDirectsManagementCallsToTheOrganization(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	if err := run(context.Background(), h.cfg, h.deps); err != nil {
+		t.Fatal(err)
+	}
+	// The management API has no organization field; the header directs the call.
+	if h.zitadel.memberOrg != h.cfg.Organization.ID {
+		t.Errorf("owner membership for organization %q, want %q", h.zitadel.memberOrg, h.cfg.Organization.ID)
+	}
+	if !h.zitadel.members[h.cfg.HumanUser.ID] || h.zitadel.orgs[h.cfg.Organization.ID] != h.cfg.Organization.Domain {
+		t.Errorf("members %v, orgs %v", h.zitadel.members, h.zitadel.orgs)
 	}
 }
 
@@ -385,6 +257,7 @@ func TestLoadConfig(t *testing.T) {
 	}{
 		"valid":            {func(*Config) {}, ""},
 		"bad api url":      {func(c *Config) { c.APIURL = "zitadel:8080" }, "apiURL"},
+		"api url with tls": {func(c *Config) { c.APIURL = "https://zitadel.idp:8080" }, "apiURL"},
 		"missing secret":   {func(c *Config) { c.Outputs.Secret = "" }, "outputs.secret"},
 		"no machine users": {func(c *Config) { c.MachineUsers = nil }, "machineUsers"},
 		"repeated user":    {func(c *Config) { c.MachineUsers = append(c.MachineUsers, MachineUser{ID: "sandbox-human-1"}) }, "repeats"},

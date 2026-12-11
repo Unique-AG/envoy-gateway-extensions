@@ -1,85 +1,106 @@
 package idpsetup
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
+	"net/url"
 	"slices"
 	"time"
+
+	sdk "github.com/zitadel/zitadel-go/v3/pkg/client"
+	appv2 "github.com/zitadel/zitadel-go/v3/pkg/client/zitadel/application/v2"
+	authzv2 "github.com/zitadel/zitadel-go/v3/pkg/client/zitadel/authorization/v2"
+	"github.com/zitadel/zitadel-go/v3/pkg/client/zitadel/management"
+	orgv2 "github.com/zitadel/zitadel-go/v3/pkg/client/zitadel/org/v2"
+	projectv2 "github.com/zitadel/zitadel-go/v3/pkg/client/zitadel/project/v2"
+	userv2 "github.com/zitadel/zitadel-go/v3/pkg/client/zitadel/user/v2"
+	sdkconfig "github.com/zitadel/zitadel-go/v3/pkg/zitadel"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 )
 
-// errNotFound and errExists are the answers 404 and 409 of the Zitadel API.
+// callTimeout bounds one API call.
+const callTimeout = 30 * time.Second
+
+// errNotFound and errExists are the answers NotFound and AlreadyExists of the Zitadel API.
 var (
 	errNotFound = errors.New("not found")
 	errExists   = errors.New("already exists")
 )
 
-// zitadel calls the Zitadel API in-cluster: the Host header picks the instance, the token is the first machine user's.
+// zitadel calls the Zitadel API in-cluster with the official client: gRPC over HTTP/2 without TLS, the admin token of
+// the first machine user as credential. The instance is picked by the authority of the call.
 type zitadel struct {
-	base, host, token string
-	client            *http.Client
+	org     orgv2.OrganizationServiceClient
+	project projectv2.ProjectServiceClient
+	user    userv2.UserServiceClient
+	app     appv2.ApplicationServiceClient
+	authz   authzv2.AuthorizationServiceClient
+	mgmt    management.ManagementServiceClient
+	closer  *sdk.Client
 }
 
-// call sends body as JSON with method to path and decodes the answer into out (when not nil). A 404 returns
-// errNotFound, a 409 errExists, any other status outside 2xx an error with the answer. The v2 services answer the
-// Connect protocol on their RPC paths, the older ones REST; both take JSON.
-func (z *zitadel) call(ctx context.Context, method, path string, body, out any, header http.Header) error {
-	var payload io.Reader
-	if body != nil {
-		raw, err := json.Marshal(body)
-		if err != nil {
-			return fmt.Errorf("encode %s: %w", path, err)
-		}
-		payload = bytes.NewReader(raw)
+// newZitadel connects to apiURL (http://host:port, lazily: the first call dials) and presents instanceHost as the
+// authority of every call and as its instance host header, which is how Zitadel finds the instance behind an
+// in-cluster address.
+func newZitadel(ctx context.Context, apiURL, instanceHost, token string) (*zitadel, error) {
+	u, err := url.Parse(apiURL)
+	if err != nil || u.Scheme != "http" || u.Hostname() == "" {
+		return nil, fmt.Errorf("the API address %q is no http URL", apiURL)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, z.base+path, payload)
+	port := u.Port()
+	if port == "" {
+		port = "80"
+	}
+	c, err := sdk.New(ctx,
+		sdkconfig.New(u.Hostname(), sdkconfig.WithInsecure(port),
+			sdkconfig.WithTransportHeader("Host", instanceHost),
+			sdkconfig.WithTransportHeader("X-Zitadel-Instance-Host", instanceHost)),
+		sdk.WithAuth(sdk.PAT(token)))
 	if err != nil {
-		return fmt.Errorf("request %s: %w", path, err)
+		return nil, fmt.Errorf("connect to zitadel: %w", err)
 	}
-	req.Host = z.host
-	req.Header.Set("Authorization", "Bearer "+z.token)
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Connect-Protocol-Version", "1")
-	for k, v := range header {
-		req.Header[k] = v
-	}
-	resp, err := z.client.Do(req)
-	if err != nil {
-		return fmt.Errorf("%s %s: %w", method, path, err)
-	}
-	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil {
-		return fmt.Errorf("read the answer of %s: %w", path, err)
-	}
-	switch {
-	case resp.StatusCode == http.StatusNotFound:
-		return fmt.Errorf("%s: %w", path, errNotFound)
-	case resp.StatusCode == http.StatusConflict:
-		return fmt.Errorf("%s: %w", path, errExists)
-	case resp.StatusCode/100 != 2:
-		return fmt.Errorf("%s %s: %d %s", method, path, resp.StatusCode, bytes.TrimSpace(raw))
-	}
-	if out == nil {
-		return nil
-	}
-	if err := json.Unmarshal(raw, out); err != nil {
-		return fmt.Errorf("decode the answer of %s: %w", path, err)
+	return &zitadel{
+		org: c.OrganizationServiceV2(), project: c.ProjectServiceV2(), user: c.UserServiceV2(),
+		app: c.ApplicationServiceV2(), authz: c.AuthorizationServiceV2(), mgmt: c.ManagementService(), closer: c,
+	}, nil
+}
+
+func (z *zitadel) close() error {
+	if err := z.closer.Close(); err != nil {
+		return fmt.Errorf("close the zitadel connection: %w", err)
 	}
 	return nil
 }
 
-// rpc is a POST to a v2 service method.
-func (z *zitadel) rpc(ctx context.Context, method string, body, out any) error {
-	return z.call(ctx, http.MethodPost, "/"+method, body, out, nil)
+// call runs one API method with the call timeout and names the method in its error. NotFound and AlreadyExists
+// become errNotFound and errExists, which the provisioner reads; any other status stays in the chain.
+func call[Q, R any](ctx context.Context, name string, method func(context.Context, *Q, ...grpc.CallOption) (*R, error), req *Q) (*R, error) {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	resp, err := method(ctx, req)
+	switch status.Code(err) {
+	case codes.OK:
+		return resp, nil
+	case codes.NotFound:
+		return nil, fmt.Errorf("%s: %w", name, errNotFound)
+	case codes.AlreadyExists:
+		return nil, fmt.Errorf("%s: %w", name, errExists)
+	default:
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
 }
 
-// create runs a create call and reports whether it created the object; an existing one is no error.
-func create(err error) (bool, error) {
+// inOrg directs a management call (it has no organization field) to the organization.
+func inOrg(ctx context.Context, orgID string) context.Context {
+	return metadata.AppendToOutgoingContext(ctx, "x-zitadel-orgid", orgID)
+}
+
+// wasCreated reports whether a create call created the object; an existing one is no error.
+func wasCreated[R any](_ *R, err error) (bool, error) {
 	if errors.Is(err, errExists) {
 		return false, nil
 	}
@@ -91,7 +112,7 @@ func create(err error) (bool, error) {
 func (z *zitadel) waitReady(ctx context.Context, timeout, interval time.Duration) error {
 	deadline := time.Now().Add(timeout)
 	for {
-		err := z.rpc(ctx, "zitadel.org.v2.OrganizationService/ListOrganizations", map[string]any{}, nil)
+		_, err := call(ctx, "ListOrganizations", z.org.ListOrganizations, &orgv2.ListOrganizationsRequest{})
 		if err == nil {
 			return nil
 		}

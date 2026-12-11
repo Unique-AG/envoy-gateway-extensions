@@ -145,8 +145,8 @@
       groupName: "static check tools",
     },
     {
-      description: "Group the Zitadel chart with its server and login images: the chart expects the images of its own release",
-      matchDepNames: ["zitadel", "ghcr.io/zitadel/zitadel", "ghcr.io/zitadel/zitadel-login"],
+      description: "Group the Zitadel chart with its server and login images (the chart expects the images of its own release) and with the Go client of the idp-setup role, whose API calls the server of that release must still answer",
+      matchDepNames: ["zitadel", "ghcr.io/zitadel/zitadel", "ghcr.io/zitadel/zitadel-login", "github.com/zitadel/zitadel-go/v3"],
       groupName: "zitadel",
     },
     {

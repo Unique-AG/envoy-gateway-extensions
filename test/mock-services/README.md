@@ -123,8 +123,11 @@ they match the config, non-zero otherwise. The fields of the config file are doc
 ([module README](../../dev/sandbox/idps/zitadel/README.md)).
 
 Every object has a fixed ID or name, so the run finds or creates each one and corrects what drifted (role grants,
-redirect URIs); a second run against the same instance writes nothing. It authenticates with the token of the
-instance's first machine user, read from a file. It then publishes, through the Kubernetes API of its own namespace, a
+redirect URIs); a second run against the same instance writes nothing. It calls Zitadel with the official Go client
+([`zitadel-go`](https://github.com/zitadel/zitadel-go)) over gRPC without TLS at the in-cluster address, presents the
+instance host as the authority and as the instance host header of every call, and authenticates with the token of the
+instance's first machine user, read from a file. A missing object (NotFound) is created, an existing one
+(AlreadyExists) is left alone. It then publishes, through the Kubernetes API of its own namespace, a
 ConfigMap with the issuer, project ID, client ID and scope, and a Secret with the client credentials of the machine
 users (a secret is created only once and kept afterwards). Last, it checks through the sandbox Gateway that discovery
 names the configured issuer and that a client-credentials token carries it. A SIGTERM ends the run early with an error.

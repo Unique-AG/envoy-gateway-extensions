@@ -5,9 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"maps"
-	"net/http"
-	"net/url"
+
+	appv2 "github.com/zitadel/zitadel-go/v3/pkg/client/zitadel/application/v2"
+	authzv2 "github.com/zitadel/zitadel-go/v3/pkg/client/zitadel/authorization/v2"
+	filterv2 "github.com/zitadel/zitadel-go/v3/pkg/client/zitadel/filter/v2"
+	"github.com/zitadel/zitadel-go/v3/pkg/client/zitadel/management"
+	orgv2 "github.com/zitadel/zitadel-go/v3/pkg/client/zitadel/org/v2"
+	projectv2 "github.com/zitadel/zitadel-go/v3/pkg/client/zitadel/project/v2"
+	userv2 "github.com/zitadel/zitadel-go/v3/pkg/client/zitadel/user/v2"
 )
 
 // provisioner finds or creates the objects of the config; it counts what it changed, so a log shows a second run
@@ -30,57 +35,50 @@ func (p *provisioner) report(what string, changed bool) {
 // organization creates the organization with its fixed ID and makes the domain its primary one.
 func (p *provisioner) organization(ctx context.Context) error {
 	org := p.cfg.Organization
-	created, err := create(p.api.rpc(ctx, "zitadel.org.v2.OrganizationService/AddOrganization",
-		map[string]any{"orgId": org.ID, "name": org.Name}, nil))
+	//nolint:staticcheck // SA1019: OrgId is the field that sets the ID on every Zitadel version of the sandbox; OrganizationId is its newer name.
+	created, err := wasCreated(call(ctx, "AddOrganization", p.api.org.AddOrganization,
+		&orgv2.AddOrganizationRequest{OrgId: &org.ID, Name: org.Name}))
 	if err != nil {
 		return fmt.Errorf("organization %s: %w", org.ID, err)
 	}
 	p.report("organization "+org.ID, created)
-	created, err = create(p.api.call(ctx, http.MethodPost, "/v2/organizations/"+url.PathEscape(org.ID)+"/domains",
-		map[string]any{"domain": org.Domain}, nil, nil))
+	created, err = wasCreated(call(ctx, "AddOrganizationDomain", p.api.org.AddOrganizationDomain,
+		&orgv2.AddOrganizationDomainRequest{OrganizationId: org.ID, Domain: org.Domain}))
 	if err != nil {
 		return fmt.Errorf("domain %s: %w", org.Domain, err)
 	}
 	p.report("domain "+org.Domain, created)
-	var list struct {
-		Result []struct {
-			ID            string `json:"id"`
-			PrimaryDomain string `json:"primaryDomain"`
-		} `json:"result"`
-	}
-	if err := p.api.rpc(ctx, "zitadel.org.v2.OrganizationService/ListOrganizations",
-		map[string]any{"queries": []any{map[string]any{"idQuery": map[string]any{"id": org.ID}}}}, &list); err != nil {
+	list, err := call(ctx, "ListOrganizations", p.api.org.ListOrganizations, &orgv2.ListOrganizationsRequest{
+		Queries: []*orgv2.SearchQuery{{Query: &orgv2.SearchQuery_IdQuery{IdQuery: &orgv2.OrganizationIDQuery{Id: org.ID}}}},
+	})
+	if err != nil {
 		return fmt.Errorf("organization %s: %w", org.ID, err)
 	}
-	if len(list.Result) == 1 && list.Result[0].PrimaryDomain == org.Domain {
+	if got := list.GetResult(); len(got) == 1 && got[0].GetPrimaryDomain() == org.Domain {
 		p.report("primary domain", false)
 		return nil
 	}
-	if err := p.api.call(ctx, http.MethodPost, "/management/v1/orgs/me/domains/"+url.PathEscape(org.Domain)+"/_set_primary",
-		map[string]any{}, nil, p.orgHeader()); err != nil {
+	if _, err := call(inOrg(ctx, org.ID), "SetPrimaryOrgDomain", p.api.mgmt.SetPrimaryOrgDomain,
+		&management.SetPrimaryOrgDomainRequest{Domain: org.Domain}); err != nil {
 		return fmt.Errorf("primary domain %s: %w", org.Domain, err)
 	}
 	p.report("primary domain", true)
 	return nil
 }
 
-func (p *provisioner) orgHeader() http.Header {
-	return http.Header{"X-Zitadel-Orgid": {p.cfg.Organization.ID}}
-}
-
 // project creates the project with its fixed ID, role assertion on, and its roles.
 func (p *provisioner) project(ctx context.Context) error {
 	pr := p.cfg.Project
-	created, err := create(p.api.rpc(ctx, "zitadel.project.v2.ProjectService/CreateProject", map[string]any{
-		"organizationId": p.cfg.Organization.ID, "projectId": pr.ID, "name": pr.Name, "projectRoleAssertion": true,
-	}, nil))
+	created, err := wasCreated(call(ctx, "CreateProject", p.api.project.CreateProject, &projectv2.CreateProjectRequest{
+		OrganizationId: p.cfg.Organization.ID, ProjectId: &pr.ID, Name: pr.Name, ProjectRoleAssertion: true,
+	}))
 	if err != nil {
 		return fmt.Errorf("project %s: %w", pr.ID, err)
 	}
 	p.report("project "+pr.ID, created)
 	for _, role := range pr.Roles {
-		created, err := create(p.api.rpc(ctx, "zitadel.project.v2.ProjectService/AddProjectRole",
-			map[string]any{"projectId": pr.ID, "roleKey": role, "displayName": role}, nil))
+		created, err := wasCreated(call(ctx, "AddProjectRole", p.api.project.AddProjectRole,
+			&projectv2.AddProjectRoleRequest{ProjectId: pr.ID, RoleKey: role, DisplayName: role}))
 		if err != nil {
 			return fmt.Errorf("project role %s: %w", role, err)
 		}
@@ -91,38 +89,29 @@ func (p *provisioner) project(ctx context.Context) error {
 
 // authorization gives the user exactly roles in the project: created, updated, deleted for no roles, or left alone.
 func (p *provisioner) authorization(ctx context.Context, userID string, roles []string) error {
-	var list struct {
-		Authorizations []struct {
-			ID      string `json:"id"`
-			Project struct {
-				ID string `json:"id"`
-			} `json:"project"`
-			Roles []struct {
-				Key string `json:"key"`
-			} `json:"roles"`
-		} `json:"authorizations"`
-	}
-	const service = "zitadel.authorization.v2.AuthorizationService/"
-	if err := p.api.rpc(ctx, service+"ListAuthorizations", map[string]any{
-		"filters": []any{map[string]any{"inUserIds": map[string]any{"ids": []string{userID}}}},
-	}, &list); err != nil {
+	list, err := call(ctx, "ListAuthorizations", p.api.authz.ListAuthorizations, &authzv2.ListAuthorizationsRequest{
+		Filters: []*authzv2.AuthorizationsSearchFilter{{
+			Filter: &authzv2.AuthorizationsSearchFilter_InUserIds{InUserIds: &filterv2.InIDsFilter{Ids: []string{userID}}},
+		}},
+	})
+	if err != nil {
 		return fmt.Errorf("authorizations of %s: %w", userID, err)
 	}
 	what := "roles of " + userID
-	for _, a := range list.Authorizations {
-		if a.Project.ID != p.cfg.Project.ID {
+	for _, a := range list.GetAuthorizations() {
+		if a.GetProject().GetId() != p.cfg.Project.ID {
 			continue
 		}
-		have := make([]string, 0, len(a.Roles))
-		for _, r := range a.Roles {
-			have = append(have, r.Key)
+		have := make([]string, 0, len(a.GetRoles()))
+		for _, r := range a.GetRoles() {
+			have = append(have, r.GetKey())
 		}
-		var err error
 		switch {
 		case len(roles) == 0:
-			err = p.api.rpc(ctx, service+"DeleteAuthorization", map[string]any{"id": a.ID}, nil)
+			_, err = call(ctx, "DeleteAuthorization", p.api.authz.DeleteAuthorization, &authzv2.DeleteAuthorizationRequest{Id: a.GetId()})
 		case !sameSet(have, roles):
-			err = p.api.rpc(ctx, service+"UpdateAuthorization", map[string]any{"id": a.ID, "roleKeys": roles}, nil)
+			_, err = call(ctx, "UpdateAuthorization", p.api.authz.UpdateAuthorization,
+				&authzv2.UpdateAuthorizationRequest{Id: a.GetId(), RoleKeys: roles})
 		default:
 			p.report(what, false)
 			return nil
@@ -137,9 +126,9 @@ func (p *provisioner) authorization(ctx context.Context, userID string, roles []
 		p.report(what, false)
 		return nil
 	}
-	if err := p.api.rpc(ctx, service+"CreateAuthorization", map[string]any{
-		"userId": userID, "projectId": p.cfg.Project.ID, "organizationId": p.cfg.Organization.ID, "roleKeys": roles,
-	}, nil); err != nil {
+	if _, err := call(ctx, "CreateAuthorization", p.api.authz.CreateAuthorization, &authzv2.CreateAuthorizationRequest{
+		UserId: userID, ProjectId: p.cfg.Project.ID, OrganizationId: p.cfg.Organization.ID, RoleKeys: roles,
+	}); err != nil {
 		return fmt.Errorf("%s: %w", what, err)
 	}
 	p.report(what, true)
@@ -149,26 +138,24 @@ func (p *provisioner) authorization(ctx context.Context, userID string, roles []
 // machineUser creates the user with JWT access tokens and its roles, and returns its client secret: known is the one an
 // earlier run published, kept while the user still has a secret; otherwise a new one is generated.
 func (p *provisioner) machineUser(ctx context.Context, u MachineUser, known string) (string, error) {
-	var got struct {
-		User struct {
-			Machine *struct {
-				HasSecret       bool   `json:"hasSecret"`
-				AccessTokenType string `json:"accessTokenType"`
-			} `json:"machine"`
-		} `json:"user"`
-	}
-	if err := p.user(ctx, "machine user", u.ID, map[string]any{
-		"machine": map[string]any{"name": u.ID, "accessTokenType": "ACCESS_TOKEN_TYPE_JWT"},
-	}, &got); err != nil {
+	got, err := p.user(ctx, "machine user", u.ID, &userv2.CreateUserRequest{
+		UserType: &userv2.CreateUserRequest_Machine_{Machine: &userv2.CreateUserRequest_Machine{
+			Name: u.ID, AccessTokenType: userv2.AccessTokenType_ACCESS_TOKEN_TYPE_JWT,
+		}},
+	})
+	if err != nil {
 		return "", err
 	}
-	machine := got.User.Machine
+	machine := got.GetMachine()
 	if machine == nil {
 		return "", fmt.Errorf("user %s exists but is not a machine user", u.ID)
 	}
-	if machine.AccessTokenType != "ACCESS_TOKEN_TYPE_JWT" {
-		if err := p.api.call(ctx, http.MethodPatch, "/v2/users/"+url.PathEscape(u.ID),
-			map[string]any{"machine": map[string]any{"accessTokenType": "ACCESS_TOKEN_TYPE_JWT"}}, nil, nil); err != nil {
+	if machine.GetAccessTokenType() != userv2.AccessTokenType_ACCESS_TOKEN_TYPE_JWT {
+		jwt := userv2.AccessTokenType_ACCESS_TOKEN_TYPE_JWT
+		if _, err := call(ctx, "UpdateUser", p.api.user.UpdateUser, &userv2.UpdateUserRequest{
+			UserId:   u.ID,
+			UserType: &userv2.UpdateUserRequest_Machine_{Machine: &userv2.UpdateUserRequest_Machine{AccessTokenType: &jwt}},
+		}); err != nil {
 			return "", fmt.Errorf("JWT access tokens for %s: %w", u.ID, err)
 		}
 		p.report("access token type of "+u.ID, true)
@@ -176,66 +163,65 @@ func (p *provisioner) machineUser(ctx context.Context, u MachineUser, known stri
 	if err := p.authorization(ctx, u.ID, u.Roles); err != nil {
 		return "", err
 	}
-	if machine.HasSecret && known != "" {
+	if machine.GetHasSecret() && known != "" {
 		p.report("client secret of "+u.ID, false)
 		return known, nil
 	}
-	var secret struct {
-		ClientSecret string `json:"clientSecret"`
-	}
-	if err := p.api.call(ctx, http.MethodPost, "/v2/users/"+url.PathEscape(u.ID)+"/secret", map[string]any{}, &secret, nil); err != nil {
+	secret, err := call(ctx, "AddSecret", p.api.user.AddSecret, &userv2.AddSecretRequest{UserId: u.ID})
+	if err != nil {
 		return "", fmt.Errorf("client secret of %s: %w", u.ID, err)
 	}
-	if secret.ClientSecret == "" {
+	if secret.GetClientSecret() == "" {
 		return "", fmt.Errorf("client secret of %s: the answer holds none", u.ID)
 	}
 	p.report("client secret of "+u.ID, true)
-	return secret.ClientSecret, nil
+	return secret.GetClientSecret(), nil
 }
 
-// user reads the user id into out, creating it first from fields (its machine or human part) when it is missing.
-// It looks before it creates: Zitadel answers a create of an existing user ID with a failed precondition, not a
-// conflict.
-func (p *provisioner) user(ctx context.Context, kind, id string, fields map[string]any, out any) error {
-	const service = "zitadel.user.v2.UserService/"
-	err := p.api.rpc(ctx, service+"GetUserByID", map[string]any{"userId": id}, out)
+// user reads the user id, creating it first from req (its machine or human part) when it is missing. It looks before
+// it creates: Zitadel answers a create of an existing user ID with a failed precondition, not AlreadyExists.
+func (p *provisioner) user(ctx context.Context, kind, id string, req *userv2.CreateUserRequest) (*userv2.User, error) {
+	got, err := call(ctx, "GetUserByID", p.api.user.GetUserByID, &userv2.GetUserByIDRequest{UserId: id})
 	if !errors.Is(err, errNotFound) {
 		if err != nil {
-			return fmt.Errorf("%s %s: %w", kind, id, err)
+			return nil, fmt.Errorf("%s %s: %w", kind, id, err)
 		}
 		p.report(kind+" "+id, false)
-		return nil
+		return got.GetUser(), nil
 	}
-	body := map[string]any{"organizationId": p.cfg.Organization.ID, "userId": id, "username": id}
-	maps.Copy(body, fields)
-	if err := p.api.rpc(ctx, service+"CreateUser", body, nil); err != nil {
-		return fmt.Errorf("%s %s: %w", kind, id, err)
+	req.OrganizationId, req.UserId, req.Username = p.cfg.Organization.ID, &id, &id
+	if _, err := call(ctx, "CreateUser", p.api.user.CreateUser, req); err != nil {
+		return nil, fmt.Errorf("%s %s: %w", kind, id, err)
 	}
 	p.report(kind+" "+id, true)
-	if err := p.api.rpc(ctx, service+"GetUserByID", map[string]any{"userId": id}, out); err != nil {
-		return fmt.Errorf("%s %s: %w", kind, id, err)
+	got, err = call(ctx, "GetUserByID", p.api.user.GetUserByID, &userv2.GetUserByIDRequest{UserId: id})
+	if err != nil {
+		return nil, fmt.Errorf("%s %s: %w", kind, id, err)
 	}
-	return nil
+	return got.GetUser(), nil
 }
 
 // humanUser creates the person with a verified e-mail and the password, gives it its roles and makes it an owner of
 // the organization, so it can use the Console.
 func (p *provisioner) humanUser(ctx context.Context) error {
 	h := p.cfg.HumanUser
-	if err := p.user(ctx, "human user", h.ID, map[string]any{
-		"human": map[string]any{
-			"profile":  map[string]any{"givenName": h.GivenName, "familyName": h.FamilyName},
-			"email":    map[string]any{"email": h.Email, "isVerified": true},
-			"password": map[string]any{"password": h.Password, "changeRequired": false},
-		},
-	}, nil); err != nil {
+	if _, err := p.user(ctx, "human user", h.ID, &userv2.CreateUserRequest{
+		UserType: &userv2.CreateUserRequest_Human_{Human: &userv2.CreateUserRequest_Human{
+			Profile: &userv2.SetHumanProfile{GivenName: h.GivenName, FamilyName: h.FamilyName},
+			Email:   &userv2.SetHumanEmail{Email: h.Email, Verification: &userv2.SetHumanEmail_IsVerified{IsVerified: true}},
+			PasswordType: &userv2.CreateUserRequest_Human_Password{
+				Password: &userv2.Password{Password: h.Password, ChangeRequired: false},
+			},
+		}},
+	}); err != nil {
 		return err
 	}
 	if err := p.authorization(ctx, h.ID, h.Roles); err != nil {
 		return err
 	}
-	created, err := create(p.api.call(ctx, http.MethodPost, "/management/v1/orgs/me/members",
-		map[string]any{"userId": h.ID, "roles": []string{"ORG_OWNER"}}, nil, p.orgHeader()))
+	//nolint:staticcheck // SA1019: the v1 call is the one every Zitadel release of the sandbox serves; its replacement is newer.
+	created, err := wasCreated(call(inOrg(ctx, p.cfg.Organization.ID), "AddOrgMember", p.api.mgmt.AddOrgMember,
+		&management.AddOrgMemberRequest{UserId: h.ID, Roles: []string{"ORG_OWNER"}}))
 	if err != nil {
 		return fmt.Errorf("organization owner %s: %w", h.ID, err)
 	}
@@ -247,52 +233,43 @@ func (p *provisioner) humanUser(ctx context.Context) error {
 // URIs, and returns its generated client ID.
 func (p *provisioner) application(ctx context.Context) (string, error) {
 	c := p.cfg.Client
-	const service = "zitadel.application.v2.ApplicationService/"
-	var got struct {
-		Application struct {
-			OIDC struct {
-				ClientID               string   `json:"clientId"`
-				RedirectURIs           []string `json:"redirectUris"`
-				PostLogoutRedirectURIs []string `json:"postLogoutRedirectUris"`
-			} `json:"oidcConfiguration"`
-		} `json:"application"`
-	}
-	err := p.api.rpc(ctx, service+"GetApplication", map[string]any{"applicationId": c.ID}, &got)
+	got, err := call(ctx, "GetApplication", p.api.app.GetApplication, &appv2.GetApplicationRequest{ApplicationId: c.ID})
 	switch {
 	case errors.Is(err, errNotFound):
-		var out struct {
-			OIDC struct {
-				ClientID string `json:"clientId"`
-			} `json:"oidcConfiguration"`
-		}
-		//nolint:gosec // G101: enum names of the OIDC configuration, not credentials.
-		if err := p.api.rpc(ctx, service+"CreateApplication", map[string]any{
-			"projectId": p.cfg.Project.ID, "applicationId": c.ID, "name": c.Name, "oidcConfiguration": map[string]any{
-				"redirectUris": c.RedirectURIs, "postLogoutRedirectUris": c.RedirectURIs,
-				"responseTypes": []string{"OIDC_RESPONSE_TYPE_CODE"}, "grantTypes": []string{"OIDC_GRANT_TYPE_AUTHORIZATION_CODE"},
-				"applicationType": "OIDC_APP_TYPE_USER_AGENT", "authMethodType": "OIDC_AUTH_METHOD_TYPE_NONE",
-				"accessTokenType": "OIDC_TOKEN_TYPE_JWT", "accessTokenRoleAssertion": true, "idTokenRoleAssertion": true,
-				"idTokenUserinfoAssertion": true, "loginVersion": map[string]any{"loginV2": map[string]any{}},
-			},
-		}, &out); err != nil {
+		out, err := call(ctx, "CreateApplication", p.api.app.CreateApplication, &appv2.CreateApplicationRequest{
+			ProjectId: p.cfg.Project.ID, ApplicationId: c.ID, Name: c.Name,
+			ApplicationType: &appv2.CreateApplicationRequest_OidcConfiguration{OidcConfiguration: &appv2.CreateOIDCApplicationRequest{
+				RedirectUris: c.RedirectURIs, PostLogoutRedirectUris: c.RedirectURIs,
+				ResponseTypes:            []appv2.OIDCResponseType{appv2.OIDCResponseType_OIDC_RESPONSE_TYPE_CODE},
+				GrantTypes:               []appv2.OIDCGrantType{appv2.OIDCGrantType_OIDC_GRANT_TYPE_AUTHORIZATION_CODE},
+				ApplicationType:          appv2.OIDCApplicationType_OIDC_APP_TYPE_USER_AGENT,
+				AuthMethodType:           appv2.OIDCAuthMethodType_OIDC_AUTH_METHOD_TYPE_NONE,
+				AccessTokenType:          appv2.OIDCTokenType_OIDC_TOKEN_TYPE_JWT,
+				AccessTokenRoleAssertion: true, IdTokenRoleAssertion: true, IdTokenUserinfoAssertion: true,
+				LoginVersion: &appv2.LoginVersion{Version: &appv2.LoginVersion_LoginV2{LoginV2: &appv2.LoginV2{}}},
+			}},
+		})
+		if err != nil {
 			return "", fmt.Errorf("application %s: %w", c.ID, err)
 		}
 		p.report("application "+c.ID, true)
-		return out.OIDC.ClientID, nil
+		return out.GetOidcConfiguration().GetClientId(), nil
 	case err != nil:
 		return "", fmt.Errorf("application %s: %w", c.ID, err)
 	}
-	oidc := got.Application.OIDC
-	if sameSet(oidc.RedirectURIs, c.RedirectURIs) && sameSet(oidc.PostLogoutRedirectURIs, c.RedirectURIs) {
+	oidc := got.GetApplication().GetOidcConfiguration()
+	if sameSet(oidc.GetRedirectUris(), c.RedirectURIs) && sameSet(oidc.GetPostLogoutRedirectUris(), c.RedirectURIs) {
 		p.report("application "+c.ID, false)
-		return oidc.ClientID, nil
+		return oidc.GetClientId(), nil
 	}
-	if err := p.api.rpc(ctx, service+"UpdateApplication", map[string]any{
-		"projectId": p.cfg.Project.ID, "applicationId": c.ID,
-		"oidcConfiguration": map[string]any{"redirectUris": c.RedirectURIs, "postLogoutRedirectUris": c.RedirectURIs},
-	}, nil); err != nil {
+	if _, err := call(ctx, "UpdateApplication", p.api.app.UpdateApplication, &appv2.UpdateApplicationRequest{
+		ProjectId: p.cfg.Project.ID, ApplicationId: c.ID,
+		ApplicationType: &appv2.UpdateApplicationRequest_OidcConfiguration{OidcConfiguration: &appv2.UpdateOIDCApplicationConfigurationRequest{
+			RedirectUris: c.RedirectURIs, PostLogoutRedirectUris: c.RedirectURIs,
+		}},
+	}); err != nil {
 		return "", fmt.Errorf("redirect URIs of %s: %w", c.ID, err)
 	}
 	p.report("redirect URIs of "+c.ID, true)
-	return oidc.ClientID, nil
+	return oidc.GetClientId(), nil
 }

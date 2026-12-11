@@ -39,9 +39,9 @@ type timing struct {
 
 // deps are what a run talks to: Zitadel in-cluster, the Kubernetes API and the sandbox Gateway.
 type deps struct {
-	zitadel, gateway *http.Client
-	kube             *kube
-	timing           timing
+	gateway *http.Client
+	kube    *kube
+	timing  timing
 }
 
 // Run provisions the instance from the config file and publishes the outputs, then checks through the sandbox Gateway
@@ -60,7 +60,6 @@ func Run(ctx context.Context, configPath string) error {
 	//nolint:gosec // G402: in-cluster check of the sandbox Gateway, whose certificate the e2e suite verifies.
 	insecure := &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS12}}
 	return run(ctx, cfg, deps{
-		zitadel: &http.Client{Timeout: 30 * time.Second},
 		gateway: &http.Client{Timeout: 30 * time.Second, Transport: insecure},
 		kube:    k,
 		timing:  timing{ready: 3 * time.Minute, verify: 2 * time.Minute, interval: 3 * time.Second},
@@ -72,7 +71,11 @@ func run(ctx context.Context, cfg Config, d deps) error {
 	if err != nil {
 		return fmt.Errorf("read the admin token: %w", err)
 	}
-	api := &zitadel{base: strings.TrimSuffix(cfg.APIURL, "/"), host: cfg.InstanceHost, token: strings.TrimSpace(string(pat)), client: d.zitadel}
+	api, err := newZitadel(ctx, cfg.APIURL, cfg.InstanceHost, strings.TrimSpace(string(pat)))
+	if err != nil {
+		return err
+	}
+	defer api.close()
 	if err := api.waitReady(ctx, d.timing.ready, d.timing.interval); err != nil {
 		return err
 	}

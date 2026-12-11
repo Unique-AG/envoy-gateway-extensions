@@ -14,7 +14,8 @@ import (
 
 // Config is the JSON file the role reads (MOCK_SETUP_CONFIG); the sandbox chart renders it from the module values.
 type Config struct {
-	// APIURL is Zitadel's in-cluster address; InstanceHost the host Zitadel picks the instance by.
+	// APIURL is Zitadel's in-cluster address (http, called as gRPC without TLS); InstanceHost the host Zitadel picks the
+	// instance by, sent as the authority of every call.
 	APIURL       string `json:"apiURL"`
 	InstanceHost string `json:"instanceHost"`
 	// Issuer is the issuer the gateway accepts; GatewayURL the identity provider host through the sandbox Gateway,
@@ -99,6 +100,9 @@ func (c Config) validate() error {
 		if u, err := url.Parse(v); err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
 			return fmt.Errorf("%s must be an http(s) URL, got %q", name, v)
 		}
+	}
+	if u, _ := url.Parse(c.APIURL); u.Scheme != "http" {
+		return fmt.Errorf("apiURL must be an http URL, the in-cluster address is called without TLS, got %q", c.APIURL)
 	}
 	required := map[string]string{
 		"instanceHost": c.InstanceHost, "patFile": c.PATFile, "organization.id": c.Organization.ID,

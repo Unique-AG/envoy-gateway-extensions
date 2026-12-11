@@ -60,8 +60,8 @@ when they differ, which they do whenever the browser port is not 443, because Ko
 port and a route filter cannot override that. The login UI route is therefore served by the `login-proxy` role, which
 forwards every request with the host the browser dialled, port included, as `Host`, `X-Forwarded-Host` and
 `X-Zitadel-Public-Host`. Without it every sign-in submit fails with "Invalid Server Actions request".
-A request that reaches Zitadel by its Service name finds no instance; the setup run sends the instance host with every
-API call.
+A request that reaches Zitadel by its Service name finds no instance; the setup run presents the instance host as the
+authority of every API call (the official Go client over gRPC, without TLS, at the Service address).
 
 ## Browser walkthrough
 
