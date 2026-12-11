@@ -40,9 +40,10 @@ login:
     requests:
       cpu: 50m
       memory: 128Mi
+  # The route is the login-proxy role of the sign-in page release: it restores the port the gateway drops (README.md).
   gateway:
     httpRoute:
-      enabled: true
+      enabled: false
 
 # The helpers of the chart's jobs and init containers.
 tools:

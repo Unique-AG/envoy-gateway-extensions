@@ -17,7 +17,7 @@ spec:
     - matches:
         - path:
             type: PathPrefix
-            value: /
+            value: {{ .routePath | default "/" }}
       backendRefs:
         - name: {{ .name }}
           port: {{ .port }}

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sandbox sign-in</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <main>
+    <h1>Sandbox sign-in</h1>
+    <p class="note">A test client of the sandbox gateway: it signs in at the sandbox identity provider (Authorization
+      Code with PKCE), keeps the tokens in this page's memory only, and calls the gateway with them.</p>
+
+    <section>
+      <h2>Hosts</h2>
+      <p class="note">The sandbox certificate is not trusted by your browser. Open each host once in a new tab and
+        accept the warning; until then this page cannot reach it.</p>
+      <ul id="hosts"></ul>
+    </section>
+
+    <section>
+      <h2>Session</h2>
+      <p id="status" role="status">Loading the configuration</p>
+      <div class="row">
+        <button id="sign-in" type="button" disabled>Sign in</button>
+        <button id="sign-out" type="button" hidden>Sign out</button>
+      </div>
+      <h3>Access token</h3>
+      <pre id="claims">Not signed in.</pre>
+    </section>
+
+    <section>
+      <h2>Call a JWT route</h2>
+      <div class="row"><button id="call-echo" type="button" disabled>GET /sandbox-echo/echo</button></div>
+      <pre id="echo"></pre>
+    </section>
+
+    <section>
+      <h2>WebSocket with a ticket</h2>
+      <div class="row"><button id="open-ws" type="button" disabled>Mint a ticket and subscribe</button></div>
+      <pre id="ws"></pre>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -5,8 +5,8 @@
 
 {{/* Whether a roles entry runs the mock-services image; role none needs upstream. */}}
 {{- define "mock-services.mock" -}}
-{{- if not (has .role (list "idp" "apprepo" "none")) }}
-{{- fail (printf "roles %s: role must be idp, apprepo or none, got '%v'" .name .role) }}
+{{- if not (has .role (list "idp" "apprepo" "webclient" "hostproxy" "none")) }}
+{{- fail (printf "roles %s: role must be idp, apprepo, webclient, hostproxy or none, got '%v'" .name .role) }}
 {{- end }}
 {{- if and (eq .role "none") (not .upstream) }}
 {{- fail (printf "roles %s: role none needs upstream" .name) }}

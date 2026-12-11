@@ -43,6 +43,8 @@ on your own `PATH`. macOS and Linux on amd64 and arm64 only.
 | `make sandbox/start` | `sandbox/cluster`, then `tilt ci` with `START_TIMEOUT`, always without the e2e stage; exits non-zero on the first failed resource |
 | `make sandbox/e2e` | `sandbox/cluster`, then `tilt ci` with `CI_TIMEOUT` and the e2e stage per `E2E_DEPTH`; exits non-zero on the first failed resource |
 | `make test/e2e` | the suite as plain `go test` against the running sandbox, the node-level package last and on its own (what Tilt's `e2e` resource runs); `GO_TEST_FLAGS=-short` for the short run |
+| `make sandbox/idp-token` | with `IDP=zitadel`: prints a real access token of a machine user (`IDP_USER`, default `sandbox-user-1`) on stdout, for `curl -H "Authorization: Bearer $(make -s sandbox/idp-token)"`; it reads the generated credentials from the cluster and verifies the gateway against the sandbox CA |
+| `make sandbox/ca` | writes the public certificate of the sandbox CA to `CA_FILE` (`.tools/sandbox-ca.crt`); only for whoever wants to import it, see [the Zitadel module](idps/zitadel/README.md#browser-walkthrough) for why that is not the default |
 | `make sandbox/restore` | after a killed node-level run: uncordons every worker and waits until every Deployment is Available |
 | `make sandbox/down` | `tilt down`, the forwarder, the cluster and the Docker network |
 

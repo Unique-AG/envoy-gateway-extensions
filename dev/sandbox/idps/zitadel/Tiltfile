@@ -25,8 +25,6 @@ def setup(cfg, deps):
     routes = {
         'gateway.httpRoute.hostnames': [host], 'gateway.httpRoute.parentRefs': parents,
         'gateway.httpRoute.filters': public_host_filter,
-        'login.gateway.httpRoute.hostnames': [host], 'login.gateway.httpRoute.parentRefs': parents,
-        'login.gateway.httpRoute.filters': public_host_filter,
     }
     zitadel_set = ['--set-json=%s=%s' % (k, encode_json(v)) for k, v in routes.items()]
     zitadel_set_string = {
@@ -35,6 +33,14 @@ def setup(cfg, deps):
         'zitadel.configSecretName': names['config'],
         'zitadel.configmapConfig.FirstInstance.Org.Machine.Machine.Username': names['adminUser'],
         'login.sessionCookieSecretName': names['loginSession'],
+    }
+
+    # The sign-in page: its path is the client path of the module values, its settings are what the setup run publishes.
+    client_path = module['identities']['client']['path'].rstrip('/')
+    services_origin = 'https://%s%s' % (cfg.hosts.services, '' if port == 443 else ':%d' % port)
+    page = {
+        'roles[0].routePath': client_path, 'roles[0].configMap': names['outputConfigMap'],
+        'roles[0].env[1].value': client_path, 'roles[0].env[2].value': services_origin,
     }
 
     return idp_module(cfg, ['nodeport', 'cilium-l2'], [
@@ -46,7 +52,11 @@ def setup(cfg, deps):
         # The setup run is a Helm hook Helm waits for; the release creates no pods to wait for.
         release('zitadel-setup', 'chart', namespace, values=['values.yaml'], set={'parts': '{setup}'},
                 image=cfg.pin('MOCK_SERVICES_IMAGE'), wait='none'),
+        # The page needs the ConfigMap the setup run fills; the pod waits for it as a volume.
+        release('sandbox-client', '../../workloads/mock-services', namespace, values=['values-client.yaml'], set_string=page,
+                image=cfg.pin('MOCK_SERVICES_IMAGE')),
     # The setup run proved the issuer and a token through the gateway inside the cluster; this proves discovery and
-    # the key set on the host path.
+    # the key set, and the sign-in page on the web host, on the host path.
     ], ['https://%s:%d/.well-known/openid-configuration' % (host, cfg.host_port),
-        'https://%s:%d/oauth/v2/keys' % (host, cfg.host_port)], deps)
+        'https://%s:%d/oauth/v2/keys' % (host, cfg.host_port),
+        'https://%s:%d%s/' % (cfg.hosts.web, cfg.host_port, client_path)], deps)

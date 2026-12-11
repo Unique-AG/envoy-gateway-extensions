@@ -1,7 +1,7 @@
 # The kind sandbox: plain kind creates the cluster, Tilt installs everything inside it (see dev/sandbox/README.md).
 .PHONY: sandbox/modules sandbox/values sandbox/values-files sandbox/network sandbox/cluster sandbox/up sandbox/start sandbox/e2e sandbox/e2e-changed sandbox/restore
 .PHONY: sandbox/forwarder/config sandbox/forwarder/up sandbox/forwarder/run sandbox/forwarder/serve sandbox/forwarder/down
-.PHONY: sandbox/lb-ip sandbox/default-setup sandbox/down sandbox/doctor sandbox/diagnostics
+.PHONY: sandbox/lb-ip sandbox/default-setup sandbox/down sandbox/doctor sandbox/diagnostics sandbox/idp-token sandbox/ca
 
 # kind reuses an existing Docker network of this name instead of using the shared network kind.
 export KIND_EXPERIMENTAL_DOCKER_NETWORK := $(DOCKER_NETWORK)
@@ -102,6 +102,22 @@ sandbox/e2e-changed: ## Print whether the change since BASE needs a sandbox end-
 ZITADEL_PATHS := dev/sandbox/idps/zitadel test/mock-services/internal/idpsetup test/e2e/internal/sandbox .github/workflows/sandbox-e2e.yaml
 sandbox/zitadel-changed: ## Print whether the change since BASE needs a sandbox end-to-end run on Zitadel
 	@git diff --quiet $(BASE) HEAD -- $(ZITADEL_PATHS) && echo false || echo true
+
+# Host access to the running sandbox (dev/tools/sandbox-access): it dials the address a client dials, as test/e2e does,
+# and verifies the gateway against the CA of the cluster.
+SANDBOX_ACCESS = cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./sandbox-access
+SANDBOX_ACCESS_FLAGS = -kubectl $(KUBECTL) -context $(CONTEXT) -ca-secret $(SANDBOX_CA_SECRET)
+IDP_USER ?= sandbox-user-1
+CA_FILE ?= $(CURDIR)/.tools/sandbox-ca.crt
+
+# stdout is the token alone, so make -s sandbox/idp-token can sit in a command substitution.
+sandbox/idp-token: ## Print an access token of a machine user (IDP_USER) of IDP=zitadel on stdout
+	@$(MAKE) --no-print-directory -s tools/install >&2
+	@$(SANDBOX_ACCESS) token $(SANDBOX_ACCESS_FLAGS) -addr $(if $(L2_DIRECT),$(LB_IP),127.0.0.1):$(BROWSER_PORT) -user $(IDP_USER)
+
+sandbox/ca: ## Write the public certificate of the sandbox CA to CA_FILE (.tools/sandbox-ca.crt), to import by choice
+	@$(MAKE) --no-print-directory -s tools/install >&2
+	@$(SANDBOX_ACCESS) ca $(SANDBOX_ACCESS_FLAGS) -out $(CA_FILE)
 
 # The node-level tests restore the cluster themselves; this repairs it after a killed run.
 sandbox/restore: tools/install ## Uncordon the workers after a killed node-level run

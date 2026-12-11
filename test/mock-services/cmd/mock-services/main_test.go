@@ -24,6 +24,14 @@ func TestNewHandlerPicksRoleAndPort(t *testing.T) {
 			t.Errorf("role %s: handler %v port %q err %v, want port %s", role, handler, got, err, port)
 		}
 	}
+	web := mapEnv(map[string]string{"MOCK_WEB_CONFIG_DIR": "/config", "MOCK_WEB_SERVICES_ORIGIN": "https://gateway.mock.test:8443"})
+	if handler, port, err := newHandler("webclient", web); err != nil || handler == nil || port != "8080" {
+		t.Errorf("role webclient: handler %v port %q err %v, want port 8080", handler, port, err)
+	}
+	proxy := mapEnv(map[string]string{"MOCK_PROXY_TARGET": "http://login.mock.test:3000"})
+	if handler, port, err := newHandler("hostproxy", proxy); err != nil || handler == nil || port != "8080" {
+		t.Errorf("role hostproxy: handler %v port %q err %v, want port 8080", handler, port, err)
+	}
 	for _, role := range []string{"", "gateway"} {
 		if _, _, err := newHandler(role, vars); err == nil {
 			t.Errorf("role %q accepted", role)
@@ -61,7 +69,19 @@ func TestNewHandlerFailsOnBadSettings(t *testing.T) {
 		"port not a number":      {"apprepo", map[string]string{"MOCK_PORT": "http"}, "MOCK_PORT"},
 		"port out of range":      {"backend", map[string]string{"MOCK_PORT": "65536"}, "MOCK_PORT"},
 		"upload limit malformed": {"backend", map[string]string{"MOCK_UPLOAD_LIMIT": "lots"}, "MOCK_UPLOAD_LIMIT"},
-		"idp without issuer":     {"idp", map[string]string{"MOCK_IDP_PROJECT_ID": "1"}, "MOCK_IDP_ISSUER is required"},
+		"webclient without dir":  {"webclient", map[string]string{"MOCK_WEB_SERVICES_ORIGIN": "https://g.mock.test"}, "MOCK_WEB_CONFIG_DIR is required"},
+		"webclient no origin":    {"webclient", map[string]string{"MOCK_WEB_CONFIG_DIR": "/c"}, "MOCK_WEB_SERVICES_ORIGIN is required"},
+		"webclient bad origin": {
+			"webclient",
+			map[string]string{"MOCK_WEB_CONFIG_DIR": "/c", "MOCK_WEB_SERVICES_ORIGIN": "http://g.mock.test"},
+			"services origin",
+		},
+		"webclient bad path": {
+			"webclient",
+			map[string]string{"MOCK_WEB_CONFIG_DIR": "/c", "MOCK_WEB_SERVICES_ORIGIN": "https://g.mock.test", "MOCK_WEB_PATH": "x/"},
+			"path must",
+		},
+		"idp without issuer": {"idp", map[string]string{"MOCK_IDP_PROJECT_ID": "1"}, "MOCK_IDP_ISSUER is required"},
 		"idp without project": {
 			"idp",
 			map[string]string{"MOCK_IDP_ISSUER": "https://id.mock.test"},

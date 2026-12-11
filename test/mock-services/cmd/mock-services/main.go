@@ -15,8 +15,10 @@ import (
 
 	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/apprepo"
 	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/backend"
+	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/hostproxy"
 	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/idp"
 	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/idpsetup"
+	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/webclient"
 )
 
 // connHooks is a handler that follows its connections (the backend's idle expiry).
@@ -126,8 +128,26 @@ func newHandler(role string, getenv env) (http.Handler, string, error) {
 			return nil, "", err
 		}
 		handler, defaultPort = srv, "8088"
+	case "hostproxy":
+		target, err := required(getenv, "MOCK_PROXY_TARGET")
+		if err != nil {
+			return nil, "", err
+		}
+		if handler, err = hostproxy.New(target); err != nil {
+			return nil, "", err
+		}
+	case "webclient":
+		cfg, err := webclientConfig(getenv)
+		if err != nil {
+			return nil, "", err
+		}
+		srv, err := webclient.New(cfg)
+		if err != nil {
+			return nil, "", err
+		}
+		handler = srv
 	default:
-		return nil, "", fmt.Errorf("MOCK_ROLE must be backend, idp, apprepo or idp-setup, got %q", role)
+		return nil, "", fmt.Errorf("MOCK_ROLE must be backend, idp, apprepo, webclient, hostproxy or idp-setup, got %q", role)
 	}
 	port, err := listenPort(getenv, defaultPort)
 	if err != nil {

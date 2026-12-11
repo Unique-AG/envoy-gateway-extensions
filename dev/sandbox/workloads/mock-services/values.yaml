@@ -13,7 +13,7 @@ sandbox: {}
 
 # One Deployment and Service per entry, both named name in namespace. These are the roles of the workloads stage; the
 # identity provider module's release replaces them with the roles of its own values file. The fields:
-#   role                 MOCK_ROLE of the mock-services image (idp, apprepo), or none for the upstream image of upstream:
+#   role                 MOCK_ROLE of the mock-services image (idp, apprepo, webclient), or none for the upstream image of upstream:
 #   port                 container and Service port (named http, or upstream.name)
 #   replicas, strategy   as in a Deployment
 #   pinned               runs on worker 1 (sandbox.unique.test/ingress), which the node-level tests never disrupt
@@ -22,6 +22,8 @@ sandbox: {}
 #   route                an HTTPRoute on <route>.<domain> to the Service, without plugins
 #   routeFrom            as route, the label being the host of that role in sandbox.hosts (idp); role idp needs one of
 #                        the two
+#   routePath            the path prefix the route of route or routeFrom matches (default /)
+#   configMap            a ConfigMap of the Deployment's namespace, mounted read-only at /config
 #   endpoint             the key (idp, apprepo, ticketRedis) under which the sandbox object publishes name, namespace,
 #                        port and route of the entry to the gateway configuration; every key is set once
 #   projectID            role idp: the identity provider project the role claim is minted under (published too)

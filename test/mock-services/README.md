@@ -11,7 +11,7 @@ exits with a message naming the variable that is missing or malformed. The sandb
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `MOCK_ROLE` | none, required | `backend`, `idp`, `apprepo` or `idp-setup` |
+| `MOCK_ROLE` | none, required | `backend`, `idp`, `apprepo`, `webclient`, `hostproxy` or `idp-setup` |
 | `MOCK_PORT` | 8080 (backend, idp), 8088 (apprepo) | listen port |
 | `MOCK_INSTANCE` | hostname | name reported by the backend in its answers (use the pod name) |
 | `MOCK_UPLOAD_LIMIT` | 536870912 | largest `PUT /upload` body in bytes (backend) |
@@ -19,6 +19,10 @@ exits with a message naming the variable that is missing or malformed. The sandb
 | `MOCK_ROUTE_PREFIXES` | none | comma-separated path prefixes the gateway routes keep, such as `/public,/scoped`; the backend answers under each as under `/` |
 | `MOCK_IDP_ISSUER` | none, required (idp) | `iss` claim and discovery base, an `http(s)` URL without trailing slash; the `unknown-issuer` token uses the same URL with the first host label replaced by `unknown-issuer` |
 | `MOCK_IDP_PROJECT_ID` | none, required (idp) | project of the roles claim and the `aud` claim |
+| `MOCK_WEB_CONFIG_DIR` | none, required (webclient) | directory with one file per published identity provider setting (`issuer`, `clientId`, `scope`), read on every request; the sandbox mounts the ConfigMap the setup run fills |
+| `MOCK_WEB_SERVICES_ORIGIN` | none, required (webclient) | `https` origin of the gateway host the page calls with its token, such as `https://gateway.example.test:8443` |
+| `MOCK_PROXY_TARGET` | none, required (hostproxy) | `http` upstream URL without path, such as `http://login.example.test:3000` |
+| `MOCK_WEB_PATH` | `/sandbox-client` | route prefix the page is served under, no trailing slash |
 | `MOCK_SETUP_CONFIG` | none, required (idp-setup) | path of the JSON file that says what to provision and where to publish it ([idp-setup](#idp-setup)) |
 
 Every serving role also answers `GET /healthz`. After SIGTERM the server keeps answering for 3 s before it closes its listener, so a gateway that has not yet dropped the pod from its targets does not hit a refused connection when a drain or a deploy stops it; it then exits only after the requests in flight finished (at most 5 s more).
@@ -75,6 +79,27 @@ the fixture has them (left out when it has none), or 401. The keys are the commi
 | `sandbox-unusable-roles-key` | `sandbox-company` | 200, `roles` an object instead of a list |
 
 Any other key gives 401; a missing parameter gives 400.
+
+## webclient
+
+A static sign-in page for a browser, served under `MOCK_WEB_PATH`: Authorization Code with PKCE against the identity
+provider in `issuer`, then a call to a JWT route and a ticketed WebSocket on `MOCK_WEB_SERVICES_ORIGIN`. It is for a real
+identity provider with a login page ([Zitadel module](../../dev/sandbox/idps/zitadel/README.md#browser-walkthrough)); the
+mock identity provider has none. The page keeps the tokens in memory, loads no external script and ships a content
+security policy that allows only its own script and the two hosts it talks to.
+
+| Endpoint | Behaviour |
+| --- | --- |
+| `GET <path>/` | the page; `<path>` itself redirects to it |
+| `GET <path>/app.js`, `GET <path>/app.css` | its script and style |
+| `GET <path>/config.json` | `issuer`, `clientId`, `scope` from the files of `MOCK_WEB_CONFIG_DIR` and `servicesOrigin`; 503 until the setup run has published them |
+
+## hostproxy
+
+A reverse proxy to `MOCK_PROXY_TARGET` that passes the host the browser dialled, port included, as `Host`,
+`X-Forwarded-Host` and `X-Zitadel-Public-Host`, replacing what the gateway sent. A gateway that drops the port breaks an
+upstream that compares the forwarded host with the `Origin` of the browser, as the Zitadel login UI does
+([why](../../dev/sandbox/idps/zitadel/README.md#issuer-and-host-header)). `/healthz` is answered without the upstream.
 
 ## idp-setup
 

@@ -85,6 +85,12 @@ spec:
           ports:
             - name: {{ $port }}
               containerPort: {{ .port }}
+          {{- with .configMap }}
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+          {{- end }}
           readinessProbe:
             {{- if $mock }}
             httpGet:
@@ -102,4 +108,10 @@ spec:
             capabilities:
               drop: [ALL]
           {{- end }}
+      {{- with .configMap }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ . }}
+      {{- end }}
 {{- end }}

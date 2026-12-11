@@ -11,6 +11,7 @@ import (
 
 	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/backend"
 	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/idp"
+	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/webclient"
 )
 
 // env returns the value of an environment variable, empty when unset; os.Getenv outside the tests.
@@ -101,6 +102,20 @@ func unknownIssuer(issuer *url.URL) (string, error) {
 	sibling := *issuer
 	sibling.Host = host
 	return sibling.String(), nil
+}
+
+// webclientConfig reads the sign-in page settings; the page's origin and the identity provider's published settings
+// belong to the deployment, so the directory and the services origin have no default.
+func webclientConfig(getenv env) (webclient.Config, error) {
+	dir, err := required(getenv, "MOCK_WEB_CONFIG_DIR")
+	if err != nil {
+		return webclient.Config{}, err
+	}
+	origin, err := required(getenv, "MOCK_WEB_SERVICES_ORIGIN")
+	if err != nil {
+		return webclient.Config{}, err
+	}
+	return webclient.Config{Path: or(getenv("MOCK_WEB_PATH"), webclient.DefaultPath), ConfigDir: dir, ServicesOrigin: origin}, nil
 }
 
 func required(getenv env, name string) (string, error) {
