@@ -1,9 +1,10 @@
 # Values of the upstream Zitadel chart for this module's release. The Tiltfile adds what comes from the sandbox: the
 # external domain and port, the routes on the sandbox Gateway and the names of the Secrets the module chart creates.
-# Official, unmodified images only, each pinned by its multi-platform index digest.
+# Official, unmodified images only, each pinned by its multi-platform index digest. The chart's own appVersion is older:
+# the images are the release of the deployments the sandbox models, which run this chart with newer images.
 image:
   repository: ghcr.io/zitadel/zitadel
-  tag: v4.19.2@sha256:956a298405189a8f6cd4ec92e8828b1bd10caa7da8b139c39d251d7053e33784
+  tag: v4.20.5@sha256:cb21fe73badfe44972bb24a66cf0ebce6a8dc63ab8ed24567af6b731bd8bbf45
 replicaCount: 1
 
 zitadel:
@@ -33,7 +34,7 @@ gateway:
 login:
   image:
     repository: ghcr.io/zitadel/zitadel-login
-    tag: v4.19.2@sha256:ee98f024ddbebce788a7faf5a4b5571d20cbddf3bca8d3923091c424f2855737
+    tag: v4.20.5@sha256:bbab3b26a44093c1a9636a6b89c3ab31c2f6eb2f2cafc681c6f676e74e96845c
   nodeSelector:
     sandbox.unique.test/ingress: "true"
   resources:

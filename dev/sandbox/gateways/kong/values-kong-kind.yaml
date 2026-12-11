@@ -22,7 +22,10 @@ gateway:
     enabled: false
   serviceMonitor:
     enabled: false
-  # One replica per worker; no room for a surge pod, so a rollout replaces one pod at a time.
+  # Production sets no gateway placement or update strategy; these two stay because of the ingress, see the pod
+  # placement section of README.md. Cilium's L2 announcement ignores externalTrafficPolicy: Local and may hold the
+  # address on a worker without a gateway pod, which drops the traffic, so every worker runs one. With every worker
+  # taken a surge pod cannot be scheduled, and the default maxUnavailable of 0 would stall the rollout.
   updateStrategy:
     type: RollingUpdate
     rollingUpdate:

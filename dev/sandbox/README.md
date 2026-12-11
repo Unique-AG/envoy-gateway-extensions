@@ -105,7 +105,8 @@ The metrics host port mapping binds to 127.0.0.1 on worker 1 only. Gateway repli
 ## Ingress
 
 Cilium announces `LB_IP` for the gateway's LoadBalancer Service over L2 (`externalTrafficPolicy: Local`), so the
-gateway pod on the node that holds the announcement serves. How the host reaches `LB_IP` depends on `FORWARDER`:
+gateway pod on the node that holds the announcement serves. Cilium does not take that policy into account when it picks the
+node, so a gateway module keeps a gateway pod on every worker (the Kong module's [pod placement](gateways/kong/README.md#pod-placement)). How the host reaches `LB_IP` depends on `FORWARDER`:
 
 | | `FORWARDER=on` (default) | `FORWARDER=off` (Linux and CI) |
 | --- | --- | --- |

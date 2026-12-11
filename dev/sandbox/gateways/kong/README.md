@@ -41,8 +41,20 @@ twice: its `environment` part before the Kong release and its `config` part afte
 With one replica the gateway PodDisruptionBudget of the base values is switched off (`gateway.podDisruptionBudget.enabled=false`):
 the chart refuses a budget on a single replica.
 
-Gateway pods: required node affinity to workers (nodes with a pool label), required pod anti-affinity on
-`kubernetes.io/hostname`, rolling update `maxSurge: 0` / `maxUnavailable: 1`, so there is exactly one replica per worker.
+## Pod placement
+
+The base values set no placement or update strategy for the gateway pods, and the kind values keep two settings that
+differ from that, because the sandbox's ingress needs them:
+
+| Setting | Why it stays |
+| --- | --- |
+| required pod anti-affinity on `kubernetes.io/hostname`, with required node affinity to the workers | The gateway Service is `externalTrafficPolicy: Local`, and Cilium's L2 announcement is not aware of that policy: the address is announced from any worker the L2 policy selects, also one without a gateway pod, which drops the traffic ([Cilium 1.20 L2 announcements, Limitations](https://github.com/cilium/cilium/blob/v1.20.4/Documentation/network/l2-announcements.rst)). A pod on every worker makes every possible lease holder serve. A cloud load balancer probes the nodes instead, so a deployment does not need this |
+| rolling update `maxSurge: 0` / `maxUnavailable: 1` | With a pod on every worker a surge pod cannot be scheduled, and the Kubernetes default of `maxUnavailable: 0` for two replicas ([Deployments, Max Unavailable](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#max-unavailable)) would then stall the rollout |
+
+Both go away together once the ingress no longer depends on a pod on the lease holder's node. The node-level test that
+spreads traffic over the replicas and the rolling-restart and node-drain tests are skipped on this ingress anyway
+(see [Differences from production and coverage gaps](#differences-from-production-and-coverage-gaps)).
+
 Controller pods: required node affinity to worker 1 (`sandbox.unique.test/ingress=true`), which the node-level tests
 never disrupt. A drain that evicts the leader together with a backend pod leaves Kong on the gone pod's address until a
 new leader syncs (see BASELINE.md, Notes), and T-38 would measure that hand-over instead of the drain.
@@ -53,7 +65,7 @@ new leader syncs (see BASELINE.md, Notes), and T-38 would measure that hand-over
 | --- | --- | --- |
 | `values-plugins.yaml` (chart `kong-plugins`, `KONG_PLUGINS_CHART_VERSION` in `settings.env`) | `prometheus.enabled: false` | The chart's PrometheusRule needs the Prometheus Operator CRDs, which kind does not have. Plugin Lua code comes from the chart's ConfigMaps (no custom Kong image). |
 | chart `kong/ingress` from `charts.konghq.com` (`KONG_CHART_VERSION` in `settings.env`) | release `kong` in `system` | none; the Kong CRDs come with the chart. |
-| `values-kong.yaml` | public images `docker.io/kong/kong` and `docker.io/kong/kubernetes-ingress-controller`, each pinned to its upstream multi-arch index digest; no pull secret; `serviceMonitor`, gateway autoscaling, `LoadBalancer` Service with `externalTrafficPolicy: Local` | `values-kong-kind.yaml`: `proxy.type: LoadBalancer` and `externalTrafficPolicy: Local` as in the base values, the address pinned by `--set-string` of the annotation `lbipam.cilium.io/ips` from `LB_IP`; `serviceMonitor.enabled: false`; `gateway.autoscaling.enabled: false` with `gateway.replicaCount` from `GATEWAY_REPLICAS` (no metrics-server on kind); required node affinity to workers, required anti-affinity on hostname, `maxSurge: 0` / `maxUnavailable: 1`; controller pods pinned to worker 1 by a required node affinity. Everything else unchanged (controller spread constraints, PDBs, grace period, priority class). |
+| `values-kong.yaml` | public images `docker.io/kong/kong` and `docker.io/kong/kubernetes-ingress-controller`, each pinned to its upstream multi-arch index digest; no pull secret; `serviceMonitor`, gateway autoscaling, `LoadBalancer` Service with `externalTrafficPolicy: Local` | `values-kong-kind.yaml`: `proxy.type: LoadBalancer` and `externalTrafficPolicy: Local` as in the base values, the address pinned by `--set-string` of the annotation `lbipam.cilium.io/ips` from `LB_IP`; `serviceMonitor.enabled: false`; `gateway.autoscaling.enabled: false` with `gateway.replicaCount` from `GATEWAY_REPLICAS` (no metrics-server on kind); required node affinity to workers, required anti-affinity on hostname, `maxSurge: 0` / `maxUnavailable: 1` (see [Pod placement](#pod-placement)); controller pods pinned to worker 1 by a required node affinity. Everything else unchanged (controller spread constraints, PDBs, grace period, priority class). |
 | `environment`, `gatewayClass` of `chart/values.yaml` | environment ConfigMaps in the release namespace, GatewayClass `kong` | none |
 | Secret `ws-ticket-record-secret` | read by the gateway pods (`customEnv`) | From `dummySecrets` of `dev/sandbox/platform/base/values.yaml`: namespace `system`, key `secret`, dummy value. A deployment would create it with a password generator such as External Secrets, which kind does not run. |
 | Secret `redis-replication-auth` | read by the gateway pods (`customEnv`) | From `dummySecrets` of `dev/sandbox/platform/base/values.yaml`: keys `username` and `password`, in `system` and in `cache`; the sandbox Redis reads its password from the same Secret. |
@@ -83,6 +95,64 @@ new leader syncs (see BASELINE.md, Notes), and T-38 would measure that hand-over
   an origin with that port; an identity provider module with `browserSignIn: true` adds it (`sandbox.browserOrigins`).
 - A variant behind an external load balancer (`KONG_REAL_IP_*`, `KONG_TRUSTED_IPS`, ClusterIP Service) is
   not part of this module; a separate gateway module would carry it.
+
+## Differences from production and coverage gaps
+
+The module is modelled on a typical production setup, not a copy of one. What matches, what differs on purpose and what
+the suite therefore cannot show:
+
+### Aligned with production
+
+| Area | Same as production |
+| --- | --- |
+| Images and charts | Kong 3.9.5 (same digest, other registry), the `ingress` chart version, the plugin chart version, Gateway API standard CRDs, cert-manager version |
+| Gateway and controller | controller replicas and PodDisruptionBudget, gateway PodDisruptionBudget, grace periods, priority class, resource requests and limits, DB-less mode, controller flags and feature gates |
+| Service | `LoadBalancer` with `externalTrafficPolicy: Local`, TLS-only proxy listeners, nginx environment (timeouts, buffers, body size) |
+| Gateway API objects | GatewayClass, HTTPS listeners that terminate TLS, one Secret each |
+| Plugins | the same plugin code from the plugin chart (ConfigMaps, no custom image), the global and per-route plugin set and the JWT, ticket and CORS configuration shape |
+| Network policy | the rules of the Kong policies (the sandbox keeps its own copy of the chart that ships them, so they can drift) |
+
+### Intentional differences
+
+| Area | Sandbox | Why |
+| --- | --- | --- |
+| Load balancer | Cilium L2 announcement on a pinned address, plus a forwarder container on macOS | no cloud load balancer on kind |
+| Client address | the backend sees the forwarder, not the client | the forwarder terminates the host's connection |
+| Gateway scaling | two replicas, no autoscaler | kind has no metrics server |
+| Gateway placement | one pod per worker, `maxSurge: 0` | [Pod placement](#pod-placement) |
+| Controller placement | pinned to worker 1 | keeps the node-level tests away from the leader |
+| Images | public images, no pull secret | no private registry on a laptop |
+| Certificates | one Certificate per listener from a local CA | ACME cannot reach kind; no Gateway shim |
+| Names | `*.nip.io` hosts, the Gateway named by `GATEWAY_REF` | no public DNS |
+| Config reload | checksum annotation on the pod template | no Reloader on kind |
+| Secrets | dummy Secrets | no secret operator on kind |
+| Redis | one pod | no replication operator |
+| Identity provider | the mock, or one Zitadel with machine users | federation, e-mail and MFA are not modelled |
+| Backends | mock services and about six routes | no real services |
+| Metrics | read through a NodePort, no ServiceMonitor, alerts or dashboards | no Prometheus Operator |
+| Network policy | no default-deny policy; two additive policies for the API server and the metrics read | see below |
+
+### Not covered
+
+| Gap | Why | What it hides |
+| --- | --- | --- |
+| Traffic spread over the replicas, rolling restart, pod kill with the other replica's streams, node drain (T-35 traffic, T-36, T-37 other replica, T-38) | skipped on the L2 ingress: the lease holder's pod is the only one that serves, and a lease move drops requests ([BASELINE.md](BASELINE.md)) | zero-downtime rollout and drain on this ingress |
+| Real client address and the proxy trust chain | the forwarder hides the peer (T-24) | severity of a spoofed `X-Forwarded-For` |
+| Cloud load balancer behaviour | none on kind | health probes, idle timeout against WebSockets, source address preservation |
+| Default-deny policy in the namespaces | not installed | a missing allow rule from Kong to a backend, the identity provider, Redis or the app repository |
+| Autoscaling, resource pressure, load and soak | no metrics server, tests run minutes | throttling at the CPU limit, out-of-memory kills, slow leaks |
+| Upgrades | the sandbox always installs fresh | in-place upgrade, CRD replacement, webhook certificate rotation |
+| Certificate issuance and renewal | local CA | ACME failures, renewal, wildcard and exact listener precedence |
+| TLS versions and ciphers | no test | clients on older TLS, compliance |
+| Redis failover and `redis_timeout` | one Redis | ticket flows during a master change |
+| Reload and secret rotation | no Reloader, no secret operator | configuration changes without a restart |
+| Real services | mocks | route count and sync time, backend keep-alive, streaming headers, request sizes, API keys against the real app repository |
+| Observability pipeline | not installed | alert and dashboard correctness |
+| Controller hand-over and Cilium identity propagation for a new gateway pod | controllers pinned, no churn with real policies | 5xx during rollouts and drains: a 21 s controller hand-over measured here, 1 to 3 s of dropped controller-to-gateway connections reported from production |
+| Zones | kind has none | the controller's zone spread is a no-op |
+| Listener set | the sandbox has exact-host listeners only | precedence between wildcard, apex and exact listeners and the certificate each presents |
+| Cluster admission policies | not installed | a policy that blocks a Kong or plugin change |
+| Identity provider features | mock or one Zitadel | federation, MFA, e-mail, real claim shapes, key rotation timing |
 
 ## E2E tests
 
