@@ -9,6 +9,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
 )
 
 // Metrics maps a Prometheus series (name with its label set) to its value.
@@ -115,4 +118,44 @@ func (s *MetricsScraper) Scrape(ctx context.Context) (Metrics, error) {
 		return nil, fmt.Errorf("%s: status %d", s.url, resp.StatusCode)
 	}
 	return ParseMetrics(resp.Body), nil
+}
+
+// PodScraper reads the metrics of every pod a label selector names through the API server's pod proxy, so the suite
+// needs no route into the pod network. The series of the pods are added up.
+type PodScraper struct {
+	cs        kubernetes.Interface
+	namespace string
+	selector  string
+	port      int
+	path      string
+}
+
+// NewPodScraper scrapes port and path of the pods of namespace that selector matches.
+func NewPodScraper(cs kubernetes.Interface, namespace, selector string, port int, path string) *PodScraper {
+	return &PodScraper{cs: cs, namespace: namespace, selector: selector, port: port, path: path}
+}
+
+// Scrape lists the pods again on every call and fails when none matches, so a counter that cannot be read never
+// passes as "did not rise".
+func (s *PodScraper) Scrape(ctx context.Context) (Metrics, error) {
+	pods, err := s.cs.CoreV1().Pods(s.namespace).List(ctx, metav1.ListOptions{LabelSelector: s.selector})
+	if err != nil {
+		return nil, fmt.Errorf("listing pods %s in %s: %w", s.selector, s.namespace, err)
+	}
+	if len(pods.Items) == 0 {
+		return nil, fmt.Errorf("no pod matches %s in %s", s.selector, s.namespace)
+	}
+	total := Metrics{}
+	for _, pod := range pods.Items {
+		stream, err := s.cs.CoreV1().Pods(s.namespace).ProxyGet("http", pod.Name, strconv.Itoa(s.port), s.path, nil).Stream(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("metrics of pod %s/%s: %w", s.namespace, pod.Name, err)
+		}
+		m := ParseMetrics(stream)
+		_ = stream.Close()
+		for series, v := range m {
+			total[series] += v
+		}
+	}
+	return total, nil
 }

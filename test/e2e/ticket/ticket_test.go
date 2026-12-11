@@ -1,5 +1,5 @@
 // Package ticket tests single-use WebSocket tickets and the subscriptions
-// they open (T-07 to T-10).
+// they open (T-07 to T-10, T-45).
 package ticket
 
 import (
@@ -232,6 +232,61 @@ func TestT10WebSocketLifetime(t *testing.T) {
 		}
 		if time.Now().After(exp) {
 			r.Logf("after token expiry the open socket kept working: no re-authentication of established sockets")
+		}
+	})
+}
+
+// T-45: a Socket.IO client starts with a polling request that carries the ticket and no Upgrade header, and upgrades to
+// a WebSocket afterwards. The outcome of each step is logged per gateway. The one outcome that may be a known finding:
+// the polling request passes with the ticket still in the URL, or without the minting user's identity, or the same
+// ticket then opens the upgrade as well (a ticket is for one WebSocket upgrade, once).
+func TestT45SocketIOPollingStart(t *testing.T) {
+	env := sandbox.Get(t)
+	env.Run(t, "T-45", func(r *sandbox.Recorder) {
+		host := env.Cfg.Hosts.Services
+		origin := http.Header{"Origin": {allowedOrigin(env)}}
+		tk := mint(env, r, env.ValidToken(r)).Ticket
+		const polling = "&EIO=4&transport=polling"
+
+		resp := env.MustDo(r, sandbox.Request{Host: host, Path: ticketPath(tk) + polling, Header: origin.Clone()})
+		echo, reached := resp.Echo()
+		var pollingOutcome string
+		switch {
+		case reached:
+			pollingOutcome = fmt.Sprintf("reached the backend (%d) as user %q, ticket in the backend's query: %t",
+				resp.Status, echo.Header("x-user-id"), strings.Contains(echo.RawQuery, tk))
+		case resp.Status == http.StatusUnauthorized || resp.Status == http.StatusForbidden:
+			pollingOutcome = fmt.Sprintf("refused with %d at the gateway", resp.Status)
+		default:
+			r.Errorf("polling start: status %d %s, want a refusal at the gateway or an answer of the backend", resp.Status, sandbox.Snippet(resp.Body))
+			return
+		}
+
+		sub, err := env.Subscribe(r.Context(), host, ticketPath(tk)+"&EIO=4&transport=websocket", origin, 1)
+		var upgrade string
+		var hs *sandbox.HandshakeError
+		switch {
+		case err == nil:
+			sub.Close()
+			upgrade = "opened"
+		case errors.As(err, &hs):
+			upgrade = fmt.Sprintf("refused with %d", hs.Status)
+		default:
+			r.Errorf("upgrade after the polling start: %v", err)
+			return
+		}
+		r.Logf("polling start without Upgrade: %s; the upgrade with the same ticket: %s", pollingOutcome, upgrade)
+
+		if reached {
+			if strings.Contains(echo.RawQuery, tk) {
+				r.Findingf("the polling start reached the backend with the ticket in the query %q", echo.RawQuery)
+			}
+			if echo.Header("x-user-id") != sandbox.UserID {
+				r.Findingf("the polling start reached the backend as user %q, want the ticket's user %s", echo.Header("x-user-id"), sandbox.UserID)
+			}
+			if upgrade == "opened" {
+				r.Findingf("the ticket passed the polling start and opened the upgrade as well: it worked twice")
+			}
 		}
 	})
 }

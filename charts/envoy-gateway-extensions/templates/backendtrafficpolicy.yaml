@@ -1,0 +1,38 @@
+{{- $b := .Values.backendTraffic }}
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: {{ include "egx.fullname" . }}
+  namespace: {{ include "egx.gatewayNamespace" . }}
+  labels:
+    {{- include "egx.labels" . | nindent 4 }}
+spec:
+  {{- include "egx.gatewayTarget" . | nindent 2 }}
+  timeout:
+    http:
+      requestTimeout: {{ $b.requestTimeout }}
+      connectionIdleTimeout: {{ $b.upstreamIdleTimeout }}
+    tcp:
+      connectTimeout: {{ $b.connectTimeout }}
+{{- range $b.routes }}
+---
+# A route policy replaces the Gateway's, so the connection timeouts are written again.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: timeouts-{{ .name }}
+  namespace: {{ default $.Release.Namespace .namespace }}
+  labels:
+    {{- include "egx.labels" $ | nindent 4 }}
+spec:
+  {{- include "egx.routeTargets" . | nindent 2 }}
+  timeout:
+    http:
+      requestTimeout: {{ default $b.requestTimeout .requestTimeout }}
+      {{- with .streamIdleTimeout }}
+      streamIdleTimeout: {{ . }}
+      {{- end }}
+      connectionIdleTimeout: {{ $b.upstreamIdleTimeout }}
+    tcp:
+      connectTimeout: {{ $b.connectTimeout }}
+{{- end }}

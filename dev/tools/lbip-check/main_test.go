@@ -18,11 +18,12 @@ func TestCheck(t *testing.T) {
 		{name: "not an address", ip: "172.30.255", subnet: "172.30.0.0/16", wantErr: "not an IP address"},
 		{name: "empty address", ip: "", subnet: "172.30.0.0/16", wantErr: "not an IP address"},
 		{name: "not a CIDR", ip: "172.30.255.200", subnet: "172.30.0.0", wantErr: "not a CIDR"},
+		{name: "names the setting", ip: "10.0.0.1", subnet: "172.30.0.0/16", wantErr: "set LB_IP to an unused address"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			err := check(tt.ip, tt.subnet)
+			err := check("LB_IP", tt.ip, tt.subnet)
 			switch {
 			case tt.wantErr == "" && err != nil:
 				t.Fatalf("check(%q, %q) = %v, want nil", tt.ip, tt.subnet, err)

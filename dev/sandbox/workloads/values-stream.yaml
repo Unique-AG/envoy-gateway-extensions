@@ -5,11 +5,21 @@ service:
   annotations:
     konghq.com/read-timeout: "3600000"
 
+# The scoped route takes the largest uploads of T-42: the limit of the backend is above the 2 GiB the test tries.
+env:
+  MOCK_UPLOAD_LIMIT: "4294967296"
+
 routes:
   paths:
     default:
       enabled: true
       blockList:
         - /metrics
+    scoped:
+      enabled: true
+      allowList:
+        - path: /upload
+          type: Exact
+          methods: [PUT]
     probe:
       enabled: true

@@ -1,0 +1,20 @@
+# Experiment, never installed by the module: a limit on the requests to /auth/ of the identity provider's host, counted
+# by each proxy replica on its own (local rate limiting), as an option and not as a replacement for any gateway plugin.
+# Apply and remove by hand; the results are in README.md.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: idp-auth-local-rate-limit
+  namespace: system
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: zitadel
+  rateLimit:
+    type: Local
+    local:
+      rules:
+        - clientSelectors:
+            - path: {type: PathPrefix, value: /auth/}
+          limit: {requests: 10, unit: Minute}

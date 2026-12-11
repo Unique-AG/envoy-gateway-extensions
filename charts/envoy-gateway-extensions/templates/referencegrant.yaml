@@ -1,0 +1,27 @@
+{{- /* A policy outside the release namespace refers to the Service in it, which a ReferenceGrant must admit. */}}
+{{- $namespaces := list }}
+{{- range (list (include "egx.gatewayNamespace" .)) }}{{ $namespaces = append $namespaces . }}{{ end }}
+{{- range concat .Values.extAuth.apiKeyRoutes .Values.extAuth.noAuthRoutes .Values.extAuth.blockedRoutes }}
+{{- $namespaces = append $namespaces (default $.Release.Namespace .namespace) }}
+{{- end }}
+{{- $foreign := without (uniq $namespaces | sortAlpha) .Release.Namespace }}
+{{- if $foreign }}
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: {{ include "egx.fullname" . }}-ext-authz
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "egx.labels" . | nindent 4 }}
+spec:
+  from:
+    {{- range $foreign }}
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
+      namespace: {{ . }}
+    {{- end }}
+  to:
+    - group: ""
+      kind: Service
+      name: {{ include "egx.authzService" . }}
+{{- end }}

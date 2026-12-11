@@ -1,0 +1,45 @@
+# Experiment, never installed by the module: a Lua script that calls the app repository from the proxy, which would
+# replace a gateway plugin that talks to it. Lua can only call a cluster that already exists in the proxy's
+# configuration, so the first route has no purpose except to make the controller create the cluster for the Service.
+# Apply and remove by hand; the results are in README.md.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: lua-app-repository-anchor
+  namespace: apps
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: sandbox-gateway
+      namespace: system
+  rules:
+    - matches:
+        - path: {type: PathPrefix, value: /lua-experiment-anchor}
+      backendRefs:
+        - {name: node-app-repository, port: 8088}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyExtensionPolicy
+metadata:
+  name: lua-app-repository
+  namespace: apps
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: sandbox-echo-scoped
+  lua:
+    - type: Inline
+      inline: |
+        function envoy_on_request(handle)
+          local headers = handle:httpCall(
+            "httproute/apps/lua-app-repository-anchor/rule/0",
+            {
+              [":method"] = "GET",
+              [":path"] = "/api-keys/validate?company-id=none&app-id=none&api-key=none",
+              [":authority"] = "node-app-repository",
+            },
+            "", 1000)
+          handle:headers():add("x-lua-app-repository-status", headers[":status"])
+        end

@@ -1,0 +1,17 @@
+{{- if .Values.gateway.create }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{ .Values.gateway.name }}
+  namespace: {{ include "egx.gatewayNamespace" . }}
+  labels:
+    {{- include "egx.labels" . | nindent 4 }}
+  {{- with .Values.gateway.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  gatewayClassName: {{ .Values.gatewayClass.name }}
+  listeners:
+    {{- toYaml (required "gateway.listeners must list at least one listener when gateway.create is true" .Values.gateway.listeners) | nindent 4 }}
+{{- end }}

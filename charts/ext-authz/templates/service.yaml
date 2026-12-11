@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ext-authz.fullname" . }}
+  labels:
+    {{- include "ext-authz.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "ext-authz.selectorLabels" . | nindent 4 }}
+  ports:
+    # appProtocol makes a proxy speak HTTP/2 without TLS to the gRPC ports.
+    - name: grpc-jwt
+      port: {{ .Values.service.jwtGrpcPort }}
+      targetPort: grpc-jwt
+      appProtocol: kubernetes.io/h2c
+    - name: grpc-api-key
+      port: {{ .Values.service.apiKeyGrpcPort }}
+      targetPort: grpc-api-key
+      appProtocol: kubernetes.io/h2c
+    - name: metrics
+      port: {{ .Values.service.metricsPort }}
+      targetPort: metrics

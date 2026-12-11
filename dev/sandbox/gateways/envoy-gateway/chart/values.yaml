@@ -1,0 +1,50 @@
+# Set by the function library from SANDBOX_DOMAIN: every host of the chart is a name under it (no default, the chart
+# fails without it).
+domain: ""
+
+# Set by the function library from the sandbox object (the names the stages share): gateway is the Gateway the routes of
+# the workloads attach to. No default, the chart fails without it.
+sandbox: {}
+
+# The parts a release renders. The Tiltfile installs the chart twice: the namespaces before the policies that live in
+# them, the config once the controller and the proxy fleet exist.
+parts: [namespaces, config]
+
+# The GatewayClass of the Gateway, which the umbrella release creates; the Tiltfile passes the same name to both.
+gatewayClass: envoy-gateway
+
+# Namespaces the policies of the umbrella release live in before the identity provider module that owns them has run:
+# a policy is created in the namespace of its route, which must exist.
+namespaces:
+  - idp
+
+# The Gateway (named by sandbox.gateway): one HTTPS listener per host, each with its own listener Secret, issued by the
+# sandbox CA. host is relative to domain; an empty host is the domain itself; hostFrom names a test host of the sandbox
+# object (SANDBOX_HOST_*). This list is the only one: the platform issues a Certificate for every entry.
+gateway:
+  listeners:
+    - {name: https-web, hostFrom: web, secretName: web-gateway-tls}
+    - {name: https-services, hostFrom: services, secretName: services-gateway-tls}
+    - {name: https-nested, host: nested.sandbox, secretName: nested-gateway-tls}
+    - {name: https-zitadel, hostFrom: idp, secretName: zitadel-gateway-tls}
+    - {name: https-short, host: short, secretName: short-gateway-tls}
+    - {name: https-docs, hostFrom: docs, secretName: docs-gateway-tls}
+    - {name: https-wildcard, host: "*.wild", secretName: wildcard-gateway-tls}
+
+# The docs redirect: a gateway-level route without a backend, a 301 to an external documentation site. The readiness
+# checks call it. host or hostFrom as in the listeners.
+docsRedirect:
+  name: docs-redirect
+  namespace: ops # to keep backward compatibility
+  hostFrom: docs
+  redirect:
+    hostname: docs.example.com
+    path: /overview
+
+# The changes kind needs, apart so that everything above reads like a deployable setup (reasons: the module README).
+kind:
+  # The proxies' metrics port as this NodePort, which the kind config maps to the metrics host port; the Tiltfile sets
+  # it from SANDBOX_METRICS_NODE_PORT, 0 leaves it out.
+  metricsNodePort: 0
+  # The admin port of the proxies that serves the Prometheus metrics (/stats/prometheus).
+  metricsPort: 19001

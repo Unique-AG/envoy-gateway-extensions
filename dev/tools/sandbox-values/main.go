@@ -4,8 +4,9 @@
 // (--set-json sandbox=...) and make static/render passes the same, so there is one derivation. The names come from the
 // settings, the endpoints from the roles of the mock-services chart and of the selected identity provider module, and
 // the listeners from the gateway module's chart values.
-// The four test host labels and the domain come from the environment (SANDBOX_HOST_*, SANDBOX_DOMAIN), where make
-// exports every setting; the port browsers dial is derived once by make and passed as -browser-port.
+// The four test host labels, the domain and the two announced addresses come from the environment (SANDBOX_HOST_*,
+// SANDBOX_DOMAIN, LB_IP, LB_IP_ALT), where make exports every setting; the port browsers dial is derived once by make
+// and passed as -browser-port.
 // Usage: go run ./sandbox-values -gateway-ref <namespace/name> -ca-secret <namespace/name> -roles <values file>
 // [-roles <values file>] -idp <values file> -listeners <values file> -browser-port <port> [-issuer]
 // -issuer prints only the identity provider's issuer, for the e2e environment.
@@ -16,6 +17,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/netip"
 	"os"
 	"regexp"
 	"strings"
@@ -106,6 +108,8 @@ type values struct {
 	TicketRedis    endpoint   `json:"ticketRedis"`
 	BrowserOrigins []string   `json:"browserOrigins"`
 	Listeners      []listener `json:"listeners"`
+	// The LoadBalancer addresses the CNI announces: the gateway's, then the second gateway's of a combined module.
+	LoadBalancerIPs []string `json:"loadBalancerIPs"`
 }
 
 // namespacedName splits namespace/name; what names the setting is for the error.
@@ -216,6 +220,23 @@ func listeners(chartYAML []byte, byRole map[string]string) ([]listener, error) {
 	return out, nil
 }
 
+// loadBalancerIPs reads LB_IP and LB_IP_ALT through getenv; each must be an address and the two must differ.
+func loadBalancerIPs(getenv func(string) string) ([]string, error) {
+	var out []string
+	for _, key := range []string{"LB_IP", "LB_IP_ALT"} {
+		value := strings.TrimSpace(getenv(key))
+		addr, err := netip.ParseAddr(value)
+		if err != nil {
+			return nil, fmt.Errorf("%s %q is not an IP address: %w", key, value, err)
+		}
+		out = append(out, addr.String())
+	}
+	if out[0] == out[1] {
+		return nil, fmt.Errorf("LB_IP and LB_IP_ALT are both %s: the second gateway needs its own address", out[0])
+	}
+	return out, nil
+}
+
 // idpFile is what the selected identity provider module's values file says besides its roles: whether browsers sign in
 // at it. Then the issuer and the web origin carry the browser port, and the web origin is one of the browser origins.
 type idpFile struct {
@@ -280,6 +301,9 @@ func build(gatewayRef, caRef string, getenv func(string) string, in files, brows
 	v.IdP.Issuer = origin(v.Hosts.IdP, domain, issuerPort)
 	v.BrowserOrigins = origins
 	if v.Listeners, err = listeners(in.listeners, byRole); err != nil {
+		return values{}, err
+	}
+	if v.LoadBalancerIPs, err = loadBalancerIPs(getenv); err != nil {
 		return values{}, err
 	}
 	return v, nil

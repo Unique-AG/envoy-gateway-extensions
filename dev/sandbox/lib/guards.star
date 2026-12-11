@@ -14,9 +14,9 @@ def check_cluster(cfg):
     kubeconfig = os.path.abspath(cfg.repo + '/.tools/kubeconfig')
     if os.getenv('KUBECONFIG', '') != kubeconfig:
         fail('KUBECONFIG must be %s (run through make, which sets it), got "%s"' % (kubeconfig, os.getenv('KUBECONFIG', '')))
-    # Helm repositories and cache stay in .tools, never in the developer's global Helm config.
+    # Helm repositories, cache and plugins stay in .tools, never in the developer's global Helm config.
     for name, path in [('HELM_REPOSITORY_CONFIG', 'helm/repositories.yaml'), ('HELM_REPOSITORY_CACHE', 'helm/cache'),
-                       ('HELM_REGISTRY_CONFIG', 'helm/registry.json')]:
+                       ('HELM_REGISTRY_CONFIG', 'helm/registry.json'), ('HELM_PLUGINS', 'helm/plugins')]:
         want = os.path.abspath(cfg.repo + '/.tools/' + path)
         if os.getenv(name, '') != want:
             fail('%s must be %s (run through make, which sets it), got "%s"' % (name, want, os.getenv(name, '')))

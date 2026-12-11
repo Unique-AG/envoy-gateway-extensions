@@ -1,2 +1,4 @@
-# The one address Cilium hands to the gateway Service; set from LB_IP.
+# The address Cilium hands to the gateway Service; set from LB_IP.
 lbIP: ""
+# sandbox.loadBalancerIPs (the shared sandbox values) adds LB_IP_ALT, so a second gateway of a combined module gets an
+# address whatever the module.

@@ -37,13 +37,17 @@ def gateway_module(cfg, releases, ready_url, deps, service):
     gateway-dns makes CoreDNS answer every name under cfg.domain with it (after deps, beside the releases), and
     gateway-dns-check proves from a pod that the host of ready_url resolves to it and answers HTTPS on 443.
     Returns gateway-dns-check: the sandbox Gateway (cfg.sandbox gateway) is Programmed and answers HTTPS on the host
-    port and, by a sandbox name, inside the cluster."""
+    port and, by a sandbox name, inside the cluster.
+    In the secondary role (cfg.gateway_role, the second gateway of a combined module) the sandbox names inside the
+    cluster stay with the primary: no gateway-dns, and it returns <module>-ready."""
     last = stage(cfg, 'gateway', releases, deps)
     # Offline render-plan mode has no cluster to patch or probe: only the releases matter.
     if cfg.render_plan:
         return last
     ready = cfg.module + '-ready'
     ready_http(ready, ready_url).register(cfg, 'gateway', cfg.host_path([last], ready_url))
+    if cfg.gateway_role == 'secondary':
+        return ready
     job = decode_yaml(read_file('platform/dns/check-job.yaml'))
     # The Job mounts the public certificate of the sandbox CA, so it runs where that Secret lives.
     job['metadata']['namespace'] = cfg.sandbox['ca']['namespace']

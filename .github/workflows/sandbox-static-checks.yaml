@@ -21,6 +21,7 @@ on:
       - make/**
       # Image pins outside the YAML files.
       - test/mock-services/Dockerfile
+      - services/*/Dockerfile
       - "test/e2e/**/*.go"
       - .github/renovate.json5
   pull_request:
@@ -39,6 +40,7 @@ on:
       - make/**
       # Image pins outside the YAML files.
       - test/mock-services/Dockerfile
+      - services/*/Dockerfile
       - "test/e2e/**/*.go"
       - .github/renovate.json5
   merge_group:

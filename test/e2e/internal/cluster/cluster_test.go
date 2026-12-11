@@ -253,20 +253,79 @@ func TestCiliumL2SkipMessages(t *testing.T) {
 	}
 }
 
-func TestL2LeaseHolder(t *testing.T) {
-	t.Parallel()
-	holder := "gateway-sandbox-worker2"
-	lease := &coordinationv1.Lease{
-		ObjectMeta: metav1.ObjectMeta{Namespace: "kube-system", Name: "cilium-l2announce-system-kong-gateway-proxy"},
+func lbService(name string, selector map[string]string) *corev1.Service {
+	return &corev1.Service{
+		ObjectMeta: metav1.ObjectMeta{Namespace: gwNamespace, Name: name},
+		Spec:       corev1.ServiceSpec{Type: corev1.ServiceTypeLoadBalancer, Selector: selector},
+	}
+}
+
+func l2Lease(service, holder string) *coordinationv1.Lease {
+	return &coordinationv1.Lease{
+		ObjectMeta: metav1.ObjectMeta{Namespace: "kube-system", Name: "cilium-l2announce-" + gwNamespace + "-" + service},
 		Spec:       coordinationv1.LeaseSpec{HolderIdentity: &holder},
 	}
-	other := &coordinationv1.Lease{ObjectMeta: metav1.ObjectMeta{Namespace: "kube-system", Name: "cilium-operator-resource-lock"}}
-	got, err := L2LeaseHolder(context.Background(), fake.NewClientset(lease, other), gwNamespace)
-	if err != nil || got != holder {
-		t.Fatalf("got %q %v", got, err)
+}
+
+func TestL2LeaseHolder(t *testing.T) {
+	t.Parallel()
+	kong := map[string]string{"app.kubernetes.io/name": "gateway"}
+	envoy := map[string]string{"app.kubernetes.io/name": "envoy"}
+	gw := *pod(gwNamespace, "kong-gateway-1", "gateway-sandbox-worker2", "10.244.2.10", map[string]string{"app.kubernetes.io/name": "gateway", "pod-template-hash": "x"})
+	lock := &coordinationv1.Lease{ObjectMeta: metav1.ObjectMeta{Namespace: "kube-system", Name: "cilium-operator-resource-lock"}}
+	clusterIP := &corev1.Service{
+		ObjectMeta: metav1.ObjectMeta{Namespace: gwNamespace, Name: "kong-admin"},
+		Spec:       corev1.ServiceSpec{Type: corev1.ServiceTypeClusterIP, Selector: kong},
 	}
-	if _, err := L2LeaseHolder(context.Background(), fake.NewClientset(other), gwNamespace); err == nil {
-		t.Fatal("want an error without an L2 lease")
+	tests := []struct {
+		name    string
+		objs    []runtime.Object
+		want    string
+		wantErr string
+	}{
+		{
+			name: "one gateway",
+			objs: []runtime.Object{lbService("kong-gateway-proxy", kong), clusterIP, l2Lease("kong-gateway-proxy", "gateway-sandbox-worker2"), lock},
+			want: "gateway-sandbox-worker2",
+		},
+		{
+			name: "two gateways side by side",
+			objs: []runtime.Object{
+				lbService("kong-gateway-proxy", kong), l2Lease("kong-gateway-proxy", "gateway-sandbox-worker2"),
+				lbService("envoy-gateway-proxy", envoy), l2Lease("envoy-gateway-proxy", "gateway-sandbox-worker"),
+			},
+			want: "gateway-sandbox-worker2",
+		},
+		{
+			name:    "no lease",
+			objs:    []runtime.Object{lbService("kong-gateway-proxy", kong), lock},
+			wantErr: "reading lease",
+		},
+		{
+			name:    "no LoadBalancer Service",
+			objs:    []runtime.Object{clusterIP},
+			wantErr: "want one LoadBalancer Service",
+		},
+		{
+			name:    "two LoadBalancer Services select the pod",
+			objs:    []runtime.Object{lbService("a", kong), lbService("b", kong)},
+			wantErr: "want one LoadBalancer Service",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := L2LeaseHolder(context.Background(), fake.NewClientset(tt.objs...), gw)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want one containing %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil || got != tt.want {
+				t.Fatalf("got %q %v, want %q", got, err, tt.want)
+			}
+		})
 	}
 }
 

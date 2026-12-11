@@ -6,6 +6,7 @@ ignore: |
   .git/
   # Helm templates are Go templates, not YAML.
   dev/sandbox/**/templates/
+  charts/**/templates/
 
 rules:
   document-start: disable

@@ -1,0 +1,97 @@
+# Exercises every list and optional object of the chart with example names, for the lint and render checks.
+ext-authz:
+  config:
+    jwt:
+      issuer: https://idp.example.com
+      jwks-url: https://idp.example.com/oauth/v2/keys
+      jwks-host-header: idp.example.com
+      audience: example-audience
+      project-id: "100000000000000001"
+    api-key:
+      app-repository-url: http://app-repository.apps.svc.cluster.local:8080
+    ticket:
+      redis-addr: redis.cache.svc.cluster.local:6379
+      redis-db: 7
+      allowed-origins: [https://app.example.com]
+      mint-path-suffix: /auth/ticket
+      redeem-paths: [/browser-bridge/ws]
+      redeem-path-suffixes: [/graphql]
+  secrets:
+    redisPassword: {name: ext-authz-redis, key: password}
+    appRepositoryToken: {name: ext-authz-app-repository, key: token}
+    ticketRecordSecret: {name: ext-authz-ticket-record, key: secret}
+  networkPolicy:
+    metrics:
+      from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}
+    egress:
+      idp:
+        to: [{ipBlock: {cidr: 10.0.0.0/8}}]
+      redis:
+        ports: [{port: 6379, protocol: TCP}]
+        to: [{podSelector: {matchLabels: {app.kubernetes.io/name: redis}}}]
+
+envoyProxy:
+  deploymentName: edge-proxy
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 0, maxUnavailable: 1}
+  service:
+    annotations:
+      example.com/load-balancer-pool: edge
+  podLabels:
+    app.kubernetes.io/part-of: gateway-proxy
+
+gateway:
+  create: true
+  name: edge
+  listeners:
+    - name: https-services
+      port: 443
+      protocol: HTTPS
+      hostname: api.example.com
+      tls:
+        mode: Terminate
+        certificateRefs: [{name: api-example-com-tls}]
+      allowedRoutes: {namespaces: {from: All}}
+    - name: https-wildcard
+      port: 443
+      protocol: HTTPS
+      hostname: "*.apps.example.com"
+      tls:
+        mode: Terminate
+        certificateRefs: [{name: apps-example-com-tls}]
+      allowedRoutes: {namespaces: {from: All}}
+
+extAuth:
+  cors:
+    allowOrigins: [https://app.example.com, "https://*.apps.example.com"]
+    exposeHeaders: [X-Request-Id]
+  apiKeyRoutes:
+    - {name: public-api, namespace: apps, routes: [public-api-v1, public-api-v2]}
+  noAuthRoutes:
+    - {name: frontend, namespace: apps, routes: [frontend]}
+    - {name: scoped, routes: [scoped]}
+  blockedRoutes:
+    - {name: internal, namespace: apps, routes: [internal-admin]}
+
+clientTraffic:
+  trustedHops: 1
+
+backendTraffic:
+  routes:
+    # Long model calls and event streams.
+    - {name: stream, namespace: apps, routes: [stream], requestTimeout: 3600s, streamIdleTimeout: 3600s}
+    # Answers that take up to 90 s.
+    - {name: slow-answers, namespace: apps, routes: [slow-answers], requestTimeout: 90s}
+    # Streams that stay silent for up to 120 s.
+    - {name: silent-streams, namespace: apps, routes: [silent-streams], requestTimeout: 0s, streamIdleTimeout: 120s}
+    # WebSockets that stay open beyond 15 minutes without traffic.
+    - {name: websocket, namespace: apps, routes: [websocket], requestTimeout: 0s, streamIdleTimeout: 20m}
+dashboard:
+  enabled: true
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+  annotations:
+    grafana_folder: Gateway

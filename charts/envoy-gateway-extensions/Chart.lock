@@ -1,0 +1,6 @@
+dependencies:
+- name: ext-authz
+  repository: file://../ext-authz
+  version: 0.1.0
+digest: sha256:200b3e3a38cc2847cb4028565cc9c94b0223c2be19452e5f82534fb90711e923
+generated: "2026-12-11T13:00:07.921798+01:00"
