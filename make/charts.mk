@@ -45,8 +45,9 @@ charts/kube-linter: charts/render ## kube-linter of the rendered charts
 
 # Outward-facing: the publishing job of the service workflow runs it, after it logged in to the registry. The service chart
 # is packed first because the umbrella chart packs it as its dependency; a version is published once, so release by
-# raising `version` in Chart.yaml.
+# raising `version` in Chart.yaml. The packages are listed by a shell glob: make expands every recipe line before it
+# runs the first, so a make wildcard would find none yet.
 charts/publish: tools/install charts/deps ## Package every chart and push it to CHART_REGISTRY (needs a registry login)
 	@rm -rf $(CHARTS_PACKAGES) && mkdir -p $(CHARTS_PACKAGES)
 	$(foreach c,$(CHARTS),$(HELM) package $(c) --destination $(CHARTS_PACKAGES) &&) true
-	$(foreach p,$(wildcard $(CHARTS_PACKAGES)/*.tgz),$(HELM) push $(p) $(CHART_REGISTRY) &&) true
+	@for p in $(CHARTS_PACKAGES)/*.tgz; do $(HELM) push "$$p" $(CHART_REGISTRY) || exit 1; done

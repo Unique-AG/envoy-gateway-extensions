@@ -12,7 +12,7 @@ import (
 // never a panic or another error.
 func FuzzVerify(f *testing.F) {
 	p := fakes.NewIdP(f)
-	v := New(Config{Issuer: fakes.Issuer, URL: p.KeySetURL(), HostHeader: fakes.PublicHost, RefetchGrace: time.Minute, Timeout: time.Second})
+	v := New(Config{AllowPlaintext: true, Issuer: fakes.Issuer, URL: p.KeySetURL(), HostHeader: fakes.PublicHost, RefetchGrace: time.Minute, Timeout: time.Second})
 	f.Add(p.Token(f, fakes.Claims("seed-user")))
 	f.Add(fakes.Unsigned(f, fakes.Claims("seed-user")))
 	f.Add("a.b.c")

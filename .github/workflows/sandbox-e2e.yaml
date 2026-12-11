@@ -7,10 +7,11 @@ name: "Sandbox · E2E"
 #   legs:  written out below on purpose (a policy change is a reviewed edit). mock is Kong with the mock identity
 #          provider and runs always; zitadel is Kong with the real Zitadel; envoy-gateway is Envoy Gateway with the
 #          external authorization service; combined runs both gateways side by side behind the forwarder, which the
-#          coexistence tests move traffic through. The merge queue runs every leg. A pull request adds zitadel when it
+#          coexistence tests move traffic through. A merge group runs every leg. A pull request adds zitadel when it
 #          changes the Zitadel module, the suite's token source or this file, and adds envoy-gateway and combined when
 #          it changes the service, the charts or those modules, so a module is tested before the queue.
-# The merge queue always runs the full suite on every leg. A manual run takes the suite and the legs as inputs.
+# Pull requests and merge groups start clusters only when a path the sandbox depends on changed (a pull request also
+# with the label); a merge group then runs the full suite on every leg. A manual run takes the suite and the legs as inputs.
 # The host reaches LB_IP on the sandbox network directly (FORWARDER=off), which only Linux can do; the combined leg
 # needs the forwarder for the shift, which runs as a container on the runner.
 #

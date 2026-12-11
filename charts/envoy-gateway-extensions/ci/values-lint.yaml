@@ -8,10 +8,11 @@ ext-authz:
       audience: example-audience
       project-id: "100000000000000001"
     api-key:
-      app-repository-url: http://app-repository.apps.svc.cluster.local:8080
+      app-repository-url: https://app-repository.apps.svc.cluster.local:8443
     ticket:
-      redis-addr: redis.cache.svc.cluster.local:6379
+      redis-addr: redis.cache.svc.cluster.local:6380
       redis-db: 7
+      redis-ca-file: /etc/ext-authz-redis-ca/ca.crt
       allowed-origins: [https://app.example.com]
       mint-path-suffix: /auth/ticket
       redeem-paths: [/browser-bridge/ws]
@@ -20,6 +21,13 @@ ext-authz:
     redisPassword: {name: ext-authz-redis, key: password}
     appRepositoryToken: {name: ext-authz-app-repository, key: token}
     ticketRecordSecret: {name: ext-authz-ticket-record, key: secret}
+  extraVolumes:
+    - name: redis-ca
+      configMap: {name: redis-ca}
+  extraVolumeMounts:
+    - name: redis-ca
+      mountPath: /etc/ext-authz-redis-ca
+      readOnly: true
   networkPolicy:
     metrics:
       from:
@@ -28,7 +36,7 @@ ext-authz:
       idp:
         to: [{ipBlock: {cidr: 10.0.0.0/8}}]
       redis:
-        ports: [{port: 6379, protocol: TCP}]
+        ports: [{port: 6380, protocol: TCP}]
         to: [{podSelector: {matchLabels: {app.kubernetes.io/name: redis}}}]
 
 envoyProxy:

@@ -68,7 +68,10 @@ The key set is fetched on the first request and cached. An unknown key ID fetche
 than `jwt.refetch-grace`, so a key rotation needs no restart; a copy older than an hour is fetched again in any case, so
 a withdrawn key stops passing. A failed fetch keeps the cached keys. Only RSA signing keys of at least 2048 bits are
 used. When `jwt.jwks-host-header` is set, the fetch sends `Forwarded: host=<value>`, for an identity provider that
-serves its keys by host name behind an in-cluster address.
+serves its keys by host name behind an in-cluster address. The key set is the trust anchor of every token, so it must
+come over https: anyone who could change a plaintext answer could sign tokens of their own. A redirect is followed only
+to the same host and never from https to http. `jwt.allow-plaintext` permits an `http` URL, for a network nobody else
+can read or write.
 
 ### WebSocket tickets
 
@@ -85,7 +88,9 @@ single-use ticket and puts that in the upgrade URL. Tickets are on when `ticket.
   once. The request goes on with the identity of the minting token and without the `ticket` query parameter.
 
 The store is Redis, shared with the Kong plugin. A ticket is stored under `<ticket.key-prefix><hex SHA-256 of the
-ticket>` with `SET ... EX <ttl> NX` and redeemed with `GETDEL`, so the store never holds a usable ticket. The value is
+ticket>` with `SET ... EX <ttl> NX` and redeemed with `GETDEL`, so the store never holds a usable ticket. The
+connection is TLS, verified for the host of `ticket.redis-addr` against `ticket.redis-ca-file` or the system roots,
+because it carries the store's password and the identities of the records; `ticket.allow-plaintext` turns TLS off. The value is
 `{"r":"<record>","m":"<MAC>"}`: the record is a JSON object with `user_id`, `company_id`, optional `company_name`,
 `company_domain` and `user_roles` (array of strings) and `exp` (Unix seconds); the MAC is the hex HMAC-SHA256, keyed
 with the ticket record secret, of `<hex SHA-256 of the ticket>.<record>`. A record with a bad MAC, past its `exp`,
@@ -103,7 +108,8 @@ Accept: application/json
 Authorization: Bearer <EXT_AUTHZ_APP_REPOSITORY_TOKEN>    (only when set)
 ```
 
-200 accepts the key; any 4xx refuses it (401); anything else, a timeout or a redirect is an outage (403). The `roles`
+The query carries the caller's key, so `api-key.app-repository-url` must be https unless `api-key.allow-plaintext`
+is set. 200 accepts the key; any 4xx refuses it (401); anything else, a timeout or a redirect is an outage (403). The `roles`
 field of a 200 answer becomes `x-user-roles`: a string as it is, an array of non-empty strings without commas joined
 with commas; missing, `null` or empty sets no header, and any other shape is logged and sets no header either.
 
@@ -115,16 +121,20 @@ at start with a message naming the key. Durations are Go durations such as `2s`.
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `jwt.issuer` | required | the only accepted `iss` claim |
-| `jwt.jwks-url` | required | `http(s)` URL of the identity provider's key set |
+| `jwt.jwks-url` | required | `https` URL of the identity provider's key set (`http` only with `jwt.allow-plaintext`) |
 | `jwt.jwks-host-header` | none | host sent as `Forwarded: host=<value>` with the key-set request |
 | `jwt.audience` | none (not checked) | required `aud` claim |
 | `jwt.allowed-skew` | `0s` | clock skew allowed for `exp` and `nbf` |
 | `jwt.refetch-grace` | `10s` | minimum age of the cached key set before an unknown key ID fetches it again |
 | `jwt.project-id` | none (no roles header) | project whose roles claim becomes `x-user-roles` |
-| `api-key.app-repository-url` | none (API-key mode refuses every request) | `http(s)` base URL of the app repository |
+| `jwt.allow-plaintext` | `false` | allow an `http` key-set URL, for a trusted network only |
+| `api-key.app-repository-url` | none (API-key mode refuses every request) | `https` base URL of the app repository (`http` only with `api-key.allow-plaintext`) |
 | `api-key.timeout` | `timeouts.dependency` | timeout of the app repository call, at most 5s |
+| `api-key.allow-plaintext` | `false` | allow an `http` app repository URL, for a trusted network only |
 | `ticket.redis-addr` | none (tickets off) | `host:port` of the ticket store |
 | `ticket.redis-db` | `0` | database number of the ticket store |
+| `ticket.redis-ca-file` | none (the system roots) | PEM file of the CAs that sign the ticket store's TLS certificate |
+| `ticket.allow-plaintext` | `false` (TLS) | talk to the ticket store without TLS, for a trusted network only |
 | `ticket.ttl` | `20s` | ticket lifetime, whole seconds from 5s to 60s |
 | `ticket.allowed-origins` | none (any `Origin`) | `Origin` values a ticket may be redeemed from |
 | `ticket.mint-path-suffix` | required with tickets | path suffix of the `POST` that mints a ticket |

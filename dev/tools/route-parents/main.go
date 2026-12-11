@@ -68,17 +68,34 @@ func pointsTo(parent map[string]any, target ref, routeNamespace string) bool {
 		name == target.name && namespace == target.namespace
 }
 
-// sameParent reports whether two parent references name the same Gateway listener.
-func sameParent(a, b map[string]any) bool {
-	return fmt.Sprint(a["name"], a["namespace"], a["sectionName"], a["port"]) ==
-		fmt.Sprint(b["name"], b["namespace"], b["sectionName"], b["port"])
+// sameParent reports whether two parent references name the same Gateway listener; a reference without a namespace is
+// in the route's namespace.
+func sameParent(a, b map[string]any, routeNamespace string) bool {
+	key := func(p map[string]any) string {
+		namespace, _ := p["namespace"].(string)
+		if namespace == "" {
+			namespace = routeNamespace
+		}
+		return fmt.Sprint(p["name"], namespace, p["sectionName"], p["port"])
+	}
+	return key(a) == key(b)
 }
 
 // addParents returns the parent references of a route with a copy of every reference to from that points to add
 // instead, or with each of them pointing to add in place of from when move is set; changed is false when nothing changed.
+// A reference already in the list is not added again: the Gateway API rejects a route with two identical parents.
 func addParents(parents []any, from, add ref, routeNamespace string, move bool) (out []any, changed bool, err error) {
 	if !move {
 		out = append(out, parents...)
+	}
+	appendNew := func(parent map[string]any) bool {
+		for _, o := range out {
+			if m, ok := o.(map[string]any); ok && sameParent(m, parent, routeNamespace) {
+				return false
+			}
+		}
+		out = append(out, parent)
+		return true
 	}
 	for i, p := range parents {
 		parent, ok := p.(map[string]any)
@@ -86,8 +103,8 @@ func addParents(parents []any, from, add ref, routeNamespace string, move bool) 
 			return nil, false, fmt.Errorf("parentRefs[%d] is not a mapping", i)
 		}
 		if !pointsTo(parent, from, routeNamespace) {
-			if move {
-				out = append(out, parent)
+			if move && !appendNew(parent) {
+				changed = true
 			}
 			continue
 		}
@@ -96,19 +113,8 @@ func addParents(parents []any, from, add ref, routeNamespace string, move bool) 
 			extra[k] = v
 		}
 		extra["name"], extra["namespace"] = add.name, add.namespace
-		if move {
-			out = append(out, extra)
-			changed = true
-			continue
-		}
-		exists := false
-		for _, o := range out {
-			if m, ok := o.(map[string]any); ok && sameParent(m, extra) {
-				exists = true
-			}
-		}
-		if !exists {
-			out = append(out, extra)
+		// Moving drops the reference to from, so the route changes even when the reference to add is already there.
+		if appendNew(extra) || move {
 			changed = true
 		}
 	}

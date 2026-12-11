@@ -200,7 +200,8 @@ and the skip message names it.
   segments; the resource of each route is the path an authenticated request to
   it shows at the backend. The forms are the path spellings of the JWT, API-key,
   blocked and protected-MCP routes, and the climbs from the open prefixes, in
-  the gateway's paths and in the backend's. With valid credentials,
+  the gateway's paths and in the backend's. A server error (5xx) is no
+  refusal and fails the test. With valid credentials,
   `x-service-id` and the identity headers a client sends in upper case, mixed
   case, with underscores or twice must not reach the backend as the client wrote
   them. On the routes without authentication the client copies are logged only.

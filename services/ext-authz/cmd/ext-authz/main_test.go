@@ -85,7 +85,7 @@ func TestRunErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer busy.Close()
-	path := writeConfig(t, "jwt:\n  issuer: https://i.test\n  jwks-url: http://127.0.0.1:1/keys\n")
+	path := writeConfig(t, "jwt:\n  issuer: https://i.test\n  jwks-url: http://127.0.0.1:1/keys\n  allow-plaintext: true\n")
 	args := []string{
 		"--config", path, "--jwt-addr", "127.0.0.1:0", "--api-key-addr", busy.Addr().String(),
 		"--metrics-addr", "127.0.0.1:0", "--health-addr", "127.0.0.1:0",
@@ -138,10 +138,13 @@ func TestServe(t *testing.T) {
 		"  jwks-url: "+idp.KeySetURL()+"\n"+
 		"  jwks-host-header: "+fakes.PublicHost+"\n"+
 		"  project-id: \""+fakes.ProjectID+"\"\n"+
+		"  allow-plaintext: true\n"+
 		"api-key:\n"+
 		"  app-repository-url: "+repo.URL()+"\n"+
+		"  allow-plaintext: true\n"+
 		"ticket:\n"+
 		"  redis-addr: "+redis.Addr()+"\n"+
+		"  allow-plaintext: true\n"+
 		"  mint-path-suffix: /auth/ticket\n"+
 		"  redeem-path-suffixes: [/graphql]\n"), func(k string) string { return map[string]string{config.EnvTicketRecordSecret: "s"}[k] })
 	if err != nil {
@@ -202,7 +205,7 @@ func waitReady(t *testing.T, url string) {
 
 func TestServeWithoutAppRepository(t *testing.T) {
 	t.Parallel()
-	cfg, err := config.Parse([]byte("jwt:\n  issuer: https://i.test\n  jwks-url: http://127.0.0.1:1/keys\n"), func(string) string { return "" })
+	cfg, err := config.Parse([]byte("jwt:\n  issuer: https://i.test\n  jwks-url: http://127.0.0.1:1/keys\n  allow-plaintext: true\n"), func(string) string { return "" })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +226,7 @@ func TestServeWithoutAppRepository(t *testing.T) {
 
 func TestServeStopsWhenAServerFails(t *testing.T) {
 	t.Parallel()
-	cfg, err := config.Parse([]byte("jwt:\n  issuer: https://i.test\n  jwks-url: http://127.0.0.1:1/keys\n"), func(string) string { return "" })
+	cfg, err := config.Parse([]byte("jwt:\n  issuer: https://i.test\n  jwks-url: http://127.0.0.1:1/keys\n  allow-plaintext: true\n"), func(string) string { return "" })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,5 +245,16 @@ func TestServeBadAppRepositoryURL(t *testing.T) {
 	cfg.APIKey.AppRepositoryURL = "http://[::1"
 	if err := serve(t.Context(), cfg, localListeners(t), slog.New(slog.NewTextHandler(io.Discard, nil)), 0); err == nil {
 		t.Fatal("a malformed app repository URL started the service")
+	}
+}
+
+func TestServeBadTicketStoreCA(t *testing.T) {
+	t.Parallel()
+	cfg := config.Config{}
+	cfg.JWT.Issuer, cfg.JWT.JWKSURL = "https://i.test", "https://127.0.0.1:1/keys"
+	cfg.Ticket.RedisAddr, cfg.Ticket.RedisCAFile = "127.0.0.1:1", filepath.Join(t.TempDir(), "missing.pem")
+	err := serve(t.Context(), cfg, localListeners(t), slog.New(slog.NewTextHandler(io.Discard, nil)), 0)
+	if err == nil || !strings.Contains(err.Error(), "ticket store") {
+		t.Fatalf("serve: %v, want the ticket store's CA error", err)
 	}
 }

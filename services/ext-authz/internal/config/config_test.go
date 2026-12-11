@@ -12,7 +12,7 @@ import (
 
 const minimal = "jwt:\n" +
 	"  issuer: https://idp.sandbox.test\n" +
-	"  jwks-url: http://zitadel.idp:8080/oauth/v2/keys\n"
+	"  jwks-url: https://idp.sandbox.test/oauth/v2/keys\n"
 
 const full = "jwt:\n" +
 	"  issuer: https://idp.sandbox.test\n" +
@@ -22,9 +22,11 @@ const full = "jwt:\n" +
 	"  allowed-skew: 30s\n" +
 	"  refetch-grace: 15s\n" +
 	"  project-id: \"000000000000000001\"\n" +
+	"  allow-plaintext: true\n" +
 	"api-key:\n" +
 	"  app-repository-url: http://node-app-repository.apps:8088\n" +
 	"  timeout: 1500ms\n" +
+	"  allow-plaintext: true\n" +
 	"ticket:\n" +
 	"  redis-addr: redis.cache:6379\n" +
 	"  redis-db: 7\n" +
@@ -34,6 +36,7 @@ const full = "jwt:\n" +
 	"  redeem-paths: [/browser-bridge/ws, /speech/ws/]\n" +
 	"  redeem-path-suffixes: [/graphql]\n" +
 	"  key-prefix: \"tickets:\"\n" +
+	"  allow-plaintext: true\n" +
 	"timeouts:\n" +
 	"  dependency: 1s\n" +
 	"log:\n" +
@@ -77,6 +80,9 @@ func TestParseFull(t *testing.T) {
 	if c.APIKey.Timeout.D() != 1500*time.Millisecond || c.JWT.AllowedSkew.D() != 30*time.Second || c.JWT.ProjectID != "000000000000000001" {
 		t.Errorf("settings %+v %+v", c.APIKey, c.JWT)
 	}
+	if !c.JWT.AllowPlaintext || !c.APIKey.AllowPlaintext || !c.Ticket.AllowPlaintext {
+		t.Errorf("allow-plaintext not read: %t %t %t", c.JWT.AllowPlaintext, c.APIKey.AllowPlaintext, c.Ticket.AllowPlaintext)
+	}
 	if c.Secrets != (Secrets{RedisPassword: "pw", AppRepositoryToken: "tok", TicketRecordSecret: "secret"}) {
 		t.Errorf("secrets not read from the environment")
 	}
@@ -98,6 +104,9 @@ func TestParseErrors(t *testing.T) {
 		{"no key set", "jwt:\n  issuer: i\n", "jwt.jwks-url is required", nil},
 		{"key set not http", "jwt:\n  issuer: i\n  jwks-url: file:///keys\n", "want an http or https URL", nil},
 		{"app repository without host", minimal + "api-key:\n  app-repository-url: http://\n", "want an http or https URL", nil},
+		{"plaintext key set", "jwt:\n  issuer: i\n  jwks-url: http://idp/keys\n", "jwt.allow-plaintext", nil},
+		{"plaintext app repository", minimal + "api-key:\n  app-repository-url: http://repo\n", "api-key.allow-plaintext", nil},
+		{"CA file without TLS", tickets + "  redis-ca-file: /ca.pem\n  allow-plaintext: true\n", "ticket.redis-ca-file", ticketSecret},
 		{"duration not a string", minimal + "timeouts:\n  dependency: 2\n", "a duration must be a string", nil},
 		{"duration malformed", minimal + "timeouts:\n  dependency: soon\n", "parse duration", nil},
 		{"duration negative", minimal + "timeouts:\n  dependency: -1s\n", "negative", nil},
@@ -140,7 +149,8 @@ func TestReferenceNamesEveryKey(t *testing.T) {
 	t.Parallel()
 	for _, key := range []string{
 		"jwt.issuer", "jwt.jwks-url", "jwt.jwks-host-header", "jwt.audience", "jwt.allowed-skew", "jwt.refetch-grace",
-		"jwt.project-id", "api-key.app-repository-url", "api-key.timeout", "ticket.redis-addr", "ticket.redis-db",
+		"jwt.project-id", "jwt.allow-plaintext", "api-key.app-repository-url", "api-key.timeout", "api-key.allow-plaintext",
+		"ticket.redis-addr", "ticket.redis-db", "ticket.redis-ca-file", "ticket.allow-plaintext",
 		"ticket.ttl", "ticket.allowed-origins", "ticket.mint-path-suffix", "ticket.redeem-paths",
 		"ticket.redeem-path-suffixes", "ticket.key-prefix", "timeouts.dependency", "log.level",
 		EnvRedisPassword, EnvAppRepositoryToken, EnvTicketRecordSecret,
