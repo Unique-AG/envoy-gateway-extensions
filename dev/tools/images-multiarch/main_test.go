@@ -24,9 +24,14 @@ func TestFindPins(t *testing.T) {
 		"      tag: 3.9.5@" + digestB,
 		"image: localhost:5000/team/app@" + digestA,
 		"tag: v1.2.3 # not pinned",
+		"  image:",
+		"    registry: quay.io",
+		"    repository: prometheus/prometheus",
+		"    tag: v3.17.0@" + digestA,
 	}, "\n")
 	want := []pin{
 		{ref: "docker.io/kong/kong:3.9.5@" + digestB, where: "f:8"},
+		{ref: "quay.io/prometheus/prometheus:v3.17.0@" + digestA, where: "f:14"},
 		{ref: "docker/dockerfile:1@" + digestA, where: "f:1"},
 		{ref: "golang:1.27@" + digestA, where: "f:2"},
 		{ref: "kindest/node:v1.37.0@" + digestB, where: "f:3"},

@@ -19,7 +19,7 @@ KIND_VALUES := --set clusterName=$(SANDBOX_CLUSTER) --set cni=$(CNI) --set idp=$
 # Tilt resolves every path of the Tiltfiles against the directory of this file.
 TILTFILE := dev/sandbox/Tiltfile
 TILT_BASE := --file $(TILTFILE) --port $(SANDBOX_TILT_PORT) --context $(CONTEXT)
-TILT_MODULES := --cni=$(CNI) --idp=$(IDP) --gateway=$(GATEWAY)
+TILT_MODULES := --cni=$(CNI) --idp=$(IDP) --gateway=$(GATEWAY) --monitoring=$(MONITORING)
 TILT_FLAGS := -- $(TILT_MODULES) --depth=$(E2E_DEPTH)
 TILT_ARGS := $(TILT_BASE) $(TILT_FLAGS)
 # sandbox/up never registers the e2e stage, whatever E2E_DEPTH says.

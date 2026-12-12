@@ -1,7 +1,7 @@
 # Settings and cfg, the one object every stage and module gets (README.md#module-contract).
 
 # Tilt flags for the switches, by flag name.
-_SWITCHES = {'cni': 'CNI', 'idp': 'IDP', 'gateway': 'GATEWAY', 'depth': 'E2E_DEPTH'}
+_SWITCHES = {'cni': 'CNI', 'idp': 'IDP', 'gateway': 'GATEWAY', 'depth': 'E2E_DEPTH', 'monitoring': 'MONITORING'}
 
 def read_env(path):
     """The KEY=VALUE lines of an env file."""
@@ -114,6 +114,8 @@ def new_config(settings, repo, forwarder):
         # The kind config renders two workers, always (platform/kind).
         workers=2,
         gateway_replicas=int(settings['GATEWAY_REPLICAS']),
+        # The optional monitoring stage (MONITORING=on): the stack's release as {namespace, name}, else None.
+        monitoring=_ref(settings['MONITORING_REF']) if settings['MONITORING'] == 'on' else None,
         # Every helm_resource of every stage uses these: --wait orders the chain, --create-namespace is safe.
         helm_flags=['--wait', '--timeout=5m', '--create-namespace'],
         host_path=ingress.host_path,

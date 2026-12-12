@@ -65,12 +65,13 @@
       datasourceTemplate: "docker",
     },
     {
-      description: "Images of Helm values pinned as repository, then tag@digest (the images of the modules' Helm values)",
+      description: "Images of Helm values pinned as repository, then tag@digest (the images of the modules' Helm values); a registry line right above the repository, as charts with a separate registry key need, is part of the name",
       customType: "regex",
       managerFilePatterns: ["/^dev/sandbox/.+\\.ya?ml$/"],
       matchStrings: [
-        "repository: (?<depName>\\S+)\\n(?:\\s*#.*\\n)*\\s*tag: (?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})",
+        "(?:registry: (?<registry>\\S+)\\n\\s*)?repository: (?<repository>\\S+)\\n(?:\\s*#.*\\n)*\\s*tag: (?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})",
       ],
+      depNameTemplate: "{{#if registry}}{{{registry}}}/{{/if}}{{{repository}}}",
       datasourceTemplate: "docker",
     },
   ],

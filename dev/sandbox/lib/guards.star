@@ -6,6 +6,8 @@ def check_settings(settings):
         fail("E2E_DEPTH must be short, full or off, got '%s'" % settings['E2E_DEPTH'])
     if settings['FORWARDER'] not in ['on', 'off']:
         fail("FORWARDER must be on or off, got '%s'" % settings['FORWARDER'])
+    if settings['MONITORING'] not in ['on', 'off']:
+        fail("MONITORING must be on or off, got '%s'" % settings['MONITORING'])
     if not settings['SANDBOX_DOMAIN']:
         fail('SANDBOX_DOMAIN must not be empty: every sandbox host is a name under it')
 
