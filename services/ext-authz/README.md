@@ -119,10 +119,11 @@ Accept: application/json
 Authorization: Bearer <EXT_AUTHZ_APP_REPOSITORY_TOKEN>    (only when set)
 ```
 
-The query carries the caller's key, so `api-key.app-repository-url` must be https unless `api-key.allow-plaintext`
-is set. 200 accepts the key; any 4xx refuses it (401); anything else, a timeout or a redirect is an outage (403). The `roles`
-field of a 200 answer becomes `x-user-roles`: a string as it is, an array of non-empty strings without commas joined
-with commas; missing, `null` or empty sets no header, and any other shape is logged and sets no header either.
+The query carries the caller's key, so `api-key.app-repository-url` must be https unless `api-key.allow-plaintext` is
+set. 200 accepts the key; 408 and 429 are an outage (403), any other 4xx refuses it (401); anything else, a timeout or a
+redirect is an outage (403). The `roles` field of a 200 answer becomes `x-user-roles`: a string as it is, an array of
+non-empty strings without commas joined with commas; missing, `null` or empty sets no header, and any other shape is
+logged and sets no header either.
 
 ### Transport security
 

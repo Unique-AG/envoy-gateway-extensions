@@ -63,7 +63,7 @@ func New(baseURL, token string, timeout time.Duration, client *http.Client, allo
 }
 
 // Validate asks about q. It returns an error wrapping ErrRejected for a 4xx answer and ErrUnavailable for a transport
-// error, a timeout or any other status. Errors never contain the key.
+// error, a timeout, 408, 429 or any other status. Errors never contain the key.
 func (c *Client) Validate(ctx context.Context, q Query) (Answer, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
@@ -91,6 +91,9 @@ func (c *Client) Validate(ctx context.Context, q Query) (Answer, error) {
 	defer resp.Body.Close()
 	switch {
 	case resp.StatusCode == http.StatusOK:
+	// A timed-out or throttled call says nothing about the key.
+	case resp.StatusCode == http.StatusRequestTimeout || resp.StatusCode == http.StatusTooManyRequests:
+		return Answer{}, fmt.Errorf("app repository answered %d: %w", resp.StatusCode, ErrUnavailable)
 	case resp.StatusCode >= 400 && resp.StatusCode < 500:
 		return Answer{}, fmt.Errorf("app repository answered %d: %w", resp.StatusCode, ErrRejected)
 	default:
