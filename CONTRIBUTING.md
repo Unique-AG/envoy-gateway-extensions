@@ -84,6 +84,8 @@ For maintainers with admin access. The merge queue, the required checks and the 
 - In the same ruleset: turn on "Require merge queue" with merge method squash, build concurrency 2, group size 1 to 5, "Only merge non-failing pull requests", a minimum of 1 pull request and a status check timeout of 90 minutes.
 - In the same ruleset, require the checks `Sandbox e2e`, `gatekeeper` and `Repository policy`, each from GitHub Actions. The job `Repository policy` is the one of the `Repository · Policy` workflow, which runs on every pull request. `gatekeeper` waits for every other check that reports, so the path-filtered checks need not be required one by one. Do not require the scenario checks (`Sandbox e2e · <scenario>`, such as `Sandbox e2e · mock`): which scenarios run changes with the paths a pull request touches.
 - Without the queue the two labels still work on pull requests, but nothing runs the full suite on every merge; a manual run (`workflow_dispatch`) is then the only full run without labels.
+- Merging: allow squash merging only (no merge commits, no rebase merging), with the pull request title as the commit subject and the pull request description as its body. The title becomes the one commit on `main` that release-please reads, and a `BREAKING CHANGE:` paragraph in the description becomes its footer.
+- Releases: the GitHub App (`RELEASE_APP_CLIENT_ID`, `RELEASE_APP_PRIVATE_KEY`), the tag ruleset for `v*`, the dry run and the variable `PUBLISH_ARTIFACTS` that turns publishing on are set up in the order of [Maintainer setup](./docs/how-to/release.md#maintainer-setup).
 
 ## Claude Code
 

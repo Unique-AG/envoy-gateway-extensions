@@ -64,8 +64,11 @@ each check function states its rule. In short:
 
 ## Workflows
 
-One workflow per service holds its Go checks, fuzz targets and image; the service's workflow also checks the charts and
-holds the publishing jobs, which a repository variable turns on. A Go module that is no service has its own
+One workflow per service holds its Go checks, fuzz targets and image; the service's workflow also checks the charts.
+Publishing has workflows of its own, which the repository variable `PUBLISH_ARTIFACTS` turns on: `Release please`
+keeps the release pull request, `Publish` builds, tests in the sandbox and promotes on every change to `main`, and
+`Registry cleanup` prunes old snapshots and staging packages each night; the [release guide](../how-to/release.md)
+describes them. A Go module that is no service has its own
 workflow, `go-<name>.yaml` after the last segment of its path. Every Go job runs the composite action
 `.github/actions/go-module`, and `make policy/repo` makes sure each module is in exactly one workflow. A workflow that
 a path filter skips reports no check, and `gatekeeper` waits only for the checks that report, so none of them is

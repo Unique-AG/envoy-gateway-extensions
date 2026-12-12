@@ -10,7 +10,8 @@ Early development. The repository holds the external authorization service, the 
 Gateway, the gateway sandbox with its mock services, and a black-box suite of the behaviour a gateway must keep. The
 sandbox runs the current gateway, Envoy Gateway with the service, or both side by side; the
 [evidence](./docs/reference/evidence.md) says what that has shown and what a kind cluster cannot show. Publishing the
-image and the charts is off.
+image and the charts is off until a maintainer sets the repository variable `PUBLISH_ARTIFACTS`; the
+[release guide](./docs/how-to/release.md) describes the steps.
 
 ## Documentation
 

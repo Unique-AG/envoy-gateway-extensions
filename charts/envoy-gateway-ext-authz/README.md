@@ -6,7 +6,8 @@ configuration file, is in the service's own README (`services/envoy-gateway-ext-
 it.
 
 It is normally installed as the dependency of the umbrella chart [envoy-gateway-extensions](../envoy-gateway-extensions/README.md),
-which also writes the policies that point the proxies at it. It works alone as well.
+which also writes the policies that point the proxies at it. It works alone as well, from
+`oci://ghcr.io/unique-ag/helm-charts/envoy-gateway-ext-authz` with the same version as the umbrella chart.
 
 ## Contract with the service
 

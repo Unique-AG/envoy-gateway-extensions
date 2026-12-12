@@ -301,7 +301,7 @@ releases. What serves one stage only lives in that stage's folder. A module that
 
 The workflows run the same make targets as a developer, with the CLIs from `make tools/install`. They cache what costs
 time to fetch, each keyed on what it was built from. Caches are restored only in jobs that read the repository and
-nothing more; the image publishing job uses none. The target behind every quality bar is in
+nothing more; the publishing jobs that hold a write token use none. The target behind every quality bar is in
 [docs/reference/checks.md](../../docs/reference/checks.md).
 
 The end-to-end workflow runs one setup (Cilium announcing the LB IP, two workers), so the suite and the scenarios are

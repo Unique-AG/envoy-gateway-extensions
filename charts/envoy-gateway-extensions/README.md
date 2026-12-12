@@ -8,6 +8,19 @@ The Envoy Gateway controller and its CRDs are **not** part of this chart. Instal
 Gateway API and Envoy Gateway kinds only. The chart is checked against the Envoy Gateway CRDs of the version the
 sandbox pins.
 
+## Install
+
+A release publishes this chart and its dependency to `oci://ghcr.io/unique-ag/helm-charts` under the version of the
+release; the published copy names the service's image by digest. Always pin the version:
+
+```sh
+helm install envoy-gateway-extensions oci://ghcr.io/unique-ag/helm-charts/envoy-gateway-extensions \
+  --version 0.1.0 --namespace envoy-gateway-extensions --create-namespace
+```
+
+What each part of the version means is in [Versioning](../../docs/reference/versioning.md); the snapshot versions a test
+environment can follow are in the [release guide](../../docs/how-to/release.md#snapshots-for-test-environments).
+
 ## What it creates
 
 | Object | Purpose |
