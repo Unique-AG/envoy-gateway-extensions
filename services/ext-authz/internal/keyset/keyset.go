@@ -171,14 +171,16 @@ func (v *Verifier) snapshot() keyState {
 	return v.state
 }
 
-// refresh fetches the key set unless another caller did so after seen, and returns the state it leaves.
+// refresh fetches the key set unless another caller did so after seen, and returns the state it leaves. The request
+// ignores the caller's cancellation, bounded by Timeout instead, so a dropped Check cannot record a failure for the
+// whole grace period.
 func (v *Verifier) refresh(ctx context.Context, seen time.Time) keyState {
 	v.fetch.Lock()
 	defer v.fetch.Unlock()
 	if s := v.snapshot(); s.attempted.After(seen) {
 		return s
 	}
-	keys, err := v.download(ctx)
+	keys, err := v.download(context.WithoutCancel(ctx))
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	v.state.attempted, v.state.err = v.cfg.Now(), err

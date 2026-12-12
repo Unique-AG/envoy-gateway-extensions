@@ -66,12 +66,13 @@ request, as Kong leaves it.
 
 The key set is fetched on the first request and cached. An unknown key ID fetches it again once the cached copy is older
 than `jwt.refetch-grace`, so a key rotation needs no restart; a copy older than an hour is fetched again in any case, so
-a withdrawn key stops passing. A failed fetch keeps the cached keys. Only RSA signing keys of at least 2048 bits are
-used. When `jwt.jwks-host-header` is set, the fetch sends `Forwarded: host=<value>`, for an identity provider that
-serves its keys by host name behind an in-cluster address. The key set is the trust anchor of every token, so it must
-come over https: anyone who could change a plaintext answer could sign tokens of their own. A redirect is followed only
-to the same host and never from https to http. `jwt.allow-plaintext` permits an `http` URL, for a network nobody else
-can read or write.
+a withdrawn key stops passing. A failed fetch keeps the cached keys. A fetch runs to `timeouts.dependency` even when the
+request that started it is cancelled, so a dropped request never counts as a failed fetch. Only RSA signing keys of at
+least 2048 bits are used. When `jwt.jwks-host-header` is set, the fetch sends `Forwarded: host=<value>`, for an identity
+provider that serves its keys by host name behind an in-cluster address. The key set is the trust anchor of every token,
+so it must come over https: anyone who could change a plaintext answer could sign tokens of their own. A redirect is
+followed only to the same host and never from https to http. `jwt.allow-plaintext` permits an `http` URL, for a network
+nobody else can read or write.
 
 ### WebSocket tickets
 
