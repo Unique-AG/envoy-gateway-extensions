@@ -105,8 +105,8 @@ Publishing the external authorization service's image and charts is off too, but
 push the image to `ghcr.io/unique-ag/ext-authz` with the same attestations and the charts to `CHART_REGISTRY`
 (`make charts/publish`) on pushes to `main`. A chart version is published once (a version the registry has is
 skipped); raise `version` in its `Chart.yaml` to release. The first publishing run after a new `appVersion` of the
-service chart also tags its image with it, the tag the chart deploys by default; the tag is never moved, so raise
-`appVersion` to release a new image under it.
+service chart also tags its image with it, the tag the chart deploys by default; the tag is never moved (a lookup that
+fails for another reason than a missing tag stops the job), so raise `appVersion` to release a new image under it.
 
 - Pull request titles follow Conventional Commits and require a scope.
 - Dependencies are updated by Renovate.
