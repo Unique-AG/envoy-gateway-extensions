@@ -87,6 +87,7 @@ func runPlan(ctx context.Context, fs *flag.FlagSet, timeout *time.Duration, args
 	fs.StringVar(&in.config, "config", "release-please-config.json", "the release-please configuration")
 	fs.StringVar(&in.remote, "remote", "origin", "the git remote whose tags count")
 	fs.IntVar(&in.run, "run", 0, "the run number of the publishing workflow, the last part of a snapshot version")
+	fs.BoolVar(&in.snapshot, "snapshot", false, "plan a snapshot even for a release commit (a dry run)")
 	date := fs.String("date", "", "the UTC date of a snapshot as YYYYMMDD (default today)")
 	if err := parse(fs, args, func() bool { return true }); err != nil {
 		return err
@@ -139,14 +140,14 @@ func runPrune(ctx context.Context, fs *flag.FlagSet, timeout *time.Duration, arg
 	api := fs.String("api", "https://api.github.com", "the GitHub API")
 	ownerType := fs.String("owner-type", "orgs", "orgs or users: what owns the packages")
 	dryRun := fs.Bool("dry-run", false, "list what would be deleted, delete nothing")
+	grace := fs.Duration("grace", time.Hour, "how old an unreferenced untagged version must be before it goes")
 	var pick selector
 	if args[0] == "prune-staging" {
 		var s stagingSelection
-		fs.StringVar(&s.tag, "tag", "", "delete the versions with this tag")
-		fs.BoolVar(&s.untagged, "untagged", false, "delete the untagged versions")
-		fs.DurationVar(&s.olderThan, "older-than", 0, "delete every version older than this")
+		fs.StringVar(&s.tag, "tag", "", "delete the version with this tag")
+		fs.DurationVar(&s.olderThan, "older-than", 0, "delete every tagged version older than this")
 		if err := parse(fs, args[1:], func() bool {
-			return len(repos) > 0 && (s.tag != "" || s.untagged || s.olderThan > 0)
+			return len(repos) > 0 && (s.tag != "" || s.olderThan > 0)
 		}); err != nil {
 			return err
 		}
@@ -169,8 +170,16 @@ func runPrune(ctx context.Context, fs *flag.FlagSet, timeout *time.Duration, arg
 	}
 	ctx, cancel := context.WithTimeout(ctx, *timeout)
 	defer cancel()
-	c := &packagesClient{api: *api, ownerType: *ownerType, token: token, http: &http.Client{Timeout: time.Minute}}
-	return prune(ctx, c, repos, pick, *dryRun, time.Now(), w)
+	p := pruner{
+		client:   &packagesClient{api: *api, ownerType: *ownerType, token: token, http: &http.Client{Timeout: time.Minute}},
+		pick:     pick,
+		children: indexChildren(registryOptions(ctx)),
+		grace:    *grace,
+		dryRun:   *dryRun,
+		now:      time.Now(),
+		out:      w,
+	}
+	return p.prune(ctx, repos)
 }
 
 // parse reads the flags and fails with the usage when an argument is left over or complete, asked after parsing,

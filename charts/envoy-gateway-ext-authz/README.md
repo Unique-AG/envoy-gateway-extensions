@@ -46,7 +46,7 @@ reference](../../services/envoy-gateway-ext-authz/README.md#configuration), and 
 | `podDisruptionBudget` | on by default, at most one pod unavailable |
 | `networkPolicy` | which flavour (`kubernetes` or `cilium`), which pods may call the service, and the egress to the identity provider, the app repository and Redis |
 | `serviceMonitor` | off by default, because it needs the Prometheus Operator CRDs |
-| `image` | repository and tag (the appVersion by default: the publishing job tags the image of the commit that first publishes an appVersion with it, once) or a digest |
+| `image` | repository and tag (the appVersion by default) or a digest, which wins over the tag; a published chart sets the digest of the image of its release ([Versioning](../../docs/reference/versioning.md)) |
 
 ## Network policy
 

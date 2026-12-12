@@ -15,7 +15,7 @@ PROXY_NAME = 'envoy-gateway-proxy'
 EXTENSIONS_RELEASE = 'envoy-gateway-extensions'
 CONTROLLER_RELEASE = 'envoy-gateway'
 CONTROLLER_NAMESPACE = 'envoy-gateway-system'
-EXTENSIONS_CHART = '/charts/envoy-gateway-extensions'
+EXTENSIONS_CHART = 'envoy-gateway-extensions'
 # With MONITORING=on: the dashboards the monitoring stage's readiness check expects by UID, the umbrella chart's and
 # those of the add-ons chart for the control plane and the proxies.
 DASHBOARDS = ['envoy-gateway-ext-authz', 'bdn8lriao7myoa', 'heHhNSFf6Na8vIZWRs8H']
@@ -86,11 +86,31 @@ def _monitoring(cfg, values):
         'extAuth.noAuthRoutes': no_auth + [{'name': 'sandbox-monitoring', 'namespace': route['namespace'], 'routes': [route['name']]}],
     }
 
-def _extensions(cfg, namespace, replicas, values):
-    """The umbrella chart as a release of its own folder. release() would pass the chart the sandbox object and the
-    domain, which a chart for deployments takes no value for, and cannot name the image keys of a sub-chart."""
+def _source(cfg):
+    """Where the umbrella chart and the service image come from (EXTENSIONS_SOURCE): None for this checkout, which Tilt
+    builds, or the published chart to install, whose image is pinned by digest."""
+    source = cfg.pin('EXTENSIONS_SOURCE')
+    if source == 'local':
+        return None
+    if source != 'registry':
+        fail("EXTENSIONS_SOURCE must be local or registry, got '%s'" % source)
+    version = cfg.pin('EXTENSIONS_CHART_VERSION')
+    if not version:
+        fail('EXTENSIONS_SOURCE=registry needs EXTENSIONS_CHART_VERSION, the chart version to install')
+    flags = ['--version=' + version]
+    if cfg.pin('REGISTRY_PLAIN_HTTP') == 'true':
+        flags += ['--plain-http']
+    if cfg.pin('SANDBOX_REGISTRY_AUTH'):
+        flags += ['--registry-config=' + cfg.pin('SANDBOX_REGISTRY_AUTH')]
+    return struct(chart=cfg.pin('EXTENSIONS_CHART_REGISTRY') + '/' + EXTENSIONS_CHART, flags=flags,
+                  repository=cfg.pin('EXTENSIONS_IMAGE_REPOSITORY'))
+
+def _extensions(cfg, namespace, replicas, values, source):
+    """The umbrella chart as a release of its own folder, or of the published chart with source. release() would pass
+    the chart the sandbox object and the domain, which a chart for deployments takes no value for, and cannot name the
+    image keys of a sub-chart."""
     name = EXTENSIONS_RELEASE
-    chart = cfg.repo + EXTENSIONS_CHART
+    chart = source.chart if source else cfg.repo + '/charts/' + EXTENSIONS_CHART
     gateway = cfg.sandbox['gateway']
     image = cfg.pin('ENVOY_GATEWAY_EXT_AUTHZ_IMAGE')
     set_json = {
@@ -109,7 +129,10 @@ def _extensions(cfg, namespace, replicas, values):
         # The address Cilium announces for the proxy Service.
         'envoyProxy.service.annotations.lbipam\\.cilium\\.io/ips': cfg.lb_ip,
     }
-    flags = ['--values=' + module_path(cfg.module_dir, v) for v in values]
+    if source and source.repository:
+        set_string['extAuthz.image.repository'] = source.repository
+    flags = list(source.flags) if source else []
+    flags += ['--values=' + module_path(cfg.module_dir, v) for v in values]
     flags += ['--set=envoyProxy.replicas=%d' % replicas]
     if replicas == 1:
         # A budget that keeps one proxy available cannot be met by a single proxy.
@@ -121,11 +144,13 @@ def _extensions(cfg, namespace, replicas, values):
 
     def register(cfg, label, resource_deps):
         value_files = [module_path(cfg.module_dir, v) for v in values]
-        cfg.releases.append({'name': name, 'namespace': namespace, 'chart': chart, 'repo': '', 'local': True, 'image': '', 'args': flags})
+        cfg.releases.append({'name': name, 'namespace': namespace, 'chart': chart, 'repo': '', 'local': not source, 'image': '', 'args': flags})
+        # The published chart pins its image by digest, so no image is built and none is set.
+        images = {} if source else {'image_deps': [image], 'image_keys': [('extAuthz.image.repository', 'extAuthz.image.tag')]}
         helm_resource(
             name, chart, namespace=namespace, release_name=name, flags=flags + cfg.helm_flags,
-            deps=value_files + [chart], resource_deps=resource_deps, pod_readiness='wait', labels=[label],
-            image_deps=[image], image_keys=[('extAuthz.image.repository', 'extAuthz.image.tag')],
+            deps=value_files + ([] if source else [chart]), resource_deps=resource_deps, pod_readiness='wait',
+            labels=[label], **images
         )
 
     return struct(name=name, after=None, register=register)
@@ -173,14 +198,17 @@ def setup(cfg, deps):
     if cfg.monitoring:
         config_set.update({'parts': '{config,monitoring}', 'monitoring.controller.namespace': CONTROLLER_NAMESPACE})
 
-    # The umbrella chart's dependency is a file chart that helm packs into charts/ (not committed); pack it before any
-    # release reads it, and again when the Tiltfile reloads.
-    local(['make', '--no-print-directory', '-s', 'charts/deps'], dir=cfg.repo, quiet=True, echo_off=True)
-    for path in listdir(cfg.repo + '/charts', recursive=True):
-        # The packed dependency changes on every pack; watching it would reload the Tiltfile forever.
-        if not path.endswith('.tgz'):
-            watch_file(path)
-    build_envoy_gateway_ext_authz(cfg)
+    source = _source(cfg)
+    if not source:
+        # The umbrella chart's dependency is a file chart that helm packs into charts/ (not committed); pack it before
+        # any release reads it, and again when the Tiltfile reloads.
+        local(['make', '--no-print-directory', '-s', 'charts/deps'], dir=cfg.repo, quiet=True, echo_off=True)
+        for path in listdir(cfg.repo + '/charts', recursive=True):
+            # The packed dependency and its lock file change on every pack; watching them would reload the Tiltfile
+            # forever.
+            if not path.endswith('.tgz') and not path.endswith('Chart.lock'):
+                watch_file(path)
+        build_envoy_gateway_ext_authz(cfg)
 
     ready = gateway_module(cfg, [
         _crds(cfg),
@@ -189,7 +217,7 @@ def setup(cfg, deps):
                 values=['values-envoy-gateway.yaml', 'values-envoy-gateway-kind.yaml']),
         # The policies of the identity provider's routes live in the namespace of those routes, which must exist first.
         release('envoy-gateway-namespaces', 'chart', namespace, wait='none', set={'parts': '{namespaces}'}),
-        _extensions(cfg, namespace, replicas, ['values-extensions.yaml', 'values-extensions-kind.yaml']),
+        _extensions(cfg, namespace, replicas, ['values-extensions.yaml', 'values-extensions-kind.yaml'], source),
         # Gateway, docs redirect and the metrics NodePort; with monitoring the scrapes of the controller and the proxies.
         release('envoy-gateway-config', 'chart', namespace, wait='none', set=config_set),
         _dashboards(cfg),

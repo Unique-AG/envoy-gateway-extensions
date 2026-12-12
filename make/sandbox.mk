@@ -16,7 +16,8 @@ export HELM_PLUGINS := $(CURDIR)/.tools/helm/plugins
 CONTEXT := kind-$(SANDBOX_CLUSTER)
 KIND_NETWORKING := $(wildcard dev/sandbox/cni/$(CNI)/kind-networking.yaml)
 # The kind config chart takes every value from the settings (the static checks render it with the same ones).
-KIND_VALUES := --set clusterName=$(SANDBOX_CLUSTER) --set cni=$(CNI) --set idp=$(IDP) --set metricsHostPort=$(SANDBOX_METRICS_HOST_PORT) --set metricsNodePort=$(SANDBOX_METRICS_NODE_PORT)
+KIND_VALUES := --set clusterName=$(SANDBOX_CLUSTER) --set cni=$(CNI) --set idp=$(IDP) --set metricsHostPort=$(SANDBOX_METRICS_HOST_PORT) --set metricsNodePort=$(SANDBOX_METRICS_NODE_PORT) \
+	--set-string registryAuthFile=$(SANDBOX_REGISTRY_AUTH)
 # Tilt resolves every path of the Tiltfiles against the directory of this file.
 TILTFILE := dev/sandbox/Tiltfile
 TILT_BASE := --file $(TILTFILE) --port $(SANDBOX_TILT_PORT) --context $(CONTEXT)

@@ -36,6 +36,45 @@ scope is a breaking change; while the major is 0 it raises the minor.
 To release, review the release pull request like any other (the version, the notes) and merge it. The merge commit is
 the release: the publish workflow sees that it changed the manifest and publishes that version.
 
+## What merging the release pull request does
+
+The `Publish` workflow (`.github/workflows/publish.yaml`) runs on the merge commit. Each job is a make target:
+
+| Job | Does | Make target |
+| --- | --- | --- |
+| Plan | a release, because the commit changed the manifest and `vX.Y.Z` does not exist yet | `make release/plan` |
+| Stage | builds the multi-platform image once and pushes it to `STAGING_IMAGE_REGISTRY`; stamps the version and the image's index digest into copies of both charts, packages them and pushes them to `STAGING_CHART_REGISTRY` | `make release/stamp`, `make release/stage-charts` |
+| Gate | creates the sandbox and installs the staged umbrella chart from the registry, not from the checkout, with the Envoy Gateway module, the mock identity provider and the short suite | `make release/gate-env`, `make sandbox/start`, `make test/e2e` |
+| Promote | copies the tested image and charts by digest to `IMAGE_REGISTRY` and `CHART_REGISTRY` under `X.Y.Z`, then attaches the provenance and SBOM attestations to the image | `make release/promote` |
+| Release | creates the tag `vX.Y.Z` on the merge commit and the GitHub release with the notes of the release pull request | release-please |
+| Clean up staging | always runs: deletes the staged version of this run, every staging version older than three days, and the platform manifests no remaining version references | `make release/prune-staging` |
+
+A failed gate stops the run before promotion, so nothing is public under that version. Runs are not queued behind
+each other, so a later push never cancels a waiting release run; each run stages under its own version, and the cleanup
+leaves anything another run still references. A version is published once:
+promotion skips a public tag that already points at the same digest and fails on one that points at another, so a
+rerun can never move what a consumer pinned. The published service chart references its image by digest (`image.digest`,
+with `image.tag` set to the version for reading), and the published umbrella chart holds the service chart of the same
+version; the charts in the repository keep their tag defaults for local use. `make release/stamp` writes both only into
+the packaged copies.
+
+### Trying a publication without publishing
+
+Run the `Publish` workflow by hand on `main` with `dry-run` checked. It plans, stages and runs the gate for real, then
+promotion only reports what it would copy, no attestation and no release are created, and the staged versions are
+deleted as usual. On a commit that is not a release merge the plan is a snapshot version, so a dry run before the first
+release exercises every job except the release one.
+
+## When a publication fails
+
+- **A transient failure** (a registry or runner error): rerun all jobs of the run. The staged versions of the failed run
+  are already deleted, so the run stages again; nothing was public yet, and promotion skips what an earlier attempt
+  already copied with the same digest.
+- **The gate finds a defect in the release**: that version is burned. Nothing was published, but the version is in
+  `main`. Remove the label `autorelease: pending` from the merged release pull request, so release-please opens the next
+  one, and merge the fix with a `fix` title. The next release pull request proposes the next patch version, and its
+  notes list everything since the last published release.
+
 ## Changing the proposed version
 
 release-please derives the version from the commits. To override it, for example to declare general availability with
@@ -57,16 +96,23 @@ branch with its own release-please target branch; that is added when a consumer 
 
 ## Maintainer setup
 
-For maintainers with admin access. Everything below is a setting, not a file; nothing is published until the first step
-is done.
+For maintainers with admin access. Everything below is a setting, not a file. Do it in this order; nothing is
+published until the last step.
 
-- Set the repository variable `PUBLISH_ARTIFACTS` to `true`. Unset or any other value, the release workflows skip every
-  job and nothing leaves the repository.
-- Create a GitHub App owned by the organisation, installed on this repository only, with the repository permissions
-  Contents, Issues and Pull requests set to read and write. Store its client ID in the repository variable
-  `RELEASE_APP_CLIENT_ID` and a private key in the repository secret `RELEASE_APP_PRIVATE_KEY`. A pull request that
-  `GITHUB_TOKEN` opens starts no workflows; one the App opens does, so the release pull request gets its checks.
-  Without the App the workflow falls back to `GITHUB_TOKEN`, and a maintainer closes and reopens the release pull
-  request to start its checks.
-- Keep `main` on squash merges only, with the pull request title as the commit subject (see
-  [Repository settings](../../CONTRIBUTING.md#repository-settings)): the title is what release-please reads.
+1. Create a GitHub App owned by the organisation, installed on this repository only, with the repository permissions
+   Contents, Issues and Pull requests set to read and write. Store its client ID in the repository variable
+   `RELEASE_APP_CLIENT_ID` and a private key in the repository secret `RELEASE_APP_PRIVATE_KEY`. A pull request that
+   `GITHUB_TOKEN` opens starts no workflows; one the App opens does, so the release pull request gets its checks.
+   Without the App the workflows fall back to `GITHUB_TOKEN`, and a maintainer closes and reopens the release pull
+   request to start its checks.
+2. Keep `main` on squash merges only, with the pull request title as the commit subject (see
+   [Repository settings](../../CONTRIBUTING.md#repository-settings)): the title is what release-please reads.
+3. Add a tag ruleset for `v*` that blocks updating and deleting tags, so a published tag never moves.
+4. Run the `Publish` workflow by hand on `main` with `dry-run` checked, which works before the variable below is set,
+   and check that every job passes. Its staging packages under `envoy-gateway-extensions-staging/` stay private: the
+   gate pulls them with the workflow's token.
+5. Set the repository variable `PUBLISH_ARTIFACTS` to `true`. Unset or any other value, the release pull request is
+   not maintained and nothing leaves the repository, except the staging packages of a manual dry run.
+6. GHCR creates a package private. After the first publication, make the packages `envoy-gateway-ext-authz`,
+   `helm-charts/envoy-gateway-ext-authz` and `helm-charts/envoy-gateway-extensions` public in their package settings,
+   once.

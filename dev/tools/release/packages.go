@@ -111,21 +111,20 @@ func (c *packagesClient) do(ctx context.Context, method, target string, out any)
 	return resp.StatusCode, nil
 }
 
-// stagingSelection says which versions of a staging package go: those with the tag of a run and the untagged ones it
-// leaves (the platform manifests of an image index), and, as the safety net, every version older than olderThan.
+// stagingSelection says which tagged versions of a staging package go: the one with the tag of a run and, as the
+// safety net, every one older than olderThan. Untagged versions are left to the collection in prune.
 type stagingSelection struct {
 	tag       string
-	untagged  bool
 	olderThan time.Duration
 }
 
 func (s stagingSelection) pick(versions []packageVersion, now time.Time) []packageVersion {
 	var out []packageVersion
 	for _, v := range versions {
-		switch {
-		case s.tag != "" && slices.Contains(v.tags(), s.tag),
-			s.untagged && len(v.tags()) == 0,
-			s.olderThan > 0 && v.CreatedAt.Before(now.Add(-s.olderThan)):
+		if len(v.tags()) == 0 {
+			continue
+		}
+		if (s.tag != "" && slices.Contains(v.tags(), s.tag)) || (s.olderThan > 0 && v.CreatedAt.Before(now.Add(-s.olderThan))) {
 			out = append(out, v)
 		}
 	}
@@ -157,39 +156,89 @@ func (r retention) pick(versions []packageVersion, now time.Time) []packageVersi
 	return out
 }
 
-// selector picks the versions of one package to delete.
+// selector picks the tagged versions of one package to delete.
 type selector func(versions []packageVersion, now time.Time) []packageVersion
 
-// prune deletes what pick selects in every repository, or only lists it on a dry run. It goes on after a failed
-// deletion and returns every failure at the end, so one stuck version does not keep the others.
-func prune(ctx context.Context, c *packagesClient, repositories []string, pick selector, dryRun bool, now time.Time, w io.Writer) error {
+// childLister returns the digests of the manifests that the manifest digest of a repository references: the platform
+// manifests and attestations of an image index, none for anything else.
+type childLister func(repository, digest string) ([]string, error)
+
+// pruner deletes what pick selects in every repository, or only lists it on a dry run, and then the untagged versions
+// (the platform manifests of the indexes it deleted, or of an aborted push) that no remaining tagged version references
+// and that are older than grace, which covers a push in flight, whose platform manifests land before their index.
+type pruner struct {
+	client   *packagesClient
+	pick     selector
+	children childLister
+	grace    time.Duration
+	dryRun   bool
+	now      time.Time
+	out      io.Writer
+}
+
+// prune goes on after a failed deletion and returns every failure at the end, so one stuck version does not keep the
+// others. When the references of a remaining version cannot be read, it deletes no untagged version of that package.
+func (p pruner) prune(ctx context.Context, repositories []string) error {
 	var errs []error
 	for _, repo := range repositories {
-		p, err := parsePackage(repo)
+		pkg, err := parsePackage(repo)
 		if err != nil {
 			errs = append(errs, err)
 			continue
 		}
-		versions, err := c.versions(ctx, p)
+		versions, err := p.client.versions(ctx, pkg)
 		if err != nil {
 			errs = append(errs, err)
 			continue
 		}
-		for _, v := range pick(versions, now) {
+		doomed := p.pick(versions, p.now)
+		orphans, err := p.orphans(repo, versions, doomed)
+		if err != nil {
+			errs = append(errs, err)
+		}
+		for _, v := range append(doomed, orphans...) {
 			line := fmt.Sprintf("%s %s %v (created %s)", repo, v.Name, v.tags(), v.CreatedAt.Format(time.RFC3339))
-			if dryRun {
-				errs = append(errs, report(w, "would delete "+line))
+			if p.dryRun {
+				errs = append(errs, report(p.out, "would delete "+line))
 				continue
 			}
-			if err := c.deleteVersion(ctx, p, v.ID); err != nil {
+			if err := p.client.deleteVersion(ctx, pkg, v.ID); err != nil {
 				errs = append(errs, err)
 				continue
 			}
-			errs = append(errs, report(w, "deleted "+line))
+			errs = append(errs, report(p.out, "deleted "+line))
 		}
 	}
 	if err := errors.Join(errs...); err != nil {
 		return fmt.Errorf("prune: %w", err)
 	}
 	return nil
+}
+
+// orphans returns the untagged versions older than the grace period that no tagged version outside doomed references.
+func (p pruner) orphans(repo string, versions, doomed []packageVersion) ([]packageVersion, error) {
+	gone := map[int64]bool{}
+	for _, v := range doomed {
+		gone[v.ID] = true
+	}
+	referenced := map[string]bool{}
+	for _, v := range versions {
+		if gone[v.ID] || len(v.tags()) == 0 {
+			continue
+		}
+		children, err := p.children(repo, v.Name)
+		if err != nil {
+			return nil, fmt.Errorf("%s: untagged versions kept, the references of %s are unknown: %w", repo, v.Name, err)
+		}
+		for _, c := range children {
+			referenced[c] = true
+		}
+	}
+	var out []packageVersion
+	for _, v := range versions {
+		if len(v.tags()) == 0 && !referenced[v.Name] && v.CreatedAt.Before(p.now.Add(-p.grace)) {
+			out = append(out, v)
+		}
+	}
+	return out, nil
 }

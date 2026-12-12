@@ -1,0 +1,357 @@
+name: "Publish"
+
+# Publishes the image and both charts of a push to main under one version: a release when the push is the merge of the
+# release pull request, a snapshot otherwise. Every artifact is built once and pushed to the staging path, the sandbox
+# runs the Envoy Gateway scenario against exactly those artifacts, and only then are the same digests copied to their
+# public names; a failed gate leaves nothing public under the version. The staging versions are deleted in every case.
+# Off unless the repository variable PUBLISH_ARTIFACTS is "true". A manual run with dry-run stages and tests for real
+# under a snapshot version of its own but only reports what promotion would do; it runs without the variable.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - services/envoy-gateway-ext-authz/**
+      - charts/**
+      - .release-please-manifest.json
+      - make/release.mk
+      - dev/tools/release/**
+      - .github/workflows/publish.yaml
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: "Stage and test, then only report what promotion would do; no release"
+        type: boolean
+        default: true
+
+permissions: {}
+
+# No concurrency group: a queued run in one would be cancelled by the next push, and a release run must never be. Runs
+# may overlap safely, because each stages under its own version and the cleanup deletes only what nothing references.
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CI_DIR: .tools/ci
+  DRY_RUN: ${{ inputs.dry-run && 'true' || 'false' }}
+
+jobs:
+  plan:
+    name: Plan
+    # A dry run needs no variable: it publishes nothing beyond the staging path, which it cleans up.
+    if: ${{ (vars.PUBLISH_ARTIFACTS == 'true' || inputs.dry-run) && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      kind: ${{ steps.plan.outputs.kind }}
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      staging-image: ${{ steps.plan.outputs.staging-image }}
+      image: ${{ steps.plan.outputs.image }}
+    steps:
+      # Two commits: the plan compares the manifest with the parent's.
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: dev/tools/go.mod
+          cache-dependency-path: dev/tools/go.sum
+
+      - name: Release or snapshot, and its version
+        id: plan
+        run: make -s --no-print-directory release/plan | tee -a "$GITHUB_OUTPUT"
+
+  stage:
+    name: Stage
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write # push the image and the charts to the staging path
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+      charts: ${{ steps.charts.outputs.charts }}
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    # No cache is restored in this job: it holds a write token, so it builds from the checkout and the pinned base
+    # images only and never from a cache that another run could have written. make installs helm itself.
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Image metadata
+        id: image
+        run: make -s --no-print-directory image/meta >> "$GITHUB_OUTPUT"
+        env:
+          IMAGE_MODULE: services/envoy-gateway-ext-authz
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: dev/tools/go.mod
+          cache: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ steps.image.outputs.registry }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push the image to the staging path
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: services/envoy-gateway-ext-authz
+          file: services/envoy-gateway-ext-authz/Dockerfile
+          platforms: ${{ steps.image.outputs.platforms }}
+          push: true
+          tags: ${{ needs.plan.outputs.staging-image }}:${{ needs.plan.outputs.version }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ needs.plan.outputs.version }}
+
+      # The charts carry the version and the digest of the index just pushed, under the image's public name.
+      - name: Stamp, package and push the charts to the staging path
+        id: charts
+        env:
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          make release/stamp
+          make -s --no-print-directory release/stage-charts >> "$GITHUB_OUTPUT"
+
+  gate:
+    name: Gate
+    needs: [plan, stage]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: read # pull the staged chart and image
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      GATEWAY: envoy-gateway
+      IDP: mock
+      FORWARDER: "off"
+      GO_TEST_FLAGS: -short
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: test/e2e/go.mod
+          cache: false
+
+      - name: Install the sandbox CLIs
+        uses: ./.github/actions/sandbox-tools
+
+      # The staging packages are private: helm and every node's kubelet pull with this login.
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Point the sandbox at the staged artifacts
+        run: make -s --no-print-directory release/gate-env | tee -a "$GITHUB_ENV"
+
+      # kind's known issue for multi-node clusters on Linux: the default inotify limits run out ("too many open files").
+      - name: Raise inotify limits
+        run: sudo sysctl -w fs.inotify.max_user_watches=524288 fs.inotify.max_user_instances=512
+
+      - name: Check tools
+        run: make sandbox/doctor
+
+      - name: Create cluster
+        run: make sandbox/cluster
+
+      - name: Install the sandbox with the staged chart (tilt ci)
+        run: |
+          mkdir -p "$CI_DIR"
+          make sandbox/start TILT_CI_FLAGS="--output-snapshot-on-exit $CI_DIR/tilt-snapshot.json" 2>&1 | tee "$CI_DIR/tilt.log"
+
+      - name: Suite
+        run: make test/e2e 2>&1 | tee "$CI_DIR/e2e.log"
+
+      - name: Collect diagnostics
+        if: ${{ failure() }}
+        uses: ./.github/actions/sandbox-diagnostics
+
+      - name: Upload logs
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: publish-gate-logs
+          path: ${{ env.CI_DIR }}/
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Delete the sandbox
+        if: ${{ always() }}
+        run: make sandbox/down
+
+  promote:
+    name: Promote
+    needs: [plan, stage, gate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write # copy the staged image and charts to their public names
+      id-token: write # sign the provenance and SBOM attestations (Sigstore OIDC)
+      attestations: write # store the attestations with the repository
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      IMAGE_DIGEST: ${{ needs.stage.outputs.digest }}
+      CHART_DIGESTS: ${{ needs.stage.outputs.charts }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: dev/tools/go.mod
+          cache: false
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The same digests the gate tested; a version that is already public on another digest fails the job.
+      - name: Copy the image and the charts to their public names
+        run: make release/promote
+
+      # The digest is the one of the multi-platform index, so the SBOM and both attestations name the index. Syft reads
+      # one platform of it (the runner's own); both platforms hold the same Go modules on the same distroless base.
+      - name: Generate the SBOM
+        if: ${{ env.DRY_RUN != 'true' }}
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ needs.plan.outputs.image }}@${{ needs.stage.outputs.digest }}
+          format: spdx-json
+          output-file: sbom.spdx.json
+          upload-artifact: false
+
+      - name: Attest build provenance
+        if: ${{ env.DRY_RUN != 'true' }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ needs.plan.outputs.image }}
+          subject-digest: ${{ needs.stage.outputs.digest }}
+          push-to-registry: true
+
+      - name: Attest the SBOM
+        if: ${{ env.DRY_RUN != 'true' }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ needs.plan.outputs.image }}
+          subject-digest: ${{ needs.stage.outputs.digest }}
+          sbom-path: sbom.spdx.json
+          push-to-registry: true
+
+  release:
+    name: Release
+    needs: [plan, promote]
+    if: ${{ needs.plan.outputs.kind == 'release' && !inputs.dry-run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # create the tag and the GitHub release
+      issues: write # set the autorelease labels
+      pull-requests: write # mark the merged release pull request as released
+    steps:
+      - name: Create the release App token
+        id: app-token
+        if: ${{ vars.RELEASE_APP_CLIENT_ID != '' }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+
+      # The tag goes on the merge commit of the release pull request, the commit every artifact was built from.
+      - name: Create the tag and the GitHub release
+        id: release
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          skip-github-pull-request: true
+
+      - name: Check the release matches the published version
+        env:
+          CREATED: ${{ steps.release.outputs.release_created }}
+          TAG: ${{ steps.release.outputs.tag_name }}
+          WANT: ${{ needs.plan.outputs.tag }}
+        run: |
+          test "$CREATED" = true || { echo "::error::release-please created no release; expected $WANT"; exit 1; }
+          test "$TAG" = "$WANT" || { echo "::error::release-please tagged $TAG; the artifacts carry $WANT"; exit 1; }
+
+  cleanup:
+    name: Clean up staging
+    needs: [plan, stage, gate, promote, release]
+    if: ${{ always() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write # delete the staged package versions
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # A dry run stages for real, so its staging versions are deleted for real too.
+      DRY_RUN: "false"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: dev/tools/go.mod
+          cache: false
+
+      # The pruning reads which platform manifests each remaining index references.
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Also every staging version older than STAGING_MAX_AGE, which a run that died before this job left behind.
+      - name: Delete the staged versions
+        run: make release/prune-staging

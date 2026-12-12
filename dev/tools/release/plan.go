@@ -24,6 +24,9 @@ type planInput struct {
 	run              int
 	at               time.Time
 	remote           string
+	// snapshot plans a snapshot even for a release commit, as a dry run does: its version is its own, so it never
+	// stages under the version a real run of the same commit publishes.
+	snapshot bool
 }
 
 // plan is the outcome: a release of the version the release pull request wrote, or a snapshot.
@@ -47,7 +50,7 @@ func decide(ctx context.Context, git gitRunner, in planInput) (plan, error) {
 	if err != nil {
 		return plan{}, err
 	}
-	if released != "" {
+	if released != "" && !in.snapshot {
 		changed, err := git(ctx, "diff", "--name-only", "HEAD^", "HEAD", "--", in.manifest)
 		if err != nil {
 			return plan{}, fmt.Errorf("compare the manifest with the parent commit: %w", err)

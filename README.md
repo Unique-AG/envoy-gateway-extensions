@@ -100,14 +100,11 @@ cross-compiled without emulation), tags it with a timestamp and the commit, and 
 SPDX SBOM as signed attestations to the digest of the multi-platform index. `make image/meta` prints the image name,
 platforms and registry the workflow uses (`IMAGE_REGISTRY`, `MOCK_SERVICES_IMAGE` and `IMAGE_PLATFORMS`).
 
-Publishing the external authorization service's image and charts is off too, but by the repository variable
-`PUBLISH_ENVOY_GATEWAY_EXT_AUTHZ`: unset, the publishing jobs of `.github/workflows/envoy-gateway-ext-authz.yaml` never
-run; set to `true`, they push the image to `ghcr.io/unique-ag/envoy-gateway-ext-authz` with the same attestations and
-the charts to `CHART_REGISTRY` (`make charts/publish`) on pushes to `main`. A chart version is published once (a version
-the registry has is skipped); raise `version` in its `Chart.yaml` to release. The first publishing run after a new
-`appVersion` of the service chart also tags its image with it, the tag the chart deploys by default; the tag is never
-moved (a lookup that fails for another reason than a missing tag stops the job), so raise `appVersion` to release a new
-image under it.
+Publishing the external authorization service's image and charts is off too, until the repository variable
+`PUBLISH_ARTIFACTS` is `true`. Then every release ships the image `ghcr.io/unique-ag/envoy-gateway-ext-authz` and both
+charts under one version, built once, tested in the sandbox from a staging path and only then copied to their public
+names, with the same attestations; [Release](./docs/how-to/release.md) describes the flow and
+[Versioning](./docs/reference/versioning.md) what each part of the version means.
 
 - Pull request titles follow Conventional Commits and require a scope.
 - Dependencies are updated by Renovate.

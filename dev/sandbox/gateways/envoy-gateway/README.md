@@ -5,7 +5,8 @@ external authorization service of
 [`services/envoy-gateway-ext-authz`](../../../../services/envoy-gateway-ext-authz/README.md) and the umbrella chart
 [`charts/envoy-gateway-extensions`](../../../../charts/envoy-gateway-extensions/README.md), which turns the Kong plugin
 behaviour into Envoy Gateway policies. The suite runs against it unchanged: `GATEWAY=envoy-gateway make sandbox/e2e`.
-Everything runs from public images and charts; no registry login is needed.
+Everything runs from public images and charts; no registry login is needed, unless the module installs a private
+published chart ([A published chart](#a-published-chart)).
 
 The controller and the umbrella chart are installed as they would be in a cluster, with kind values on top: the umbrella
 release is the chart of the repository itself, not a copy. Only the Gateway, the docs redirect, the namespace the
@@ -50,6 +51,20 @@ The chart of the Envoy Gateway CRDs is larger than the 1 MiB Helm keeps per rele
 `Too long`), so the module renders it with `helm template` and applies it with `kubectl apply --server-side`, which is
 the way the project documents for this chart. It is the one install of this module that is not a Helm release; the
 release of the controller itself and the umbrella release are.
+
+## A published chart
+
+With `EXTENSIONS_SOURCE=registry` the module installs the umbrella chart `EXTENSIONS_CHART_VERSION` from
+`EXTENSIONS_CHART_REGISTRY` instead of this checkout, and Tilt builds no image: the published chart pins the service
+image by digest. `EXTENSIONS_IMAGE_REPOSITORY` replaces the image repository the chart names and keeps the digest, which
+is how the publication gate runs the staged image before it has its public name. The values files of this module apply
+as in the default mode. `REGISTRY_PLAIN_HTTP=true` talks plain HTTP to a local registry, and `SANDBOX_REGISTRY_AUTH`
+names a docker `config.json` with the logins for a private registry: helm reads it for the chart, and every node's
+kubelet for the image (a cluster key: set it before `make sandbox/cluster`).
+
+```sh
+EXTENSIONS_SOURCE=registry EXTENSIONS_CHART_VERSION=0.1.0 GATEWAY=envoy-gateway make sandbox/e2e
+```
 
 ## Placement and ingress
 

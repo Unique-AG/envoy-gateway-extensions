@@ -64,7 +64,7 @@ func TestRunPruneDryRunNeedsNoToken(t *testing.T) {
 	if err := run(context.Background(), args, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "401") {
 		t.Fatalf("run(prune-snapshots) = %v, want the API's 401", err)
 	}
-	args = []string{"prune-staging", "-repository", "ghcr.io/example/svc", "-untagged"}
+	args = []string{"prune-staging", "-repository", "ghcr.io/example/svc", "-tag", "0.2.0"}
 	if err := run(context.Background(), args, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "GITHUB_TOKEN") {
 		t.Fatalf("run(prune-staging) without a token = %v", err)
 	}

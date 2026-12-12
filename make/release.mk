@@ -2,7 +2,7 @@
 # image digest, push them to the staging path, promote what passed the end-to-end gate by digest, and delete staging and
 # old snapshot versions. The steps beyond a make line are in dev/tools/release. The registry login is that of the docker
 # CLI; a local registry without TLS needs REGISTRY_PLAIN_HTTP=true.
-.PHONY: release/plan release/stamp release/stage-charts release/promote release/prune-staging release/prune-snapshots
+.PHONY: release/plan release/gate-env release/stamp release/stage-charts release/promote release/prune-staging release/prune-snapshots
 
 # An absolute path, so a chain of calls in one recipe line works.
 RELEASE_TOOL = cd $(CURDIR)/dev/tools && CGO_ENABLED=0 GOWORK=off go run ./release
@@ -18,7 +18,6 @@ IMAGE_DIGEST ?=
 CHART_DIGESTS ?=
 # true: promotion and pruning only report what they would do.
 DRY_RUN ?= false
-REGISTRY_PLAIN_HTTP ?= false
 # The docker CLI's login file, which helm reads too; the release tool finds it on its own.
 REGISTRY_AUTH ?= $(or $(DOCKER_CONFIG),$(HOME)/.docker)/config.json
 HELM_REGISTRY_FLAGS = --registry-config $(REGISTRY_AUTH) $(if $(filter true,$(REGISTRY_PLAIN_HTTP)),--plain-http)
@@ -36,10 +35,23 @@ require_var = $(if $($(1)),,$(error $(1) is empty: $(2)))
 # The last part of a snapshot version; a local run without a workflow run number gets 0.
 RELEASE_RUN ?= $(or $(GITHUB_RUN_NUMBER),0)
 
-# A release when this commit changed the release-please manifest and its tag does not exist yet, a snapshot otherwise.
-release/plan: ## Print kind, version and tag of this commit's publication as key=value lines
+# A release when this commit changed the release-please manifest and its tag does not exist yet, a snapshot otherwise;
+# a dry run always plans a snapshot. The image names follow for the jobs that push and attest it.
+release/plan: ## Print kind, version, tag and the staging and public image names of this commit's publication as key=value lines
 	@$(RELEASE_TOOL) plan -manifest $(CURDIR)/.release-please-manifest.json -config $(CURDIR)/release-please-config.json \
-		-run $(RELEASE_RUN)
+		-run $(RELEASE_RUN) $(if $(filter true,$(DRY_RUN)),-snapshot)
+	@echo staging-image=$(STAGING_IMAGE_REGISTRY)/$(RELEASE_IMAGE)
+	@echo image=$(IMAGE_REGISTRY)/$(RELEASE_IMAGE)
+
+# The settings that make the sandbox's Envoy Gateway module install the staged umbrella chart of VERSION with the
+# staged image, pulled with the docker CLI's logins, as KEY=value lines for $GITHUB_ENV.
+release/gate-env: ## Print the sandbox settings of the end-to-end gate on the staged charts of VERSION
+	$(call require_var,VERSION,the staged version to test)
+	@echo EXTENSIONS_SOURCE=registry
+	@echo EXTENSIONS_CHART_REGISTRY=$(STAGING_CHART_REGISTRY)
+	@echo EXTENSIONS_CHART_VERSION=$(VERSION)
+	@echo EXTENSIONS_IMAGE_REPOSITORY=$(STAGING_IMAGE_REGISTRY)/$(RELEASE_IMAGE)
+	@echo SANDBOX_REGISTRY_AUTH=$(REGISTRY_AUTH)
 
 # The stamped copies resolve their dependency on the stamped sibling anew (helm dependency update), so the packaged
 # umbrella chart holds the service chart of the same version.
@@ -71,11 +83,12 @@ release/promote: ## Copy the staged image and charts of VERSION by digest to IMA
 	$(foreach c,$(CHART_DIGESTS),$(RELEASE_TOOL) promote $(RELEASE_DRY_RUN) -from $(call oci_ref,$(STAGING_CHART_REGISTRY))/$(c) \
 		-to $(call oci_ref,$(CHART_REGISTRY))/$(firstword $(subst @, ,$(c))):$(VERSION) &&) true
 
-# Through the GitHub Packages API with GITHUB_TOKEN. With VERSION, the run's own staging versions go as well.
-release/prune-staging: ## Delete the staging versions of VERSION and every staging version older than STAGING_MAX_AGE
+# Through the GitHub Packages API with GITHUB_TOKEN, and the registry login to read which platform manifests an index
+# references: an untagged version goes only once no remaining version references it, so publications may overlap.
+release/prune-staging: ## Delete the staging version of VERSION, every staging version older than STAGING_MAX_AGE and their platform manifests
 	$(RELEASE_TOOL) prune-staging $(RELEASE_DRY_RUN) $(addprefix -repository ,$(STAGING_REPOSITORIES)) \
-		$(if $(VERSION),-tag $(VERSION) -untagged) -older-than $(STAGING_MAX_AGE)
+		$(if $(VERSION),-tag $(VERSION)) -older-than $(STAGING_MAX_AGE)
 
-release/prune-snapshots: ## Delete snapshot versions older than SNAPSHOT_MAX_AGE beyond the newest SNAPSHOT_KEEP
+release/prune-snapshots: ## Delete snapshot versions older than SNAPSHOT_MAX_AGE beyond the newest SNAPSHOT_KEEP, and their platform manifests
 	$(RELEASE_TOOL) prune-snapshots $(RELEASE_DRY_RUN) $(addprefix -repository ,$(PUBLIC_REPOSITORIES)) \
 		-keep $(SNAPSHOT_KEEP) -max-age $(SNAPSHOT_MAX_AGE)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -40,15 +41,15 @@ func TestStagingSelection(t *testing.T) {
 		version(2, time.Hour),
 		version(3, time.Hour, "0.2.1-dev.20261212.4"),
 		version(4, 5*day, "0.1.9"),
+		version(5, 5*day), // untagged: the collection in prune decides
 	}
 	tests := []struct {
 		name string
 		sel  stagingSelection
 		want []int64
 	}{
-		{name: "the run's tag and the untagged", sel: stagingSelection{tag: "0.2.0", untagged: true}, want: []int64{1, 2}},
-		{name: "the run's tag only", sel: stagingSelection{tag: "0.2.0"}, want: []int64{1}},
-		{name: "the safety net", sel: stagingSelection{olderThan: 3 * day}, want: []int64{4}},
+		{name: "the run's tag", sel: stagingSelection{tag: "0.2.0"}, want: []int64{1}},
+		{name: "the safety net, tagged versions only", sel: stagingSelection{olderThan: 3 * day}, want: []int64{4}},
 		{name: "nothing selected", sel: stagingSelection{tag: "9.9.9"}, want: []int64{}},
 	}
 	for _, tt := range tests {
@@ -185,7 +186,11 @@ func TestPrune(t *testing.T) {
 			c := &packagesClient{api: srv.URL, ownerType: "orgs", token: "token", http: srv.Client()}
 			repos := []string{"ghcr.io/example/staging/svc", "ghcr.io/example/staging/charts/svc", "ghcr.io/example/staging/never-pushed"}
 			var out bytes.Buffer
-			err := prune(context.Background(), c, repos, stagingSelection{tag: "0.2.0", untagged: true}.pick, tt.dryRun, testNow, &out)
+			p := pruner{
+				client: c, pick: stagingSelection{tag: "0.2.0"}.pick, children: noChildren, grace: 30 * time.Minute,
+				dryRun: tt.dryRun, now: testNow, out: &out,
+			}
+			err := p.prune(context.Background(), repos)
 			if tt.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 					t.Fatalf("prune() = %v, want %q", err, tt.wantErr)
@@ -204,12 +209,49 @@ func TestPrune(t *testing.T) {
 	}
 }
 
+func noChildren(string, string) ([]string, error) { return nil, nil }
+
+// TestOrphans: an untagged version goes once no remaining tagged version references it and it is older than the grace
+// period; the platform manifests of a deleted index count as unreferenced.
+func TestOrphans(t *testing.T) {
+	t.Parallel()
+	v := version
+	digest := func(id int64) string { return v(id, 0).Name }
+	versions := []packageVersion{
+		v(1, 2*time.Hour, "0.2.0"), // deleted index, references 2 and 3
+		v(2, 2*time.Hour),          // only the deleted index references it: goes
+		v(3, 2*time.Hour),          // also referenced by the kept index 4: stays
+		v(4, 2*time.Hour, "0.1.9"), // kept index, references 3 and 5
+		v(5, 2*time.Hour),          // referenced by the kept index: stays
+		v(6, 10*time.Minute),       // unreferenced but within the grace period (a push in flight): stays
+		v(7, 50*time.Hour),         // unreferenced, from an aborted push: goes
+	}
+	refs := map[string][]string{digest(1): {digest(2), digest(3)}, digest(4): {digest(3), digest(5)}}
+	children := func(repo, d string) ([]string, error) {
+		if repo != "ghcr.io/example/svc" {
+			return nil, errors.New("unexpected repository " + repo)
+		}
+		return refs[d], nil
+	}
+	p := pruner{children: children, grace: time.Hour, now: testNow}
+	doomed := stagingSelection{tag: "0.2.0"}.pick(versions, testNow)
+	got, err := p.orphans("ghcr.io/example/svc", versions, doomed)
+	if err != nil || !slices.Equal(ids(got), []int64{2, 7}) {
+		t.Fatalf("orphans() = %v, %v, want 2 and 7", ids(got), err)
+	}
+	p.children = func(string, string) ([]string, error) { return nil, errors.New("registry down") }
+	if got, err := p.orphans("ghcr.io/example/svc", versions, doomed); err == nil || len(got) != 0 {
+		t.Fatalf("orphans() with unknown references = %v, %v, want none and an error", ids(got), err)
+	}
+}
+
 func TestPruneReportsAPIErrors(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewServer(&fakePackages{packages: map[string][]packageVersion{"svc": nil}})
 	t.Cleanup(srv.Close)
 	c := &packagesClient{api: srv.URL, ownerType: "orgs", token: "wrong", http: srv.Client()}
-	err := prune(context.Background(), c, []string{"ghcr.io/example/svc", "docker.io/x/y"}, retention{keep: 1, maxAge: time.Hour}.pick, false, testNow, &bytes.Buffer{})
+	p := pruner{client: c, pick: retention{keep: 1, maxAge: time.Hour}.pick, children: noChildren, now: testNow, out: &bytes.Buffer{}}
+	err := p.prune(context.Background(), []string{"ghcr.io/example/svc", "docker.io/x/y"})
 	if err == nil || !strings.Contains(err.Error(), "401") || !strings.Contains(err.Error(), "no ghcr.io") {
 		t.Fatalf("prune() = %v, want the 401 and the bad repository", err)
 	}

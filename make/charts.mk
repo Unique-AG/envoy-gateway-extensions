@@ -2,11 +2,9 @@
 # Envoy Gateway schemas, and kube-linter. The tools are those of static.mk (the pinned CLIs and the schema catalog).
 .PHONY: charts/check charts/deps charts/schema charts/schema-check charts/lint charts/unittest charts/render
 .PHONY: charts/kubeconform charts/kube-linter
-.PHONY: charts/publish
 
 CHARTS_DIR := charts
 CHARTS_OUT := .tools/charts
-CHARTS_PACKAGES := .tools/chart-packages
 # A chart is a folder with a Chart.yaml; a new chart is picked up without an edit.
 CHARTS := $(patsubst %/Chart.yaml,%,$(sort $(wildcard $(CHARTS_DIR)/*/Chart.yaml)))
 # Every chart lints and renders with its ci/values-lint.yaml, the values it cannot render without; the chart that carries
@@ -60,19 +58,3 @@ charts/kubeconform: charts/render ## Schema check of the rendered charts (Kubern
 
 charts/kube-linter: charts/render ## kube-linter of the rendered charts
 	$(TOOLS_RUN) kube-linter lint --config $(CURDIR)/.kube-linter.yaml $(abspath $(wildcard $(CHARTS_OUT)/*.yaml))
-
-# Outward-facing: the publishing job of the service workflow runs it, after it logged in to the registry. A version is
-# published once, so release by raising `version` in Chart.yaml: a version the registry has is skipped, and a lookup that
-# fails for another reason than a missing version stops the run rather than overwrite what consumers pinned.
-chart_field = $(shell sed -n 's/^$(2): *//p' $(1)/Chart.yaml)
-define publish_chart
-	@ref=$(CHART_REGISTRY)/$(call chart_field,$(1),name); version=$(call chart_field,$(1),version); \
-	if out=$$($(HELM) show chart "$$ref" --version "$$version" 2>&1); then echo "$$ref $$version is published, skipped"; \
-	elif echo "$$out" | grep -q 'not found'; then $(HELM) package $(1) --destination $(CHARTS_PACKAGES) && \
-		$(HELM) push $(CHARTS_PACKAGES)/$(call chart_field,$(1),name)-$$version.tgz $(CHART_REGISTRY); \
-	else echo "$$out"; exit 1; fi
-
-endef
-charts/publish: tools/install charts/deps ## Package and push every chart version CHART_REGISTRY lacks (needs a registry login)
-	@rm -rf $(CHARTS_PACKAGES) && mkdir -p $(CHARTS_PACKAGES)
-	$(foreach c,$(CHARTS),$(call publish_chart,$(c)))

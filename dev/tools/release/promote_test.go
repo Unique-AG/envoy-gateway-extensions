@@ -157,3 +157,21 @@ func TestResolveDigest(t *testing.T) {
 		t.Error("resolveDigest() of a missing tag passed")
 	}
 }
+
+func TestIndexChildren(t *testing.T) {
+	t.Parallel()
+	host := testRegistry(t, "")
+	idx := push(t, host+"/svc:index", true)
+	img := push(t, host+"/svc:image", false)
+	list := indexChildren(nil)
+	children, err := list("oci://"+host+"/svc", idx.String())
+	if err != nil || len(children) != 2 || !strings.HasPrefix(children[0], "sha256:") {
+		t.Fatalf("children of the index = %v, %v, want its two manifests", children, err)
+	}
+	if children, err := list(host+"/svc", img.String()); err != nil || len(children) != 0 {
+		t.Fatalf("children of an image = %v, %v, want none", children, err)
+	}
+	if _, err := list(host+"/svc", "sha256:"+strings.Repeat("0", 64)); err == nil {
+		t.Fatal("children of a missing manifest: want an error")
+	}
+}

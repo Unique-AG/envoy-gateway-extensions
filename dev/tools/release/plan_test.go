@@ -20,6 +20,7 @@ func TestDecide(t *testing.T) {
 		config   string
 		changed  string
 		remote   string
+		snapshot bool
 		gitErr   error
 		want     plan
 		wantErr  string
@@ -28,6 +29,11 @@ func TestDecide(t *testing.T) {
 			name: "release commit with an untagged version", manifest: `{".": "0.2.0"}`,
 			changed: ".release-please-manifest.json\n",
 			want:    plan{kind: "release", version: "0.2.0", tag: "v0.2.0"},
+		},
+		{
+			name: "release commit in a dry run", manifest: `{".": "0.2.0"}`, snapshot: true,
+			changed: ".release-please-manifest.json\n",
+			want:    plan{kind: "snapshot", version: "0.2.1-dev.20261212.5"},
 		},
 		{
 			name: "release commit whose tag exists", manifest: `{".": "0.2.0"}`,
@@ -67,7 +73,9 @@ func TestDecide(t *testing.T) {
 				}
 				return tt.remote, nil
 			}
-			got, err := decide(context.Background(), git, planInput{manifest: manifest, config: config, run: 5, at: day, remote: "origin"})
+			got, err := decide(context.Background(), git, planInput{
+				manifest: manifest, config: config, run: 5, at: day, remote: "origin", snapshot: tt.snapshot,
+			})
 			if tt.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 					t.Fatalf("decide() error = %v, want %q", err, tt.wantErr)

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
@@ -85,6 +86,37 @@ func resolveDigest(ref string, opts []remote.Option, w io.Writer) error {
 		return fmt.Errorf("look up %s: %w", ref, err)
 	}
 	return report(w, desc.Digest.String())
+}
+
+// indexChildren lists the manifests an image index references, read from the registry with opts; a manifest that is
+// not an index (a single-platform image, a chart) references none.
+func indexChildren(opts []remote.Option) childLister {
+	return func(repository, digest string) ([]string, error) {
+		ref, err := name.NewDigest(strings.TrimPrefix(repository, "oci://") + "@" + digest)
+		if err != nil {
+			return nil, fmt.Errorf("parse %s@%s: %w", repository, digest, err)
+		}
+		desc, err := remote.Get(ref, opts...)
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", ref, err)
+		}
+		if !desc.MediaType.IsIndex() {
+			return nil, nil
+		}
+		idx, err := desc.ImageIndex()
+		if err != nil {
+			return nil, fmt.Errorf("read the index %s: %w", ref, err)
+		}
+		manifest, err := idx.IndexManifest()
+		if err != nil {
+			return nil, fmt.Errorf("read the index %s: %w", ref, err)
+		}
+		children := make([]string, 0, len(manifest.Manifests))
+		for _, m := range manifest.Manifests {
+			children = append(children, m.Digest.String())
+		}
+		return children, nil
+	}
 }
 
 // isNotFound reports whether the registry answered that the reference does not exist.
