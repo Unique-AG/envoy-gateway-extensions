@@ -9,7 +9,7 @@
 apiVersion: gateway.networking.k8s.io/v1beta1
 kind: ReferenceGrant
 metadata:
-  name: {{ include "egx.fullname" . }}-ext-authz
+  name: {{ include "egx.fullname" . }}-envoy-gateway-ext-authz
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "egx.labels" . | nindent 4 }}

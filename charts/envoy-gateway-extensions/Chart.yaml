@@ -6,7 +6,7 @@ version: 0.1.0
 appVersion: 0.1.0
 dependencies:
   # The alias gives the dependency's values a lowerCamelCase key like every other key of this chart.
-  - name: ext-authz
+  - name: envoy-gateway-ext-authz
     alias: extAuthz
     version: 0.1.0
-    repository: file://../ext-authz
+    repository: file://../envoy-gateway-ext-authz

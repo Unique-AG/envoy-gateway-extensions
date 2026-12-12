@@ -114,7 +114,7 @@ working examples in `dev/sandbox/gateways/`; the table sets the Envoy Gateway mo
 | Service | a LoadBalancer pinned to the announced LB IP, as the [module contract](../../dev/sandbox/README.md#module-contract) defines it | the same result |
 | Replicas | `gateway_replicas` pods, one per worker | the same |
 | Listener Secrets | issued in `system` by the `listeners` of `dev/sandbox/platform/base/values.yaml` | the same; another Secret name means another entry there |
-| Behaviour under test | implemented by the `kong-plugins` chart against the mock services | implemented with the umbrella chart's Envoy Gateway resources and the external authorization service of `services/ext-authz` |
+| Behaviour under test | implemented by the `kong-plugins` chart against the mock services | implemented with the umbrella chart's Envoy Gateway resources and the external authorization service of `services/envoy-gateway-ext-authz` |
 | `e2e.env` | the keys of the module contract, with Kong's gaps listed and explained | the same keys, with its own gaps listed and explained, and the metric names it serves |
 | `README.md` and results | module resources, deviations from a production setup, known gaps, `BASELINE.md` | the same |
 

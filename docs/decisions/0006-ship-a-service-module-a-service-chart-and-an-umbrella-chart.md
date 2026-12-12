@@ -17,8 +17,9 @@ charts with the controller left out.
 
 Three deliverables, each with its own check:
 
-- the Go module `services/ext-authz`, its image and its Go checks;
-- the chart `charts/ext-authz`, which only runs the service and takes the service's configuration file as it is;
+- the Go module `services/envoy-gateway-ext-authz`, its image and its Go checks;
+- the chart `charts/envoy-gateway-ext-authz`, which only runs the service and takes the service's configuration file as
+  it is;
 - the umbrella chart `charts/envoy-gateway-extensions`, which depends on the service chart and writes the Envoy Gateway
   objects around it: GatewayClass and EnvoyProxy, an optional Gateway and the policies.
 

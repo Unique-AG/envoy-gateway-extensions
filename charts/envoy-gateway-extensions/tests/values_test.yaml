@@ -44,10 +44,10 @@ tests:
   - it: refuses the chart name in place of the alias
     values: [../ci/values-lint.yaml]
     set:
-      ext-authz.replicaCount: 3
+      envoy-gateway-ext-authz.replicaCount: 3
     asserts:
       - failedTemplate:
-          errorPattern: "additional properties 'ext-authz' not allowed"
+          errorPattern: "additional properties 'envoy-gateway-ext-authz' not allowed"
   - it: refuses an unknown value of this chart
     values: [../ci/values-lint.yaml]
     set:

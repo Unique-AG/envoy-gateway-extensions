@@ -2,7 +2,7 @@
 
 Everything a tenant needs around [Envoy Gateway](https://gateway.envoyproxy.io/) to put the external authorization
 service in front of its routes: the proxy fleet, an optional Gateway, and the policies that point the proxies at the
-service. The service itself is the dependency [ext-authz](../ext-authz/README.md).
+service. The service itself is the dependency [envoy-gateway-ext-authz](../envoy-gateway-ext-authz/README.md).
 
 The Envoy Gateway controller and its CRDs are **not** part of this chart. Install them first; the chart refers to
 Gateway API and Envoy Gateway kinds only. The chart is checked against the Envoy Gateway CRDs of the version the
@@ -51,7 +51,7 @@ sandbox pins.
 
 | Value | Purpose |
 | --- | --- |
-| `extAuthz` | the values of the service chart (the dependency `ext-authz` under a lowerCamelCase alias), for example `config` (set `config.jwt.audience`, see its README), `secrets` and `networkPolicy` |
+| `extAuthz` | the values of the service chart (the dependency `envoy-gateway-ext-authz` under a lowerCamelCase alias), for example `config` (set `config.jwt.audience`, see its README), `secrets` and `networkPolicy` |
 | `envoyProxy` | replicas or autoscaling, the Service (name, type, annotations), the Deployment's name and update strategy, pod labels, affinity, resources, shutdown |
 | `gateway` | `create` and `listeners`, or the name and namespace of the Gateway the policies attach to |
 | `extAuth` | timeout, the three route lists and the CORS settings every policy repeats |
@@ -65,10 +65,10 @@ under the alias, so a missing endpoint or an unknown key there fails the install
 
 ## Dashboard
 
-`dashboards/ext-authz.json` shows the decisions, denials, check latency and dependency errors of the service and the
-request rate, status codes and latency of the proxy. It queries the service's own metrics and the proxy's Prometheus
-series, so the Prometheus behind the chosen data source has to scrape both. A Go test of the service module parses the
-JSON and fails on a service metric the service does not export.
+`dashboards/envoy-gateway-ext-authz.json` shows the decisions, denials, check latency and dependency errors of the
+service and the request rate, status codes and latency of the proxy. It queries the service's own metrics and the
+proxy's Prometheus series, so the Prometheus behind the chosen data source has to scrape both. A Go test of the service
+module parses the JSON and fails on a service metric the service does not export.
 
 ## Timeouts per route
 
@@ -102,5 +102,5 @@ A route that needs other times is a `backendTraffic.routes` entry with `requestT
 `make charts/check` lints both charts strictly, runs their helm-unittest suites (`tests/*_test.yaml`; the suites in
 `tests/schema-skipped/` run without the values schemas, for the template checks the schemas would answer first),
 renders them with the files in their `ci/` folders, validates the output against the Kubernetes and Envoy Gateway
-schemas and runs kube-linter. `charts/ext-authz` is packed into this
+schemas and runs kube-linter. `charts/envoy-gateway-ext-authz` is packed into this
 chart's `charts/` folder by `make charts/deps` (not committed); `Chart.lock` is.

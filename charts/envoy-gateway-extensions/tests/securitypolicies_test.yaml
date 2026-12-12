@@ -23,7 +23,7 @@ tests:
           value: [{group: gateway.networking.k8s.io, kind: Gateway, name: edge}]
       - equal:
           path: spec.extAuth.grpc.backendRefs
-          value: [{group: "", kind: Service, name: egx-ext-authz, namespace: gateway-system, port: 9001}]
+          value: [{group: "", kind: Service, name: egx-envoy-gateway-ext-authz, namespace: gateway-system, port: 9001}]
       - equal: {path: spec.extAuth.failOpen, value: false}
       - equal: {path: spec.extAuth.statusOnError, value: 503}
   - it: calls the API-key port for the API-key routes, in the entry's namespace
@@ -37,7 +37,7 @@ tests:
             - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: public-api-v2}
       - equal:
           path: spec.extAuth.grpc.backendRefs[0]
-          value: {group: "", kind: Service, name: egx-ext-authz, namespace: gateway-system, port: 9002}
+          value: {group: "", kind: Service, name: egx-envoy-gateway-ext-authz, namespace: gateway-system, port: 9002}
   - it: follows the service ports and names of the service chart
     set:
       extAuthz.service.jwtGrpcPort: 7001

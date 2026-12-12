@@ -2,7 +2,7 @@
 load('ext://helm_resource', 'helm_resource')
 load('../../lib/config.star', 'read_env')
 load('../../lib/derive.star', 'capped_replicas')
-load('../../lib/images.star', 'build_ext_authz')
+load('../../lib/images.star', 'build_envoy_gateway_ext_authz')
 load('../../lib/modules.star', 'gateway_module')
 load('../../lib/resources.star', 'module_path', 'release')
 
@@ -17,7 +17,8 @@ CONTROLLER_NAMESPACE = 'envoy-gateway-system'
 EXTENSIONS_CHART = '/charts/envoy-gateway-extensions'
 
 def _authz_config(cfg):
-    """The configuration file of the ext-authz service: what the Kong plugins are configured with, from the sandbox object."""
+    """The configuration file of the envoy-gateway-ext-authz service: what the Kong plugins are configured with, from
+    the sandbox object."""
     s = cfg.sandbox
     idp, repo, redis = s['idp'], s['apprepo'], s['ticketRedis']
     # The identity provider, the app repository and Redis of the sandbox serve plaintext inside the cluster only, so
@@ -72,7 +73,7 @@ def _extensions(cfg, namespace, replicas, values):
     name = EXTENSIONS_RELEASE
     chart = cfg.repo + EXTENSIONS_CHART
     gateway = cfg.sandbox['gateway']
-    image = cfg.pin('EXT_AUTHZ_IMAGE')
+    image = cfg.pin('ENVOY_GATEWAY_EXT_AUTHZ_IMAGE')
     set_json = {
         'extAuthz.config': _authz_config(cfg),
         'extAuthz.networkPolicy.egress': _authz_egress(cfg),
@@ -148,7 +149,7 @@ def setup(cfg, deps):
         # The packed dependency changes on every pack; watching it would reload the Tiltfile forever.
         if not path.endswith('.tgz'):
             watch_file(path)
-    build_ext_authz(cfg)
+    build_envoy_gateway_ext_authz(cfg)
 
     return gateway_module(cfg, [
         _crds(cfg),

@@ -169,14 +169,14 @@ func TestLoadConfigSecurityMetrics(t *testing.T) {
 		t.Fatalf("defaults: %+v, %v", cfg.Security, err)
 	}
 	cfg, err = LoadConfig(with(map[string]string{
-		"GATEWAY_SECURITY_METRIC_PATTERN": "^ext_authz_denials_total$", "GATEWAY_SECURITY_METRIC_PODS": "system/app.kubernetes.io/name=ext-authz,app.kubernetes.io/instance=x",
+		"GATEWAY_SECURITY_METRIC_PATTERN": "^ext_authz_denials_total$", "GATEWAY_SECURITY_METRIC_PODS": "system/app.kubernetes.io/name=envoy-gateway-ext-authz,app.kubernetes.io/instance=x",
 		"GATEWAY_SECURITY_METRIC_PORT": "9090",
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	sec := cfg.Security
-	if !sec.OnPods() || sec.Namespace != "system" || sec.Selector != "app.kubernetes.io/name=ext-authz,app.kubernetes.io/instance=x" ||
+	if !sec.OnPods() || sec.Namespace != "system" || sec.Selector != "app.kubernetes.io/name=envoy-gateway-ext-authz,app.kubernetes.io/instance=x" ||
 		sec.Port != 9090 || sec.Path != "/metrics" || sec.Pattern.MatchString("ext_authz_denials_total_x") {
 		t.Errorf("overrides: %+v", sec)
 	}

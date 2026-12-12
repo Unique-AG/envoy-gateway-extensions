@@ -1,2 +1,3 @@
-# helm dependency build vendors the ext-authz chart here; the source of truth is charts/ext-authz.
+# helm dependency build vendors the envoy-gateway-ext-authz chart here; the source of truth is
+# charts/envoy-gateway-ext-authz.
 /charts/

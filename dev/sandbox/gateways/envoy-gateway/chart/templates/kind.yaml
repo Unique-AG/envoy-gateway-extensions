@@ -34,7 +34,7 @@ metadata:
 spec:
   endpointSelector:
     matchLabels:
-      app.kubernetes.io/name: ext-authz
+      app.kubernetes.io/name: envoy-gateway-ext-authz
   ingress:
     - fromEntities: [host, remote-node, kube-apiserver]
       toPorts:

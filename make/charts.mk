@@ -23,7 +23,7 @@ charts/check: charts/schema-check charts/lint charts/unittest charts/kubeconform
 
 # The service chart's values schema takes its config from the declarations of the service's configuration, which also
 # write the key tables of the service README.
-CHARTS_SCHEMA_GEN := cd services/ext-authz && CGO_ENABLED=0 GOWORK=off go run ./cmd/config-schema -root $(CURDIR)
+CHARTS_SCHEMA_GEN := cd services/envoy-gateway-ext-authz && CGO_ENABLED=0 GOWORK=off go run ./cmd/config-schema -root $(CURDIR)
 charts/schema: ## Write the files generated from the service's configuration declarations
 	$(CHARTS_SCHEMA_GEN)
 

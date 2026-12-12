@@ -21,7 +21,7 @@ tests:
       - equal: {path: metadata.labels.grafana_dashboard, value: "1"}
       - equal: {path: metadata.annotations, value: {grafana_folder: Gateway}}
       - exists:
-          path: data["ext-authz.json"]
+          path: data["envoy-gateway-ext-authz.json"]
   - it: defaults to the release namespace
     set:
       grafana.dashboard.enabled: true

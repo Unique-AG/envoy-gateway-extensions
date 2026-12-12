@@ -29,13 +29,13 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- default .Release.Namespace .Values.gateway.namespace }}
 {{- end }}
 
-{{/* The Service of the ext-authz release, named as the ext-authz chart names it. */}}
+{{/* The Service of the envoy-gateway-ext-authz release, named as the envoy-gateway-ext-authz chart names it. */}}
 {{- define "egx.authzService" -}}
 {{- $sub := .Values.extAuthz }}
 {{- if $sub.fullnameOverride }}
 {{- $sub.fullnameOverride | trunc 63 | trimSuffix "-" }}
 {{- else }}
-{{- $name := default "ext-authz" $sub.nameOverride }}
+{{- $name := default "envoy-gateway-ext-authz" $sub.nameOverride }}
 {{- if contains $name .Release.Name }}
 {{- .Release.Name | trunc 63 | trimSuffix "-" }}
 {{- else }}

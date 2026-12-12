@@ -1,10 +1,10 @@
 nameOverride: ""
 fullnameOverride: ""
 
-# The service the proxies ask for every decision. Its own values are documented in the chart ext-authz.
+# The service the proxies ask for every decision. Its own values are documented in the chart envoy-gateway-ext-authz.
 extAuthz:
   # The dependency's alias would otherwise name its objects, and object names cannot hold capitals.
-  nameOverride: ext-authz
+  nameOverride: envoy-gateway-ext-authz
 
 # Cluster-scoped; the controller that serves it must be installed separately.
 gatewayClass:

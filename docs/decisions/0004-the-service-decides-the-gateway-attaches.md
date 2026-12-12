@@ -20,11 +20,12 @@ component. An in-proxy extension ties the logic to the proxy's release and canno
 
 ## Decision
 
-The Go service in `services/ext-authz` owns every authentication decision, over the gRPC `ext_authz` protocol: bearer
-tokens, API keys, WebSocket tickets, the identity headers it sets and the refusals it answers. Envoy Gateway's own
-resources never decide who a caller is. They only attach (a route is named in a policy, and the policy names the
-service), strip (client copies of the headers only the service sets are removed before routing), limit (header sizes,
-timeouts, rate limits) and answer directly (a blocked route is denied by its own policy, without a call to the service).
+The Go service in `services/envoy-gateway-ext-authz` owns every authentication decision, over the gRPC `ext_authz`
+protocol: bearer tokens, API keys, WebSocket tickets, the identity headers it sets and the refusals it answers. Envoy
+Gateway's own resources never decide who a caller is. They only attach (a route is named in a policy, and the policy
+names the service), strip (client copies of the headers only the service sets are removed before routing), limit (header
+sizes, timeouts, rate limits) and answer directly (a blocked route is denied by its own policy, without a call to the
+service).
 
 The mode of a route is chosen by the policy that applies to it, not by a setting in the service: the service listens on
 one port per mode, and the backend port a SecurityPolicy names is the mode. The policy on the Gateway names the JWT port,

@@ -12,21 +12,21 @@ extAuthz:
     ticket:
       redisAddr: redis.cache.svc.cluster.local:6380
       redisDb: 7
-      redisCaFile: /etc/ext-authz-redis-ca/ca.crt
+      redisCaFile: /etc/envoy-gateway-ext-authz-redis-ca/ca.crt
       allowedOrigins: [https://app.example.com]
       mintPathSuffix: /auth/ticket
       redeemPaths: [/browser-bridge/ws]
       redeemPathSuffixes: [/graphql]
   secrets:
-    redisPassword: {name: ext-authz-redis, key: password}
-    appRepositoryToken: {name: ext-authz-app-repository, key: token}
-    ticketRecordSecret: {name: ext-authz-ticket-record, key: secret}
+    redisPassword: {name: envoy-gateway-ext-authz-redis, key: password}
+    appRepositoryToken: {name: envoy-gateway-ext-authz-app-repository, key: token}
+    ticketRecordSecret: {name: envoy-gateway-ext-authz-ticket-record, key: secret}
   extraVolumes:
     - name: redis-ca
       configMap: {name: redis-ca}
   extraVolumeMounts:
     - name: redis-ca
-      mountPath: /etc/ext-authz-redis-ca
+      mountPath: /etc/envoy-gateway-ext-authz-redis-ca
       readOnly: true
   networkPolicy:
     metrics:

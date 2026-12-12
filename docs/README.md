@@ -43,8 +43,8 @@ any Markdown file.
 | [Gateway module: Kong](../dev/sandbox/gateways/kong/README.md) | the Kong configuration, the changes kind needs, known behaviour |
 | [Gateway module: Envoy Gateway](../dev/sandbox/gateways/envoy-gateway/README.md) | the controller, the proxy fleet and the umbrella chart in the sandbox, known gaps |
 | [Gateway module: combined](../dev/sandbox/gateways/combined/README.md) | Kong and Envoy Gateway side by side, the traffic shift |
-| [services/ext-authz/README.md](../services/ext-authz/README.md) | the external authorization service: ports, decisions, configuration |
-| [charts/ext-authz](../charts/ext-authz/README.md), [charts/envoy-gateway-extensions](../charts/envoy-gateway-extensions/README.md) | the service chart and the umbrella chart with the Envoy Gateway objects |
+| [services/envoy-gateway-ext-authz/README.md](../services/envoy-gateway-ext-authz/README.md) | the external authorization service: ports, decisions, configuration |
+| [charts/envoy-gateway-ext-authz](../charts/envoy-gateway-ext-authz/README.md), [charts/envoy-gateway-extensions](../charts/envoy-gateway-extensions/README.md) | the service chart and the umbrella chart with the Envoy Gateway objects |
 | [test/e2e/README.md](../test/e2e/README.md) | test IDs, environment, known findings, node-level tests |
 | [test/mock-services/README.md](../test/mock-services/README.md) | the mock services and their endpoints |
 

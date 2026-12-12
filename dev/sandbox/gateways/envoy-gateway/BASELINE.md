@@ -1,10 +1,10 @@
 # Envoy Gateway baseline
 
 What the suite measured against the sandbox Envoy Gateway configuration of this module (Envoy Gateway v1.10.1, Envoy
-1.40.2, ext-authz service and umbrella chart of this repository, Cilium 1.20.4), `make sandbox/e2e E2E_DEPTH=full` with the
-mock identity provider on the topology of 1 control-plane, 2 workers, 2 proxies and 2 ext-authz replicas, Docker Desktop on
-macOS, arm64. A passing test means the gateway keeps the behaviour a replacement gateway must keep; a known finding is a
-measured gap, listed in `e2e.env` with its reason (see `README.md`).
+1.40.2, envoy-gateway-ext-authz service and umbrella chart of this repository, Cilium 1.20.4), `make sandbox/e2e
+E2E_DEPTH=full` with the mock identity provider on the topology of 1 control-plane, 2 workers, 2 proxies and 2
+envoy-gateway-ext-authz replicas, Docker Desktop on macOS, arm64. A passing test means the gateway keeps the behaviour a
+replacement gateway must keep; a known finding is a measured gap, listed in `e2e.env` with its reason (see `README.md`).
 
 Every result below was taken on the Cilium L2 ingress with the forwarder, the only ingress of the sandbox. The node-level
 tests that depend on the lease holder's pod are skipped there, as for every gateway (see the rows of T-35 to T-38).

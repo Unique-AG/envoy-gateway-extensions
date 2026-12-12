@@ -1,7 +1,8 @@
 # Gateway module: Envoy Gateway
 
 A sandbox Envoy Gateway configuration that replaces Kong with the controller of `ENVOY_GATEWAY_CHART_VERSION`, the
-external authorization service of [`services/ext-authz`](../../../../services/ext-authz/README.md) and the umbrella chart
+external authorization service of
+[`services/envoy-gateway-ext-authz`](../../../../services/envoy-gateway-ext-authz/README.md) and the umbrella chart
 [`charts/envoy-gateway-extensions`](../../../../charts/envoy-gateway-extensions/README.md), which turns the Kong plugin
 behaviour into Envoy Gateway policies. The suite runs against it unchanged: `GATEWAY=envoy-gateway make sandbox/e2e`.
 Everything runs from public images and charts; no registry login is needed.
@@ -32,7 +33,7 @@ The files carry no install order: the `Tiltfile` sets it, in the order of the ta
 | `envoy-gateway-crds` | the CRDs of Envoy Gateway only (the Gateway API CRDs are the platform's): the chart `gateway-crds-helm` rendered and applied server-side, see [CRD install](#crd-install) |
 | `envoy-gateway` | chart `gateway-helm` (`ENVOY_GATEWAY_CHART_VERSION`), release in the controller namespace, values `values-envoy-gateway.yaml`, `values-envoy-gateway-kind.yaml` |
 | `envoy-gateway-namespaces` | release of `chart/` with `parts={namespaces}`: the namespaces the umbrella release's policies live in before the identity provider module has created them |
-| `envoy-gateway-extensions` | release of the umbrella chart with `ext-authz`: GatewayClass, EnvoyProxy, the policies and the service, with the image built from `services/ext-authz` by Tilt; values `values-extensions.yaml`, `values-extensions-kind.yaml` |
+| `envoy-gateway-extensions` | release of the umbrella chart with `envoy-gateway-ext-authz`: GatewayClass, EnvoyProxy, the policies and the service, with the image built from `services/envoy-gateway-ext-authz` by Tilt; values `values-extensions.yaml`, `values-extensions-kind.yaml` |
 | `envoy-gateway-config` | release of `chart/` with `parts={config}`: the Gateway named by `GATEWAY_REF`, the docs redirect and the metrics NodePort |
 | `envoy-gateway-ready` | curl with retries until the docs host answers 301 through the host port: Gateway Programmed, listener, route, policy and proxies work |
 | `gateway-dns`, `gateway-dns-check` | from `gateway_module()`: pods resolve the sandbox names to the proxy Service (TLS on 443), and a Job checks the docs host from a pod ([in-cluster names](../../platform/README.md#hostnames)) |
@@ -55,7 +56,7 @@ release of the controller itself and the umbrella release are.
 | the proxy Deployment and Service named by the `EnvoyProxy` (`envoyProxy.deploymentName`, `envoyProxy.service.name`) | The suite and the sandbox's in-cluster DNS rule refer to fixed names; the controller would otherwise derive them from the Gateway |
 | the address from `LB_IP` as the annotation `lbipam.cilium.io/ips` on the proxy Service | the one address the forwarder and Cilium agree on |
 | the controller: one replica, required node affinity to worker 1 | the node-level tests never disrupt worker 1; a drain that evicts the controller together with a backend pod would measure the controller's restart |
-| `ext-authz`: two replicas | the replacement for the plugins has to survive one pod |
+| `envoy-gateway-ext-authz`: two replicas | the replacement for the plugins has to survive one pod |
 
 ## Workloads
 
@@ -99,10 +100,11 @@ Kong module and its pods are untouched, and T-26 still refuses a pod without eit
   the open connections of the old one: a long-running test that overlaps a change fails with a closed connection.
 - Metrics: the proxies serve Prometheus metrics on the admin port at `/stats/prometheus`, and the module exposes them on
   the metrics NodePort like the Kong module does; they carry the per-route status-code, latency and byte series. The
-  refusals are counted by the ext-authz service itself (`ext_authz_denials_total` on its metrics port), which the suite
-  (T-25) reads from the service's pods through the API server's pod proxy (the keys `GATEWAY_SECURITY_METRIC_*` of
-  `e2e.env`). The network policy of the service admits only the monitoring side on that port, so the module adds a
-  Cilium policy that admits the nodes, where the pod proxy's connections come from (`chart/templates/kind.yaml`).
+  refusals are counted by the envoy-gateway-ext-authz service itself (`ext_authz_denials_total` on its metrics port),
+  which the suite (T-25) reads from the service's pods through the API server's pod proxy (the keys
+  `GATEWAY_SECURITY_METRIC_*` of `e2e.env`). The network policy of the service admits only the monitoring side on that
+  port, so the module adds a Cilium policy that admits the nodes, where the pod proxy's connections come from
+  (`chart/templates/kind.yaml`).
 
 ## Differences from production and coverage gaps
 

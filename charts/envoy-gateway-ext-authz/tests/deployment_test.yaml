@@ -1,0 +1,108 @@
+suite: deployment
+templates:
+  - configmap.yaml
+  - deployment.yaml
+values: [../ci/values-lint.yaml]
+tests:
+  - it: passes the service ports to the process and names them on the container
+    template: deployment.yaml
+    set:
+      service.jwtGrpcPort: 7001
+      service.apiKeyGrpcPort: 7002
+      service.metricsPort: 7090
+      service.healthPort: 7081
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - --config=/etc/envoy-gateway-ext-authz/config.yaml
+            - --jwt-addr=:7001
+            - --api-key-addr=:7002
+            - --metrics-addr=:7090
+            - --health-addr=:7081
+      - equal:
+          path: spec.template.spec.containers[0].ports
+          value:
+            - {name: grpc-jwt, containerPort: 7001}
+            - {name: grpc-api-key, containerPort: 7002}
+            - {name: metrics, containerPort: 7090}
+            - {name: health, containerPort: 7081}
+  - it: mounts the configuration where the process reads it
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: config, mountPath: /etc/envoy-gateway-ext-authz, readOnly: true}
+      - equal:
+          path: spec.template.spec.volumes[0].configMap.name
+          value: RELEASE-NAME-envoy-gateway-ext-authz
+  - it: carries the checksum of the configuration, so a changed file restarts the pods
+    template: deployment.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.metadata.annotations["checksum/config"]
+          pattern: ^[a-f0-9]{64}$
+  - it: probes the health port
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe
+          value: {httpGet: {path: /healthz, port: health}, periodSeconds: 2, failureThreshold: 30}
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe
+          value: {httpGet: {path: /healthz, port: health}, periodSeconds: 10, failureThreshold: 3}
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe
+          value: {httpGet: {path: /readyz, port: health}, periodSeconds: 5, failureThreshold: 2}
+  - it: runs unprivileged with a read-only root file system and no service account token
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext
+          value:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            fsGroup: 65532
+            seccompProfile: {type: RuntimeDefault}
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+  - it: passes only the secrets that name a Secret
+    template: deployment.yaml
+    set:
+      secrets.appRepositoryToken.name: app-repository
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: ENVOY_GATEWAY_EXT_AUTHZ_APP_REPOSITORY_TOKEN
+              valueFrom: {secretKeyRef: {name: app-repository, key: token}}
+  - it: sets no environment without secrets
+    template: deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env
+  - it: prefers the image digest over the tag
+    template: deployment.yaml
+    set:
+      image.tag: "1.2.3"
+      image.digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+    asserts:
+      # A pattern, not the literal reference: the image pin check reads every name@digest in the repository.
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ^ghcr\.io/unique-ag/envoy-gateway-ext-authz@sha256:0{64}$
+  - it: leaves the replicas to the autoscaler when it is on
+    template: deployment.yaml
+    set:
+      autoscaling.enabled: true
+    asserts:
+      - notExists:
+          path: spec.replicas

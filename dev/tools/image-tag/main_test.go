@@ -9,8 +9,8 @@ import (
 )
 
 const (
-	testTag    = "ghcr.io/example/ext-authz:1.2.3"
-	testSource = "ghcr.io/example/ext-authz:sha-commit"
+	testTag    = "ghcr.io/example/envoy-gateway-ext-authz:1.2.3"
+	testSource = "ghcr.io/example/envoy-gateway-ext-authz:sha-commit"
 )
 
 // reply is what the stand-in for docker buildx imagetools answers to one subcommand.
@@ -43,7 +43,7 @@ func TestTagOnce(t *testing.T) {
 		},
 		{
 			name:    "unreachable registry stops",
-			inspect: reply{out: `ERROR: failed to do request: Head "https://ghcr.io/v2/example/ext-authz/manifests/1.2.3": dial tcp: lookup ghcr.io: no such host`, err: failed},
+			inspect: reply{out: `ERROR: failed to do request: Head "https://ghcr.io/v2/example/envoy-gateway-ext-authz/manifests/1.2.3": dial tcp: lookup ghcr.io: no such host`, err: failed},
 			wantErr: "left untouched",
 		},
 		{
