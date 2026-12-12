@@ -23,7 +23,7 @@ component. An in-proxy extension ties the logic to the proxy's release and canno
 The Go service in `services/ext-authz` owns every authentication decision, over the gRPC `ext_authz` protocol: bearer
 tokens, API keys, WebSocket tickets, the identity headers it sets and the refusals it answers. Envoy Gateway's own
 resources never decide who a caller is. They only attach (a route is named in a policy, and the policy names the
-service), strip (client copies of the headers the service sets are removed before routing), limit (header sizes,
+service), strip (client copies of the headers only the service sets are removed before routing), limit (header sizes,
 timeouts, rate limits) and answer directly (a blocked route is denied by its own policy, without a call to the service).
 
 The mode of a route is chosen by the policy that applies to it, not by a setting in the service: the service listens on
@@ -41,6 +41,9 @@ The extension is configured through the umbrella chart's route lists, never by e
 - A call to the service adds latency: the measured cost is in the [evidence table](../reference/evidence.md).
 - The proxy fails closed: the chart does not allow `failOpen`, and the proxy's timeout stays above the service's
   dependency timeout, so a slow dependency is refused by the service before the proxy gives up.
+- `x-user-id` and `x-company-id` are inputs of the API-key mode, so they cannot be removed before routing; the service
+  replaces or removes them on every request it decides. A no-auth route reaches no service, so a client's copies reach
+  its backend unless the route itself removes them with a `RequestHeaderModifier` filter, as the sandbox routes do.
 - Gaps that come from the proxy, not from the service, remain known findings of the module (the Envoy Gateway
   [results](../../dev/sandbox/gateways/envoy-gateway/BASELINE.md)); a gateway-level resource must not grow a second
   decision path to close them.

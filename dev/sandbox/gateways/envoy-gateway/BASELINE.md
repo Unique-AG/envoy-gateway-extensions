@@ -15,7 +15,7 @@ tests that depend on the lease holder's pod are skipped there, as for every gate
 | T-02 JWT rejected | pass | 401 for none, `alg: none`, expired, not yet valid, unknown key, unknown issuer, garbage, HS256 signed with the public key and two tokens (header and `?token=`) |
 | T-03 token in query | pass | `?token=` accepted on JWT routes |
 | T-04 spoofed `x-service-id` | pass | removed before routing on JWT, API-key, scoped and frontend routes |
-| T-05 spoofed identity headers | **known finding** | `x-user-id` and `x-company-id` copies of a client reach the backend on the scoped and the frontend routes: the API-key mode reads both from the request, so they cannot be removed at the gateway; the other three headers are removed on every route, and on JWT and API-key routes the service replaces or removes all five |
+| T-05 spoofed identity headers | pass | no client copy reaches the backend: three headers are removed before routing, `x-user-id` and `x-company-id` by the service on the JWT and API-key routes and by a route filter on the scoped and frontend routes |
 | T-06 role header | pass | comma-joined role keys, absent without the claim |
 | T-07 ticket mint | pass | answered by the service; needs a JWT |
 | T-08 ticket redeem | pass | one upgrade; replay, unknown ticket, ticket older than its lifetime and a disallowed or missing Origin are refused with 401 |

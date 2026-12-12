@@ -30,10 +30,14 @@ sandbox pins.
 - **A route policy replaces the Gateway's.** A route named in an `extAuth` list gets its own SecurityPolicy, and for that
   route the Gateway's `extAuth` and CORS no longer apply. So the chart writes `extAuth.cors` into every policy, and the
   per-route BackendTrafficPolicy repeats the connection timeouts of the Gateway's.
-- **No-auth means no `extAuth` in the route's policy.** The route is public; only CORS applies.
+- **No-auth means no `extAuth` in the route's policy.** The route is public; only CORS applies, and no service removes
+  a client's `x-user-id` or `x-company-id` (see the next point).
 - **Early header removal.** The headers only the service sets for the backends, and `x-service-id`, are removed before
   routing, so a copy a client sends never reaches the service or a backend. `x-user-id` and `x-company-id` stay: the
-  API-key mode takes them from the request, and the service replaces or removes them on every accepted request. With
+  API-key mode takes them from the request, and the service replaces or removes them on every request it accepts, on
+  the JWT and the API-key routes. On a no-auth route a client's copies reach the backend unless the HTTPRoute removes
+  them itself, with a filter in each rule:
+  `{type: RequestHeaderModifier, requestHeaderModifier: {remove: [x-user-id, x-company-id]}}`. With
   `clientTraffic.trustedHops: 0` a client's `X-Forwarded-For` and `X-Real-IP` are removed as well: nothing in front of the
   proxy sets them, so the leftmost entry a backend sees is the peer's address.
 - **Idle connections.** `backendTraffic.upstreamIdleTimeout` must stay below the keep-alive time of the backends, or a

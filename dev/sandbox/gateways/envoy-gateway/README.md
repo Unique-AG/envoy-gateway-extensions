@@ -66,7 +66,8 @@ plugins are Kong annotations. A gateway module may therefore add values to a rel
 | Release | What the file changes | Why |
 | --- | --- | --- |
 | `sandbox-echo`, `sandbox-stream` | the default route and the block route become `extraRoutes` with the same names; the default route strips its prefix with a `URLRewrite` filter | Envoy Gateway applies no annotation; without the filter the backend receives `/sandbox-echo/echo/...` and answers 404 |
-| `sandbox-web` | the default route becomes an `extraRoute` that removes the `Upgrade` header with a filter | the counterpart of the Kong plugin `unique-strip-upgrade`; see T-22 under [Known findings](#e2e-tests) |
+| `sandbox-echo`, `sandbox-stream` | the scoped route becomes an `extraRoute` with the same name and allow list, and it and the extra routes without authentication remove `x-user-id` and `x-company-id` with a `RequestHeaderModifier` filter | the gateway keeps both headers for the API-key mode, and a route without `extAuth` has no service to replace them (T-05); the chart's scoped route has fixed filters |
+| `sandbox-web` | the default route becomes an `extraRoute` that removes the `Upgrade` header, `x-user-id` and `x-company-id` with a filter | the counterpart of the Kong plugin `unique-strip-upgrade` (see T-22 under [Known findings](#e2e-tests)), and of the filter above |
 
 The policies refer to the routes by the names the chart gives them, so the files keep those names. The stage sets the
 sandbox Gateway as the first parent reference of every extra route a file lists.
@@ -150,7 +151,6 @@ tests. The measured result per test is in `BASELINE.md`.
 
 | Test | Known finding of the sandbox Envoy Gateway configuration | Reason |
 | --- | --- | --- |
-| T-05 | a client's `x-user-id` and `x-company-id` reach the backend on the routes without authentication | the API-key mode reads both headers from the request, so the gateway cannot remove them before routing; the service replaces or removes them on every authenticated route, the routes of the scoped and frontend apps carry no `extAuth` |
 | T-43 | a form of the blocked path that a valid token gets served by the JWT route: `/sandbox-echo/metrics;x=1` and `/sandbox-echo/metrics%23fragment` (the backend receives `/metrics;x=1` and `/metrics#fragment` after the prefix is stripped) | the block route is a path prefix that matches whole segments, so a form that continues the last segment does not match and falls through to the default JWT route, which a valid token opens; without a token every form is refused. A backend that reads `;x=1` as a path parameter would serve the blocked path |
 | T-22 | a websocket `Upgrade` reaches the web app over HTTP/1.1 | Envoy decides the upgrade before the route's filters run, so the filter that removes the `Upgrade` header leaves the request unanswered (as on Kong), and a route that refuses upgrades (`httpUpgrade` with another protocol) answers 403, which the test does not accept either |
 
