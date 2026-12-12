@@ -96,10 +96,11 @@ backendTraffic:
     - {name: silent-streams, namespace: apps, routes: [silent-streams], requestTimeout: 0s, streamIdleTimeout: 120s}
     # WebSockets that stay open beyond 15 minutes without traffic.
     - {name: websocket, namespace: apps, routes: [websocket], requestTimeout: 0s, streamIdleTimeout: 20m}
-dashboard:
-  enabled: true
-  namespace: monitoring
-  labels:
-    grafana_dashboard: "1"
-  annotations:
-    grafana_folder: Gateway
+grafana:
+  dashboard:
+    enabled: true
+    namespace: monitoring
+    labels:
+      grafana_dashboard: "1"
+    annotations:
+      grafana_folder: Gateway

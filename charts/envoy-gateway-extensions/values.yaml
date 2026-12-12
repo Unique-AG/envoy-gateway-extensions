@@ -140,13 +140,15 @@ backendTraffic:
   upstreamIdleTimeout: 60s
   routes: []
 
-# A Grafana dashboard for the service and the proxy, delivered as a ConfigMap that the Grafana sidecar discovers by its label.
-dashboard:
-  enabled: false
-  # The namespace of the ConfigMap; empty is the release namespace.
-  namespace: ""
-  # The label the sidecar of the Grafana installation selects on.
-  labels:
-    grafana_dashboard: "1"
-  # For example the folder annotation of the sidecar.
-  annotations: {}
+# What the chart adds to a Grafana installation.
+grafana:
+  # A dashboard for the service and the proxy, delivered as a ConfigMap that the Grafana sidecar discovers by its label.
+  dashboard:
+    enabled: false
+    # The namespace of the ConfigMap; empty is the release namespace.
+    namespace: ""
+    # The label the sidecar of the Grafana installation selects on.
+    labels:
+      grafana_dashboard: "1"
+    # For example the folder annotation of the sidecar.
+    annotations: {}

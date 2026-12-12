@@ -19,7 +19,7 @@ sandbox pins.
 | ClientTrafficPolicy | identity headers and `x-service-id` removed before routing, client address handling, request header limit, underscore headers |
 | BackendTrafficPolicy | default timeouts on the Gateway, other timeouts per route list entry |
 | ReferenceGrant | only when a policy lives outside the release namespace: lets it refer to the service |
-| Dashboard ConfigMap (optional) | a Grafana dashboard for the service and the proxy, when `dashboard.enabled` is on |
+| Dashboard ConfigMap (optional) | a Grafana dashboard for the service and the proxy, when `grafana.dashboard.enabled` is on |
 
 ## Contract
 
@@ -57,7 +57,7 @@ sandbox pins.
 | `extAuth` | timeout, the three route lists and the CORS settings every policy repeats |
 | `clientTraffic` | headers to remove, trusted proxy hops, header size limit, underscore action |
 | `backendTraffic` | default request, connect and upstream idle timeouts, and the route list with other timeouts |
-| `dashboard` | off by default; `labels` is what the sidecar of the Grafana installation selects on, `namespace` and `annotations` place it |
+| `grafana.dashboard` | off by default; `labels` is what the sidecar of the Grafana installation selects on, `namespace` and `annotations` place it |
 
 `values.schema.json` validates the umbrella's own values; a typo in a key, a key that is not lowerCamelCase or an invalid
 duration fails the render. `extAuthz` is checked by the service chart's own schema, which Helm applies to the values
