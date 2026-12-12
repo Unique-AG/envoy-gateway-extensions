@@ -74,7 +74,8 @@ secrets:
   redisPassword: {name: "", key: password}
   # Optional; the token the app repository call carries.
   appRepositoryToken: {name: "", key: token}
-  # Required while tickets are on: the record is HMAC-signed, so every gateway that shares the Redis needs the same value.
+  # Required while tickets are on, at least 32 bytes of a random value: the record is HMAC-signed, so every gateway that
+  # shares the Redis needs the same value.
   ticketRecordSecret: {name: "", key: secret}
 
 # Mounted into the service's container, such as a ConfigMap with the CA of ticket.redis-ca-file.

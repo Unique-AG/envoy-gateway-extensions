@@ -147,7 +147,9 @@ func TestServe(t *testing.T) {
 		"  redis-addr: "+redis.Addr()+"\n"+
 		"  allow-plaintext: true\n"+
 		"  mint-path-suffix: /auth/ticket\n"+
-		"  redeem-path-suffixes: [/graphql]\n"), func(k string) string { return map[string]string{config.EnvTicketRecordSecret: "s"}[k] })
+		"  redeem-path-suffixes: [/graphql]\n"), func(k string) string {
+		return map[string]string{config.EnvTicketRecordSecret: strings.Repeat("r", 32)}[k]
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

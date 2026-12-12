@@ -29,6 +29,10 @@ const (
 	maxTicketTTL = 60 * time.Second
 )
 
+// minTicketRecordSecret is the shortest HMAC key of the ticket records: the key is all that keeps anyone with write
+// access to the ticket store from writing an identity of their choice.
+const minTicketRecordSecret = 32
+
 // maxDependencyTimeout keeps every dependency call well inside the 10 s within which a request must be refused.
 const maxDependencyTimeout = 5 * time.Second
 
@@ -65,7 +69,7 @@ Environment:
 
 	EXT_AUTHZ_REDIS_PASSWORD        password of the ticket store (optional)
 	EXT_AUTHZ_APP_REPOSITORY_TOKEN  sent as Authorization: Bearer to the app repository (optional)
-	EXT_AUTHZ_TICKET_RECORD_SECRET  HMAC key of the ticket records (required with tickets)
+	EXT_AUTHZ_TICKET_RECORD_SECRET  HMAC key of the ticket records, at least 32 bytes (required with tickets)
 `
 
 // Duration is a time.Duration written as a Go duration string.
@@ -255,8 +259,11 @@ func (c *Config) validateTicket() error {
 	if t.AllowPlaintext && t.RedisCAFile != "" {
 		errs = append(errs, errors.New("ticket.redis-ca-file needs TLS, which ticket.allow-plaintext turns off"))
 	}
-	if c.Secrets.TicketRecordSecret == "" {
+	switch n := len(c.Secrets.TicketRecordSecret); {
+	case n == 0:
 		errs = append(errs, fmt.Errorf("%s is required with tickets", EnvTicketRecordSecret))
+	case n < minTicketRecordSecret:
+		errs = append(errs, fmt.Errorf("%s has %d bytes, at least %d needed", EnvTicketRecordSecret, n, minTicketRecordSecret))
 	}
 	return errors.Join(errs...)
 }

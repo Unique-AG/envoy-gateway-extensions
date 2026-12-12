@@ -22,7 +22,8 @@ renamed on the way.
   any token the issuer signs passes, also one issued for another client of the same identity provider. Set it to the
   audience of the applications behind the gateway; the service logs a warning at start while it is not set.
 - A secret is never a value: `secrets.*` names an existing Secret and the key in it, and a reference without a name is
-  not passed to the pod. The ticket record secret must be the same for every gateway that shares the ticket store.
+  not passed to the pod. The ticket record secret must be the same for every gateway that shares the ticket store, and
+  at least 32 bytes long.
 - The pods change when the configuration changes (a checksum annotation), because the service reads its file once.
 
 ## Values that matter
