@@ -55,7 +55,7 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end }}
 {{- end }}
 
-{{/* The namespace of the proxy pods, which defaults to the release namespace. */}}
+{{/* The namespace of the proxy pods; empty is the release namespace. */}}
 {{- define "ext-authz.proxyNamespace" -}}
 {{- default .Release.Namespace .Values.networkPolicy.proxy.namespace }}
 {{- end }}

@@ -82,6 +82,8 @@ def _extensions(cfg, namespace, replicas, values):
         'gatewayClass.name': GATEWAY_CLASS,
         'gateway.name': gateway['name'],
         'gateway.namespace': gateway['namespace'],
+        # The controller runs the proxies in the Gateway's namespace (deploy type GatewayNamespace).
+        'ext-authz.networkPolicy.proxy.namespace': gateway['namespace'],
         'envoyProxy.deploymentName': PROXY_NAME,
         'envoyProxy.service.name': PROXY_NAME,
         # The address Cilium announces for the proxy Service.

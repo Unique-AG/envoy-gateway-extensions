@@ -143,9 +143,11 @@ serviceMonitor:
 networkPolicy:
   enabled: true
   flavor: kubernetes
-  # The pods that call the service. The namespace defaults to the release namespace.
+  # The pods that call the service. By default the controller runs them in its own namespace, the one its install guide
+  # uses; with its deploy type GatewayNamespace they run in the Gateway's namespace, so name that one. Empty: the release
+  # namespace.
   proxy:
-    namespace: ""
+    namespace: envoy-gateway-system
     podLabels:
       app.kubernetes.io/component: proxy
       app.kubernetes.io/managed-by: envoy-gateway
