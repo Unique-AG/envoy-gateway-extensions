@@ -13,6 +13,7 @@ an accident.
 | [0005](0005-two-gateways-side-by-side-without-a-bridge.md) | Run the old and the new gateway side by side, with a shared ticket store and no bridge | Accepted |
 | [0006](0006-ship-a-service-module-a-service-chart-and-an-umbrella-chart.md) | Ship the service as a module and a chart, wrapped by an umbrella chart, with the controller installed separately | Accepted |
 | [0007](0007-keep-the-services-metric-names-and-read-each-gateways-names-from-its-module.md) | Keep the service's own metric names; the suite reads each gateway's names from its module | Accepted |
+| [0008](0008-release-every-artifact-under-one-version.md) | Release every artifact under one version, staged and tested before it is public | Accepted |
 
 ## Convention
 
