@@ -61,13 +61,14 @@ so every unit the service accepts is exact; anything the service would refuse fa
 {{- end }}
 
 {{/* Fails unless the proxy waits longer than the service may take for a Check: its longest dependency timeout. A
-proxy that gives up first answers statusOnError instead of the service's refusal. */}}
+proxy that gives up first answers statusOnError instead of the service's refusal. A zero or empty timeout takes the
+service's default as it does: 2s for the dependencies, the dependency timeout for API keys. */}}
 {{- define "egx.checkTimeouts" -}}
 {{- $config := index .Values "ext-authz" "config" | default dict }}
-{{- $dependency := dig "timeouts" "dependency" "2s" $config }}
-{{- $budget := include "egx.durationMs" (list "ext-authz.config.timeouts.dependency" $dependency) | float64 }}
-{{- $appRepository := include "egx.durationMs" (list "ext-authz.config.api-key.timeout" (dig "api-key" "timeout" $dependency $config)) | float64 }}
-{{- if gt $appRepository $budget }}{{ $budget = $appRepository }}{{ end }}
+{{- $budget := include "egx.durationMs" (list "ext-authz.config.timeouts.dependency" (dig "timeouts" "dependency" "" $config | default "0s")) | float64 }}
+{{- if eq $budget 0.0 }}{{ $budget = 2000.0 }}{{ end }}
+{{- $apiKey := include "egx.durationMs" (list "ext-authz.config.api-key.timeout" (dig "api-key" "timeout" "" $config | default "0s")) | float64 }}
+{{- if gt $apiKey $budget }}{{ $budget = $apiKey }}{{ end }}
 {{- if le (include "egx.durationMs" (list "extAuth.timeout" .Values.extAuth.timeout) | float64) $budget }}
 {{- fail (printf "extAuth.timeout %s must be above the longest dependency timeout of the service (%vms): timeouts.dependency and api-key.timeout of ext-authz.config" .Values.extAuth.timeout $budget) }}
 {{- end }}
