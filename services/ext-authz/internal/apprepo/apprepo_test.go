@@ -88,6 +88,8 @@ func TestValidateOutages(t *testing.T) {
 		setup func(*fakes.AppRepo)
 	}{
 		{"server error", func(r *fakes.AppRepo) { r.SetStatus(http.StatusInternalServerError) }},
+		{"rate limited", func(r *fakes.AppRepo) { r.SetStatus(http.StatusTooManyRequests) }},
+		{"request timeout", func(r *fakes.AppRepo) { r.SetStatus(http.StatusRequestTimeout) }},
 		{"redirect", func(r *fakes.AppRepo) { r.SetStatus(http.StatusFound) }},
 		{"stopped", func(r *fakes.AppRepo) { r.Close() }},
 		{"black-holed", func(r *fakes.AppRepo) { r.SetDelay(5 * time.Second) }},
