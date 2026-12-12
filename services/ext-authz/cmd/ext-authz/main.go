@@ -36,6 +36,10 @@ import (
 // shutdown delay plus this stays inside the pod's termination grace period.
 const stopTimeout = 10 * time.Second
 
+// handshakeTimeout bounds a gRPC connection's setup. Both stops wait for every pending setup, so it stays below
+// stopTimeout: a client that connects and never sends its HTTP/2 preface cannot hold the shutdown past the deadline.
+const handshakeTimeout = 5 * time.Second
+
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	err := run(ctx, os.Args[1:], os.Getenv, os.Stderr)
@@ -285,6 +289,7 @@ func serve(ctx context.Context, cfg config.Config, ls listeners, log *slog.Logge
 // newGRPC serves one mode and the standard health service, which both ports share.
 func newGRPC(srv authv3.AuthorizationServer, healthSrv healthv1.HealthServer) *grpc.Server {
 	g := grpc.NewServer(
+		grpc.ConnectionTimeout(handshakeTimeout),
 		// Envoy may keep its connection open without streams and ping it.
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: 10 * time.Second, PermitWithoutStream: true}),
 	)
