@@ -28,7 +28,7 @@ through the forwarder.
 | Can a client spoof identity headers or use path tricks to reach a protected route? | Answered, findings listed | T-04, T-05, T-21, T-22, T-24, T-43 | See [findings per gateway](#findings-per-gateway) |
 | Do the routes opted out of authentication stay open, and can a login be throttled? | Answered | T-44; a manual run of a local rate-limit policy on the identity provider route | The MCP host, SCIM, webhook and `.well-known` routes answer with no credentials, a malformed token and a valid token, and the protected routes stay protected. A local rate limit of ten requests accepted 10 and then answered 429 for the other 30 of 40, while a second route was unaffected |
 | Do both gateways serve the same routes, does a ticket cross gateways, and can the shift be rolled back? | Answered | T-39, T-40 | The same JWT and API key give the same identity at the backend from each gateway; the shift goes through 100/0, 50/50, 0/100 and back with no failed request; connections already open stay on their gateway |
-| Does the real external authorization protocol pass the contract suite? | Answered | T-01 to T-38 against Envoy Gateway with the service, in a full run | Every test passes except the three known findings below; the node-level tests that depend on the lease holder's pod are skipped on every gateway |
+| Does the real external authorization protocol pass the contract suite? | Answered | T-01 to T-38 against Envoy Gateway with the service, in a full run | Every test passes except the two known findings below; the node-level tests that depend on the lease holder's pod are skipped on every gateway |
 
 ## Findings per gateway
 
@@ -40,7 +40,6 @@ settings list it. Only a documented insecure outcome may be one ([known findings
 | Kong | T-05 | client copies of the identity headers reach the backend on the API-key route (two of the five), the scoped route and the frontend route |
 | Kong | T-22 | an `Upgrade` header reaches the web app over HTTP/1.1 and the request hangs: Kong sets the upgrade before the plugin that removes the header runs |
 | Kong | T-43 | three spellings get past a rule that names the exact one: underscore header names, forms of the blocked path with a valid token, and unresolved dot-segment climbs from the open prefixes |
-| Envoy Gateway | T-05 | a client's `x-user-id` and `x-company-id` reach the backend on the routes without authentication (the scoped and the frontend routes): the API-key mode reads both from the request, so the gateway cannot remove them early |
 | Envoy Gateway | T-22 | Envoy upgrades an HTTP/1.1 request before the route filter that removes the header runs, so the request is unanswered, as on Kong |
 | Envoy Gateway | T-43 | two forms of the blocked path with a valid token, `;x=1` and an encoded `#`, fall through to the JWT route and reach the backend |
 

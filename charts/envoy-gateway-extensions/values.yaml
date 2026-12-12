@@ -93,7 +93,8 @@ extAuth:
   statusOnError: 503
   # Routes that use API keys.
   apiKeyRoutes: []
-  # Routes that need no authentication: they carry no extAuth, so the Gateway's does not apply.
+  # Routes that need no authentication: they carry no extAuth, so the Gateway's does not apply. A client's x-user-id
+  # and x-company-id reach their backends unless each route removes them with a RequestHeaderModifier filter.
   noAuthRoutes: []
   # Routes that answer 403 to every request.
   blockedRoutes: []
@@ -112,7 +113,7 @@ clientTraffic:
   # Removed from every request before routing, so a client's copy never reaches the service or a backend: the
   # identity headers only the service may set and the header that names the calling service. x-user-id and
   # x-company-id are not in the list: the API-key mode reads them from the request, and the service itself replaces or
-  # removes every client copy of them on an accepted request.
+  # removes every client copy of them on the requests it decides (no-auth routes: see noAuthRoutes).
   removeRequestHeaders:
     - x-company-name
     - x-company-domain
