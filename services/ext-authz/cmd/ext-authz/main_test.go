@@ -377,3 +377,36 @@ func TestStopAllSharesOneDeadline(t *testing.T) {
 		t.Errorf("stopping two servers held by open streams took %s, want about %s, the one shared deadline", took, timeout)
 	}
 }
+
+func TestStopAllBoundsPendingHandshakes(t *testing.T) {
+	t.Parallel()
+	healthSrv := grpchealth.NewServer()
+	grpcs := make([]*grpc.Server, 0, 2)
+	for range 2 {
+		lis, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		g := newGRPC(&authv3.UnimplementedAuthorizationServer{}, healthSrv)
+		go func() { _ = g.Serve(lis) }()
+		grpcs = append(grpcs, g)
+		// A client that connects and never sends the HTTP/2 preface; the server's SETTINGS frame shows that the
+		// server accepted it and waits in the connection setup.
+		raw, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", lis.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = raw.Close() })
+		if _, err := raw.Read(make([]byte, 9)); err != nil {
+			t.Fatalf("read the server's first frame: %v", err)
+		}
+	}
+	start := time.Now()
+	if errs := stopAll(t.Context(), stopTimeout, grpcs, []*http.Server{{}, {}}); errors.Join(errs...) != nil {
+		t.Fatalf("stop: %v", errs)
+	}
+	if took := time.Since(start); took > handshakeTimeout+time.Second || took >= stopTimeout {
+		t.Errorf("stopping two servers with a pending handshake each took %s, want at most the handshake timeout %s, within the stop budget %s",
+			took, handshakeTimeout, stopTimeout)
+	}
+}
