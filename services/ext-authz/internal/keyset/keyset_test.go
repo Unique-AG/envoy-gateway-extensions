@@ -1,6 +1,7 @@
 package keyset
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -229,6 +230,24 @@ func TestOutages(t *testing.T) {
 			t.Fatalf("got %q, want unavailable", got)
 		}
 	})
+}
+
+func TestCancelledCallerDoesNotPoisonKeySet(t *testing.T) {
+	t.Parallel()
+	p := fakes.NewIdP(t)
+	p.SetDelay(100 * time.Millisecond)
+	v := newVerifier(p, newClock(), "")
+	tok := p.Token(t, fakes.Claims("u"))
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Millisecond)
+	defer cancel()
+	_, _ = v.Verify(ctx, tok)
+	// Still inside the grace period: the first caller's cancellation must not have been recorded as the outcome.
+	if err := verifyErr(t, v, tok); err != nil {
+		t.Fatalf("after a cancelled first caller: %v", err)
+	}
+	if p.Requests() != 1 {
+		t.Errorf("%d key-set requests, want the first one to have completed", p.Requests())
+	}
 }
 
 func TestMaxKeyAge(t *testing.T) {
