@@ -292,8 +292,8 @@ The combined leg needs the forwarder, because the traffic shift is the forwarder
 
 A pull request that changes the Zitadel module, the code that provisions it, the suite's token source or the workflow adds the
 Zitadel leg to its mock leg (`make sandbox/zitadel-changed BASE=origin/main` prints `true` or `false`), so the module
-is tested before the merge queue. A pull request that changes the service, the charts, the Envoy Gateway or combined
-module, the forwarder, the shift tooling or the coexistence tests adds the `envoy-gateway` and `combined` legs
+is tested before the merge queue. A pull request that changes anything the `envoy-gateway` and `combined` legs build or
+run, which is every path the sandbox depends on except the Zitadel module, adds those two legs
 (`make sandbox/envoy-changed BASE=origin/main`).
 
 A pull request or merge group starts clusters only when a path the sandbox depends on changed (`E2E_PATHS` in

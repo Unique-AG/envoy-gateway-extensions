@@ -225,9 +225,9 @@ sandbox/doctor: ## Check the required tools and show the pinned versions
 	@$(MAKE) --no-print-directory sandbox/lb-ip
 	@echo "doctor: all tools found"
 
-# Paths that decide whether a pull request also runs the Envoy Gateway and combined legs: the service, the charts, the two
-# modules, the forwarder and shift tooling, and the coexistence tests. Same contract as sandbox/e2e-changed.
-ENVOY_PATHS := services charts dev/sandbox/gateways/envoy-gateway dev/sandbox/gateways/combined dev/sandbox/platform/forwarder \
-	dev/tools/route-parents dev/tools/forwarder-shift test/e2e/bypass test/e2e/coexistence test/e2e/internal/sandbox .github/workflows/sandbox-e2e.yaml
+# Paths that decide whether a pull request also runs the Envoy Gateway and combined legs: everything those legs build and
+# run, which is every path of sandbox/e2e-changed except the Zitadel module (both legs use the mock identity provider).
+# Same contract as sandbox/e2e-changed.
+ENVOY_PATHS := $(E2E_PATHS) ':!dev/sandbox/idps/zitadel'
 sandbox/envoy-changed: ## Print whether the change since BASE needs a sandbox end-to-end run on Envoy Gateway
 	@git diff --quiet $(BASE) HEAD -- $(ENVOY_PATHS) && echo false || echo true
