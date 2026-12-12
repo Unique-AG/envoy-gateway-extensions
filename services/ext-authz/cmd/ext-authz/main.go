@@ -157,6 +157,10 @@ func newService(cfg config.Config, log *slog.Logger) (*service, error) {
 		log.Warn("connection without TLS: credentials and records cross the network unencrypted; use it only on a trusted, access-controlled network",
 			"connection", c[0], "setting", c[1])
 	}
+	if cfg.JWT.Audience == "" {
+		log.Warn("jwt.audience is not set: every token the issuer signs is accepted, also one issued for another client",
+			"setting", "jwt.audience")
+	}
 	dep := cfg.Timeouts.Dependency.D()
 	client := &http.Client{Transport: &http.Transport{
 		DialContext:           (&net.Dialer{Timeout: dep, KeepAlive: 30 * time.Second}).DialContext,

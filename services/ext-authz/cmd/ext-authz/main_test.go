@@ -311,3 +311,29 @@ func TestPlaintextWarnings(t *testing.T) {
 		})
 	}
 }
+
+func TestAudienceWarning(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name     string
+		audience string
+		want     bool
+	}{
+		{"audience not set", "", true},
+		{"audience set", "app-client", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			cfg := config.Config{}
+			cfg.JWT.Issuer, cfg.JWT.JWKSURL, cfg.JWT.Audience = "https://i.test", "https://idp.test/keys", c.audience
+			var buf bytes.Buffer
+			if _, err := newService(cfg, slog.New(slog.NewJSONHandler(&buf, nil))); err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Contains(buf.String(), `"setting":"jwt.audience"`); got != c.want {
+				t.Errorf("audience warning logged: %t, want %t:\n%s", got, c.want, buf.String())
+			}
+		})
+	}
+}
