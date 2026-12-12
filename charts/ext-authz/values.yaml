@@ -84,6 +84,7 @@ extraVolumeMounts: []
 podAnnotations: {}
 podLabels: {}
 priorityClassName: ""
+# Above the service's longest shutdown: 5s unready but answering, then at most 10s for the calls in flight.
 terminationGracePeriodSeconds: 30
 nodeSelector: {}
 tolerations: []

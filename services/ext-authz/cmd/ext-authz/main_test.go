@@ -19,6 +19,7 @@ import (
 	authv3 "github.com/envoyproxy/go-control-plane/envoy/service/auth/v3"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
+	grpchealth "google.golang.org/grpc/health"
 	healthv1 "google.golang.org/grpc/health/grpc_health_v1"
 
 	"github.com/Unique-AG/envoy-gateway-extensions/services/ext-authz/internal/config"
@@ -335,5 +336,42 @@ func TestAudienceWarning(t *testing.T) {
 				t.Errorf("audience warning logged: %t, want %t:\n%s", got, c.want, buf.String())
 			}
 		})
+	}
+}
+
+func TestStopAllSharesOneDeadline(t *testing.T) {
+	t.Parallel()
+	healthSrv := grpchealth.NewServer()
+	grpcs := make([]*grpc.Server, 0, 2)
+	for range 2 {
+		lis, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		g := grpc.NewServer()
+		healthv1.RegisterHealthServer(g, healthSrv)
+		go func() { _ = g.Serve(lis) }()
+		grpcs = append(grpcs, g)
+		conn, err := grpc.NewClient(lis.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = conn.Close() })
+		// An open Watch stream keeps a graceful stop waiting until the deadline.
+		stream, err := healthv1.NewHealthClient(conn).Watch(t.Context(), &healthv1.HealthCheckRequest{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := stream.Recv(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const timeout = 300 * time.Millisecond
+	start := time.Now()
+	if errs := stopAll(t.Context(), timeout, grpcs, []*http.Server{{}, {}}); errors.Join(errs...) != nil {
+		t.Fatalf("stop: %v", errs)
+	}
+	if took := time.Since(start); took < timeout || took > timeout+timeout/2 {
+		t.Errorf("stopping two servers held by open streams took %s, want about %s, the one shared deadline", took, timeout)
 	}
 }

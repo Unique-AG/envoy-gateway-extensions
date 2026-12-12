@@ -21,7 +21,9 @@ build platform, on a distroless base without a shell, running as user 65532 and 
 One port per mode: the backend port a SecurityPolicy names is how the service knows which mode a route asked for, so
 a policy needs no setting beyond its backend reference. Each address is a flag (`ext-authz --help` lists them with the configuration reference). After SIGTERM the
 service turns unready (`/readyz` 503, gRPC health `NOT_SERVING`), keeps answering for `--shutdown-delay` (5s) so the
-gateway drops it first, then finishes the calls in flight.
+gateway drops it first, then closes its listeners and gives the calls in flight of all its servers together at most
+10s. The whole shutdown therefore takes at most the delay plus 10s, which the pod's termination grace period must
+exceed.
 
 ## Decisions
 
