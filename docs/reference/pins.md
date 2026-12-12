@@ -17,6 +17,7 @@ their own files: Go modules, workflow actions, Dockerfile base images and image 
 | `ENVOY_GATEWAY_CHART_VERSION` | docker | `docker.io/envoyproxy/gateway-helm` | `dev/sandbox/config/settings.env` |
 | `ENVOY_GATEWAY_CRDS_CHART_VERSION` | docker | `docker.io/envoyproxy/gateway-crds-helm` | `dev/sandbox/config/settings.env` |
 | `KUBE_PROMETHEUS_STACK_CHART_VERSION` | docker | `ghcr.io/prometheus-community/charts/kube-prometheus-stack` | `dev/sandbox/config/settings.env` |
+| `ENVOY_GATEWAY_ADDONS_CHART_VERSION` | docker | `docker.io/envoyproxy/gateway-addons-helm` | `dev/sandbox/config/settings.env` |
 | `ZITADEL_CHART_VERSION` | helm | `zitadel` | `dev/sandbox/config/settings.env` |
 | `KONG_PLUGINS_CHART_VERSION` | docker | `ghcr.io/unique-ag/helm-charts/kong-plugins` | `dev/sandbox/config/settings.env` |
 | `BACKEND_SERVICE_CHART_VERSION` | docker | `ghcr.io/unique-ag/helm-charts/backend-service` | `dev/sandbox/config/settings.env` |

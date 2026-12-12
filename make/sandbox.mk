@@ -2,6 +2,7 @@
 .PHONY: sandbox/modules sandbox/values sandbox/values-files sandbox/network sandbox/cluster sandbox/up sandbox/start sandbox/e2e sandbox/e2e-changed sandbox/restore
 .PHONY: sandbox/forwarder/config sandbox/forwarder/up sandbox/forwarder/run sandbox/forwarder/serve sandbox/forwarder/down
 .PHONY: sandbox/lb-ip sandbox/down sandbox/doctor sandbox/diagnostics sandbox/idp-token sandbox/ca sandbox/route-parents sandbox/shift
+.PHONY: sandbox/monitoring-check
 
 # kind reuses an existing Docker network of this name instead of using the shared network kind.
 export KIND_EXPERIMENTAL_DOCKER_NETWORK := $(DOCKER_NETWORK)
@@ -93,7 +94,7 @@ sandbox/e2e: sandbox/cluster ## Create the cluster, bring it up without UI and r
 # run is never skipped by mistake. The list names what the sandbox builds and runs (the server image, the e2e tests,
 # the tool installer), not every Go module, so it stays explicit.
 E2E_PATHS := dev/sandbox test/mock-services test/e2e services charts dev/tools/sandbox-tools dev/tools/sandbox-values dev/tools/lbip-check \
-	dev/tools/route-parents dev/tools/forwarder-shift \
+	dev/tools/route-parents dev/tools/forwarder-shift dev/tools/monitoring-check \
 	dev/tools/go.mod dev/tools/go.sum Makefile make go.work \
 	.github/actions/sandbox-tools .github/actions/sandbox-diagnostics .github/workflows/sandbox-e2e.yaml
 sandbox/e2e-changed: ## Print whether the change since BASE needs a sandbox end-to-end run
@@ -120,6 +121,16 @@ sandbox/idp-token: ## Print an access token of a machine user (IDP_USER) of the 
 sandbox/ca: ## Write the public certificate of the sandbox CA to CA_FILE (.tools/sandbox-ca.crt), to import by choice
 	@$(MAKE) --no-print-directory -s tools/install >&2
 	@$(SANDBOX_ACCESS) ca $(SANDBOX_ACCESS_FLAGS) -out $(CA_FILE)
+
+# The readiness check of the optional monitoring stage (dev/tools/monitoring-check): the stack's Prometheus reports every
+# scrape job of MONITORING_JOBS up and its Grafana lists every dashboard UID of MONITORING_DASHBOARDS. The gateway module
+# that delivers the scrapes and dashboards runs it from Tilt with its lists.
+MONITORING_JOBS ?=
+MONITORING_DASHBOARDS ?=
+GRAFANA_PATH ?= /
+sandbox/monitoring-check: tools/install ## Wait until Prometheus reports MONITORING_JOBS up and Grafana lists MONITORING_DASHBOARDS
+	cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./monitoring-check -kubectl $(KUBECTL) -context $(CONTEXT) -release $(MONITORING_REF) \
+		-grafana-path $(GRAFANA_PATH) $(addprefix -job ,$(MONITORING_JOBS)) $(addprefix -dashboard ,$(MONITORING_DASHBOARDS))
 
 # The node-level tests restore the cluster themselves; this repairs it after a killed run.
 sandbox/restore: tools/install ## Uncordon the workers after a killed node-level run

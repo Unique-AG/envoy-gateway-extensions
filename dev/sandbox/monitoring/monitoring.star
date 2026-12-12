@@ -1,6 +1,6 @@
 # Monitoring stage: the optional Prometheus and Grafana of MONITORING=on (README.md#monitoring).
 load('../lib/config.star', 'with_dir')
-load('../lib/resources.star', 'release')
+load('../lib/resources.star', 'ready_http', 'release')
 load('../lib/stage.star', 'stage')
 
 # Grafana's path on the web host; its route, its root URL and the Tilt link share it.
@@ -41,3 +41,21 @@ def monitoring(cfg, deps):
                 version=cfg.pin('KUBE_PROMETHEUS_STACK_CHART_VERSION'), values=['values-kube-prometheus-stack.yaml'],
                 extra=['--set-json=%s=%s' % (k, encode_json(v)) for k, v in grafana.items()]),
     ], deps)
+
+def monitoring_ready(cfg, deps, jobs, dashboards):
+    """For a gateway module that delivers scrapes and dashboards, after deps (the module's ready check, which has proven
+    the host path already): grafana-ready proves Grafana through the host port and carries its link in the Tilt UI,
+    then monitoring-ready (make sandbox/monitoring-check) waits until Prometheus reports every scrape job of jobs up and
+    Grafana lists every dashboard UID of dashboards. Returns monitoring-ready."""
+    url = grafana_url(cfg, 'api/health')
+    ready_http('grafana-ready', url, links=[(grafana_url(cfg), 'Grafana')]).register(cfg, 'monitoring', deps)
+    local_resource(
+        'monitoring-ready',
+        cmd='make --no-print-directory sandbox/monitoring-check MONITORING_JOBS="%s" MONITORING_DASHBOARDS="%s" GRAFANA_PATH=%s' % (
+            ' '.join(jobs), ' '.join(dashboards), GRAFANA_PATH),
+        dir=cfg.repo,
+        deps=[cfg.repo + '/dev/tools/monitoring-check'],
+        resource_deps=['grafana-ready'],
+        labels=['monitoring'],
+    )
+    return 'monitoring-ready'
