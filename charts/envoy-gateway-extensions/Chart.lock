@@ -1,6 +1,0 @@
-dependencies:
-- name: envoy-gateway-ext-authz
-  repository: file://../envoy-gateway-ext-authz
-  version: 0.1.0
-digest: sha256:da9cc647abf8cc54de19299136b177fb5bd1a54dacb40dcd5d9b0e4da641acf8
-generated: "2026-12-12T12:47:57.907824+01:00"

@@ -20,7 +20,8 @@ all**: a renamed chart value in a release that otherwise only fixes the service 
 While the major is 0, a raised minor is the one signal that something breaks, and a raised patch is always safe to take;
 a version range such as `~0.4.0` (Helm) or a Renovate rule that holds the minor keeps a consumer on compatible releases.
 The major stays 0 until the maintainers declare general availability. They do so with a pull request that sets
-`release-as` to `1.0.0` in the release-please configuration; the release after it is `1.0.0`, the setting is removed
+`release-as` to `1.0.0` in the release-please configuration
+([how](../how-to/release.md#changing-the-proposed-version)); the release after it is `1.0.0`, the setting is removed
 again in the next pull request, and from then on the full rules apply.
 
 ## The public interface
@@ -53,10 +54,11 @@ Not part of the interface, so a change there never decides the version on its ow
 
 1. The author of a pull request picks the type of its title, which the squash merge turns into the commit on `main`:
    `fix` and `perf` for a fix, `feat` for a feature, and a `!` after the scope for a breaking change
-   (`feat(chart)!: rename the image values`). The types `docs`, `test`, `ci`, `chore`, `refactor` and `style` change
-   no artifact and cut no release.
-2. The reviewer checks the type against the table above; a breaking change also gets a line in the pull request
-   description that says what a consumer must change, which ends up in the release notes.
+   (`feat(chart)!: rename the image values`). The types `docs`, `test`, `ci`, `chore`, `refactor`, `style` and
+   `build` cut no release on their own ([which types start a release](../how-to/release.md#the-release-pull-request)).
+2. The reviewer checks the type against the table above; a breaking change also ends its pull request description with
+   a `BREAKING CHANGE:` paragraph that says what a consumer must change. The squash commit carries the description, and
+   release-please copies that paragraph into the release notes.
 3. The release pull request adds up the merged commits and proposes the version. The maintainer who merges it confirms
    the version, or overrides it before the merge with a pull request that sets `release-as` the same way as for
    general availability.

@@ -174,6 +174,19 @@ func TestValidRepoPasses(t *testing.T) {
 	}
 }
 
+func TestChangelogIsNotChecked(t *testing.T) {
+	t.Parallel()
+	files := validRepo()
+	files[changelog] = "# Changelog\n\n## 0.1.0\n\n* **charts:** move `dev/tools/gone.go`, see [x](nothing.md) and `make nope`\n"
+	found, err := runChecks(fixture(t, withPins(t, files)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found) > 0 {
+		t.Fatalf("findings on the changelog: %v", found)
+	}
+}
+
 func TestChartSourcesPass(t *testing.T) {
 	t.Parallel()
 	files := validRepo()

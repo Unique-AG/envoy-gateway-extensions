@@ -30,9 +30,10 @@ charts/schema: ## Write the files generated from the service's configuration dec
 charts/schema-check: ## Fail when a file generated from the service's configuration declarations is out of date
 	$(CHARTS_SCHEMA_GEN) -check
 
-# The file dependency is packed into the umbrella chart's charts/ folder (not committed); Chart.lock stays committed.
+# The file dependency is packed into the umbrella chart's charts/ folder; neither it nor Chart.lock is committed, because
+# a release raises the dependency's version and a committed lock would then no longer match.
 charts/deps: tools/install ## Pack the local chart dependencies of the umbrella chart
-	$(HELM) dependency build --skip-refresh $(UMBRELLA_CHART)
+	$(HELM) dependency update --skip-refresh $(UMBRELLA_CHART)
 
 charts/lint: tools/install charts/deps ## Strict helm lint of every chart with its lint values, the umbrella chart also with the alternatives
 	$(foreach c,$(CHARTS),$(HELM) lint --strict $(c) -f $(call CHARTS_LINT_VALUES,$(c)) &&) true

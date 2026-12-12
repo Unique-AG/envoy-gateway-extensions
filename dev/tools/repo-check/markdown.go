@@ -222,8 +222,11 @@ func (t makefileTargets) has(target string) bool {
 	return false
 }
 
+// changelog is written by release-please from the commit subjects of past releases, whose targets and paths may be gone.
+const changelog = "CHANGELOG.md"
+
 // checkReferences is R1: every make target named in code is a target of the Makefile or make/*.mk, every repository
-// path in inline code exists, and every relative link and anchor resolves.
+// path in inline code exists, and every relative link and anchor resolves. The changelog is history and is skipped.
 func checkReferences(r *repo) ([]finding, error) {
 	var all []byte
 	for _, name := range r.makeFiles() {
@@ -248,7 +251,7 @@ func checkReferences(r *repo) ([]finding, error) {
 	}
 	var found []finding
 	for _, name := range r.files {
-		if path.Ext(name) != ".md" {
+		if path.Ext(name) != ".md" || name == changelog {
 			continue
 		}
 		d, err := doc(name)

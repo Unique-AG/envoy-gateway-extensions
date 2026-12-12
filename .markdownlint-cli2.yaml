@@ -2,6 +2,9 @@
 gitignore: true
 globs:
   - "**/*.md"
+# release-please writes the changelog; its repeated version headings are its format, not a mistake.
+ignores:
+  - CHANGELOG.md
 config:
   default: true
   MD013: false

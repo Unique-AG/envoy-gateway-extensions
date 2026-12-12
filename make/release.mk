@@ -2,7 +2,7 @@
 # image digest, push them to the staging path, promote what passed the end-to-end gate by digest, and delete staging and
 # old snapshot versions. The steps beyond a make line are in dev/tools/release. The registry login is that of the docker
 # CLI; a local registry without TLS needs REGISTRY_PLAIN_HTTP=true.
-.PHONY: release/stamp release/stage-charts release/promote release/prune-staging release/prune-snapshots
+.PHONY: release/plan release/stamp release/stage-charts release/promote release/prune-staging release/prune-snapshots
 
 # An absolute path, so a chain of calls in one recipe line works.
 RELEASE_TOOL = cd $(CURDIR)/dev/tools && CGO_ENABLED=0 GOWORK=off go run ./release
@@ -32,6 +32,14 @@ STAGING_REPOSITORIES = $(STAGING_IMAGE_REGISTRY)/$(RELEASE_IMAGE) $(addprefix $(
 PUBLIC_REPOSITORIES = $(IMAGE_REGISTRY)/$(RELEASE_IMAGE) $(addprefix $(CHART_REGISTRY)/,$(notdir $(CHARTS)))
 oci_ref = $(patsubst oci://%,%,$(1))
 require_var = $(if $($(1)),,$(error $(1) is empty: $(2)))
+
+# The last part of a snapshot version; a local run without a workflow run number gets 0.
+RELEASE_RUN ?= $(or $(GITHUB_RUN_NUMBER),0)
+
+# A release when this commit changed the release-please manifest and its tag does not exist yet, a snapshot otherwise.
+release/plan: ## Print kind, version and tag of this commit's publication as key=value lines
+	@$(RELEASE_TOOL) plan -manifest $(CURDIR)/.release-please-manifest.json -config $(CURDIR)/release-please-config.json \
+		-run $(RELEASE_RUN)
 
 # The stamped copies resolve their dependency on the stamped sibling anew (helm dependency update), so the packaged
 # umbrella chart holds the service chart of the same version.

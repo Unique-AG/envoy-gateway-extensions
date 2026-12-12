@@ -1,3 +1,4 @@
-# helm dependency build vendors the envoy-gateway-ext-authz chart here; the source of truth is
-# charts/envoy-gateway-ext-authz.
+# helm dependency update vendors the envoy-gateway-ext-authz chart here and writes the lock file; the source of truth is
+# charts/envoy-gateway-ext-authz, whose version release-please raises together with the dependency's.
 /charts/
+/Chart.lock
