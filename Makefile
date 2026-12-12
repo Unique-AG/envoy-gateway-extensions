@@ -41,7 +41,7 @@ export HELM_REPOSITORY_CACHE := $(CURDIR)/.tools/helm/cache
 export HELM_REGISTRY_CONFIG := $(CURDIR)/.tools/helm/registry.json
 
 # The order matters: test.mk reads the module settings of go.mk and the ingress values of sandbox.mk.
-include make/tools.mk make/sandbox.mk make/go.mk make/test.mk make/static.mk make/charts.mk make/policy.mk
+include make/tools.mk make/sandbox.mk make/go.mk make/test.mk make/static.mk make/charts.mk make/policy.mk make/release.mk
 
 # One group per file, from the "## " comment of each target line; a target without one stays out of the list.
 HELP_FILES := $(filter Makefile make/%.mk,$(MAKEFILE_LIST))
