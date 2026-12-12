@@ -32,11 +32,62 @@ All submissions require review, including submissions by project members. Open a
 
 ### Title convention
 
-Pull request titles follow [Conventional Commits](https://www.conventionalcommits.org/). A scope is required.
+`main` merges by squash only, and the pull request title becomes the subject of the one commit on `main`. release-please
+reads those subjects to decide the next version and to write the release notes ([Release](./docs/how-to/release.md)),
+so the title follows [Conventional Commits](https://www.conventionalcommits.org/) with a type and a scope:
 
-Example: `feat(authz): add token validation`
+```text
+<type>(<scope>): <subject>
+<type>(<scope>)!: <subject>    a breaking change
+```
 
-The `Gatekeeper` workflow validates the title.
+Example: `feat(ext-authz): add token validation`
+
+| Type | Starts a release | Use for |
+| --- | --- | --- |
+| `feat` | yes | a new feature of the service or the charts |
+| `fix` | yes | a bug fix, also a dependency update that must ship (`fix(deps): …`) |
+| `perf` | yes | a faster or leaner service or chart without a change in behaviour |
+| `revert` | yes | the revert of an earlier commit; retitle the pull request GitHub's revert button opens |
+| `refactor` | no | a code change without a change in behaviour |
+| `docs` | no | documentation only |
+| `test` | no | tests only |
+| `build` | no | the build: `Makefile`, `make/`, Dockerfiles, the pinned tools |
+| `ci` | no | the workflows and actions |
+| `chore` | no | everything else, among them the release pull request and Renovate's updates |
+| `style` | no | formatting only |
+
+A type that starts no release still ships with the next one. A `!` after the scope marks a breaking change of the
+public interface in [Versioning](./docs/reference/versioning.md); while the major is 0 it raises the minor, not the
+major. Say what a consumer must change in a `BREAKING CHANGE:` paragraph at the end of the pull request description,
+which the squash commit carries into the release notes.
+
+| Scope | Area |
+| --- | --- |
+| `ext-authz` | the external authorization service, `services/envoy-gateway-ext-authz/` |
+| `charts` | the Helm charts, `charts/` |
+| `sandbox` | the kind sandbox and its modules, `dev/sandbox/` |
+| `e2e` | the end-to-end suite, `test/e2e/` |
+| `mock-services` | the mock services, `test/mock-services/` |
+| `tools` | the developer tools and the repository's own programs, `dev/tools/` |
+| `ci` | the workflows and actions, `.github/` |
+| `docs` | documentation that belongs to no single area, `docs/` |
+| `release` | the release process: release-please, publishing, versions |
+| `repo` | repository-wide files: the `Makefile`, `make/`, linter configuration, `README.md`, `CONTRIBUTING.md` |
+| `deps` | dependency updates |
+| `go` | Go module updates, only together with `deps` |
+| `actions` | GitHub Actions updates, only together with `deps` |
+
+A title that touches several areas names the one that matters most to a consumer, or several separated by a comma
+without spaces (`chore(deps,go): …`). The subject starts in lower case, is written in the imperative mood and ends
+without a period.
+
+`PR_TITLE='<title>' make policy/pr-title` checks a title locally (`dev/tools/pr-title`, whose tests keep these tables
+equal to its lists and to the release notes sections of `release-please-config.json`). The `Pull request title` job of
+the `Gatekeeper` workflow checks the title of every pull request into `main`, again whenever the title or the base
+branch changes, and in the merge queue it checks the subject of every commit the group adds to `main`. A pull request
+in a stack, opened against another pull request's branch, is not checked until it is retargeted to `main`; the
+retarget runs the check, and the merge queue checks the result again.
 
 ### End-to-end runs and labels
 
@@ -82,7 +133,7 @@ For maintainers with admin access. The merge queue, the required checks and the 
 - Label `e2e/tests-full` (colour `d93f0b`, description "Sandbox e2e: run the full suite, including the node-level disruption tests"). The label `e2e/setups-all` no longer has an effect: delete it from the repository.
 - In the ruleset of `main`: require a pull request with a review from a code owner (`.github/CODEOWNERS`).
 - In the same ruleset: turn on "Require merge queue" with merge method squash, build concurrency 2, group size 1 to 5, "Only merge non-failing pull requests", a minimum of 1 pull request and a status check timeout of 90 minutes.
-- In the same ruleset, require the checks `Sandbox e2e`, `gatekeeper` and `Repository policy`, each from GitHub Actions. The job `Repository policy` is the one of the `Repository · Policy` workflow, which runs on every pull request. `gatekeeper` waits for every other check that reports, so the path-filtered checks need not be required one by one. Do not require the scenario checks (`Sandbox e2e · <scenario>`, such as `Sandbox e2e · mock`): which scenarios run changes with the paths a pull request touches.
+- In the same ruleset, require the checks `Sandbox e2e`, `gatekeeper`, `Repository policy` and `Pull request title`, each from GitHub Actions. The job `Repository policy` is the one of the `Repository · Policy` workflow, which runs on every pull request. `gatekeeper` waits for every other check that reports, so the path-filtered checks need not be required one by one. Do not require the scenario checks (`Sandbox e2e · <scenario>`, such as `Sandbox e2e · mock`): which scenarios run changes with the paths a pull request touches.
 - Without the queue the two labels still work on pull requests, but nothing runs the full suite on every merge; a manual run (`workflow_dispatch`) is then the only full run without labels.
 - Merging: allow squash merging only (no merge commits, no rebase merging), with the pull request title as the commit subject and the pull request description as its body. The title becomes the one commit on `main` that release-please reads, and a `BREAKING CHANGE:` paragraph in the description becomes its footer.
 - Releases: the GitHub App (`RELEASE_APP_CLIENT_ID`, `RELEASE_APP_PRIVATE_KEY`), the tag ruleset for `v*`, the dry run and the variable `PUBLISH_ARTIFACTS` that turns publishing on are set up in the order of [Maintainer setup](./docs/how-to/release.md#maintainer-setup).

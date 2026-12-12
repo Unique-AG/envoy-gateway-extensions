@@ -30,7 +30,9 @@ Only commits that show up in the release notes start a release pull request:
 | `revert` | Reverts | yes |
 | `docs`, `style`, `chore`, `refactor`, `test`, `build`, `ci` | none | no; they ship with the next release |
 
-A commit that changes only `dev/`, `test/` or `.claude/` never counts, whatever its type. Any type with `!` after the
+The types and scopes a title may use, and the check that enforces them on every pull request and in the merge queue,
+are in the [title convention](../../CONTRIBUTING.md#title-convention). A commit that changes only `dev/`, `test/` or
+`.claude/` never counts, whatever its type. Any type with `!` after the
 scope is a breaking change; while the major is 0 it raises the minor.
 
 To release, review the release pull request like any other (the version, the notes) and merge it. The merge commit is
@@ -134,7 +136,8 @@ published until the last step.
    `GITHUB_TOKEN` opens starts no workflows; one the App opens does, so the release pull request gets its checks.
    Without the App the workflows fall back to `GITHUB_TOKEN`, and a maintainer closes and reopens the release pull
    request to start its checks.
-2. Keep `main` on squash merges only, with the pull request title as the commit subject (see
+2. Keep `main` on squash merges only, with the pull request title as the commit subject and the description as its
+   body, the merge queue on squash, and `Pull request title` among the required checks (see
    [Repository settings](../../CONTRIBUTING.md#repository-settings)): the title is what release-please reads.
 3. Add a tag ruleset for `v*` that blocks updating and deleting tags, so a published tag never moves.
 4. Run the `Publish` workflow by hand on `main` with `dry-run` checked, which works before the variable below is set,

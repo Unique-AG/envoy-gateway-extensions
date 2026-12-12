@@ -54,7 +54,7 @@ Not part of the interface, so a change there never decides the version on its ow
 
 1. The author of a pull request picks the type of its title, which the squash merge turns into the commit on `main`:
    `fix` and `perf` for a fix, `feat` for a feature, and a `!` after the scope for a breaking change
-   (`feat(chart)!: rename the image values`). The types `docs`, `test`, `ci`, `chore`, `refactor`, `style` and
+   (`feat(charts)!: rename the image values`). The types `docs`, `test`, `ci`, `chore`, `refactor`, `style` and
    `build` cut no release on their own ([which types start a release](../how-to/release.md#the-release-pull-request)).
 2. The reviewer checks the type against the table above; a breaking change also ends its pull request description with
    a `BREAKING CHANGE:` paragraph that says what a consumer must change. The squash commit carries the description, and

@@ -30,7 +30,7 @@ under `.github/workflows/`. The rules a contributor follows are in [CONTRIBUTING
 | Final newline, line endings, whitespace and indentation | `make policy/editorconfig` |
 | Markdown structure | `make policy/markdown` |
 | Actions are pinned to a commit SHA | none: the pinned-actions workflow |
-| The pull request title is a Conventional Commit with a scope | none: the `Gatekeeper` workflow |
+| The pull request title, and in the merge queue each commit subject, is a Conventional Commit with a type and scope from [CONTRIBUTING.md](../../CONTRIBUTING.md#title-convention) | `make policy/pr-title` (`PR_TITLE` or `PR_RANGE` in the environment) |
 | Gateway behaviour in a real sandbox | `make sandbox/start`, `make test/e2e` |
 | Whether the change needs an end-to-end run, a Zitadel scenario or the Envoy Gateway and combined scenarios | `make sandbox/e2e-changed`, `make sandbox/zitadel-changed`, `make sandbox/envoy-changed` |
 

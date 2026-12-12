@@ -107,7 +107,7 @@ charts under one version, built once, tested in the sandbox from a staging path 
 names, with the same attestations; [Release](./docs/how-to/release.md) describes the flow and
 [Versioning](./docs/reference/versioning.md) what each part of the version means.
 
-- Pull request titles follow Conventional Commits and require a scope.
+- Pull request titles follow Conventional Commits with a type and scope from [CONTRIBUTING.md](./CONTRIBUTING.md#title-convention); they decide the next release.
 - Dependencies are updated by Renovate.
 
 ## Contributing
