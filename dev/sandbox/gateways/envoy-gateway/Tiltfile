@@ -25,23 +25,23 @@ def _authz_config(cfg):
     return {
         'jwt': {
             'issuer': idp['issuer'],
-            'jwks-url': 'http://%s.%s:%d/oauth/v2/keys' % (idp['name'], idp['namespace'], idp['port']),
-            'jwks-host-header': cfg.hosts.idp,
-            'project-id': idp['projectID'],
-            'allow-plaintext': True,
+            'jwksUrl': 'http://%s.%s:%d/oauth/v2/keys' % (idp['name'], idp['namespace'], idp['port']),
+            'jwksHostHeader': cfg.hosts.idp,
+            'projectId': idp['projectID'],
+            'allowPlaintext': True,
         },
-        'api-key': {
-            'app-repository-url': 'http://%s.%s.svc:%d' % (repo['name'], repo['namespace'], repo['port']),
-            'allow-plaintext': True,
+        'apiKey': {
+            'appRepositoryUrl': 'http://%s.%s.svc:%d' % (repo['name'], repo['namespace'], repo['port']),
+            'allowPlaintext': True,
         },
         'ticket': {
-            'redis-addr': '%s.%s.svc.cluster.local:%d' % (redis['name'], redis['namespace'], redis['port']),
-            'redis-db': 7,
-            'allow-plaintext': True,
-            'allowed-origins': ['https://' + cfg.hosts.web] + s['browserOrigins'],
-            'mint-path-suffix': '/auth/ticket',
-            'redeem-paths': ['/browser-bridge/ws', '/speech/ws/'],
-            'redeem-path-suffixes': ['/graphql'],
+            'redisAddr': '%s.%s.svc.cluster.local:%d' % (redis['name'], redis['namespace'], redis['port']),
+            'redisDb': 7,
+            'allowPlaintext': True,
+            'allowedOrigins': ['https://' + cfg.hosts.web] + s['browserOrigins'],
+            'mintPathSuffix': '/auth/ticket',
+            'redeemPaths': ['/browser-bridge/ws', '/speech/ws/'],
+            'redeemPathSuffixes': ['/graphql'],
         },
     }
 
@@ -74,8 +74,8 @@ def _extensions(cfg, namespace, replicas, values):
     gateway = cfg.sandbox['gateway']
     image = cfg.pin('EXT_AUTHZ_IMAGE')
     set_json = {
-        'ext-authz.config': _authz_config(cfg),
-        'ext-authz.networkPolicy.egress': _authz_egress(cfg),
+        'extAuthz.config': _authz_config(cfg),
+        'extAuthz.networkPolicy.egress': _authz_egress(cfg),
         'extAuth.cors.allowOrigins': _cors_origins(cfg),
     }
     set_string = {
@@ -83,7 +83,7 @@ def _extensions(cfg, namespace, replicas, values):
         'gateway.name': gateway['name'],
         'gateway.namespace': gateway['namespace'],
         # The controller runs the proxies in the Gateway's namespace (deploy type GatewayNamespace).
-        'ext-authz.networkPolicy.proxy.namespace': gateway['namespace'],
+        'extAuthz.networkPolicy.proxy.namespace': gateway['namespace'],
         'envoyProxy.deploymentName': PROXY_NAME,
         'envoyProxy.service.name': PROXY_NAME,
         # The address Cilium announces for the proxy Service.
@@ -103,7 +103,7 @@ def _extensions(cfg, namespace, replicas, values):
         helm_resource(
             name, chart, namespace=namespace, release_name=name, flags=flags + cfg.helm_flags,
             deps=value_files + [chart], resource_deps=resource_deps, pod_readiness='wait', labels=[label],
-            image_deps=[image], image_keys=[('ext-authz.image.repository', 'ext-authz.image.tag')],
+            image_deps=[image], image_keys=[('extAuthz.image.repository', 'extAuthz.image.tag')],
         )
 
     return struct(name=name, after=None, register=register)

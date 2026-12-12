@@ -53,7 +53,7 @@ the outcome does not depend on the order Envoy applies the two.
 | `x-company-id` | `urn:zitadel:iam:user:resourceowner:id` | the request's `x-company-id` |
 | `x-company-name` | `urn:zitadel:iam:user:resourceowner:name` | removed |
 | `x-company-domain` | `urn:zitadel:iam:user:resourceowner:primary_domain` | removed |
-| `x-user-roles` | keys of `urn:zitadel:iam:org:project:<jwt.project-id>:roles`, sorted, comma-separated | roles of the app repository's answer |
+| `x-user-roles` | keys of `urn:zitadel:iam:org:project:<jwt.projectId>:roles`, sorted, comma-separated | roles of the app repository's answer |
 | `x-service-id` | removed | removed |
 
 A claim that is missing or not a string leaves its header unset (and removed); a value with a control character
@@ -63,18 +63,18 @@ refuses the request.
 
 The token comes from `Authorization: Bearer <token>` (the scheme case-insensitive in its first letter, as Kong reads it)
 and from the `token` query parameter. The distinct values of both must be exactly one token, else 401. The token must be
-RS256, signed by a key of the key set at `jwt.jwks-url`, issued by `jwt.issuer`, within `exp` and `nbf` (with
-`jwt.allowed-skew`) and, when `jwt.audience` is set, for that audience. The `token` query parameter stays in the
+RS256, signed by a key of the key set at `jwt.jwksUrl`, issued by `jwt.issuer`, within `exp` and `nbf` (with
+`jwt.allowedSkew`) and, when `jwt.audience` is set, for that audience. The `token` query parameter stays in the
 request, as Kong leaves it.
 
 The key set is fetched on the first request and cached. An unknown key ID fetches it again once the cached copy is older
-than `jwt.refetch-grace`, so a key rotation needs no restart; a copy older than an hour is fetched again in any case, so
+than `jwt.refetchGrace`, so a key rotation needs no restart; a copy older than an hour is fetched again in any case, so
 a withdrawn key stops passing. A failed fetch keeps the cached keys. A fetch runs to `timeouts.dependency` even when the
 request that started it is cancelled, so a dropped request never counts as a failed fetch. Only RSA signing keys of at
-least 2048 bits are used. When `jwt.jwks-host-header` is set, the fetch sends `Forwarded: host=<value>`, for an identity
+least 2048 bits are used. When `jwt.jwksHostHeader` is set, the fetch sends `Forwarded: host=<value>`, for an identity
 provider that serves its keys by host name behind an in-cluster address. The key set is the trust anchor of every token,
 so it must come over https: anyone who could change a plaintext answer could sign tokens of their own. A redirect is
-followed only to the same host and never from https to http. `jwt.allow-plaintext` permits an `http` URL, for a network
+followed only to the same host and never from https to http. `jwt.allowPlaintext` permits an `http` URL, for a network
 nobody else can read or write.
 
 #### Audience
@@ -88,21 +88,21 @@ applications behind the gateway.
 ### WebSocket tickets
 
 A browser cannot send an `Authorization` header with a WebSocket upgrade, so it trades its token for a short-lived,
-single-use ticket and puts that in the upgrade URL. Tickets are on when `ticket.redis-addr` is set.
+single-use ticket and puts that in the upgrade URL. Tickets are on when `ticket.redisAddr` is set.
 
-- **Mint**: a `POST` whose path ends in `ticket.mint-path-suffix` with a valid token (as above) is answered by the
+- **Mint**: a `POST` whose path ends in `ticket.mintPathSuffix` with a valid token (as above) is answered by the
   service itself, with status 200 and `{"ticket":"<ticket>","expires_in":<ticket.ttl in seconds>}`; it never reaches a
   backend. The ticket is 32 random bytes, base64url without padding.
 - **Redeem**: a request with a `ticket` query parameter is decided by the ticket alone, never by a token next to it.
-  The path must equal one of `ticket.redeem-paths` or end in one of `ticket.redeem-path-suffixes`, the request must be
-  a WebSocket upgrade (`Upgrade: websocket`, `Connection` containing `upgrade`), and, when `ticket.allowed-origins` is
+  The path must equal one of `ticket.redeemPaths` or end in one of `ticket.redeemPathSuffixes`, the request must be
+  a WebSocket upgrade (`Upgrade: websocket`, `Connection` containing `upgrade`), and, when `ticket.allowedOrigins` is
   set, its single `Origin` must be one of them. The ticket is taken from the store in one atomic step, so it works
   once. The request goes on with the identity of the minting token and without the `ticket` query parameter.
 
-The store is Redis, shared with the Kong plugin. A ticket is stored under `<ticket.key-prefix><hex SHA-256 of the
+The store is Redis, shared with the Kong plugin. A ticket is stored under `<ticket.keyPrefix><hex SHA-256 of the
 ticket>` with `SET ... EX <ttl> NX` and redeemed with `GETDEL`, so the store never holds a usable ticket. The
-connection is TLS, verified for the host of `ticket.redis-addr` against `ticket.redis-ca-file` or the system roots,
-because it carries the store's password and the identities of the records; `ticket.allow-plaintext` turns TLS off. The value is
+connection is TLS, verified for the host of `ticket.redisAddr` against `ticket.redisCaFile` or the system roots,
+because it carries the store's password and the identities of the records; `ticket.allowPlaintext` turns TLS off. The value is
 `{"r":"<record>","m":"<MAC>"}`: the record is a JSON object with `user_id`, `company_id`, optional `company_name`,
 `company_domain` and `user_roles` (array of strings) and `exp` (Unix seconds); the MAC is the hex HMAC-SHA256, keyed
 with the ticket record secret, of `<hex SHA-256 of the ticket>.<record>`. A record with a bad MAC, past its `exp`,
@@ -115,12 +115,12 @@ exactly one key. The request must carry exactly one `x-app-id` and one `x-compan
 else 401. The service then asks the app repository:
 
 ```text
-GET <api-key.app-repository-url>/api-keys/validate?company-id=<x-company-id>&app-id=<x-app-id>&api-key=<key>[&user-id=<x-user-id>]
+GET <apiKey.appRepositoryUrl>/api-keys/validate?company-id=<x-company-id>&app-id=<x-app-id>&api-key=<key>[&user-id=<x-user-id>]
 Accept: application/json
 Authorization: Bearer <EXT_AUTHZ_APP_REPOSITORY_TOKEN>    (only when set)
 ```
 
-The query carries the caller's key, so `api-key.app-repository-url` must be https unless `api-key.allow-plaintext` is
+The query carries the caller's key, so `apiKey.appRepositoryUrl` must be https unless `apiKey.allowPlaintext` is
 set. 200 accepts the key; 408 and 429 are an outage (403), any other 4xx refuses it (401); anything else, a timeout or a
 redirect is an outage (403). The `roles` field of a 200 answer becomes `x-user-roles`: a string as it is, an array of
 non-empty strings without commas joined with commas; missing, `null` or empty sets no header, and any other shape is
@@ -129,7 +129,7 @@ logged and sets no header either.
 ### Transport security
 
 Every connection to a dependency is encrypted by default: the key set and the app repository over https, the ticket
-store over TLS. Each has an opt-out, `jwt.allow-plaintext`, `api-key.allow-plaintext` and `ticket.allow-plaintext`.
+store over TLS. Each has an opt-out, `jwt.allowPlaintext`, `apiKey.allowPlaintext` and `ticket.allowPlaintext`.
 A connection without TLS sends credentials and records unencrypted: the API keys and the app repository token, the
 ticket store's password and the identities in the ticket records, and a key set that anyone on the path could replace
 with keys of their own. Use an opt-out only on a trusted, access-controlled network, such as a cluster whose pod traffic
@@ -139,32 +139,34 @@ the key that allows it, never its address.
 
 ## Configuration
 
-One YAML file (`--config`, default `/etc/ext-authz/config.yaml`); an unknown key or an invalid value stops the service
-at start with a message naming the key. Durations are Go durations such as `2s`.
+One YAML file (`--config`, default `/etc/ext-authz/config.yaml`) with lowerCamelCase keys, the style of Helm values and
+Kubernetes objects, so a chart writes its values through unchanged. An unknown key or an invalid value stops the service
+at start with a message naming the key; a key in the kebab case of earlier versions (`jwks-url`) is refused with the
+name to use instead (`jwksUrl`). Durations are Go durations such as `2s`.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `jwt.issuer` | required | the only accepted `iss` claim |
-| `jwt.jwks-url` | required | `https` URL of the identity provider's key set (`http` only with `jwt.allow-plaintext`) |
-| `jwt.jwks-host-header` | none | host sent as `Forwarded: host=<value>` with the key-set request |
+| `jwt.jwksUrl` | required | `https` URL of the identity provider's key set (`http` only with `jwt.allowPlaintext`) |
+| `jwt.jwksHostHeader` | none | host sent as `Forwarded: host=<value>` with the key-set request |
 | `jwt.audience` | none (not checked, with a warning at start) | required `aud` claim; set it ([audience](#audience)) |
-| `jwt.allowed-skew` | `0s` | clock skew allowed for `exp` and `nbf` |
-| `jwt.refetch-grace` | `10s` | minimum age of the cached key set before an unknown key ID fetches it again |
-| `jwt.project-id` | none (no roles header) | project whose roles claim becomes `x-user-roles` |
-| `jwt.allow-plaintext` | `false` | allow an `http` key-set URL, only on a trusted network ([transport security](#transport-security)) |
-| `api-key.app-repository-url` | none (API-key mode refuses every request) | `https` base URL of the app repository (`http` only with `api-key.allow-plaintext`) |
-| `api-key.timeout` | `timeouts.dependency` | timeout of the app repository call and of a whole API-key Check, at most 5s |
-| `api-key.allow-plaintext` | `false` | allow an `http` app repository URL, only on a trusted network ([transport security](#transport-security)) |
-| `ticket.redis-addr` | none (tickets off) | `host:port` of the ticket store |
-| `ticket.redis-db` | `0` | database number of the ticket store |
-| `ticket.redis-ca-file` | none (the system roots) | PEM file of the CAs that sign the ticket store's TLS certificate |
-| `ticket.allow-plaintext` | `false` (TLS) | talk to the ticket store without TLS, only on a trusted network ([transport security](#transport-security)) |
+| `jwt.allowedSkew` | `0s` | clock skew allowed for `exp` and `nbf` |
+| `jwt.refetchGrace` | `10s` | minimum age of the cached key set before an unknown key ID fetches it again |
+| `jwt.projectId` | none (no roles header) | project whose roles claim becomes `x-user-roles` |
+| `jwt.allowPlaintext` | `false` | allow an `http` key-set URL, only on a trusted network ([transport security](#transport-security)) |
+| `apiKey.appRepositoryUrl` | none (API-key mode refuses every request) | `https` base URL of the app repository (`http` only with `apiKey.allowPlaintext`) |
+| `apiKey.timeout` | `timeouts.dependency` | timeout of the app repository call and of a whole API-key Check, at most 5s |
+| `apiKey.allowPlaintext` | `false` | allow an `http` app repository URL, only on a trusted network ([transport security](#transport-security)) |
+| `ticket.redisAddr` | none (tickets off) | `host:port` of the ticket store |
+| `ticket.redisDb` | `0` | database number of the ticket store |
+| `ticket.redisCaFile` | none (the system roots) | PEM file of the CAs that sign the ticket store's TLS certificate |
+| `ticket.allowPlaintext` | `false` (TLS) | talk to the ticket store without TLS, only on a trusted network ([transport security](#transport-security)) |
 | `ticket.ttl` | `20s` | ticket lifetime, whole seconds from 5s to 60s |
-| `ticket.allowed-origins` | none (any `Origin`) | `Origin` values a ticket may be redeemed from |
-| `ticket.mint-path-suffix` | required with tickets | path suffix of the `POST` that mints a ticket |
-| `ticket.redeem-paths` | none | exact paths of WebSocket upgrades that redeem a ticket |
-| `ticket.redeem-path-suffixes` | none | path suffixes of WebSocket upgrades that redeem a ticket; with tickets, at least one path or suffix is required |
-| `ticket.key-prefix` | `ws_ticket:` | prefix of the ticket store keys, the same as the Kong plugin's |
+| `ticket.allowedOrigins` | none (any `Origin`) | `Origin` values a ticket may be redeemed from |
+| `ticket.mintPathSuffix` | required with tickets | path suffix of the `POST` that mints a ticket |
+| `ticket.redeemPaths` | none | exact paths of WebSocket upgrades that redeem a ticket |
+| `ticket.redeemPathSuffixes` | none | path suffixes of WebSocket upgrades that redeem a ticket; with tickets, at least one path or suffix is required |
+| `ticket.keyPrefix` | `ws_ticket:` | prefix of the ticket store keys, the same as the Kong plugin's |
 | `timeouts.dependency` | `2s` | timeout of each key-set and ticket-store call and of a whole JWT-mode Check, at most 5s; the proxy's ext_authz timeout must be longer |
 | `log.level` | `info` | `debug`, `info`, `warn` or `error`; logs are JSON on stderr |
 

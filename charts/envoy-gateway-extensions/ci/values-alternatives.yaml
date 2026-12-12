@@ -1,6 +1,6 @@
 # The switches values-lint.yaml leaves at their defaults: the Cilium flavour of the network policy, autoscaling,
 # monitoring and a ClusterIP proxy Service.
-ext-authz:
+extAuthz:
   autoscaling:
     enabled: true
   serviceMonitor:

@@ -146,13 +146,13 @@ func plaintextConnections(cfg config.Config) [][2]string {
 		return err == nil && u.Scheme == "http"
 	}
 	if cfg.JWT.AllowPlaintext && isHTTP(cfg.JWT.JWKSURL) {
-		out = append(out, [2]string{"key set", "jwt.allow-plaintext"})
+		out = append(out, [2]string{"key set", "jwt.allowPlaintext"})
 	}
 	if cfg.APIKey.AllowPlaintext && isHTTP(cfg.APIKey.AppRepositoryURL) {
-		out = append(out, [2]string{"app repository", "api-key.allow-plaintext"})
+		out = append(out, [2]string{"app repository", "apiKey.allowPlaintext"})
 	}
 	if cfg.Ticket.AllowPlaintext && cfg.TicketsEnabled() {
-		out = append(out, [2]string{"ticket store", "ticket.allow-plaintext"})
+		out = append(out, [2]string{"ticket store", "ticket.allowPlaintext"})
 	}
 	return out
 }
@@ -219,7 +219,7 @@ func newService(cfg config.Config, log *slog.Logger) (*service, error) {
 		}
 		apiOpts.Client = c
 	} else {
-		log.Warn("api-key.app-repository-url is not set: the API-key mode refuses every request")
+		log.Warn("apiKey.appRepositoryUrl is not set: the API-key mode refuses every request")
 	}
 	s.apiKey = authz.NewAPIKey(apiOpts)
 	return s, nil

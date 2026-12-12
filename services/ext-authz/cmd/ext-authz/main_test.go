@@ -86,7 +86,7 @@ func TestRunErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer busy.Close()
-	path := writeConfig(t, "jwt:\n  issuer: https://i.test\n  jwks-url: http://127.0.0.1:1/keys\n  allow-plaintext: true\n")
+	path := writeConfig(t, "jwt:\n  issuer: https://i.test\n  jwksUrl: http://127.0.0.1:1/keys\n  allowPlaintext: true\n")
 	args := []string{
 		"--config", path, "--jwt-addr", "127.0.0.1:0", "--api-key-addr", busy.Addr().String(),
 		"--metrics-addr", "127.0.0.1:0", "--health-addr", "127.0.0.1:0",
@@ -136,18 +136,18 @@ func TestServe(t *testing.T) {
 	redis := miniredis.RunT(t)
 	cfg, err := config.Parse([]byte("jwt:\n"+
 		"  issuer: "+fakes.Issuer+"\n"+
-		"  jwks-url: "+idp.KeySetURL()+"\n"+
-		"  jwks-host-header: "+fakes.PublicHost+"\n"+
-		"  project-id: \""+fakes.ProjectID+"\"\n"+
-		"  allow-plaintext: true\n"+
-		"api-key:\n"+
-		"  app-repository-url: "+repo.URL()+"\n"+
-		"  allow-plaintext: true\n"+
+		"  jwksUrl: "+idp.KeySetURL()+"\n"+
+		"  jwksHostHeader: "+fakes.PublicHost+"\n"+
+		"  projectId: \""+fakes.ProjectID+"\"\n"+
+		"  allowPlaintext: true\n"+
+		"apiKey:\n"+
+		"  appRepositoryUrl: "+repo.URL()+"\n"+
+		"  allowPlaintext: true\n"+
 		"ticket:\n"+
-		"  redis-addr: "+redis.Addr()+"\n"+
-		"  allow-plaintext: true\n"+
-		"  mint-path-suffix: /auth/ticket\n"+
-		"  redeem-path-suffixes: [/graphql]\n"), func(k string) string {
+		"  redisAddr: "+redis.Addr()+"\n"+
+		"  allowPlaintext: true\n"+
+		"  mintPathSuffix: /auth/ticket\n"+
+		"  redeemPathSuffixes: [/graphql]\n"), func(k string) string {
 		return map[string]string{config.EnvTicketRecordSecret: strings.Repeat("r", 32)}[k]
 	})
 	if err != nil {
@@ -208,7 +208,7 @@ func waitReady(t *testing.T, url string) {
 
 func TestServeWithoutAppRepository(t *testing.T) {
 	t.Parallel()
-	cfg, err := config.Parse([]byte("jwt:\n  issuer: https://i.test\n  jwks-url: http://127.0.0.1:1/keys\n  allow-plaintext: true\n"), func(string) string { return "" })
+	cfg, err := config.Parse([]byte("jwt:\n  issuer: https://i.test\n  jwksUrl: http://127.0.0.1:1/keys\n  allowPlaintext: true\n"), func(string) string { return "" })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,7 +229,7 @@ func TestServeWithoutAppRepository(t *testing.T) {
 
 func TestServeStopsWhenAServerFails(t *testing.T) {
 	t.Parallel()
-	cfg, err := config.Parse([]byte("jwt:\n  issuer: https://i.test\n  jwks-url: http://127.0.0.1:1/keys\n  allow-plaintext: true\n"), func(string) string { return "" })
+	cfg, err := config.Parse([]byte("jwt:\n  issuer: https://i.test\n  jwksUrl: http://127.0.0.1:1/keys\n  allowPlaintext: true\n"), func(string) string { return "" })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,7 +278,7 @@ func TestPlaintextWarnings(t *testing.T) {
 		cfg  config.Config
 		want []string
 	}{
-		{"every connection in plaintext", plain, []string{"jwt.allow-plaintext", "api-key.allow-plaintext", "ticket.allow-plaintext"}},
+		{"every connection in plaintext", plain, []string{"jwt.allowPlaintext", "apiKey.allowPlaintext", "ticket.allowPlaintext"}},
 		{"every connection over TLS", secure, nil},
 	}
 	for _, c := range cases {

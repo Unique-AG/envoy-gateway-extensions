@@ -2,7 +2,7 @@
 # route has which authentication, and the timeouts of the routes that need other ones. What the sandbox object decides
 # (endpoints, hosts, origins, the Gateway) the Tiltfile adds, and values-extensions-kind.yaml holds the kind changes.
 
-ext-authz:
+extAuthz:
   secrets:
     # The same dummy Secrets the Kong configuration reads: the ticket store's password and the record secret that both
     # gateways must share (platform/base/values.yaml).

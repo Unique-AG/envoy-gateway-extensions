@@ -14,7 +14,7 @@ configuration file and secrets in environment variables. `values.yaml` shows the
 renamed on the way.
 
 - `config` is written as the configuration file, as it is. A key left out keeps the service's default, so every
-  dependency is reached over TLS unless its section sets `allow-plaintext`. A connection without TLS sends credentials
+  dependency is reached over TLS unless its section sets `allowPlaintext`. A connection without TLS sends credentials
   and records unencrypted; set an opt-out only on a trusted, access-controlled network (for example a cluster whose pod
   traffic is otherwise protected or isolated by network policy) or the local sandbox, and use TLS or an encrypted tunnel
   everywhere else. The service logs a warning at start for each connection without TLS.

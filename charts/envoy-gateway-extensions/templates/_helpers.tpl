@@ -31,7 +31,7 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 
 {{/* The Service of the ext-authz release, named as the ext-authz chart names it. */}}
 {{- define "egx.authzService" -}}
-{{- $sub := index .Values "ext-authz" }}
+{{- $sub := .Values.extAuthz }}
 {{- if $sub.fullnameOverride }}
 {{- $sub.fullnameOverride | trunc 63 | trimSuffix "-" }}
 {{- else }}
@@ -64,13 +64,13 @@ so every unit the service accepts is exact; anything the service would refuse fa
 proxy that gives up first answers statusOnError instead of the service's refusal. A zero or empty timeout takes the
 service's default as it does: 2s for the dependencies, the dependency timeout for API keys. */}}
 {{- define "egx.checkTimeouts" -}}
-{{- $config := index .Values "ext-authz" "config" | default dict }}
-{{- $budget := include "egx.durationMs" (list "ext-authz.config.timeouts.dependency" (dig "timeouts" "dependency" "" $config | default "0s")) | float64 }}
+{{- $config := .Values.extAuthz.config | default dict }}
+{{- $budget := include "egx.durationMs" (list "extAuthz.config.timeouts.dependency" (dig "timeouts" "dependency" "" $config | default "0s")) | float64 }}
 {{- if eq $budget 0.0 }}{{ $budget = 2000.0 }}{{ end }}
-{{- $apiKey := include "egx.durationMs" (list "ext-authz.config.api-key.timeout" (dig "api-key" "timeout" "" $config | default "0s")) | float64 }}
+{{- $apiKey := include "egx.durationMs" (list "extAuthz.config.apiKey.timeout" (dig "apiKey" "timeout" "" $config | default "0s")) | float64 }}
 {{- if gt $apiKey $budget }}{{ $budget = $apiKey }}{{ end }}
 {{- if le (include "egx.durationMs" (list "extAuth.timeout" .Values.extAuth.timeout) | float64) $budget }}
-{{- fail (printf "extAuth.timeout %s must be above the longest dependency timeout of the service (%vms): timeouts.dependency and api-key.timeout of ext-authz.config" .Values.extAuth.timeout $budget) }}
+{{- fail (printf "extAuth.timeout %s must be above the longest dependency timeout of the service (%vms): timeouts.dependency and apiKey.timeout of extAuthz.config" .Values.extAuth.timeout $budget) }}
 {{- end }}
 {{- end }}
 

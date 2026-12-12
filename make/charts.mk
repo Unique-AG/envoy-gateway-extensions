@@ -14,13 +14,13 @@ UMBRELLA_VALUES := $(UMBRELLA_CHART)/ci/values-lint.yaml
 UMBRELLA_ALTERNATIVES := $(UMBRELLA_CHART)/ci/values-alternatives.yaml
 CHARTS_NAMESPACE := gateway-system
 # Render cases of the check that extAuth.timeout exceeds the service's dependency timeout, in each unit the service reads.
-CHARTS_DEPENDENCY := ext-authz.config.timeouts.dependency
+CHARTS_DEPENDENCY := extAuthz.config.timeouts.dependency
 CHARTS_TIMEOUTS_RENDER := extAuth.timeout=3s $(CHARTS_DEPENDENCY)=1500000us,extAuth.timeout=2s \
 	$(CHARTS_DEPENDENCY)=1500000µs,extAuth.timeout=1501ms $(CHARTS_DEPENDENCY)=1m30s,extAuth.timeout=91s
 CHARTS_TIMEOUTS_REFUSE := extAuth.timeout=2s $(CHARTS_DEPENDENCY)=2000000000ns,extAuth.timeout=1s \
-	$(CHARTS_DEPENDENCY)=1m30s,extAuth.timeout=1m ext-authz.config.api-key.timeout=500000000ns,extAuth.timeout=500ms \
-	$(CHARTS_DEPENDENCY)=0s,extAuth.timeout=1s $(CHARTS_DEPENDENCY)=,ext-authz.config.api-key.timeout=0s,extAuth.timeout=2s
-CHARTS_TIMEOUTS_INVALID := $(CHARTS_DEPENDENCY)=2d $(CHARTS_DEPENDENCY)=-1s ext-authz.config.api-key.timeout=2sec
+	$(CHARTS_DEPENDENCY)=1m30s,extAuth.timeout=1m extAuthz.config.apiKey.timeout=500000000ns,extAuth.timeout=500ms \
+	$(CHARTS_DEPENDENCY)=0s,extAuth.timeout=1s $(CHARTS_DEPENDENCY)=,extAuthz.config.apiKey.timeout=0s,extAuth.timeout=2s
+CHARTS_TIMEOUTS_INVALID := $(CHARTS_DEPENDENCY)=2d $(CHARTS_DEPENDENCY)=-1s extAuthz.config.apiKey.timeout=2sec
 # The Kubernetes version of the schemas is that of the kind node image.
 CHARTS_KUBE_VERSION := $(patsubst v%,%,$(word 2,$(subst :, ,$(word 1,$(subst @, ,$(KIND_NODE_IMAGE))))))
 

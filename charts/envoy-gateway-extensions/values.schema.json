@@ -54,7 +54,7 @@
     "fullnameOverride": {
       "type": "string"
     },
-    "ext-authz": {
+    "extAuthz": {
       "type": "object"
     },
     "gatewayClass": {

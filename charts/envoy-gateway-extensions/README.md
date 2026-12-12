@@ -25,8 +25,8 @@ sandbox pins.
 
 - **Fail closed.** `extAuth.failOpen` can only be `false` (the schema refuses anything else). When the service
   cannot be reached or does not answer within `extAuth.timeout`, the client gets `extAuth.statusOnError`. A Check
-  takes at most the service's longest dependency timeout (`timeouts.dependency` or `api-key.timeout` of
-  `ext-authz.config`), and the render fails unless `extAuth.timeout` is longer, so a slow dependency is refused by the
+  takes at most the service's longest dependency timeout (`timeouts.dependency` or `apiKey.timeout` of
+  `extAuthz.config`), and the render fails unless `extAuth.timeout` is longer, so a slow dependency is refused by the
   service (403) before the proxy gives up. The chart reads these durations in every unit the service accepts (`ns`,
   `us`, `ms`, `s`, `m`, `h`, compound as in `1m30s`) and fails the render on any other value.
 - **A route policy replaces the Gateway's.** A route named in an `extAuth` list gets its own SecurityPolicy, and for that
@@ -51,7 +51,7 @@ sandbox pins.
 
 | Value | Purpose |
 | --- | --- |
-| `ext-authz` | the values of the service chart, for example `config` (set `config.jwt.audience`, see its README), `secrets` and `networkPolicy` |
+| `extAuthz` | the values of the service chart (the dependency `ext-authz` under a lowerCamelCase alias), for example `config` (set `config.jwt.audience`, see its README), `secrets` and `networkPolicy` |
 | `envoyProxy` | replicas or autoscaling, the Service (name, type, annotations), the Deployment's name and update strategy, pod labels, affinity, resources, shutdown |
 | `gateway` | `create` and `listeners`, or the name and namespace of the Gateway the policies attach to |
 | `extAuth` | timeout, the three route lists and the CORS settings every policy repeats |
@@ -85,7 +85,7 @@ A route that needs other times is a `backendTraffic.routes` entry with `requestT
 ## Prerequisite and what stays outside
 
 - The Envoy Gateway controller and its CRDs, and the Gateway API CRDs, are installed separately.
-- The service admits the proxies from `ext-authz.networkPolicy.proxy.namespace`, the controller's namespace by default
+- The service admits the proxies from `extAuthz.networkPolicy.proxy.namespace`, the controller's namespace by default
   (`envoy-gateway-system`), where the controller's default deploy type runs them. With the deploy type
   `GatewayNamespace`, or a controller in another namespace, set it to the namespace the proxies run in.
 - Certificates for the listeners are the Gateway's business: `gateway.listeners` refers to existing Secrets.
