@@ -43,11 +43,18 @@ charts/kubeconform: charts/render ## Schema check of the rendered charts (Kubern
 charts/kube-linter: charts/render ## kube-linter of the rendered charts
 	$(TOOLS_RUN) kube-linter lint --config $(CURDIR)/.kube-linter.yaml $(abspath $(wildcard $(CHARTS_OUT)/*.yaml))
 
-# Outward-facing: the publishing job of the service workflow runs it, after it logged in to the registry. The service chart
-# is packed first because the umbrella chart packs it as its dependency; a version is published once, so release by
-# raising `version` in Chart.yaml. The packages are listed by a shell glob: make expands every recipe line before it
-# runs the first, so a make wildcard would find none yet.
-charts/publish: tools/install charts/deps ## Package every chart and push it to CHART_REGISTRY (needs a registry login)
+# Outward-facing: the publishing job of the service workflow runs it, after it logged in to the registry. A version is
+# published once, so release by raising `version` in Chart.yaml: a version the registry has is skipped, and a lookup that
+# fails for another reason than a missing version stops the run rather than overwrite what consumers pinned.
+chart_field = $(shell sed -n 's/^$(2): *//p' $(1)/Chart.yaml)
+define publish_chart
+	@ref=$(CHART_REGISTRY)/$(call chart_field,$(1),name); version=$(call chart_field,$(1),version); \
+	if out=$$($(HELM) show chart "$$ref" --version "$$version" 2>&1); then echo "$$ref $$version is published, skipped"; \
+	elif echo "$$out" | grep -q 'not found'; then $(HELM) package $(1) --destination $(CHARTS_PACKAGES) && \
+		$(HELM) push $(CHARTS_PACKAGES)/$(call chart_field,$(1),name)-$$version.tgz $(CHART_REGISTRY); \
+	else echo "$$out"; exit 1; fi
+
+endef
+charts/publish: tools/install charts/deps ## Package and push every chart version CHART_REGISTRY lacks (needs a registry login)
 	@rm -rf $(CHARTS_PACKAGES) && mkdir -p $(CHARTS_PACKAGES)
-	$(foreach c,$(CHARTS),$(HELM) package $(c) --destination $(CHARTS_PACKAGES) &&) true
-	@for p in $(CHARTS_PACKAGES)/*.tgz; do $(HELM) push "$$p" $(CHART_REGISTRY) || exit 1; done
+	$(foreach c,$(CHARTS),$(call publish_chart,$(c)))

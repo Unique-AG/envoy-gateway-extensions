@@ -101,11 +101,12 @@ SPDX SBOM as signed attestations to the digest of the multi-platform index. `mak
 platforms and registry the workflow uses (`IMAGE_REGISTRY`, `MOCK_SERVICES_IMAGE` and `IMAGE_PLATFORMS`).
 
 Publishing the external authorization service's image and charts is off too, but by the repository variable
-`PUBLISH_EXT_AUTHZ`: unset, the publishing jobs of `.github/workflows/ext-authz.yaml` never run; set to `true`, they push
-the image to `ghcr.io/unique-ag/ext-authz` with the same attestations and the charts to `CHART_REGISTRY` (`make charts/publish`) on
-pushes to `main`. A chart version is published once; raise `version` in its `Chart.yaml` to release. The first
-publishing run after a new `appVersion` of the service chart also tags its image with it, the tag the chart deploys by
-default; the tag is never moved, so raise `appVersion` to release a new image under it.
+`PUBLISH_EXT_AUTHZ`: unset, the publishing jobs of `.github/workflows/ext-authz.yaml` never run; set to `true`, they
+push the image to `ghcr.io/unique-ag/ext-authz` with the same attestations and the charts to `CHART_REGISTRY`
+(`make charts/publish`) on pushes to `main`. A chart version is published once (a version the registry has is
+skipped); raise `version` in its `Chart.yaml` to release. The first publishing run after a new `appVersion` of the
+service chart also tags its image with it, the tag the chart deploys by default; the tag is never moved, so raise
+`appVersion` to release a new image under it.
 
 - Pull request titles follow Conventional Commits and require a scope.
 - Dependencies are updated by Renovate.

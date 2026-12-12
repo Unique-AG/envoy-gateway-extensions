@@ -262,7 +262,8 @@ jobs:
   publish-charts:
     name: Publish the charts to GHCR
     needs: [go, fuzz, build, charts]
-    # Outward-facing, gated like the image. A chart version is published once: raise `version` in Chart.yaml to release.
+    # Outward-facing, gated like the image. A chart version the registry has is skipped: raise `version` in Chart.yaml to
+    # release.
     if: ${{ vars.PUBLISH_EXT_AUTHZ == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
