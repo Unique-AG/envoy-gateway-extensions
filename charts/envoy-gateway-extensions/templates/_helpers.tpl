@@ -44,14 +44,20 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end }}
 {{- end }}
 
-{{/* A Go or Gateway API duration such as 2s, 1m30s or 1.5s in milliseconds; units below a millisecond count as 0. */}}
+{{/* A Go or Gateway API duration (list key value) such as 2s, 1m30s or 1500000us in milliseconds, summed in nanoseconds
+so every unit the service accepts is exact; anything the service would refuse fails the render. */}}
 {{- define "egx.durationMs" -}}
-{{- $units := dict "h" 3600000.0 "m" 60000.0 "s" 1000.0 "ms" 1.0 }}
+{{- $key := index . 0 }}
+{{- $value := toString (index . 1) }}
+{{- if not (regexMatch "^\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)$" $value) }}
+{{- fail (printf "%s %q is not a duration the service accepts: a number with a unit of ns, us, µs, ms, s, m or h, such as 2s, 500ms or 1m30s" $key $value) }}
+{{- end }}
+{{- $units := dict "h" 3600000000000.0 "m" 60000000000.0 "s" 1000000000.0 "ms" 1000000.0 "us" 1000.0 "µs" 1000.0 "μs" 1000.0 "ns" 1.0 }}
 {{- $total := 0.0 }}
-{{- range regexFindAll "[0-9.]+(ms|h|m|s)" (toString .) -1 }}
+{{- range regexFindAll "[0-9.]+(ns|us|µs|μs|ms|s|m|h)" $value -1 }}
 {{- $total = addf $total (mulf (float64 (regexFind "[0-9.]+" .)) (get $units (regexReplaceAll "[0-9.]+" . ""))) }}
 {{- end }}
-{{- $total }}
+{{- divf $total 1000000.0 }}
 {{- end }}
 
 {{/* Fails unless the proxy waits longer than the service may take for a Check: its longest dependency timeout. A
@@ -59,10 +65,10 @@ proxy that gives up first answers statusOnError instead of the service's refusal
 {{- define "egx.checkTimeouts" -}}
 {{- $config := index .Values "ext-authz" "config" | default dict }}
 {{- $dependency := dig "timeouts" "dependency" "2s" $config }}
-{{- $budget := include "egx.durationMs" $dependency | float64 }}
-{{- $appRepository := include "egx.durationMs" (dig "api-key" "timeout" $dependency $config) | float64 }}
+{{- $budget := include "egx.durationMs" (list "ext-authz.config.timeouts.dependency" $dependency) | float64 }}
+{{- $appRepository := include "egx.durationMs" (list "ext-authz.config.api-key.timeout" (dig "api-key" "timeout" $dependency $config)) | float64 }}
 {{- if gt $appRepository $budget }}{{ $budget = $appRepository }}{{ end }}
-{{- if le (include "egx.durationMs" .Values.extAuth.timeout | float64) $budget }}
+{{- if le (include "egx.durationMs" (list "extAuth.timeout" .Values.extAuth.timeout) | float64) $budget }}
 {{- fail (printf "extAuth.timeout %s must be above the longest dependency timeout of the service (%vms): timeouts.dependency and api-key.timeout of ext-authz.config" .Values.extAuth.timeout $budget) }}
 {{- end }}
 {{- end }}

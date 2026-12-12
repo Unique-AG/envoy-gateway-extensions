@@ -13,6 +13,13 @@ UMBRELLA_CHART := $(CHARTS_DIR)/envoy-gateway-extensions
 UMBRELLA_VALUES := $(UMBRELLA_CHART)/ci/values-lint.yaml
 UMBRELLA_ALTERNATIVES := $(UMBRELLA_CHART)/ci/values-alternatives.yaml
 CHARTS_NAMESPACE := gateway-system
+# Render cases of the check that extAuth.timeout exceeds the service's dependency timeout, in each unit the service reads.
+CHARTS_DEPENDENCY := ext-authz.config.timeouts.dependency
+CHARTS_TIMEOUTS_RENDER := extAuth.timeout=3s $(CHARTS_DEPENDENCY)=1500000us,extAuth.timeout=2s \
+	$(CHARTS_DEPENDENCY)=1500000µs,extAuth.timeout=1501ms $(CHARTS_DEPENDENCY)=1m30s,extAuth.timeout=91s
+CHARTS_TIMEOUTS_REFUSE := extAuth.timeout=2s $(CHARTS_DEPENDENCY)=2000000000ns,extAuth.timeout=1s \
+	$(CHARTS_DEPENDENCY)=1m30s,extAuth.timeout=1m ext-authz.config.api-key.timeout=500000000ns,extAuth.timeout=500ms
+CHARTS_TIMEOUTS_INVALID := $(CHARTS_DEPENDENCY)=2d $(CHARTS_DEPENDENCY)=-1s ext-authz.config.api-key.timeout=2sec
 # The Kubernetes version of the schemas is that of the kind node image.
 CHARTS_KUBE_VERSION := $(patsubst v%,%,$(word 2,$(subst :, ,$(word 1,$(subst @, ,$(KIND_NODE_IMAGE))))))
 
@@ -26,8 +33,11 @@ charts/lint: tools/install charts/deps ## Strict helm lint of every chart, the u
 	$(foreach c,$(CHARTS),$(HELM) lint --strict $(c) &&) true
 	$(HELM) lint --strict $(UMBRELLA_CHART) -f $(UMBRELLA_VALUES)
 	$(HELM) lint --strict $(UMBRELLA_CHART) -f $(UMBRELLA_VALUES) -f $(UMBRELLA_ALTERNATIVES)
-	@$(HELM) template egx $(UMBRELLA_CHART) --set extAuth.timeout=2s > /dev/null 2>&1 && \
-		{ echo "an extAuth.timeout that does not exceed the service's dependency timeout rendered" >&2; exit 1; } || true
+	$(foreach s,$(CHARTS_TIMEOUTS_RENDER),$(HELM) template egx $(UMBRELLA_CHART) --set $(s) > /dev/null &&) true
+	@$(foreach s,$(CHARTS_TIMEOUTS_REFUSE),$(HELM) template egx $(UMBRELLA_CHART) --set $(s) 2>&1 | grep -q 'must be above' || \
+		{ echo "$(s) was not refused as a timeout below the service's" >&2; exit 1; };) true
+	@$(foreach s,$(CHARTS_TIMEOUTS_INVALID),$(HELM) template egx $(UMBRELLA_CHART) --set $(s) 2>&1 | grep -q 'is not a duration' || \
+		{ echo "$(s) was not refused as a duration the service cannot read" >&2; exit 1; };) true
 
 # One file per chart and values file in .tools/charts; the summary counts the objects of each.
 charts/render: tools/install charts/deps ## Render every chart with each values file into .tools/charts

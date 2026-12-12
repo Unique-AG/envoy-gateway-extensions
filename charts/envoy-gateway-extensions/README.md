@@ -27,7 +27,8 @@ sandbox pins.
   cannot be reached or does not answer within `extAuth.timeout`, the client gets `extAuth.statusOnError`. A Check
   takes at most the service's longest dependency timeout (`timeouts.dependency` or `api-key.timeout` of
   `ext-authz.config`), and the render fails unless `extAuth.timeout` is longer, so a slow dependency is refused by the
-  service (403) before the proxy gives up.
+  service (403) before the proxy gives up. The chart reads these durations in every unit the service accepts (`ns`,
+  `us`, `ms`, `s`, `m`, `h`, compound as in `1m30s`) and fails the render on any other value.
 - **A route policy replaces the Gateway's.** A route named in an `extAuth` list gets its own SecurityPolicy, and for that
   route the Gateway's `extAuth` and CORS no longer apply. So the chart writes `extAuth.cors` into every policy, and the
   per-route BackendTrafficPolicy repeats the connection timeouts of the Gateway's.
