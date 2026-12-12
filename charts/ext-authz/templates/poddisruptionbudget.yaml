@@ -1,0 +1,19 @@
+{{- if .Values.podDisruptionBudget.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "ext-authz.fullname" . }}
+  labels:
+    {{- include "ext-authz.labels" . | nindent 4 }}
+spec:
+  # A pod that never becomes ready must not block a node drain.
+  unhealthyPodEvictionPolicy: AlwaysAllow
+  {{- if .Values.podDisruptionBudget.minAvailable }}
+  minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}
+  {{- else }}
+  maxUnavailable: {{ .Values.podDisruptionBudget.maxUnavailable }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "ext-authz.selectorLabels" . | nindent 6 }}
+{{- end }}

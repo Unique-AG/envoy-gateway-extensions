@@ -2,8 +2,8 @@
 
 The sandbox is a local kind cluster that runs a gateway together with the mock services it needs, and a black-box suite
 that sends real requests through it. It answers one question: does a gateway still do what the production one does? The
-Kong module reproduces today's behaviour; a module for Envoy Gateway has to match it. This page explains how the parts
-fit; the component READMEs hold the details and are linked where a topic ends.
+Kong module reproduces today's behaviour; the Envoy Gateway module, with the external authorization service of this
+repository, has to match it, and the combined module runs both side by side. This page explains how the parts fit; the component READMEs hold the details and are linked where a topic ends.
 
 ```mermaid
 flowchart LR
@@ -101,10 +101,10 @@ gateway module. See [test/mock-services/README.md](../../test/mock-services/READ
 
 ## What an Envoy Gateway module provides
 
-A gateway module has the same obligations whatever it installs. The Kong module is the working example in
-`dev/sandbox/gateways/kong/`.
+A gateway module has the same obligations whatever it installs. The Kong module and the Envoy Gateway module are the
+working examples in `dev/sandbox/gateways/`; the table sets the Envoy Gateway module against Kong's.
 
-| Obligation | Kong module today | Envoy Gateway module needs |
+| Obligation | Kong module | Envoy Gateway module |
 | --- | --- | --- |
 | Entry point | `Tiltfile` with `setup(cfg, deps)`, built with `gateway_module()` of `dev/sandbox/lib/modules.star` | the same |
 | Ready means | the Gateway `GATEWAY_REF` is Programmed and answers HTTPS on the host port | the same, checked by a curl resource with retries |
@@ -114,9 +114,18 @@ A gateway module has the same obligations whatever it installs. The Kong module 
 | Service | a LoadBalancer pinned to the announced LB IP, as the [module contract](../../dev/sandbox/README.md#module-contract) defines it | the same result |
 | Replicas | `gateway_replicas` pods, one per worker | the same |
 | Listener Secrets | issued in `system` by the `listeners` of `dev/sandbox/platform/base/values.yaml` | the same; another Secret name means another entry there |
-| Behaviour under test | implemented by the `kong-plugins` chart against the mock services | implemented with Envoy Gateway's resources and this repository's external authorization service |
-| `e2e.env` | the keys of the module contract, with Kong's gaps listed and explained | the same keys, with its own gaps listed and explained |
-| `README.md` | module resources, deviations from a production setup, known gaps | the same |
+| Behaviour under test | implemented by the `kong-plugins` chart against the mock services | implemented with the umbrella chart's Envoy Gateway resources and the external authorization service of `services/ext-authz` |
+| `e2e.env` | the keys of the module contract, with Kong's gaps listed and explained | the same keys, with its own gaps listed and explained, and the metric names it serves |
+| `README.md` and results | module resources, deviations from a production setup, known gaps, `BASELINE.md` | the same |
 
-Which behaviour belongs to the external authorization service and which to Envoy Gateway's own features is not settled
-here; each such decision becomes a [decision record](../decisions/README.md).
+Which behaviour belongs to the service and which to Envoy Gateway's own features is settled in
+[decision 0004](../decisions/0004-the-service-decides-the-gateway-attaches.md).
+
+## Two gateways side by side
+
+The combined module runs the Kong and Envoy Gateway modules in one cluster, each with its own Gateway and address, and
+the forwarder places new connections between them by weight. Both serve every route, and both use one ticket store, so a
+ticket minted on one is redeemed on the other. The reasons are in
+[decision 0005](../decisions/0005-two-gateways-side-by-side-without-a-bridge.md); the mechanism is
+[Combined gateways](../../dev/sandbox/README.md#combined-gateways); what the setup has shown is in the
+[evidence](../reference/evidence.md).

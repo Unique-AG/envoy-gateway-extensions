@@ -1,0 +1,11 @@
+{{- if has "namespaces" .Values.parts }}
+{{- range .Values.namespaces }}
+{{- if ne . $.Release.Namespace }}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ . }}
+---
+{{- end }}
+{{- end }}
+{{- end }}

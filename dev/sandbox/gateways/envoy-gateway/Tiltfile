@@ -1,0 +1,165 @@
+# Gateway module (contract: ../../README.md#module-contract). The install order is the order of the releases below.
+load('ext://helm_resource', 'helm_resource')
+load('../../lib/config.star', 'read_env')
+load('../../lib/derive.star', 'capped_replicas')
+load('../../lib/images.star', 'build_ext_authz')
+load('../../lib/modules.star', 'gateway_module')
+load('../../lib/resources.star', 'module_path', 'release')
+
+# The names the releases below and e2e.env, a plain file, share: the GatewayClass, the Deployment and the Service of the
+# proxy fleet (fixed in the EnvoyProxy, because the suite and the sandbox's in-cluster DNS rule refer to them) and the
+# releases of the umbrella chart and the controller.
+GATEWAY_CLASS = 'envoy-gateway'
+PROXY_NAME = 'envoy-gateway-proxy'
+EXTENSIONS_RELEASE = 'envoy-gateway-extensions'
+CONTROLLER_RELEASE = 'envoy-gateway'
+CONTROLLER_NAMESPACE = 'envoy-gateway-system'
+EXTENSIONS_CHART = '/charts/envoy-gateway-extensions'
+
+def _authz_config(cfg):
+    """The configuration file of the ext-authz service: what the Kong plugins are configured with, from the sandbox object."""
+    s = cfg.sandbox
+    idp, repo, redis = s['idp'], s['apprepo'], s['ticketRedis']
+    # The identity provider, the app repository and Redis of the sandbox serve plaintext inside the cluster only, so
+    # each section opts out of the TLS the service requires by default.
+    return {
+        'jwt': {
+            'issuer': idp['issuer'],
+            'jwks-url': 'http://%s.%s:%d/oauth/v2/keys' % (idp['name'], idp['namespace'], idp['port']),
+            'jwks-host-header': cfg.hosts.idp,
+            'project-id': idp['projectID'],
+            'allow-plaintext': True,
+        },
+        'api-key': {
+            'app-repository-url': 'http://%s.%s.svc:%d' % (repo['name'], repo['namespace'], repo['port']),
+            'allow-plaintext': True,
+        },
+        'ticket': {
+            'redis-addr': '%s.%s.svc.cluster.local:%d' % (redis['name'], redis['namespace'], redis['port']),
+            'redis-db': 7,
+            'allow-plaintext': True,
+            'allowed-origins': ['https://' + cfg.hosts.web] + s['browserOrigins'],
+            'mint-path-suffix': '/auth/ticket',
+            'redeem-paths': ['/browser-bridge/ws', '/speech/ws/'],
+            'redeem-path-suffixes': ['/graphql'],
+        },
+    }
+
+def _authz_egress(cfg):
+    """The egress rules of the service's network policy: the identity provider, the app repository and the ticket store,
+    each as the pods of its namespace and name."""
+    s = cfg.sandbox
+    rules = {}
+    for key, endpoint in (('idp', s['idp']), ('appRepository', s['apprepo']), ('redis', s['ticketRedis'])):
+        rules[key] = {
+            'ports': [{'port': endpoint['port'], 'protocol': 'TCP'}],
+            'cilium': {'toEndpoints': [{'matchLabels': {
+                'k8s:io.kubernetes.pod.namespace': endpoint['namespace'],
+                'k8s:app.kubernetes.io/name': endpoint['name'],
+            }}]},
+        }
+    return rules
+
+def _cors_origins(cfg):
+    """The browser origins of the gateway's CORS answer: the fixed ones, then those of the identity provider module."""
+    d = cfg.domain
+    fixed = ['https://' + d, 'https://www.' + d, 'https://' + cfg.hosts.web] + ['https://client-%s.%s' % (c, d) for c in ['a', 'b', 'c']]
+    return fixed + cfg.sandbox['browserOrigins']
+
+def _extensions(cfg, namespace, replicas, values):
+    """The umbrella chart as a release of its own folder. release() would pass the chart the sandbox object and the
+    domain, which a chart for deployments takes no value for, and cannot name the image keys of a sub-chart."""
+    name = EXTENSIONS_RELEASE
+    chart = cfg.repo + EXTENSIONS_CHART
+    gateway = cfg.sandbox['gateway']
+    image = cfg.pin('EXT_AUTHZ_IMAGE')
+    set_json = {
+        'ext-authz.config': _authz_config(cfg),
+        'ext-authz.networkPolicy.egress': _authz_egress(cfg),
+        'extAuth.cors.allowOrigins': _cors_origins(cfg),
+    }
+    set_string = {
+        'gatewayClass.name': GATEWAY_CLASS,
+        'gateway.name': gateway['name'],
+        'gateway.namespace': gateway['namespace'],
+        # The controller runs the proxies in the Gateway's namespace (deploy type GatewayNamespace).
+        'ext-authz.networkPolicy.proxy.namespace': gateway['namespace'],
+        'envoyProxy.deploymentName': PROXY_NAME,
+        'envoyProxy.service.name': PROXY_NAME,
+        # The address Cilium announces for the proxy Service.
+        'envoyProxy.service.annotations.lbipam\\.cilium\\.io/ips': cfg.lb_ip,
+    }
+    flags = ['--values=' + module_path(cfg.module_dir, v) for v in values]
+    flags += ['--set=envoyProxy.replicas=%d' % replicas]
+    if replicas == 1:
+        # A budget that keeps one proxy available cannot be met by a single proxy.
+        flags += ['--set=envoyProxy.podDisruptionBudget.enabled=false']
+    flags += ['--set-json=%s=%s' % (k, encode_json(v)) for k, v in set_json.items()]
+    flags += ['--set-string=%s=%s' % (k, v) for k, v in set_string.items()]
+
+    def register(cfg, label, resource_deps):
+        value_files = [module_path(cfg.module_dir, v) for v in values]
+        cfg.releases.append({'name': name, 'namespace': namespace, 'chart': chart, 'repo': '', 'local': True, 'image': '', 'args': flags})
+        helm_resource(
+            name, chart, namespace=namespace, release_name=name, flags=flags + cfg.helm_flags,
+            deps=value_files + [chart], resource_deps=resource_deps, pod_readiness='wait', labels=[label],
+            image_deps=[image], image_keys=[('ext-authz.image.repository', 'ext-authz.image.tag')],
+        )
+
+    return struct(name=name, after=None, register=register)
+
+def _crds(cfg):
+    """The CRDs of Envoy Gateway only (the Gateway API CRDs are the platform's). Their chart is larger than the 1 MiB
+    Helm keeps per release, so it is rendered and applied server-side, as the project documents for this chart."""
+    name = 'envoy-gateway-crds'
+
+    def register(cfg, label, resource_deps):
+        render = 'helm template %s %s --version %s --namespace %s --set crds.gatewayAPI.enabled=false --set crds.envoyGateway.enabled=true' % (
+            name, cfg.pin('ENVOY_GATEWAY_CRDS_CHART_REPO'), cfg.pin('ENVOY_GATEWAY_CRDS_CHART_VERSION'), CONTROLLER_NAMESPACE)
+        local_resource(
+            name,
+            cmd='%s | kubectl --context %s apply --server-side --force-conflicts -f - && kubectl --context %s wait --for=condition=Established --timeout=60s crd --all' % (render, cfg.context, cfg.context),
+            resource_deps=resource_deps, labels=[label],
+        )
+
+    return struct(name=name, after=None, register=register)
+
+def setup(cfg, deps):
+    # The Gateway lives in the release namespace, so the releases follow the namespace of the sandbox Gateway.
+    namespace = cfg.sandbox['gateway']['namespace']
+    replicas = capped_replicas(cfg)
+    # As the second gateway of a combined module the suite reads the primary's e2e.env, and the primary keeps the
+    # metrics node port and the docs redirect, whose route the post-renderer puts on this Gateway too.
+    secondary = cfg.gateway_role == 'secondary'
+    if not secondary:
+        e2e_env = read_env(cfg.module_dir + '/e2e.env')
+        workload = '%s/%s' % (namespace, PROXY_NAME)
+        selector = e2e_env.get('GATEWAY_POD_SELECTOR', '').split(',')
+        if e2e_env.get('GATEWAY_WORKLOAD') != workload or 'gateway.envoyproxy.io/owning-gateway-name=' + cfg.sandbox['gateway']['name'] not in selector:
+            fail('e2e.env: GATEWAY_WORKLOAD must be %s and GATEWAY_POD_SELECTOR must select gateway.envoyproxy.io/owning-gateway-name=%s' % (workload, cfg.sandbox['gateway']['name']))
+    config_set = {'parts': '{config}', 'gatewayClass': GATEWAY_CLASS, 'kind.metricsNodePort': 0 if secondary else cfg.metrics_node_port}
+    if secondary:
+        config_set['docsRedirect'] = 'null'
+
+    # The umbrella chart's dependency is a file chart that helm packs into charts/ (not committed); pack it before any
+    # release reads it, and again when the Tiltfile reloads.
+    local(['make', '--no-print-directory', '-s', 'charts/deps'], dir=cfg.repo, quiet=True, echo_off=True)
+    for path in listdir(cfg.repo + '/charts', recursive=True):
+        # The packed dependency changes on every pack; watching it would reload the Tiltfile forever.
+        if not path.endswith('.tgz'):
+            watch_file(path)
+    build_ext_authz(cfg)
+
+    return gateway_module(cfg, [
+        _crds(cfg),
+        release(CONTROLLER_RELEASE, cfg.pin('ENVOY_GATEWAY_CHART_REPO'), CONTROLLER_NAMESPACE,
+                version=cfg.pin('ENVOY_GATEWAY_CHART_VERSION'),
+                values=['values-envoy-gateway.yaml', 'values-envoy-gateway-kind.yaml']),
+        # The policies of the identity provider's routes live in the namespace of those routes, which must exist first.
+        release('envoy-gateway-namespaces', 'chart', namespace, wait='none', set={'parts': '{namespaces}'}),
+        _extensions(cfg, namespace, replicas, ['values-extensions.yaml', 'values-extensions-kind.yaml']),
+        # Gateway, docs redirect and the metrics NodePort.
+        release('envoy-gateway-config', 'chart', namespace, wait='none', set=config_set),
+    # The docs redirect needs no backend: a 301 shows that the listener, the route, the policy and the proxies work.
+    # The proxy Service answers the sandbox names inside the cluster (TLS on port 443).
+    ], 'https://%s:%d/' % (cfg.hosts.docs, cfg.host_port), deps, service='%s/%s' % (namespace, PROXY_NAME))

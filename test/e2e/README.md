@@ -18,13 +18,15 @@ no cluster) and the e2e tests themselves (`make sandbox/start` for the whole cha
 | Package | Tests | Request type |
 | --- | --- | --- |
 | `jwt` | T-01 to T-06 | identity headers from a JWT |
-| `ticket` | T-07 to T-10 | single-use WebSocket tickets, GraphQL subscriptions |
+| `ticket` | T-07 to T-10, T-45 | single-use WebSocket tickets, GraphQL subscriptions, the Socket.IO polling start |
 | `apikey` | T-11 to T-13 | API keys and versioned routes |
-| `noauth` | T-14, T-20 to T-22 | scoped routes, web apps, CORS, block list, redirects |
+| `noauth` | T-14, T-20 to T-22, T-44 | scoped routes, web apps, CORS, block list, redirects, the opt-out routes |
 | `streaming` | T-15 to T-17 | SSE, long calls, upstream keep-alive |
-| `limits` | T-18, T-19 | upload and header size |
-| `gatewaywide` | T-23 to T-26 | probes, client IP, metrics, network policy |
+| `limits` | T-18, T-19, T-42 | upload and header size, the limits actually reached, the opt-in soak |
+| `gatewaywide` | T-23 to T-26, T-41 | probes, client IP, metrics, network policy, the latency cost of authentication |
+| `bypass` | T-43 | header and path tricks on every route family |
 | `nodelevel` | T-27, T-28, T-34 to T-38 | key rotation, unreachable dependencies, cross-node traffic, replica spread, restart, pod kill, drain |
+| `coexistence` | T-39, T-40 | two gateways side by side: the same identity on both, tickets across them, the traffic shift and its rollback |
 | `kindconfig` | | the kind config chart of the sandbox |
 | `internal/sandbox` | | environment, dial path, CA, readiness wait, known findings, backend contract |
 | `internal/cluster` | | client-go topology and disruption actions for `nodelevel` |
@@ -36,7 +38,7 @@ the identities and API keys of the mock services and the JSON the dummy backend
 ## Running
 
 In the sandbox, `make test/e2e` sets every variable from the modules'
-`e2e.env` and runs the black-box packages, then `nodelevel` on its own
+`e2e.env` and runs the black-box packages, then `coexistence` and `nodelevel`, each on its own
 (`GO_TEST_FLAGS=-short` skips the long tests). Tilt's `e2e` resource runs that
 target, with `-short` for `E2E_DEPTH=short` (the default) and without it for
 `E2E_DEPTH=full`.
@@ -46,8 +48,9 @@ Standalone:
 ```sh
 eval "$(make -s test/e2e-env)"   # from the repository root; takes the settings like any target
 cd test/e2e
-go test -timeout 60m -short $(go list ./... | grep -v '/nodelevel$')   # quick run, long tests skipped
-go test -timeout 60m -short ./nodelevel/                               # node-level last, on its own
+go test -timeout 60m -short $(go list ./... | grep -v -e '/nodelevel$' -e '/coexistence$')   # quick run, long tests skipped
+go test -timeout 60m -short ./coexistence/                                                  # two gateways, on its own
+go test -timeout 60m -short ./nodelevel/                                                    # node-level last, on its own
 ```
 
 `make -s test/e2e-env` prints one `export` line with every variable `make test/e2e` sets, from the settings and the
@@ -78,9 +81,13 @@ provider and the node-level disruptions.
 | `GATEWAY_FALLBACK_ADDR` | no | dialled when `api.<domain>` does not resolve |
 | `GATEWAY_CA_SECRET` | no | kind sandbox only: `namespace/name` of a Secret whose `ca.crt` key verifies the gateway. The Kubernetes API has no per-key read, so the read returns every key of the Secret (the dummy CA's `tls.key` too); only `ca.crt` is used. Refused unless `E2E_KUBE_CONTEXT` starts with `kind-` |
 | `GATEWAY_CA_FILE` | no | PEM file with the CA, for a managed cluster or any other cluster than the sandbox |
+| `GATEWAY_HOST_MCP` | no | host of the opt-out and protected routes on a short host (T-43, T-44), default `short.<domain>` |
 | `GATEWAY_METRICS_URL` | no | Prometheus endpoint of the gateway for T-25 |
+| `GATEWAY_SECURITY_METRIC_PATTERN` | no | regular expression of the series name that counts refusals, default `security`; T-25 needs it to rise |
+| `GATEWAY_SECURITY_METRIC_PODS`, `GATEWAY_SECURITY_METRIC_PORT`, `GATEWAY_SECURITY_METRIC_PATH` | no | where the refusal counter lives when it is not on `GATEWAY_METRICS_URL`: `namespace/label-selector` of the pods, their metrics port and path (default `/metrics`); the suite reads each pod through the API server, so it needs `E2E_KUBE_CONTEXT` |
+| `E2E_SOAK_DURATION` | no | seconds the opt-in soak of T-42 holds its connections; unset skips it |
 | `E2E_KNOWN_FINDINGS` | no | test IDs of known gateway gaps (see below) |
-| `E2E_CAPABILITIES` | no | for example `cilium-network-policy`, needed by T-26 and the black-holed cases of T-28, and `mock-idp`, which selects the token source (see below) |
+| `E2E_CAPABILITIES` | no | for example `cilium-network-policy`, needed by T-26 and the black-holed cases of T-28, `mock-idp`, which selects the token source (see below), and `coexistence`, two gateways that serve the same routes (T-39, T-40) |
 | `GATEWAY_IDP_ISSUER` | no | the `iss` of the identity provider's tokens, default `https://<IdP host>`; the alg-none token of T-02 carries it |
 | `GATEWAY_IDP_SERVICE`, `GATEWAY_IDP_HEALTH_PATH` | no | `namespace/name` of the identity provider's Service and a path that answers 200 on its port, for T-34 and the key-set cases of T-28 |
 | `GATEWAY_IDP_CLIENTS_SECRET` | no | kind sandbox only: `namespace/name` of the Secret whose `clients.json` key holds the machine users' client credentials. Refused unless `E2E_KUBE_CONTEXT` starts with `kind-`, as for `GATEWAY_CA_SECRET` |
@@ -89,6 +96,8 @@ provider and the node-level disruptions.
 | `GATEWAY_WORKLOAD` | no | `namespace/name` of the gateway Deployment (T-35 to T-38) |
 | `GATEWAY_POD_SELECTOR` | no | label selector of the gateway pods (T-34 to T-38) |
 | `E2E_READY_TIMEOUT` | no | readiness wait and reconnect limit, default 90 s |
+| `GATEWAY_PRIMARY_ADDR`, `GATEWAY_SECONDARY_ADDR` | with `coexistence` | `host:port` that reaches only the primary or only the secondary gateway (T-39, T-40) |
+| `GATEWAY_SHIFT_COMMAND` | no | command, split on spaces, that moves new connections on the default dial path; the suite appends `<primary>/<secondary>` in percent (T-40) |
 
 Without `GATEWAY_CA_SECRET` or `GATEWAY_CA_FILE` the system roots verify the
 gateway. There is no option to skip TLS verification.
@@ -144,6 +153,8 @@ an unexpected status and a panic record a plain failure. When
 | T-22 | over HTTP/1.1 the Upgrade reaches the web app: 101, the header at the app, or no answer within 20 s |
 | T-24 | the leftmost `X-Forwarded-For` at the backend is the spoofed value (never `X-Real-IP`) |
 | T-28 | no answer within 10 s while a dependency is unreachable (never an answer that reaches the backend) |
+| T-43 | an alternative spelling gets past a rule that names the exact one, in exactly three ways: a header name spelled with underscores that reaches the backend; a form of the blocked path that a valid token gets served by a route the token opens; a climb out of an open prefix, without credentials, that the gateway forwards unresolved (`..%2f`, `..;/`) so that the backend would resolve it to a protected path. A gateway that resolves the climb itself and sends it to the protected route, any other header spelling (case, duplicate) and any other way of reaching the resource fail the test |
+| T-45 | the Socket.IO polling start without an Upgrade reaches the backend and the ticket is mishandled: it stays in the backend's query, the identity is not the minting user's, or the same ticket also opens the upgrade |
 
 Only these IDs may be listed; any other ID is rejected at start.
 A gateway module lists its gaps in its `e2e.env` with a one-line reason in
@@ -167,7 +178,39 @@ and the skip message names it.
 - T-25 scrapes through 16 kept-open connections, because counters live per
   replica and a Service keeps each connection on one pod. The status-code,
   latency and bandwidth series must each rise; their names come from the live
-  scrape.
+  scrape. The refusal counter is the series matching
+  `GATEWAY_SECURITY_METRIC_PATTERN` on the same scrape, or, with
+  `GATEWAY_SECURITY_METRIC_PODS`, the sum over the pods that serve it. The scrape repeats for up to 30 s,
+  because a proxy may publish its histograms only when it flushes its
+  statistics.
+- T-41 sends 2000 pairs of requests, one to a JWT route and one to a route
+  without authentication, GET and a 1 KiB POST alternating, and logs p50, p90
+  and p99 of both and the difference. Only a failed request fails the test; the
+  numbers are a measurement of the machine the sandbox runs on, not a limit.
+  With `coexistence` it measures each gateway on its own address.
+- T-42 requires a 124 KiB header to reach the backend and a 140 KiB one to be
+  refused (431, or 400) without reaching it, and, outside `-short`, an SSE
+  stream with 300 s of silence between events. The upload part sends 1 GiB, then
+  2 GiB, to a route whose backend accepts 4 GiB; the first must pass, the
+  second is logged as the largest upload the gateway sustained.
+- T-43 sends raw requests, so the request target and the header names arrive as
+  written. A request counts as served when the backend answers for the
+  resource of a protected or blocked route, once the path it received is
+  decoded, stripped of `;` parameters and fragments and cleaned of dot
+  segments; the resource of each route is the path an authenticated request to
+  it shows at the backend. The forms are the path spellings of the JWT, API-key,
+  blocked and protected-MCP routes, and the climbs from the open prefixes, in
+  the gateway's paths and in the backend's. A server error (5xx) is no
+  refusal and fails the test. With valid credentials,
+  `x-service-id` and the identity headers a client sends in upper case, mixed
+  case, with underscores or twice must not reach the backend as the client wrote
+  them. On the routes without authentication the client copies are logged only.
+- T-44 requires the opt-out routes (MCP host, SCIM, webhook, `.well-known`) to
+  answer with no credentials, with a malformed token and with a valid one, the
+  backend seeing the rewritten path, while the protected route on the same host
+  and the JWT routes stay protected.
+- T-45 logs the outcome of the polling start (refused at the gateway, or
+  reached the backend) and of the upgrade with the same ticket.
 - T-11 and T-12 send a spoofed `x-user-roles` with keys whose app repository
   answer has no roles or roles of the wrong shape; the copy must not reach the
   backend.
@@ -185,6 +228,22 @@ and the skip message names it.
   must refuse a credential only that dependency can decide within 10 s.
 - T-10 sets a 2-minute token lifetime with the mock; a real identity provider sets its own, so the expiry during the
   idle phase is logged as not applicable there.
+
+## Soak
+
+`TestT42Soak` is the long run: a request that stays open as long as the soak,
+an active WebSocket with an echo every 30 s and an idle one. Run it by hand,
+with a Go timeout longer than the soak, against a running sandbox; it skips
+with a message naming `E2E_SOAK_DURATION` when that is unset:
+
+```sh
+eval "$(make -s test/e2e-env GATEWAY=<gateway>)"
+cd test/e2e && E2E_SOAK_DURATION=1800 go test -count=1 -v -timeout 40m -run TestT42Soak ./limits/
+```
+
+The slow request is held for the shorter of the soak and 59.5 minutes. The
+test logs the limit it reached for each connection: how long it stayed open and
+what ended it. An idle close is logged, not a failure.
 
 ## Tests that need the mock IdP
 
@@ -206,6 +265,29 @@ helper fails the test, and a unit test keeps this table equal to `MockIdPOnly` i
   answers 403 for it and 401 for the other bad tokens). The suite accepts both and logs the status of every case.
 - T-07: minting a ticket needs only a JWT. The Origin is not checked at the mint; it is enforced when the ticket is
   redeemed at the WebSocket upgrade (T-08).
+
+## Coexistence tests
+
+T-39 and T-40 need the capability `coexistence`: two gateways that serve every route side by side, as during a
+migration from one to the other. Without it both skip with a message that names it. Each gateway is reached on its
+own address (`GATEWAY_PRIMARY_ADDR`, `GATEWAY_SECONDARY_ADDR`); the default dial path is the one that moves.
+
+- T-39 sends the same JWT and the same API key to both gateways and requires the same identity headers at the
+  backend from each. It then mints a WebSocket ticket on each gateway and redeems it on the other, which needs a
+  ticket store both gateways share.
+- T-40 (long, and it needs `GATEWAY_SHIFT_COMMAND`, `E2E_KUBE_CONTEXT`, `GATEWAY_WORKLOAD` and `GATEWAY_POD_SELECTOR`)
+  keeps JWT, API-key, no-auth and WebSocket requests running, each on a new connection. It moves the default path
+  through 100/0, 50/50, 0/100 and back to 100/0, and holds each weight for 20 s. It tells the gateways apart by the
+  address the backend sees: a pod of the primary, found by the selector, or else the secondary. It fails on any failed
+  request. It also fails on a request that reaches the wrong gateway once a single-gateway weight is proven in force
+  (20 new connections in a row on that gateway), on a split that leaves one gateway without traffic, and on an SSE stream or WebSocket, opened at 100/0, that stops
+  delivering. It logs the requests per phase and gateway and how long each weight took to apply. A `t.Cleanup` rolls
+  back to 100/0, also on failure.
+
+The shift places new connections only. A connection already open, a keep-alive client, a WebSocket or an SSE stream,
+stays on the gateway it was opened on through every weight. T-40 requires that: the streams opened on the primary still
+deliver at 0/100. A cutover is therefore complete only once the clients of the old gateway have reconnected. Rolling back
+does not move the connections opened on the new gateway either.
 
 ## Node-level tests
 

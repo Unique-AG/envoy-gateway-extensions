@@ -1,0 +1,150 @@
+nameOverride: ""
+fullnameOverride: ""
+
+# The service the proxies ask for every decision. Its own values are documented in the chart ext-authz.
+ext-authz: {}
+
+# Cluster-scoped; the controller that serves it must be installed separately.
+gatewayClass:
+  name: envoy-gateway
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+
+# The proxy fleet the controller manages for every Gateway of the class.
+envoyProxy:
+  # Defaults to the release name.
+  name: ""
+  replicas: 2
+  # With autoscaling on, the controller ignores replicas.
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 70
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+  # Endpoint sends to the pods behind a Service directly; Service sends to the Service address.
+  routingType: Endpoint
+  service:
+    # A fixed name, so a load balancer, a DNS rule or a forwarder can refer to the Service.
+    name: envoy-gateway-proxy
+    type: LoadBalancer
+    # Local keeps the client address and skips the extra hop.
+    externalTrafficPolicy: Local
+    annotations: {}
+    labels: {}
+  # The name of the proxy Deployment, for a runbook or a test that refers to it. Empty: the controller generates one.
+  deploymentName: ""
+  # The Deployment's update strategy; empty keeps the controller's default.
+  strategy: {}
+  # Added to the pods besides the labels the controller sets. A backend's network policy admits the proxies by labels
+  # the controller sets (app.kubernetes.io/component=proxy and app.kubernetes.io/managed-by=envoy-gateway in the
+  # namespace of the proxies), or by the labels here. app.kubernetes.io/name cannot be changed: it is part of the selector.
+  podLabels: {}
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity:
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          podAffinityTerm:
+            topologyKey: kubernetes.io/hostname
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/name: envoy
+                app.kubernetes.io/component: proxy
+                app.kubernetes.io/managed-by: envoy-gateway
+  topologySpreadConstraints: []
+  priorityClassName: ""
+  resources:
+    requests:
+      cpu: 500m
+      memory: 512Mi
+    limits:
+      memory: 1Gi
+  # A stopping proxy finishes in-flight requests for this long, and stays out of the load balancer's health check
+  # for the minimum drain duration, which should be shorter than drainTimeout.
+  shutdown:
+    drainTimeout: 60s
+    minDrainDuration: 10s
+  logLevel: warn
+
+# The Gateway itself. Applications that bring their own Gateway leave create off and name it here, so the policies
+# below still attach to it. Listeners are written as Gateway API listeners.
+gateway:
+  create: false
+  name: gateway
+  # Defaults to the release namespace; the policies of the Gateway are created in it.
+  namespace: ""
+  annotations: {}
+  listeners: []
+
+# The authorization decision. The Gateway enforces the JWT mode, so a route nobody listed is protected; the lists
+# below give the other routes their own policy. An entry is {name, namespace, routes}: a SecurityPolicy named after
+# the kind of list and `name`, in `namespace` (default: the release namespace), attached to the HTTPRoutes `routes`.
+extAuth:
+  # Time the service has to decide; a proxy that cannot get an answer in time denies the request with statusOnError.
+  # A Check takes at most the service's longest dependency timeout (ext-authz.config timeouts.dependency, 2s by
+  # default, or api-key.timeout), and the render fails unless this is longer: a slow identity provider or app
+  # repository is then refused by the service with its own 403, and the client cannot tell the outage from a refusal.
+  timeout: 3s
+  # Answered to the client when the service cannot be reached or does not answer: never a pass-through.
+  failOpen: false
+  statusOnError: 503
+  # Routes that use API keys.
+  apiKeyRoutes: []
+  # Routes that need no authentication: they carry no extAuth, so the Gateway's does not apply. A client's x-user-id
+  # and x-company-id reach their backends unless each route removes them with a RequestHeaderModifier filter.
+  noAuthRoutes: []
+  # Routes that answer 403 to every request.
+  blockedRoutes: []
+  # A route's policy replaces the Gateway's, so the CORS settings are written into every policy from this one block.
+  # Without origins no CORS filter is added.
+  cors:
+    allowOrigins: []
+    allowMethods: [GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS]
+    allowHeaders: [Authorization, Content-Type, Accept, X-API-Key]
+    exposeHeaders: []
+    allowCredentials: false
+    maxAge: 1h
+
+# Rules for the connection of the client.
+clientTraffic:
+  # Removed from every request before routing, so a client's copy never reaches the service or a backend: the
+  # identity headers only the service may set and the header that names the calling service. x-user-id and
+  # x-company-id are not in the list: the API-key mode reads them from the request, and the service itself replaces or
+  # removes every client copy of them on the requests it decides (no-auth routes: see noAuthRoutes).
+  removeRequestHeaders:
+    - x-company-name
+    - x-company-domain
+    - x-user-roles
+    - x-service-id
+  # How many proxies in front of this one add to X-Forwarded-For. With 0 the client is the peer of the connection
+  # and the header a client sends is removed; with more, the client address is read that many entries from the right.
+  trustedHops: 0
+  maxRequestHeaderLimit: 128Ki
+  # Allow, DropHeader or RejectRequest for a header whose name contains an underscore.
+  withUnderscoresAction: DropHeader
+
+# Timeouts towards the backends. A route that needs other times is listed as {name, namespace, routes, requestTimeout,
+# streamIdleTimeout}: requestTimeout is the time for the whole answer (0s: none, for streams and WebSockets) and
+# streamIdleTimeout the time without a byte in either direction.
+backendTraffic:
+  requestTimeout: 60s
+  connectTimeout: 10s
+  # Shorter than the idle timeout of the backends' keep-alive, so the proxy never reuses a connection a backend has
+  # closed.
+  upstreamIdleTimeout: 60s
+  routes: []
+
+# A Grafana dashboard for the service and the proxy, delivered as a ConfigMap that the Grafana sidecar discovers by its label.
+dashboard:
+  enabled: false
+  # The namespace of the ConfigMap; empty is the release namespace.
+  namespace: ""
+  # The label the sidecar of the Grafana installation selects on.
+  labels:
+    grafana_dashboard: "1"
+  # For example the folder annotation of the sidecar.
+  annotations: {}

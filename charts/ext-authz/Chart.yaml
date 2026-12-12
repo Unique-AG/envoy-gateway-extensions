@@ -1,0 +1,6 @@
+apiVersion: v2
+name: ext-authz
+description: The external authorization service of Envoy Gateway, deciding JWT, API-key and WebSocket-ticket requests over gRPC
+type: application
+version: 0.1.0
+appVersion: 0.1.0

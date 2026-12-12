@@ -1,5 +1,5 @@
 // Package noauth tests routes without authentication: scoped routes, web
-// apps, CORS, block lists and redirects (T-14, T-20 to T-22).
+// apps, CORS, block lists, redirects and opt-out routes (T-14, T-20 to T-22, T-44).
 package noauth
 
 import (
@@ -253,4 +253,68 @@ func rawUpgrade(ctx context.Context, env *sandbox.Env, host, path string) (int, 
 	}
 	resp.Body.Close()
 	return resp.StatusCode, nil
+}
+
+// T-44: a route opted out of authentication (an MCP host, SCIM, a webhook path, the root .well-known) answers without
+// credentials, with a bad one and with a valid one, while everything else stays protected: a sibling route on the MCP
+// host, the JWT route, the blocked path, and the same prefixes on the other host.
+func TestT44OptOutRoutes(t *testing.T) {
+	env := sandbox.Get(t)
+	env.Run(t, "T-44", func(r *sandbox.Recorder) {
+		hosts := env.Cfg.Hosts
+		token := env.ValidToken(r)
+		const body = `{"event":"t44"}`
+		for _, route := range sandbox.OptOutRoutes {
+			host := route.Host(hosts)
+			for _, auth := range []struct {
+				name   string
+				header http.Header
+			}{{"no credentials", nil}, {"a malformed token", sandbox.Bearer("not-a-jwt")}, {"a valid token", sandbox.Bearer(token)}} {
+				resp := env.MustDo(r, sandbox.Request{
+					Method: http.MethodPost, Host: host, Path: route.Path + "/probe",
+					Header: auth.header.Clone(), Body: strings.NewReader(body),
+				})
+				echo, ok := resp.Echo()
+				switch {
+				case resp.Status != http.StatusOK || !ok:
+					r.Errorf("%s with %s: status %d %s, want the backend's 200", route.Name, auth.name, resp.Status, sandbox.Snippet(resp.Body))
+				case echo.Path != route.AtApp || echo.Body != body:
+					r.Errorf("%s with %s: the backend got %s with body %q, want %s with %q", route.Name, auth.name, echo.Path, echo.Body, route.AtApp, body)
+				case auth.header == nil && echo.Has("x-user-id"):
+					r.Errorf("%s: the backend got an x-user-id (%q) for a request without credentials", route.Name, echo.Header("x-user-id"))
+				}
+			}
+		}
+
+		// Everything else stays protected.
+		anonymous := func(what, host, path string) {
+			r.Helper()
+			resp := env.MustDo(r, sandbox.Request{Host: host, Path: path})
+			sandbox.ExpectRejected(r, what, resp, "")
+		}
+		anonymous("the protected route on the MCP host", hosts.MCP, sandbox.MCPAdminPath+"/probe")
+		anonymous("the JWT route", hosts.Services, sandbox.EchoPath+"/t44")
+		anonymous("the JWT route of the stream app", hosts.Services, sandbox.StreamSSEPath)
+		resp := env.MustDo(r, sandbox.Request{Host: hosts.MCP, Path: sandbox.MCPAdminPath + "/probe", Header: sandbox.Bearer(token)})
+		if echo, ok := resp.Echo(); resp.Status != http.StatusOK || !ok || echo.Header("x-user-id") != sandbox.UserID {
+			r.Errorf("the protected route on the MCP host with a valid token: status %d %s, want 200 with x-user-id %s", resp.Status, sandbox.Snippet(resp.Body), sandbox.UserID)
+		}
+		for _, auth := range []http.Header{nil, sandbox.Bearer(token)} {
+			resp := env.MustDo(r, sandbox.Request{Host: hosts.Services, Path: sandbox.BlockedPath, Header: auth})
+			if resp.Status != http.StatusForbidden || strings.Contains(string(resp.Body), sandbox.BackendMetricsMarker) {
+				r.Errorf("the blocked path: status %d, want 403 without the backend's metrics", resp.Status)
+			}
+		}
+		// An opt-out belongs to its route: the prefixes are not routed on the other host.
+		for _, other := range []struct{ name, host, path string }{
+			{"the MCP prefix on the services host", hosts.Services, sandbox.MCPPath + "/probe"},
+			{"the SCIM prefix on the MCP host", hosts.MCP, sandbox.SCIMPath + "/probe"},
+			{"the webhook prefix on the web host", hosts.Web, sandbox.WebhookPath + "/probe"},
+		} {
+			resp := env.MustDo(r, sandbox.Request{Host: other.host, Path: other.path})
+			if sandbox.ReachedBackend(resp) {
+				r.Errorf("%s reached the backend: %d %s", other.name, resp.Status, sandbox.Snippet(resp.Body))
+			}
+		}
+	})
 }

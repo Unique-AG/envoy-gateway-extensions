@@ -1,0 +1,27 @@
+# The switches values-lint.yaml leaves at their defaults: the Cilium flavour of the network policy, autoscaling,
+# monitoring and a ClusterIP proxy Service.
+ext-authz:
+  autoscaling:
+    enabled: true
+  serviceMonitor:
+    enabled: true
+  networkPolicy:
+    flavor: cilium
+    metrics:
+      fromEndpoints:
+        - matchLabels: {k8s:io.kubernetes.pod.namespace: monitoring}
+    egress:
+      idp:
+        cilium:
+          toFQDNs: [{matchName: idp.example.com}]
+      redis:
+        cilium:
+          toEndpoints: [{matchLabels: {k8s:app.kubernetes.io/name: redis}}]
+
+envoyProxy:
+  autoscaling:
+    enabled: true
+  podDisruptionBudget:
+    enabled: false
+  service:
+    type: ClusterIP

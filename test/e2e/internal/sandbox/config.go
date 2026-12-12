@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,7 +21,7 @@ const (
 
 // AllowedKnownFindings are the only tests with a documented insecure outcome (their Findingf checks); any other
 // failure is a gateway or sandbox bug, never a known gap.
-var AllowedKnownFindings = []string{"T-05", "T-10", "T-15", "T-17", "T-22", "T-24", "T-28"}
+var AllowedKnownFindings = []string{"T-05", "T-10", "T-15", "T-17", "T-22", "T-24", "T-28", "T-43", "T-45"}
 
 // ErrNoDomain is the single fail-fast message when the suite has no target.
 var ErrNoDomain = errors.New("GATEWAY_DOMAIN is not set: export the gateway's base domain " +
@@ -32,6 +33,7 @@ type Hosts struct {
 	Web      string // app.<domain>: web-app routes
 	IdP      string // id.<domain>: identity provider route
 	Docs     string // docs.<domain>: redirect route
+	MCP      string // short.<domain>: the stand-in for an MCP host, a host of its own next to the services host
 	Apex     string // <domain>
 }
 
@@ -45,13 +47,42 @@ type Config struct {
 	CASecret      string // namespace/name
 	CAFile        string
 	MetricsURL    string
+	Security      SecurityMetrics
 	KnownFindings map[string]bool
 	Capabilities  map[string]bool
 	KubeContext   string
 	Workload      string // namespace/name of the gateway Deployment
 	PodSelector   string // label selector of the gateway pods
 	ReadyTimeout  time.Duration
+	SoakDuration  time.Duration // E2E_SOAK_DURATION: how long the soak run holds its long cases, zero: the run is off
 	IdP           IdPConfig
+	Coexistence   Coexistence
+}
+
+// defaultSecurityPattern is the name of the security counter when a module names none: the one Kong's plugins export.
+const defaultSecurityPattern = "security"
+
+// defaultSecurityPath is where a pod that serves the security counter itself exposes it.
+const defaultSecurityPath = "/metrics"
+
+// SecurityMetrics says where T-25 reads the counter of refused requests. By default it is a series of the gateway's own
+// endpoint (GATEWAY_METRICS_URL); a gateway whose refusals are counted by another workload names its pods.
+type SecurityMetrics struct {
+	Pattern   *regexp.Regexp // GATEWAY_SECURITY_METRIC_PATTERN: matches the counter's metric name
+	Namespace string         // GATEWAY_SECURITY_METRIC_PODS: namespace of the pods that serve the counter, empty: the gateway endpoint
+	Selector  string         // label selector of those pods
+	Port      int            // GATEWAY_SECURITY_METRIC_PORT
+	Path      string         // GATEWAY_SECURITY_METRIC_PATH
+}
+
+// OnPods reports whether the counter is read from pods of its own instead of the gateway endpoint.
+func (m SecurityMetrics) OnPods() bool { return m.Namespace != "" }
+
+// Coexistence is what the suite needs of two gateways that serve the same routes side by side.
+type Coexistence struct {
+	PrimaryAddr   string   // GATEWAY_PRIMARY_ADDR: dialled to reach the primary gateway alone
+	SecondaryAddr string   // GATEWAY_SECONDARY_ADDR: dialled to reach the secondary gateway alone
+	ShiftCommand  []string // GATEWAY_SHIFT_COMMAND, split on spaces: moves new connections, given <primary>/<secondary>
 }
 
 // IdPConfig is what the suite needs of the identity provider beyond its host.
@@ -77,6 +108,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 			Web:      or(getenv("GATEWAY_HOST_WEB"), "app."+domain),
 			IdP:      or(getenv("GATEWAY_HOST_IDP"), "id."+domain),
 			Docs:     or(getenv("GATEWAY_HOST_DOCS"), "docs."+domain),
+			MCP:      or(getenv("GATEWAY_HOST_MCP"), "short."+domain),
 			Apex:     domain,
 		},
 		Addr:         strings.TrimSpace(getenv("GATEWAY_ADDR")),
@@ -123,6 +155,22 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		}
 	}
 	errs = append(errs, cfg.IdP.validate(cfg.KubeContext)...)
+	security, securityErrs := loadSecurityMetrics(getenv)
+	cfg.Security = security
+	errs = append(errs, securityErrs...)
+	cfg.Coexistence = Coexistence{
+		PrimaryAddr:   strings.TrimSpace(getenv("GATEWAY_PRIMARY_ADDR")),
+		SecondaryAddr: strings.TrimSpace(getenv("GATEWAY_SECONDARY_ADDR")),
+		ShiftCommand:  strings.Fields(getenv("GATEWAY_SHIFT_COMMAND")),
+	}
+	for name, addr := range map[string]string{"GATEWAY_PRIMARY_ADDR": cfg.Coexistence.PrimaryAddr, "GATEWAY_SECONDARY_ADDR": cfg.Coexistence.SecondaryAddr} {
+		if addr == "" {
+			continue
+		}
+		if _, _, err := net.SplitHostPort(addr); err != nil {
+			errs = append(errs, fmt.Errorf("%s=%q is not host:port: %w", name, addr, err))
+		}
+	}
 	if cfg.Workload != "" {
 		if _, _, err := SplitNamespaced(cfg.Workload); err != nil {
 			errs = append(errs, fmt.Errorf("GATEWAY_WORKLOAD: %w", err))
@@ -134,6 +182,13 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 			errs = append(errs, fmt.Errorf("E2E_READY_TIMEOUT=%q: %w", d, err))
 		}
 		cfg.ReadyTimeout = timeout
+	}
+	if d := strings.TrimSpace(getenv("E2E_SOAK_DURATION")); d != "" {
+		soak, err := parseSeconds(d)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("E2E_SOAK_DURATION=%q: %w", d, err))
+		}
+		cfg.SoakDuration = soak
 	}
 	known, err := ParseKnownFindings(getenv("E2E_KNOWN_FINDINGS"))
 	if err != nil {
@@ -162,6 +217,35 @@ func ParseKnownFindings(value string) (map[string]bool, error) {
 			strings.Join(bad, ", "), strings.Join(AllowedKnownFindings, ", "))
 	}
 	return ids, nil
+}
+
+// loadSecurityMetrics reads the optional keys that say where the counter of refused requests is. Without any it is the
+// series of the gateway endpoint whose name contains "security".
+func loadSecurityMetrics(getenv func(string) string) (SecurityMetrics, []error) {
+	var errs []error
+	pattern, err := regexp.Compile(or(getenv("GATEWAY_SECURITY_METRIC_PATTERN"), defaultSecurityPattern))
+	if err != nil {
+		errs = append(errs, fmt.Errorf("GATEWAY_SECURITY_METRIC_PATTERN: %w", err))
+	}
+	out := SecurityMetrics{Pattern: pattern, Path: or(getenv("GATEWAY_SECURITY_METRIC_PATH"), defaultSecurityPath)}
+	pods := strings.TrimSpace(getenv("GATEWAY_SECURITY_METRIC_PODS"))
+	if pods == "" {
+		return out, errs
+	}
+	ns, selector, ok := strings.Cut(pods, "/")
+	if !ok || ns == "" || selector == "" {
+		return out, append(errs, fmt.Errorf("GATEWAY_SECURITY_METRIC_PODS=%q is not namespace/label-selector", pods))
+	}
+	out.Namespace, out.Selector = ns, selector
+	port, err := strconv.Atoi(strings.TrimSpace(getenv("GATEWAY_SECURITY_METRIC_PORT")))
+	if err != nil || port < 1 || port > 65535 {
+		errs = append(errs, fmt.Errorf("GATEWAY_SECURITY_METRIC_PODS needs GATEWAY_SECURITY_METRIC_PORT, a TCP port, got %q", getenv("GATEWAY_SECURITY_METRIC_PORT")))
+	}
+	out.Port = port
+	if !strings.HasPrefix(out.Path, "/") {
+		errs = append(errs, fmt.Errorf("GATEWAY_SECURITY_METRIC_PATH=%q does not start with /", out.Path))
+	}
+	return out, errs
 }
 
 func (c IdPConfig) validate(kubeContext string) []error {

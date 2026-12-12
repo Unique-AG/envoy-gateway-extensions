@@ -51,6 +51,15 @@ const (
 	WebEchoPath = "/sandbox-web/echo"
 	WebWSPath   = "/sandbox-web/ws/echo"
 
+	// sandbox-echo routes that answer without credentials, one per kind a deployment opts out: an MCP host, SCIM, webhooks
+	// and the root .well-known. The backend sees the prefix replaced by /echo/<kind>. MCPAdminPath is on the MCP host
+	// too and stays protected.
+	MCPPath       = "/mcp"
+	MCPAdminPath  = "/mcp-admin"
+	SCIMPath      = "/scim"
+	WebhookPath   = "/webhooks"
+	WellKnownPath = "/.well-known"
+
 	// IdP mock service, reached through the IdP host without plugins.
 	TokenPath = "/sandbox/token"
 	// POST signs with a new key from then on and keeps the replaced one published, without a restart.
@@ -61,6 +70,11 @@ const (
 
 	// Upload limit of the backend (MOCK_UPLOAD_LIMIT default).
 	UploadLimit = 512 << 20
+
+	// sandbox-stream scoped upload route: no auth, an upload limit of 4 GiB (MOCK_UPLOAD_LIMIT of the release), for the
+	// largest uploads T-42 tries.
+	StreamUploadPath  = "/scoped/sandbox-stream/upload"
+	StreamUploadLimit = 4 << 30
 )
 
 // Probe routes of the other backend apps (the web app has none).
@@ -89,6 +103,10 @@ const (
 // CapabilityMockIdP in E2E_CAPABILITIES says the identity provider is the IdP mock service, which mints any token on
 // request, bad ones included. Without it the suite takes tokens from a real identity provider.
 const CapabilityMockIdP = "mock-idp"
+
+// CapabilityCoexistence in E2E_CAPABILITIES says two gateways serve every route side by side, each on an address of its
+// own (GATEWAY_PRIMARY_ADDR, GATEWAY_SECONDARY_ADDR), and GATEWAY_SHIFT_COMMAND moves new connections between them.
+const CapabilityCoexistence = "coexistence"
 
 // TokenEndpointPath is the OAuth token endpoint of a real identity provider (Zitadel), on the IdP host.
 const TokenEndpointPath = "/oauth/v2/token"
@@ -281,4 +299,22 @@ func DefaultTokenRequest() TokenRequest {
 type TicketResponse struct {
 	Ticket    string `json:"ticket"`
 	ExpiresIn int    `json:"expires_in"`
+}
+
+// OptOutRoute is a route that answers without credentials: its host, the path that selects it and the path the backend
+// sees for a request to Path + "/probe".
+type OptOutRoute struct {
+	Name string
+	Host func(Hosts) string
+	Path string
+	// AtApp is the path at the backend for the request path Path + "/probe".
+	AtApp string
+}
+
+// OptOutRoutes are the routes the sandbox opts out of authentication.
+var OptOutRoutes = []OptOutRoute{
+	{"MCP host", func(h Hosts) string { return h.MCP }, MCPPath, "/echo/probe"},
+	{"SCIM", func(h Hosts) string { return h.Services }, SCIMPath, "/echo/scim/probe"},
+	{"webhook", func(h Hosts) string { return h.Services }, WebhookPath, "/echo/webhooks/probe"},
+	{".well-known", func(h Hosts) string { return h.Services }, WellKnownPath, "/echo/well-known/probe"},
 }

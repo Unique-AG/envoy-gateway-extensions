@@ -25,9 +25,50 @@ routes:
     probe:
       enabled: true
 
+# Routes of the kinds a deployment answers without credentials besides the scoped route: an MCP host, SCIM, webhooks and
+# the root .well-known. The Tiltfile sets the Gateway as parent and the MCP host. mcp-admin is on the MCP host too and
+# stays protected, to show that an opt-out reaches that route only. The backend sees the prefix replaced by /echo, and the
+# Kong annotations are the plugins a route of the chart carries (the metrics one; the JWT one on the protected route).
+extraRoutes:
+  mcp:
+    enabled: true
+    annotations: {konghq.com/plugins: unique-route-metrics}
+    parentRefs: [{group: gateway.networking.k8s.io, kind: Gateway}]
+    matches: [{path: {type: PathPrefix, value: /mcp}}]
+    filters: [{type: URLRewrite, urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /echo}}}]
+  mcp-admin:
+    enabled: true
+    annotations: {konghq.com/plugins: "unique-jwt-auth,unique-route-metrics"}
+    parentRefs: [{group: gateway.networking.k8s.io, kind: Gateway}]
+    matches: [{path: {type: PathPrefix, value: /mcp-admin}}]
+    filters: [{type: URLRewrite, urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /echo}}}]
+  scim:
+    enabled: true
+    annotations: {konghq.com/plugins: unique-route-metrics}
+    hostnames: ["{{ .Values.routes.hostname }}"]
+    parentRefs: [{group: gateway.networking.k8s.io, kind: Gateway}]
+    matches: [{path: {type: PathPrefix, value: /scim}}]
+    filters: [{type: URLRewrite, urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /echo/scim}}}]
+  webhook:
+    enabled: true
+    annotations: {konghq.com/plugins: unique-route-metrics}
+    hostnames: ["{{ .Values.routes.hostname }}"]
+    parentRefs: [{group: gateway.networking.k8s.io, kind: Gateway}]
+    matches: [{path: {type: PathPrefix, value: /webhooks}}]
+    filters: [{type: URLRewrite, urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /echo/webhooks}}}]
+  well-known:
+    enabled: true
+    annotations: {konghq.com/plugins: unique-route-metrics}
+    hostnames: ["{{ .Values.routes.hostname }}"]
+    parentRefs: [{group: gateway.networking.k8s.io, kind: Gateway}]
+    matches: [{path: {type: PathPrefix, value: /.well-known}}]
+    filters: [{type: URLRewrite, urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /echo/well-known}}}]
+
 # Backends admit only the gateway: a pod without the gateway label is refused (T-26). The label contract is the
-# one every gateway module keeps: pods named app.kubernetes.io/name=gateway in system. No egress section, so egress
-# stays open. The chart's default egress is a Kubernetes-flavor rule, which a Cilium policy rejects: null removes it.
+# one every gateway module keeps: pods named app.kubernetes.io/name=gateway in system. A gateway whose controller
+# fixes the name label of its pods (Envoy Gateway) is admitted by the second entry, the labels that controller sets.
+# No egress section, so egress stays open. The chart's default egress is a Kubernetes-flavor rule, which a Cilium
+# policy rejects: null removes it.
 networkPolicy:
   enabled: true
   flavor: cilium
@@ -37,6 +78,10 @@ networkPolicy:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: system
             k8s:app.kubernetes.io/name: gateway
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: system
+            k8s:app.kubernetes.io/managed-by: envoy-gateway
+            k8s:app.kubernetes.io/component: proxy
       toPorts:
         - ports:
             - port: "8080"

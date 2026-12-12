@@ -1,0 +1,59 @@
+# Values of the umbrella chart (charts/envoy-gateway-extensions) for the sandbox: the secrets the service reads, which
+# route has which authentication, and the timeouts of the routes that need other ones. What the sandbox object decides
+# (endpoints, hosts, origins, the Gateway) the Tiltfile adds, and values-extensions-kind.yaml holds the kind changes.
+
+ext-authz:
+  secrets:
+    # The same dummy Secrets the Kong configuration reads: the ticket store's password and the record secret that both
+    # gateways must share (platform/base/values.yaml).
+    redisPassword: {name: redis-replication-auth, key: password}
+    ticketRecordSecret: {name: ws-ticket-record-secret, key: secret}
+  networkPolicy:
+    flavor: cilium
+
+# The Gateway enforces the JWT mode on every route no list names. The route names are those the application charts and
+# the sandbox modules render.
+extAuth:
+  apiKeyRoutes:
+    - name: sandbox
+      namespace: apps
+      routes: [sandbox-echo-versioned, sandbox-echo-v2-versioned-2026-03-01]
+  noAuthRoutes:
+    - name: sandbox
+      namespace: apps
+      routes:
+        - sandbox-echo-scoped
+        - sandbox-stream-scoped
+        # The MCP, SCIM, webhook and .well-known routes; sandbox-echo-mcp-admin is on the MCP host and not listed, so the
+        # Gateway's JWT mode protects it.
+        - sandbox-echo-mcp
+        - sandbox-echo-scim
+        - sandbox-echo-webhook
+        - sandbox-echo-well-known
+        - sandbox-echo-probe
+        - sandbox-echo-v2-probe
+        - sandbox-stream-probe
+        - sandbox-web-default
+        - sandbox-web-root
+        - sandbox-guide
+    # The identity providers' routes: the mock's in system, Zitadel's in idp (which the module creates early).
+    - name: sandbox-idp
+      namespace: system
+      routes: [zitadel]
+    - name: sandbox-idp
+      namespace: idp
+      routes: [zitadel, sandbox-client, login-proxy]
+    - name: docs-redirect
+      namespace: ops
+      routes: [docs-redirect]
+  blockedRoutes:
+    - name: sandbox
+      namespace: apps
+      routes: [sandbox-echo-block, sandbox-stream-block]
+
+# The echo routes carry WebSockets that stay open without traffic for more than 15 minutes, while a 75 s call still ends at
+# the 60 s default; the stream route takes hour-long calls and silences.
+backendTraffic:
+  routes:
+    - {name: sandbox-echo, namespace: apps, routes: [sandbox-echo-default], streamIdleTimeout: 20m}
+    - {name: sandbox-stream, namespace: apps, routes: [sandbox-stream-default], requestTimeout: 3600s, streamIdleTimeout: 3600s}

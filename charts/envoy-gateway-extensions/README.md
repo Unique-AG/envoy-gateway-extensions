@@ -1,0 +1,102 @@
+# envoy-gateway-extensions
+
+Everything a tenant needs around [Envoy Gateway](https://gateway.envoyproxy.io/) to put the external authorization
+service in front of its routes: the proxy fleet, an optional Gateway, and the policies that point the proxies at the
+service. The service itself is the dependency [ext-authz](../ext-authz/README.md).
+
+The Envoy Gateway controller and its CRDs are **not** part of this chart. Install them first; the chart refers to
+Gateway API and Envoy Gateway kinds only. The chart is checked against the Envoy Gateway CRDs of the version the
+sandbox pins.
+
+## What it creates
+
+| Object | Purpose |
+| --- | --- |
+| GatewayClass and EnvoyProxy | the class, and the proxy fleet it parameterizes: a LoadBalancer Service with a fixed name and `externalTrafficPolicy: Local`, replicas or autoscaling, a PodDisruptionBudget, affinity, pod labels, graceful shutdown |
+| Gateway (optional) | the listeners of `gateway.listeners`, when `gateway.create` is on; an application that brings its own Gateway names it in `gateway.name` instead |
+| SecurityPolicy on the Gateway | gRPC `extAuth` to the JWT mode of the service, so a route no list names is protected |
+| SecurityPolicy per route list entry | API-key routes (`extAuth` to the API-key mode), no-auth routes (no `extAuth`) and blocked routes (every request denied) |
+| ClientTrafficPolicy | identity headers and `x-service-id` removed before routing, client address handling, request header limit, underscore headers |
+| BackendTrafficPolicy | default timeouts on the Gateway, other timeouts per route list entry |
+| ReferenceGrant | only when a policy lives outside the release namespace: lets it refer to the service |
+| Dashboard ConfigMap (optional) | a Grafana dashboard for the service and the proxy, when `dashboard.enabled` is on |
+
+## Contract
+
+- **Fail closed.** `extAuth.failOpen` can only be `false` (the schema refuses anything else). When the service
+  cannot be reached or does not answer within `extAuth.timeout`, the client gets `extAuth.statusOnError`. A Check
+  takes at most the service's longest dependency timeout (`timeouts.dependency` or `api-key.timeout` of
+  `ext-authz.config`), and the render fails unless `extAuth.timeout` is longer, so a slow dependency is refused by the
+  service (403) before the proxy gives up. The chart reads these durations in every unit the service accepts (`ns`,
+  `us`, `ms`, `s`, `m`, `h`, compound as in `1m30s`) and fails the render on any other value.
+- **A route policy replaces the Gateway's.** A route named in an `extAuth` list gets its own SecurityPolicy, and for that
+  route the Gateway's `extAuth` and CORS no longer apply. So the chart writes `extAuth.cors` into every policy, and the
+  per-route BackendTrafficPolicy repeats the connection timeouts of the Gateway's.
+- **No-auth means no `extAuth` in the route's policy.** The route is public; only CORS applies, and no service removes
+  a client's `x-user-id` or `x-company-id` (see the next point).
+- **Early header removal.** The headers only the service sets for the backends, and `x-service-id`, are removed before
+  routing, so a copy a client sends never reaches the service or a backend. `x-user-id` and `x-company-id` stay: the
+  API-key mode takes them from the request, and the service replaces or removes them on every request it accepts, on
+  the JWT and the API-key routes. On a no-auth route a client's copies reach the backend unless the HTTPRoute removes
+  them itself, with a filter in each rule:
+  `{type: RequestHeaderModifier, requestHeaderModifier: {remove: [x-user-id, x-company-id]}}`. With
+  `clientTraffic.trustedHops: 0` a client's `X-Forwarded-For` and `X-Real-IP` are removed as well: nothing in front of the
+  proxy sets them, so the leftmost entry a backend sees is the peer's address.
+- **Idle connections.** `backendTraffic.upstreamIdleTimeout` must stay below the keep-alive time of the backends, or a
+  proxy reuses a connection a backend has already closed and the client sees a 502.
+- **Route lists** are `{name, namespace, routes}`: a policy named after the list and `name`, in `namespace` (default the
+  release namespace), attached to the HTTPRoutes in `routes`.
+
+## Values that matter
+
+| Value | Purpose |
+| --- | --- |
+| `ext-authz` | the values of the service chart, for example `config` (set `config.jwt.audience`, see its README), `secrets` and `networkPolicy` |
+| `envoyProxy` | replicas or autoscaling, the Service (name, type, annotations), the Deployment's name and update strategy, pod labels, affinity, resources, shutdown |
+| `gateway` | `create` and `listeners`, or the name and namespace of the Gateway the policies attach to |
+| `extAuth` | timeout, the three route lists and the CORS settings every policy repeats |
+| `clientTraffic` | headers to remove, trusted proxy hops, header size limit, underscore action |
+| `backendTraffic` | default request, connect and upstream idle timeouts, and the route list with other timeouts |
+| `dashboard` | off by default; `labels` is what the sidecar of the Grafana installation selects on, `namespace` and `annotations` place it |
+
+`values.schema.json` validates the umbrella's own values; a typo in a key or an invalid duration fails the render.
+
+## Dashboard
+
+`dashboards/ext-authz.json` shows the decisions, denials, check latency and dependency errors of the service and the
+request rate, status codes and latency of the proxy. It queries the service's own metrics and the proxy's Prometheus
+series, so the Prometheus behind the chosen data source has to scrape both. A Go test of the service module parses the
+JSON and fails on a service metric the service does not export.
+
+## Timeouts per route
+
+A route that needs other times is a `backendTraffic.routes` entry with `requestTimeout` (the time for the whole answer;
+`0s` for none) and `streamIdleTimeout` (the time without a byte in either direction). What fits each kind of traffic:
+
+| Traffic | `requestTimeout` | `streamIdleTimeout` |
+| --- | --- | --- |
+| very long calls and event streams | the longest call | the longest call |
+| answers that take a minute and a half | a little above the longest answer | the default |
+| streams that stay silent for minutes | `0s` | longer than the longest silence |
+| WebSockets that stay open without traffic | `0s` | longer than the idle time to support |
+
+`ci/values-lint.yaml` has an example of each; it is what the chart checks render.
+
+## Prerequisite and what stays outside
+
+- The Envoy Gateway controller and its CRDs, and the Gateway API CRDs, are installed separately.
+- The service admits the proxies from `ext-authz.networkPolicy.proxy.namespace`, the controller's namespace by default
+  (`envoy-gateway-system`), where the controller's default deploy type runs them. With the deploy type
+  `GatewayNamespace`, or a controller in another namespace, set it to the namespace the proxies run in.
+- Certificates for the listeners are the Gateway's business: `gateway.listeners` refers to existing Secrets.
+- Backends admit the proxies by the labels Envoy Gateway sets on its pods (`app.kubernetes.io/component=proxy`,
+  `app.kubernetes.io/managed-by=envoy-gateway`, in the namespace of the proxies) or by `envoyProxy.podLabels`.
+  `app.kubernetes.io/name` of the proxy pods is fixed by the controller.
+- Anything specific to one environment (an address for the load balancer, route lists, metrics exposure) belongs to the
+  values of that environment, not to the chart.
+
+## Checks
+
+`make charts/check` lints both charts strictly, renders them with the defaults and with the files in `ci/`, validates the
+output against the Kubernetes and Envoy Gateway schemas and runs kube-linter. `charts/ext-authz` is packed into this
+chart's `charts/` folder by `make charts/deps` (not committed); `Chart.lock` is.

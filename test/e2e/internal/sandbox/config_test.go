@@ -96,11 +96,11 @@ func TestLoadConfigRefusesTheCASecretOutsideKind(t *testing.T) {
 
 func TestParseKnownFindingsAllowsOnlyTestsWithADocumentedFinding(t *testing.T) {
 	t.Parallel()
-	if _, err := ParseKnownFindings("T-05 T-10 T-15 T-17 T-22 T-24 T-28"); err != nil {
+	if _, err := ParseKnownFindings("T-05 T-10 T-15 T-17 T-22 T-24 T-28 T-43 T-45"); err != nil {
 		t.Fatal(err)
 	}
 	_, err := ParseKnownFindings("T-36")
-	if err == nil || !strings.Contains(err.Error(), "only T-05, T-10, T-15, T-17, T-22, T-24, T-28 may be listed") {
+	if err == nil || !strings.Contains(err.Error(), "only T-05, T-10, T-15, T-17, T-22, T-24, T-28, T-43, T-45 may be listed") {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -148,5 +148,66 @@ func TestLoadConfigIdP(t *testing.T) {
 		if _, err := LoadConfig(with(c.values)); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: want an error with %q, got %v", name, c.want, err)
 		}
+	}
+}
+
+func TestLoadConfigSecurityMetrics(t *testing.T) {
+	t.Parallel()
+	base := map[string]string{"GATEWAY_DOMAIN": "example.test"}
+	with := func(extra map[string]string) func(string) string {
+		values := map[string]string{}
+		for k, v := range base {
+			values[k] = v
+		}
+		for k, v := range extra {
+			values[k] = v
+		}
+		return env(values)
+	}
+	cfg, err := LoadConfig(with(nil))
+	if err != nil || cfg.Security.OnPods() || !cfg.Security.Pattern.MatchString("unique_jwt_auth_security_warnings_total") {
+		t.Fatalf("defaults: %+v, %v", cfg.Security, err)
+	}
+	cfg, err = LoadConfig(with(map[string]string{
+		"GATEWAY_SECURITY_METRIC_PATTERN": "^ext_authz_denials_total$", "GATEWAY_SECURITY_METRIC_PODS": "system/app.kubernetes.io/name=ext-authz,app.kubernetes.io/instance=x",
+		"GATEWAY_SECURITY_METRIC_PORT": "9090",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sec := cfg.Security
+	if !sec.OnPods() || sec.Namespace != "system" || sec.Selector != "app.kubernetes.io/name=ext-authz,app.kubernetes.io/instance=x" ||
+		sec.Port != 9090 || sec.Path != "/metrics" || sec.Pattern.MatchString("ext_authz_denials_total_x") {
+		t.Errorf("overrides: %+v", sec)
+	}
+	for name, c := range map[string]struct {
+		values map[string]string
+		want   string
+	}{
+		"pattern does not compile": {map[string]string{"GATEWAY_SECURITY_METRIC_PATTERN": "("}, "GATEWAY_SECURITY_METRIC_PATTERN"},
+		"pods not namespaced":      {map[string]string{"GATEWAY_SECURITY_METRIC_PODS": "app=x", "GATEWAY_SECURITY_METRIC_PORT": "9090"}, "namespace/label-selector"},
+		"pods without a port":      {map[string]string{"GATEWAY_SECURITY_METRIC_PODS": "system/app=x"}, "GATEWAY_SECURITY_METRIC_PORT"},
+		"path without a slash":     {map[string]string{"GATEWAY_SECURITY_METRIC_PODS": "system/app=x", "GATEWAY_SECURITY_METRIC_PORT": "9090", "GATEWAY_SECURITY_METRIC_PATH": "metrics"}, "GATEWAY_SECURITY_METRIC_PATH"},
+	} {
+		if _, err := LoadConfig(with(c.values)); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want an error with %q, got %v", name, c.want, err)
+		}
+	}
+}
+
+func TestLoadConfigSoakDuration(t *testing.T) {
+	t.Parallel()
+	cfg, err := LoadConfig(env(map[string]string{"GATEWAY_DOMAIN": "example.test"}))
+	if err != nil || cfg.SoakDuration != 0 {
+		t.Fatalf("unset: %s, %v", cfg.SoakDuration, err)
+	}
+	for value, want := range map[string]time.Duration{"20m": 20 * time.Minute, "90": 90 * time.Second} {
+		cfg, err := LoadConfig(env(map[string]string{"GATEWAY_DOMAIN": "example.test", "E2E_SOAK_DURATION": value}))
+		if err != nil || cfg.SoakDuration != want {
+			t.Errorf("%s: %s, %v", value, cfg.SoakDuration, err)
+		}
+	}
+	if _, err := LoadConfig(env(map[string]string{"GATEWAY_DOMAIN": "example.test", "E2E_SOAK_DURATION": "long"})); err == nil || !strings.Contains(err.Error(), "E2E_SOAK_DURATION") {
+		t.Errorf("want an error naming E2E_SOAK_DURATION, got %v", err)
 	}
 }

@@ -42,6 +42,15 @@ export GATEWAY_ADDR := $(LB_IP):$(GATEWAY_PORT)
 endif
 export E2E_KUBE_CONTEXT := $(CONTEXT)
 export GATEWAY_CA_SECRET := $(SANDBOX_CA_SECRET)
+# A combined gateway module: each gateway on an address of its own, and with the forwarder the command that moves new
+# connections between them (the suite appends <primary>/<secondary>).
+ifneq ($(GATEWAY_SECONDARY),)
+export GATEWAY_PRIMARY_ADDR := $(if $(L2_DIRECT),$(LB_IP):443,127.0.0.1:$(FORWARDER_PRIMARY_HTTPS_PORT))
+export GATEWAY_SECONDARY_ADDR := $(if $(L2_DIRECT),$(LB_IP_ALT):443,127.0.0.1:$(FORWARDER_SECONDARY_HTTPS_PORT))
+ifneq ($(L2_FORWARDER),)
+export GATEWAY_SHIFT_COMMAND := $(FWD_SHIFT) -container $(FWD_NAME) -container-dir $(FWD_UPSTREAM_IN)
+endif
+endif
 define e2e_set
 $(eval _k := $(word 1,$(subst =, ,$(1))))$(eval _v := $(patsubst $(_k)=%,%,$(1)))$(eval e2e_keys += $(_k))$(eval $(_k) := $(if $(filter $(_k),E2E_CAPABILITIES E2E_KNOWN_FINDINGS),$(if $(_e2e_$(_k)),$(_e2e_$(_k))$(comma))$(_v),$(_v)))$(eval _e2e_$(_k) := $($(_k)))
 endef
@@ -56,15 +65,19 @@ endif
 IDP_ISSUER_ENV = GATEWAY_IDP_ISSUER="$$($(SANDBOX_VALUES) -issuer)" || exit 1; export GATEWAY_IDP_ISSUER;
 
 # One export line with the environment above, for go test run by hand in test/e2e: eval "$(make -s test/e2e-env)".
-e2e_env_keys := GATEWAY_DOMAIN GATEWAY_HOST_SERVICES GATEWAY_HOST_WEB GATEWAY_HOST_IDP GATEWAY_HOST_DOCS GATEWAY_PORT GATEWAY_FALLBACK_ADDR GATEWAY_ADDR GATEWAY_CA_SECRET GATEWAY_METRICS_URL E2E_KUBE_CONTEXT KUBECONFIG
-sq := '
+e2e_env_keys := GATEWAY_DOMAIN GATEWAY_HOST_SERVICES GATEWAY_HOST_WEB GATEWAY_HOST_IDP GATEWAY_HOST_DOCS GATEWAY_PORT GATEWAY_FALLBACK_ADDR GATEWAY_ADDR GATEWAY_CA_SECRET GATEWAY_METRICS_URL E2E_KUBE_CONTEXT KUBECONFIG \
+	GATEWAY_PRIMARY_ADDR GATEWAY_SECONDARY_ADDR GATEWAY_SHIFT_COMMAND
+# Each value in double quotes inside the single-quoted echo, so a value with spaces (the shift command) stays one word.
+dq := "
 test/e2e-env: ## Print the export line of the e2e environment for a standalone go test run
-	@$(IDP_ISSUER_ENV) echo 'export $(foreach k,$(sort $(e2e_env_keys) $(e2e_keys)),$(if $($(k)),$(k)=$(sq)$($(k))$(sq)))' "GATEWAY_IDP_ISSUER='$$GATEWAY_IDP_ISSUER'"
+	@$(IDP_ISSUER_ENV) echo 'export $(foreach k,$(sort $(e2e_env_keys) $(e2e_keys)),$(if $($(k)),$(k)=$(dq)$($(k))$(dq)))' "GATEWAY_IDP_ISSUER='$$GATEWAY_IDP_ISSUER'"
 
 # The full run against the running sandbox (make test/e2e GO_TEST_FLAGS=-short for the short run).
-# The node-level package restarts, kills and drains pods, so it runs on its own and last; the other packages come from
-# go list, so a test added to nodelevel never runs twice.
+# The node-level package restarts, kills and drains pods, and the coexistence package moves the traffic between the two
+# gateways of a combined module, so each runs on its own after the others (coexistence first); the other packages come
+# from go list, so a test added to either never runs twice.
 # The forwarder is started here; one that Tilt runs with the same ports is reused.
-test/e2e: tools/install sandbox/modules $(if $(L2_FORWARDER),sandbox/forwarder/up) ## Run the e2e tests against a running sandbox, node-level tests last
-	$(IDP_ISSUER_ENV) cd test/e2e && go test -count=1 -timeout 60m $(GO_TEST_FLAGS) $$(go list ./... | grep -v '/nodelevel$$')
+test/e2e: tools/install sandbox/modules $(if $(L2_FORWARDER),sandbox/forwarder/up) $(if $(GATEWAY_SECONDARY),$(FWD_SHIFT_BIN)) ## Run the e2e tests against a running sandbox, node-level tests last
+	$(IDP_ISSUER_ENV) cd test/e2e && go test -count=1 -timeout 60m $(GO_TEST_FLAGS) $$(go list ./... | grep -v -e '/nodelevel$$' -e '/coexistence$$')
+	$(IDP_ISSUER_ENV) cd test/e2e && go test -count=1 -timeout 60m $(GO_TEST_FLAGS) ./coexistence/
 	$(IDP_ISSUER_ENV) cd test/e2e && go test -count=1 -timeout 60m $(GO_TEST_FLAGS) ./nodelevel/

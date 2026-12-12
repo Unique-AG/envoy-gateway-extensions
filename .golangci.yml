@@ -64,8 +64,19 @@ linters:
           allow:
             - $gostd
             - github.com/Unique-AG/envoy-gateway-extensions
+            # Test stand-in for the ticket store, with the Redis commands the service sends.
+            - github.com/alicebob/miniredis/v2
             - github.com/coder/websocket
+            # The ext_authz API types of Envoy, which the authorization service implements.
+            - github.com/envoyproxy/go-control-plane/envoy
             - github.com/golang-jwt/jwt/v5
+            # Metrics of the authorization service in the Prometheus format Envoy Gateway setups scrape.
+            - github.com/prometheus/client_golang
+            - github.com/prometheus/client_model
+            # The ticket store client: SET NX EX and GETDEL against the Redis the Kong plugin shares.
+            - github.com/redis/go-redis/v9
+            # The google.rpc status codes of an ext_authz CheckResponse.
+            - google.golang.org/genproto/googleapis/rpc
             # The official Zitadel client and its gRPC transport: the idp-setup role provisions a real Zitadel with them.
             - github.com/zitadel/zitadel-go/v3
             - google.golang.org/grpc
@@ -184,7 +195,7 @@ linters:
           - bodyclose
       # The black-box suite shares one gateway and asserts on its counters, timing and pods, so its tests run
       # serially on purpose; the node-level tests must never overlap with anything.
-      - path: (apikey|gatewaywide|jwt|limits|noauth|nodelevel|streaming|ticket)/[^/]+_test\.go$
+      - path: (apikey|bypass|gatewaywide|jwt|limits|noauth|nodelevel|streaming|ticket)/[^/]+_test\.go$
         linters:
           - paralleltest
           - tparallel

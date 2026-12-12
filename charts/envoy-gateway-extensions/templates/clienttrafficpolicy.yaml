@@ -1,0 +1,24 @@
+{{- $c := .Values.clientTraffic }}
+{{- $remove := $c.removeRequestHeaders }}
+{{- /* Nothing in front of the proxy sets X-Forwarded-For or X-Real-IP legitimately, so a client's copy is dropped. */}}
+{{- if eq (int $c.trustedHops) 0 }}
+{{- $remove = concat $remove (list "x-forwarded-for" "x-real-ip") }}
+{{- end }}
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata:
+  name: {{ include "egx.fullname" . }}
+  namespace: {{ include "egx.gatewayNamespace" . }}
+  labels:
+    {{- include "egx.labels" . | nindent 4 }}
+spec:
+  {{- include "egx.gatewayTarget" . | nindent 2 }}
+  headers:
+    earlyRequestHeaders:
+      remove:
+        {{- toYaml $remove | nindent 8 }}
+    maxRequestHeaderLimit: {{ $c.maxRequestHeaderLimit }}
+    withUnderscoresAction: {{ $c.withUnderscoresAction }}
+  clientIPDetection:
+    xForwardedFor:
+      numTrustedHops: {{ $c.trustedHops }}

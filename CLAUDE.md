@@ -1,12 +1,13 @@
 # envoy-gateway-extensions
 
-Extensions for Envoy Gateway, starting with an external authorization service in Go (no service code yet). Today the
-repository holds a kind sandbox with pluggable CNI and gateway modules, the mock services it runs and the e2e suite,
-black-box tests of the gateway's behaviour.
+Extensions for Envoy Gateway: an external authorization service in Go with its Helm charts, a kind sandbox with
+pluggable CNI and gateway modules, the mock services it runs and the e2e
+suite, black-box tests of the gateway's behaviour.
 
 ## Layout
 
-Deliverables first: `services/` and `charts/` (planned, not created yet). Then `test/` (the e2e suite and the mock
+Deliverables first: `services/` (the external authorization service) and `charts/` (its chart and the umbrella chart
+around it). Then `test/` (the e2e suite and the mock
 services), `dev/sandbox/` (kind sandbox, entry point `dev/sandbox/Tiltfile`), `dev/tools/` (pinned Go tools and
 repository programs, outside `go.work`) and `docs/`. A Go module is named by its path in every target
 (`make go/lint/test/e2e`, `GO_MODULES=test/e2e`).

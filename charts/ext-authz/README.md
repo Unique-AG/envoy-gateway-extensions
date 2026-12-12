@@ -1,0 +1,58 @@
+# ext-authz
+
+The external authorization service of Envoy Gateway as a Helm chart. The service decides every request a proxy asks
+about: JWT, API-key and WebSocket-ticket requests, over the gRPC `ext_authz` API. What it decides, and every key of its
+configuration file, is in the service's own README (`services/ext-authz/README.md`); this chart only runs it.
+
+It is normally installed as the dependency of the umbrella chart [envoy-gateway-extensions](../envoy-gateway-extensions/README.md),
+which also writes the policies that point the proxies at it. It works alone as well.
+
+## Contract with the service
+
+The chart exposes what the service fixes: one gRPC port per mode (JWT and API key), a metrics port, a health port, one
+configuration file and secrets in environment variables. `values.yaml` shows the ports and the keys; nothing is
+renamed on the way.
+
+- `config` is written as the configuration file, as it is. A key left out keeps the service's default, so every
+  dependency is reached over TLS unless its section sets `allow-plaintext`. A connection without TLS sends credentials
+  and records unencrypted; set an opt-out only on a trusted, access-controlled network (for example a cluster whose pod
+  traffic is otherwise protected or isolated by network policy) or the local sandbox, and use TLS or an encrypted tunnel
+  everywhere else. The service logs a warning at start for each connection without TLS.
+- `config.jwt.audience` is optional so that a deployment that never checked the audience keeps working, but without it
+  any token the issuer signs passes, also one issued for another client of the same identity provider. Set it to the
+  audience of the applications behind the gateway; the service logs a warning at start while it is not set.
+- A secret is never a value: `secrets.*` names an existing Secret and the key in it, and a reference without a name is
+  not passed to the pod. The ticket record secret must be the same for every gateway that shares the ticket store, and
+  at least 32 bytes long.
+- The pods change when the configuration changes (a checksum annotation), because the service reads its file once.
+
+## Values that matter
+
+| Value | Purpose |
+| --- | --- |
+| `config` | the service's configuration; the endpoints in the defaults are placeholders, so replace them |
+| `secrets` | references to existing Secrets for the Redis password, the app repository token and the ticket record secret |
+| `extraVolumes`, `extraVolumeMounts` | files the configuration points to, such as the CA of the ticket store's TLS certificate |
+| `replicaCount`, `autoscaling` | two replicas by default; with autoscaling on, the replicas follow CPU |
+| `topologySpreadConstraints`, `affinity` | spread over nodes; `ScheduleAnyway` keeps a one-node cluster schedulable |
+| `podDisruptionBudget` | on by default, at most one pod unavailable |
+| `networkPolicy` | which flavour (`kubernetes` or `cilium`), which pods may call the service, and the egress to the identity provider, the app repository and Redis |
+| `serviceMonitor` | off by default, because it needs the Prometheus Operator CRDs |
+| `image` | repository and tag (the appVersion by default: the publishing job tags the image of the commit that first publishes an appVersion with it, once) or a digest |
+
+## Network policy
+
+With the policy on, the service admits the proxy pods on the gRPC ports and nothing else on them; the metrics port is
+open only to what `networkPolicy.metrics` lists. Egress is limited to cluster DNS and one rule per dependency. A
+dependency rule without a destination opens its port to every destination, so name the pods, CIDRs or names the
+dependency runs on (`to` for the `kubernetes` flavour, `cilium` for the `cilium` flavour). The proxy pods are found by
+`networkPolicy.proxy`, whose defaults are the labels Envoy Gateway puts on the pods it creates and the namespace its
+controller runs them in by default (`envoy-gateway-system`, the namespace of the controller's install guide). A controller
+installed elsewhere, or one whose deploy type is `GatewayNamespace` (the proxies then run in the Gateway's namespace),
+needs `networkPolicy.proxy.namespace` set to that namespace; otherwise every Check is dropped and the protected routes
+answer `extAuth.statusOnError`.
+
+## Security context
+
+The pod runs as a non-root user with a read-only root file system, no capabilities, no privilege escalation and the
+runtime's default seccomp profile, and mounts no service account token. The service needs no writable path.

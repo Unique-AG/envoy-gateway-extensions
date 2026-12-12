@@ -1,0 +1,82 @@
+# The routes of the chart carry Kong annotations: the path prefix is stripped by konghq.com/strip-path and the plugins
+# are the Kong ones. Here the default route strips it with a filter, and the block list is a route of its own, both
+# under the names the chart gives them (their policies are listed by those names in values-extensions.yaml).
+# The routes without authentication remove the client's x-user-id and x-company-id, which the gateway keeps for the
+# API-key mode: the scoped route is rebuilt for that (the chart's has fixed filters), the extra routes get the filter.
+routes:
+  paths:
+    default:
+      enabled: false
+    scoped:
+      enabled: false
+
+extraRoutes:
+  default:
+    enabled: true
+    hostnames:
+      - "{{ .Values.routes.hostname }}"
+    parentRefs:
+      - group: gateway.networking.k8s.io
+        kind: Gateway
+    matches:
+      - path:
+          type: PathPrefix
+          value: /sandbox-echo
+    filters:
+      - type: URLRewrite
+        urlRewrite:
+          path:
+            type: ReplacePrefixMatch
+            replacePrefixMatch: /
+  block:
+    enabled: true
+    hostnames:
+      - "{{ .Values.routes.hostname }}"
+    parentRefs:
+      - group: gateway.networking.k8s.io
+        kind: Gateway
+    matches:
+      - path:
+          type: PathPrefix
+          value: /sandbox-echo/metrics
+  # The scoped route of the chart with the filter: the allow list of the workloads values, one rule per rewrite.
+  scoped:
+    enabled: true
+    hostnames:
+      - "{{ .Values.routes.hostname }}"
+    parentRefs:
+      - group: gateway.networking.k8s.io
+        kind: Gateway
+    matches:
+      - {path: {type: Exact, value: /scoped/sandbox-echo/upload}, method: PUT}
+      - {path: {type: Exact, value: /scoped/sandbox-echo/upload}, method: OPTIONS}
+    filters:
+      - {type: URLRewrite, urlRewrite: {path: {type: ReplaceFullPath, replaceFullPath: /scoped/upload}}}
+      - {type: RequestHeaderModifier, requestHeaderModifier: {remove: [x-user-id, x-company-id]}}
+    # An additional rule names its backend itself: the Service of this release.
+    additionalRules:
+      - matches:
+          - {path: {type: Exact, value: /scoped/sandbox-echo/echo}, method: GET}
+          - {path: {type: Exact, value: /scoped/sandbox-echo/echo}, method: POST}
+          - {path: {type: Exact, value: /scoped/sandbox-echo/echo}, method: OPTIONS}
+        filters:
+          - {type: URLRewrite, urlRewrite: {path: {type: ReplaceFullPath, replaceFullPath: /scoped/echo}}}
+          - {type: RequestHeaderModifier, requestHeaderModifier: {remove: [x-user-id, x-company-id]}}
+        backendRefs:
+          - {name: sandbox-echo, port: 80, kind: Service}
+  mcp:
+    filters:
+      - {type: URLRewrite, urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /echo}}}
+      - {type: RequestHeaderModifier, requestHeaderModifier: {remove: [x-user-id, x-company-id]}}
+  scim:
+    filters:
+      - {type: URLRewrite, urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /echo/scim}}}
+      - {type: RequestHeaderModifier, requestHeaderModifier: {remove: [x-user-id, x-company-id]}}
+  webhook:
+    filters:
+      - {type: URLRewrite, urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /echo/webhooks}}}
+      - {type: RequestHeaderModifier, requestHeaderModifier: {remove: [x-user-id, x-company-id]}}
+  well-known:
+    filters:
+      - {type: URLRewrite, urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /echo/well-known}}}
+      - {type: RequestHeaderModifier, requestHeaderModifier: {remove: [x-user-id, x-company-id]}}

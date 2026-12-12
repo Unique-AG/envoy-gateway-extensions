@@ -1,0 +1,44 @@
+{{- if has "config" .Values.parts }}
+{{- with .Values.kind.metricsNodePort }}
+# The proxies' Prometheus endpoint on a node port, so the suite reads the metrics from the host. The proxies are the
+# pods the controller creates for the Gateway, found by the labels it sets.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "sandbox-envoy-gateway.gateway" $ }}-metrics
+  namespace: {{ $.Release.Namespace }}
+  annotations:
+    ignore-check.kube-linter.io/dangling-service: "Selects the proxy pods the Envoy Gateway controller creates for the Gateway, which are not part of this chart"
+spec:
+  type: NodePort
+  externalTrafficPolicy: Cluster
+  selector:
+    app.kubernetes.io/component: proxy
+    app.kubernetes.io/managed-by: envoy-gateway
+    gateway.envoyproxy.io/owning-gateway-name: {{ include "sandbox-envoy-gateway.gateway" $ }}
+    gateway.envoyproxy.io/owning-gateway-namespace: {{ $.Release.Namespace }}
+  ports:
+    - name: metrics
+      port: {{ $.Values.kind.metricsPort }}
+      targetPort: {{ $.Values.kind.metricsPort }}
+      nodePort: {{ . }}
+      protocol: TCP
+---
+# The suite reads the service's own metrics through the API server's pod proxy, whose connections reach the pod from the
+# node. The umbrella's policy lets only the monitoring side in, and policies only add, so this one adds the nodes.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: {{ include "sandbox-envoy-gateway.gateway" $ }}-authz-metrics-from-nodes
+  namespace: {{ $.Release.Namespace }}
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: ext-authz
+  ingress:
+    - fromEntities: [host, remote-node, kube-apiserver]
+      toPorts:
+        - ports:
+            - {port: "9090", protocol: TCP}
+{{- end }}
+{{- end }}

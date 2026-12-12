@@ -1,8 +1,8 @@
-# Static checks of the charts, manifests, YAML and workflows (static/*) and the mock-services image (image/*). Linters
+# Static checks of the charts, manifests, YAML and workflows (static/*) and the module images (image/*). Linters
 # without a Go module run from images pinned by digest or from a Python venv in .tools/py-*, so the workflows and a
 # developer run the same versions (Renovate updates the annotated lines).
 .PHONY: static static/helm static/render static/kubeconform static/kube-linter static/yaml static/workflows
-.PHONY: image/build image/lint image/scan image/scan-platforms image/multiarch image/meta
+.PHONY: image/build image/lint image/scan image/scan-platforms image/multiarch image/meta image/tag-app-version
 
 # renovate: datasource=docker depName=hadolint/hadolint
 HADOLINT_IMAGE := hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d
@@ -15,8 +15,14 @@ YAMLLINT_VERSION := 1.38.0
 # JSON schemas of the CRDs the sandbox installs, pinned by commit.
 # renovate: datasource=git-refs depName=https://github.com/datreeio/CRDs-catalog currentValue=main
 CRDS_CATALOG_REF := b47880ea17febcd167ee477066b2dee882a5c37a
-IMAGE ?= $(MOCK_SERVICES_IMAGE):local
-# Platforms of the published mock-services image; every image pinned by digest must provide them too.
+# Every Go module with a Dockerfile builds an image; IMAGE_MODULE picks the one image/build, image/scan-platforms and
+# image/meta work on. Its name is the module's last path segment unless a setting names it.
+IMAGE_MODULES := $(sort $(patsubst %/Dockerfile,%,$(wildcard */*/Dockerfile)))
+IMAGE_MODULE ?= test/mock-services
+IMAGE_NAME_test/mock-services = $(MOCK_SERVICES_IMAGE)
+IMAGE_NAME = $(or $(IMAGE_NAME_$(IMAGE_MODULE)),$(notdir $(IMAGE_MODULE)))
+IMAGE ?= $(IMAGE_NAME):local
+# Platforms of the published images; every image pinned by digest must provide them too.
 IMAGE_PLATFORMS := linux/amd64 linux/arm64
 empty :=
 space := $(empty) $(empty)
@@ -54,15 +60,26 @@ static: image/multiarch static/helm static/kubeconform static/kube-linter static
 # What the image workflow needs, as key=value lines for $GITHUB_OUTPUT: the published name, the platforms (comma
 # separated, as build-push-action takes them) and the registry to log in to.
 image/meta: ## Print the published image name, platforms and registry as key=value lines
-	@echo image=$(IMAGE_REGISTRY)/$(MOCK_SERVICES_IMAGE)
+	@echo image=$(IMAGE_REGISTRY)/$(IMAGE_NAME)
 	@echo platforms=$(subst $(space),$(comma),$(strip $(IMAGE_PLATFORMS)))
 	@echo registry=$(firstword $(subst /, ,$(IMAGE_REGISTRY)))
 
-image/build: ## Build the mock-services image as IMAGE
-	docker build -t $(IMAGE) test/mock-services
+# Outward-facing: the chart of an image deploys the tag of its appVersion by default, so the publishing job adds that tag
+# to the image it pushed for IMAGE_COMMIT. The tag is added once and never moved: it is created only when the registry
+# answers that it is missing, and any other lookup failure stops the job.
+IMAGE_CHART = charts/$(IMAGE_NAME)
+IMAGE_COMMIT ?= $(GITHUB_SHA)
+image/tag-app-version: ## Tag the pushed image of IMAGE_COMMIT with its chart's appVersion, unless that tag exists (needs a registry login)
+	$(if $(IMAGE_COMMIT),,$(error IMAGE_COMMIT is empty: name the commit whose pushed image gets the tag))
+	cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./image-tag \
+		-tag $(IMAGE_REGISTRY)/$(IMAGE_NAME):$(shell sed -n 's/^appVersion: *//p' $(IMAGE_CHART)/Chart.yaml) \
+		-source $(IMAGE_REGISTRY)/$(IMAGE_NAME):sha-$(IMAGE_COMMIT)
 
-image/lint: ## hadolint the mock-services Dockerfile
-	docker run --rm -i -v $(CURDIR)/.hadolint.yaml:/hadolint.yaml:ro $(HADOLINT_IMAGE) hadolint --config /hadolint.yaml - < test/mock-services/Dockerfile
+image/build: ## Build the image of IMAGE_MODULE as IMAGE
+	docker build -t $(IMAGE) $(IMAGE_MODULE)
+
+image/lint: ## hadolint the Dockerfile of every module with an image
+	$(foreach m,$(IMAGE_MODULES),docker run --rm -i -v $(CURDIR)/.hadolint.yaml:/hadolint.yaml:ro $(HADOLINT_IMAGE) hadolint --config /hadolint.yaml - < $(m)/Dockerfile &&) true
 
 # HIGH and CRITICAL findings with a fix available fail; the Trivy database is cached in .tools/trivy.
 image/scan: ## Trivy scan of the built image IMAGE
@@ -70,8 +87,8 @@ image/scan: ## Trivy scan of the built image IMAGE
 
 # The classic Docker image store (as on the runners) holds one platform per tag: each platform is built (cross-compiled,
 # from the build cache when present), loaded as $(IMAGE)-<arch> and scanned on its own.
-image/scan-platforms: ## Build and scan the image for every platform of IMAGE_PLATFORMS
-	$(foreach p,$(IMAGE_PLATFORMS),docker buildx build --platform $(p) --load -t $(IMAGE)-$(notdir $(p)) test/mock-services && \
+image/scan-platforms: ## Build and scan the image of IMAGE_MODULE for every platform of IMAGE_PLATFORMS
+	$(foreach p,$(IMAGE_PLATFORMS),docker buildx build --platform $(p) --load -t $(IMAGE)-$(notdir $(p)) $(IMAGE_MODULE) && \
 		$(MAKE) --no-print-directory image/scan IMAGE=$(IMAGE)-$(notdir $(p)) &&) true
 
 # Fails when an image pinned by digest in a tracked file is not a multi-platform index with every IMAGE_PLATFORMS entry,
@@ -97,13 +114,13 @@ static/render: tools/install ## Render the charts and manifests the Tiltfiles ap
 	cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./render-plan -tilt $(TILT) -helm $(HELM) -tiltfile $(CURDIR)/$(TILTFILE) \
 		-out $(CURDIR)/$(STATIC) -cni '$(RENDER_CNIS)' -gateway '$(RENDER_GATEWAYS)' -idp '$(RENDER_IDPS)' -api-versions '$(APP_API_VERSIONS)'
 
-# The Kubernetes schemas are those of the kind node image's version. The web-app render is not schema-checked: the chart
+# The Kubernetes schemas are those of the kind node image's version. The web-app render for Kong is not schema-checked: the chart
 # emits the annotation konghq.com/plugins twice on one route (its own and the extraAnnotations of values-web.yaml), which
 # Helm accepts (the last one wins) and kubeconform's strict YAML parser rejects.
 static/kubeconform: static/render ## Schema check of the rendered and plain manifests
 	$(TOOLS_RUN) kubeconform -strict -summary -kubernetes-version $(patsubst v%,%,$(word 2,$(subst :, ,$(word 1,$(subst @, ,$(KIND_NODE_IMAGE)))))) \
 		-schema-location default -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/$(CRDS_CATALOG_REF)/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
-		-skip $(KUBECONFORM_SKIP) $(abspath $(filter-out $(STATIC)/upstream-sandbox-web.yaml,$(wildcard $(STATIC)/*.yaml)) $(MANIFESTS))
+		-skip $(KUBECONFORM_SKIP) $(abspath $(filter-out $(STATIC)/upstream-sandbox-web-kong.yaml,$(wildcard $(STATIC)/*.yaml)) $(MANIFESTS))
 
 # The sandbox's own manifests (local-*.yaml); the upstream charts (upstream-*.yaml) are schema-checked by kubeconform only.
 static/kube-linter: static/render ## kube-linter of the sandbox's own manifests

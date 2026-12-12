@@ -1,0 +1,205 @@
+# ext-authz
+
+The external authorization service Envoy Gateway calls over gRPC (`envoy.service.auth.v3.Authorization/Check`) for
+every protected route. It authenticates a request by a bearer token (JWT mode, with single-use WebSocket tickets) or by
+an API key the app repository vouches for (API-key mode), and hands the backend the identity as request headers. It
+reproduces the authentication of the two Kong plugins it replaces, so both gateways can run against the same identity
+provider, app repository and ticket store during a migration.
+
+The image is built from `Dockerfile` with this directory as the build context: a static binary cross-compiled on the
+build platform, on a distroless base without a shell, running as user 65532 and fit for a read-only root filesystem.
+
+## Ports
+
+| Port | Protocol | Serves |
+| --- | --- | --- |
+| 9001 | gRPC | ext_authz of the JWT mode, and the gRPC health service |
+| 9002 | gRPC | ext_authz of the API-key mode, and the gRPC health service |
+| 9090 | HTTP | `GET /metrics` (Prometheus) |
+| 8081 | HTTP | `GET /healthz` (liveness), `GET /readyz` (readiness) |
+
+One port per mode: the backend port a SecurityPolicy names is how the service knows which mode a route asked for, so
+a policy needs no setting beyond its backend reference. Each address is a flag (`ext-authz --help` lists them with the configuration reference). After SIGTERM the
+service turns unready (`/readyz` 503, gRPC health `NOT_SERVING`), keeps answering for `--shutdown-delay` (5s) so the
+gateway drops it first, then closes its listeners and gives the calls in flight of all its servers together at most
+10s. A gRPC connection that has not finished its HTTP/2 setup within 5s is closed, so a client that connects and
+sends nothing cannot hold the shutdown longer. The whole shutdown therefore takes at most the delay plus 10s, which
+the pod's termination grace period must exceed.
+
+## Decisions
+
+Every request the service cannot positively authenticate is refused; there is no fall-through to the backend. A Check
+always succeeds at the gRPC level, so Envoy sends the service's answer and never applies its own failure policy.
+
+| Situation | Status | Body |
+| --- | --- | --- |
+| Accepted | request goes on | backend answers |
+| Missing, duplicate, malformed, expired or refused credential | 401 | `{"message":"Unauthorized"}` |
+| Key set or app repository unreachable, slow or answering 5xx; API-key mode without an app repository | 403 | `{"message":"Forbidden"}` |
+| Ticket store unreachable on mint or redeem | 503 | `{"message":"Service Unavailable"}` |
+
+Refusals carry `content-type: application/json` and `cache-control: no-store`, and never the reason or any part of the
+credential: the reason goes to the metrics and the debug log only. A dependency outage answers 403 rather than 503 so
+that a client cannot tell an outage from a refusal and retry into it; only the ticket store answers 503, because a
+browser retries the WebSocket ticket flow on its own.
+
+On an accepted request the service sets the identity headers and removes every client copy of them, together with
+`x-service-id`, which only callers behind the gateway may set. A header it sets is never also in the remove list, so
+the outcome does not depend on the order Envoy applies the two.
+
+| Header | JWT mode | API-key mode |
+| --- | --- | --- |
+| `x-user-id` | `sub` claim | the request's `x-user-id`, when present |
+| `x-company-id` | `urn:zitadel:iam:user:resourceowner:id` | the request's `x-company-id` |
+| `x-company-name` | `urn:zitadel:iam:user:resourceowner:name` | removed |
+| `x-company-domain` | `urn:zitadel:iam:user:resourceowner:primary_domain` | removed |
+| `x-user-roles` | keys of `urn:zitadel:iam:org:project:<jwt.project-id>:roles`, sorted, comma-separated | roles of the app repository's answer |
+| `x-service-id` | removed | removed |
+
+A claim that is missing or not a string leaves its header unset (and removed); a value with a control character
+refuses the request.
+
+### JWT mode
+
+The token comes from `Authorization: Bearer <token>` (the scheme case-insensitive in its first letter, as Kong reads it)
+and from the `token` query parameter. The distinct values of both must be exactly one token, else 401. The token must be
+RS256, signed by a key of the key set at `jwt.jwks-url`, issued by `jwt.issuer`, within `exp` and `nbf` (with
+`jwt.allowed-skew`) and, when `jwt.audience` is set, for that audience. The `token` query parameter stays in the
+request, as Kong leaves it.
+
+The key set is fetched on the first request and cached. An unknown key ID fetches it again once the cached copy is older
+than `jwt.refetch-grace`, so a key rotation needs no restart; a copy older than an hour is fetched again in any case, so
+a withdrawn key stops passing. A failed fetch keeps the cached keys. A fetch runs to `timeouts.dependency` even when the
+request that started it is cancelled, so a dropped request never counts as a failed fetch. Only RSA signing keys of at
+least 2048 bits are used. When `jwt.jwks-host-header` is set, the fetch sends `Forwarded: host=<value>`, for an identity
+provider that serves its keys by host name behind an in-cluster address. The key set is the trust anchor of every token,
+so it must come over https: anyone who could change a plaintext answer could sign tokens of their own. A redirect is
+followed only to the same host and never from https to http. `jwt.allow-plaintext` permits an `http` URL, for a network
+nobody else can read or write.
+
+#### Audience
+
+Without `jwt.audience` the service accepts every token the issuer signs: ID tokens and tokens issued for any other
+client or project of the same identity provider become credentials for the protected routes. The check is optional only
+so that a deployment that never checked the audience keeps working when it moves to this service, and the service logs
+a warning at start while it is not set. Set it to the audience the identity provider writes into the tokens of the
+applications behind the gateway.
+
+### WebSocket tickets
+
+A browser cannot send an `Authorization` header with a WebSocket upgrade, so it trades its token for a short-lived,
+single-use ticket and puts that in the upgrade URL. Tickets are on when `ticket.redis-addr` is set.
+
+- **Mint**: a `POST` whose path ends in `ticket.mint-path-suffix` with a valid token (as above) is answered by the
+  service itself, with status 200 and `{"ticket":"<ticket>","expires_in":<ticket.ttl in seconds>}`; it never reaches a
+  backend. The ticket is 32 random bytes, base64url without padding.
+- **Redeem**: a request with a `ticket` query parameter is decided by the ticket alone, never by a token next to it.
+  The path must equal one of `ticket.redeem-paths` or end in one of `ticket.redeem-path-suffixes`, the request must be
+  a WebSocket upgrade (`Upgrade: websocket`, `Connection` containing `upgrade`), and, when `ticket.allowed-origins` is
+  set, its single `Origin` must be one of them. The ticket is taken from the store in one atomic step, so it works
+  once. The request goes on with the identity of the minting token and without the `ticket` query parameter.
+
+The store is Redis, shared with the Kong plugin. A ticket is stored under `<ticket.key-prefix><hex SHA-256 of the
+ticket>` with `SET ... EX <ttl> NX` and redeemed with `GETDEL`, so the store never holds a usable ticket. The
+connection is TLS, verified for the host of `ticket.redis-addr` against `ticket.redis-ca-file` or the system roots,
+because it carries the store's password and the identities of the records; `ticket.allow-plaintext` turns TLS off. The value is
+`{"r":"<record>","m":"<MAC>"}`: the record is a JSON object with `user_id`, `company_id`, optional `company_name`,
+`company_domain` and `user_roles` (array of strings) and `exp` (Unix seconds); the MAC is the hex HMAC-SHA256, keyed
+with the ticket record secret, of `<hex SHA-256 of the ticket>.<record>`. A record with a bad MAC, past its `exp`,
+with a field of the wrong type or naming a Kong consumer (`consumer_id`) is refused.
+
+### API-key mode
+
+The key comes from `Authorization: Bearer <key>` and from the `apiKey` query parameter; the distinct values must be
+exactly one key. The request must carry exactly one `x-app-id` and one `x-company-id` and at most one `x-user-id`,
+else 401. The service then asks the app repository:
+
+```text
+GET <api-key.app-repository-url>/api-keys/validate?company-id=<x-company-id>&app-id=<x-app-id>&api-key=<key>[&user-id=<x-user-id>]
+Accept: application/json
+Authorization: Bearer <EXT_AUTHZ_APP_REPOSITORY_TOKEN>    (only when set)
+```
+
+The query carries the caller's key, so `api-key.app-repository-url` must be https unless `api-key.allow-plaintext` is
+set. 200 accepts the key; 408 and 429 are an outage (403), any other 4xx refuses it (401); anything else, a timeout or a
+redirect is an outage (403). The `roles` field of a 200 answer becomes `x-user-roles`: a string as it is, an array of
+non-empty strings without commas joined with commas; missing, `null` or empty sets no header, and any other shape is
+logged and sets no header either.
+
+### Transport security
+
+Every connection to a dependency is encrypted by default: the key set and the app repository over https, the ticket
+store over TLS. Each has an opt-out, `jwt.allow-plaintext`, `api-key.allow-plaintext` and `ticket.allow-plaintext`.
+A connection without TLS sends credentials and records unencrypted: the API keys and the app repository token, the
+ticket store's password and the identities in the ticket records, and a key set that anyone on the path could replace
+with keys of their own. Use an opt-out only on a trusted, access-controlled network, such as a cluster whose pod traffic
+is otherwise protected or isolated by network policy, or the local sandbox; everywhere else TLS or an encrypted tunnel
+is required. At start the service logs a warning for each connection that runs without TLS, naming the connection and
+the key that allows it, never its address.
+
+## Configuration
+
+One YAML file (`--config`, default `/etc/ext-authz/config.yaml`); an unknown key or an invalid value stops the service
+at start with a message naming the key. Durations are Go durations such as `2s`.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `jwt.issuer` | required | the only accepted `iss` claim |
+| `jwt.jwks-url` | required | `https` URL of the identity provider's key set (`http` only with `jwt.allow-plaintext`) |
+| `jwt.jwks-host-header` | none | host sent as `Forwarded: host=<value>` with the key-set request |
+| `jwt.audience` | none (not checked, with a warning at start) | required `aud` claim; set it ([audience](#audience)) |
+| `jwt.allowed-skew` | `0s` | clock skew allowed for `exp` and `nbf` |
+| `jwt.refetch-grace` | `10s` | minimum age of the cached key set before an unknown key ID fetches it again |
+| `jwt.project-id` | none (no roles header) | project whose roles claim becomes `x-user-roles` |
+| `jwt.allow-plaintext` | `false` | allow an `http` key-set URL, only on a trusted network ([transport security](#transport-security)) |
+| `api-key.app-repository-url` | none (API-key mode refuses every request) | `https` base URL of the app repository (`http` only with `api-key.allow-plaintext`) |
+| `api-key.timeout` | `timeouts.dependency` | timeout of the app repository call and of a whole API-key Check, at most 5s |
+| `api-key.allow-plaintext` | `false` | allow an `http` app repository URL, only on a trusted network ([transport security](#transport-security)) |
+| `ticket.redis-addr` | none (tickets off) | `host:port` of the ticket store |
+| `ticket.redis-db` | `0` | database number of the ticket store |
+| `ticket.redis-ca-file` | none (the system roots) | PEM file of the CAs that sign the ticket store's TLS certificate |
+| `ticket.allow-plaintext` | `false` (TLS) | talk to the ticket store without TLS, only on a trusted network ([transport security](#transport-security)) |
+| `ticket.ttl` | `20s` | ticket lifetime, whole seconds from 5s to 60s |
+| `ticket.allowed-origins` | none (any `Origin`) | `Origin` values a ticket may be redeemed from |
+| `ticket.mint-path-suffix` | required with tickets | path suffix of the `POST` that mints a ticket |
+| `ticket.redeem-paths` | none | exact paths of WebSocket upgrades that redeem a ticket |
+| `ticket.redeem-path-suffixes` | none | path suffixes of WebSocket upgrades that redeem a ticket; with tickets, at least one path or suffix is required |
+| `ticket.key-prefix` | `ws_ticket:` | prefix of the ticket store keys, the same as the Kong plugin's |
+| `timeouts.dependency` | `2s` | timeout of each key-set and ticket-store call and of a whole JWT-mode Check, at most 5s; the proxy's ext_authz timeout must be longer |
+| `log.level` | `info` | `debug`, `info`, `warn` or `error`; logs are JSON on stderr |
+
+Secrets come from the environment only, never from the file:
+
+| Variable | Meaning |
+| --- | --- |
+| `EXT_AUTHZ_REDIS_PASSWORD` | password of the ticket store (optional) |
+| `EXT_AUTHZ_APP_REPOSITORY_TOKEN` | bearer token sent to the app repository (optional) |
+| `EXT_AUTHZ_TICKET_RECORD_SECRET` | HMAC key of the ticket records, the same as the Kong plugin's; required with tickets, at least 32 bytes (a shorter value stops the service at start) |
+
+## Metrics
+
+No metric carries a credential, user or company.
+
+| Metric | Labels | Meaning |
+| --- | --- | --- |
+| `ext_authz_decisions_total` | `mode` (`jwt`, `api_key`), `outcome` (`allowed`, `denied`, `unavailable`, `ticket_minted`, `ticket_redeemed`) | Check decisions |
+| `ext_authz_denials_total` | `mode`, `reason` | refused requests by a fixed reason, such as `invalid_signature` or `key_set_unavailable` |
+| `ext_authz_check_duration_seconds` | `mode` | time to answer a Check |
+| `ext_authz_dependency_errors_total` | `dependency` (`key_set`, `app_repository`, `ticket_store`) | failed dependency calls |
+
+The Go runtime and process metrics are exported as well.
+
+## Differences from the Kong plugins
+
+- A dependency outage answers 403 and an outage of the ticket store 503, as the gateway's black-box suite expects
+  ([test/e2e/README.md](../../test/e2e/README.md)); the reasons stay out of the body.
+- The ticket mint is a direct answer of the authorization service (status 200), so it needs a route but no backend.
+- An empty or missing roles claim sets no `x-user-roles` header rather than an empty one, and the roles are sorted.
+- A ticket record naming a Kong consumer is refused: this service has no consumers.
+
+## Development
+
+Unit tests drive `Check` over an in-memory gRPC connection against fakes of the identity provider, the app repository
+and the ticket store; fuzz targets cover the credential parsing, the token verification and the ticket records. The
+make targets take `GO_MODULES=services/ext-authz` for the Go checks and `IMAGE_MODULE=services/ext-authz` for the image
+build and scan; `make help` lists them.

@@ -45,8 +45,15 @@ func (s *Server) graphql(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method != http.MethodPost {
+		// The request as received, so a test can see what a gateway let through on a request without an upgrade (the
+		// polling start of a Socket.IO client carries the ticket in the query).
 		httpjson.Write(w, http.StatusBadRequest, map[string]any{
-			"errors": []map[string]string{{"message": "use POST, or a WebSocket upgrade for subscriptions"}},
+			"errors":   []map[string]string{{"message": "use POST, or a WebSocket upgrade for subscriptions"}},
+			"method":   r.Method,
+			"path":     r.URL.Path,
+			"rawQuery": r.URL.RawQuery,
+			"headers":  HeaderMap(r),
+			"instance": s.cfg.Instance,
 		})
 		return
 	}

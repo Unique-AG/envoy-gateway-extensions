@@ -1,0 +1,88 @@
+{{- $p := .Values.envoyProxy }}
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: {{ include "egx.envoyProxyName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "egx.labels" . | nindent 4 }}
+spec:
+  routingType: {{ $p.routingType }}
+  logging:
+    level:
+      default: {{ $p.logLevel }}
+  shutdown:
+    {{- toYaml $p.shutdown | nindent 4 }}
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyService:
+        name: {{ $p.service.name }}
+        type: {{ $p.service.type }}
+        externalTrafficPolicy: {{ $p.service.externalTrafficPolicy }}
+        {{- with $p.service.annotations }}
+        annotations:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        {{- with $p.service.labels }}
+        labels:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+      envoyDeployment:
+        {{- with $p.deploymentName }}
+        name: {{ . }}
+        {{- end }}
+        {{- with $p.strategy }}
+        strategy:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        {{- if not $p.autoscaling.enabled }}
+        replicas: {{ $p.replicas }}
+        {{- end }}
+        pod:
+          {{- with $p.podLabels }}
+          labels:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $p.podAnnotations }}
+          annotations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $p.affinity }}
+          affinity:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $p.topologySpreadConstraints }}
+          topologySpreadConstraints:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $p.nodeSelector }}
+          nodeSelector:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $p.tolerations }}
+          tolerations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $p.priorityClassName }}
+          priorityClassName: {{ . }}
+          {{- end }}
+        container:
+          resources:
+            {{- toYaml $p.resources | nindent 12 }}
+      {{- if $p.podDisruptionBudget.enabled }}
+      envoyPDB:
+        minAvailable: {{ $p.podDisruptionBudget.minAvailable }}
+      {{- end }}
+      {{- if $p.autoscaling.enabled }}
+      envoyHpa:
+        minReplicas: {{ $p.autoscaling.minReplicas }}
+        maxReplicas: {{ $p.autoscaling.maxReplicas }}
+        metrics:
+          - type: Resource
+            resource:
+              name: cpu
+              target:
+                type: Utilization
+                averageUtilization: {{ $p.autoscaling.targetCPUUtilizationPercentage }}
+      {{- end }}

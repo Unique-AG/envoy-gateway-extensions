@@ -1,0 +1,302 @@
+name: "Ext authz"
+
+# The external authorization service and its charts. Pull requests build the image for every platform without pushing
+# and fail on HIGH or CRITICAL findings that have a fix in any platform. The publishing jobs run on push to main only
+# when the repository variable PUBLISH_EXT_AUTHZ is "true"; unset, nothing leaves the repository. The Go binary is
+# cross-compiled on the runner's platform, so no step runs emulated. dev/tools/** and dev/sandbox/config/** are in the
+# paths because they pin the linters and the tools and Kubernetes version of the chart checks.
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - services/ext-authz/**
+      - charts/**
+      - .hadolint.yaml
+      - .kube-linter.yaml
+      - Makefile
+      - make/**
+      - go.work
+      - .golangci.yml
+      - dev/tools/**
+      - dev/sandbox/config/**
+      - .github/workflows/ext-authz.yaml
+      - .github/actions/go-module/**
+      - .github/actions/sandbox-tools/**
+  merge_group:
+    types: [checks_requested]
+    branches:
+      - main
+  push:
+    branches:
+      - main
+    paths:
+      - services/ext-authz/**
+      - charts/**
+      - .hadolint.yaml
+      - .kube-linter.yaml
+      - Makefile
+      - make/**
+      - go.work
+      - .golangci.yml
+      - dev/tools/**
+      - dev/sandbox/config/**
+      - .github/workflows/ext-authz.yaml
+      - .github/actions/go-module/**
+      - .github/actions/sandbox-tools/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+# The module the image targets of make work on, and the local image name of the build job.
+env:
+  IMAGE_MODULE: services/ext-authz
+
+jobs:
+  go:
+    name: Go (ext-authz)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Go checks
+        uses: ./.github/actions/go-module
+        with:
+          module: services/ext-authz
+
+  fuzz:
+    name: Fuzz (ext-authz)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: services/ext-authz/go.mod
+          cache-dependency-path: services/ext-authz/go.sum
+
+      - name: Fuzz credential, key set and ticket parsing (30 s per target)
+        env:
+          GO_MODULES: services/ext-authz
+        run: make test/fuzz FUZZTIME=30s
+
+      - name: Upload failing inputs
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-failures
+          path: services/ext-authz/internal/*/testdata/fuzz/
+          retention-days: 14
+
+  build:
+    name: Build, lint and scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      IMAGE: ext-authz:ci
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint the Dockerfile
+        run: make image/lint
+
+      - name: Image metadata
+        id: image
+        run: make -s --no-print-directory image/meta >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # The same multi-platform build as the publish job; the result stays in the build cache.
+      - name: Build the image for every platform (no push)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: services/ext-authz
+          file: services/ext-authz/Dockerfile
+          platforms: ${{ steps.image.outputs.platforms }}
+          push: false
+
+      # The Trivy database of make image/scan (.tools/trivy), one key per day; an older day's database is restored
+      # when today's is not cached yet, and Trivy updates it when it is stale.
+      - name: Trivy database key
+        id: trivy
+        run: echo "day=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the Trivy database
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tools/trivy
+          key: trivy-db-${{ runner.os }}-${{ runner.arch }}-${{ steps.trivy.outputs.day }}
+          restore-keys: trivy-db-${{ runner.os }}-${{ runner.arch }}-
+
+      # Loads each platform from the build cache as ext-authz:ci-<arch> and scans it.
+      - name: Scan every platform for HIGH and CRITICAL vulnerabilities
+        run: make image/scan-platforms
+
+  charts:
+    name: Charts
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: dev/tools/go.mod
+          cache-dependency-path: dev/tools/go.sum
+
+      - name: Install the sandbox CLIs
+        uses: ./.github/actions/sandbox-tools
+
+      # Strict lint of every chart with each values file, the render, the schema check against the Kubernetes and
+      # Envoy Gateway CRD schemas, and kube-linter.
+      - name: Chart checks
+        run: make charts/check
+
+  publish-image:
+    name: Publish the image to GHCR
+    needs: [go, fuzz, build, charts]
+    # Outward-facing: off unless the repository variable PUBLISH_EXT_AUTHZ is "true", and only on main.
+    if: ${{ vars.PUBLISH_EXT_AUTHZ == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write # push the image to GHCR
+      id-token: write # sign the provenance and SBOM attestations (Sigstore OIDC)
+      attestations: write # store the attestations with the repository
+    # No cache is restored in this job: it holds write tokens, so it builds from the checkout and the pinned base images
+    # only and never from a cache that another run could have written.
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Image metadata
+        id: image
+        run: make -s --no-print-directory image/meta >> "$GITHUB_OUTPUT"
+
+      # Immutable tags only: a UTC build version plus the commit, and the full commit SHA.
+      - name: Image tags
+        id: meta
+        env:
+          IMAGE_NAME: ${{ steps.image.outputs.image }}
+        run: |
+          version="$(date -u +%Y%m%d.%H%M%S)-${GITHUB_SHA::12}"
+          echo "tags=${IMAGE_NAME}:${version},${IMAGE_NAME}:sha-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ steps.image.outputs.registry }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: services/ext-authz
+          file: services/ext-authz/Dockerfile
+          platforms: ${{ steps.image.outputs.platforms }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+
+      # The digest is the one of the multi-platform index, so the SBOM and both attestations name the index. Syft reads
+      # one platform of it (the runner's own); both platforms hold the same Go modules on the same distroless base.
+      - name: Generate the SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ steps.image.outputs.image }}@${{ steps.build.outputs.digest }}
+          format: spdx-json
+          output-file: sbom.spdx.json
+          upload-artifact: false
+
+      - name: Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.image.outputs.image }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+      - name: Attest the SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.image.outputs.image }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          sbom-path: sbom.spdx.json
+          push-to-registry: true
+
+  publish-charts:
+    name: Publish the charts to GHCR
+    # After the image job, so this run's image exists before it is tagged with the appVersion; with the gate off that
+    # job is skipped, and so is this one.
+    needs: [go, fuzz, build, charts, publish-image]
+    # Outward-facing, gated like the image. A chart version the registry has is skipped: raise `version` in Chart.yaml to
+    # release.
+    if: ${{ vars.PUBLISH_EXT_AUTHZ == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write # push the charts to GHCR
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: dev/tools/go.mod
+          cache-dependency-path: dev/tools/go.sum
+
+      - name: Install the sandbox CLIs
+        uses: ./.github/actions/sandbox-tools
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The published chart deploys the image tag of its appVersion by default; this run's image gets it unless it exists.
+      - name: Tag the image with the chart's appVersion
+        run: make image/tag-app-version
+
+      - name: Package and push the charts
+        run: make charts/publish

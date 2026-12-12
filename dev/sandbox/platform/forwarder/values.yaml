@@ -5,3 +5,9 @@ lbIP: ""
 # The container ports the host ports reach.
 httpPort: ""
 httpsPort: ""
+# A combined gateway module only: the second gateway's address, a container port per gateway for direct dialling, and
+# the folder of the endpoint files that spread httpPort and httpsPort over both gateways. Empty: one gateway.
+lbIPAlt: ""
+primaryPort: ""
+secondaryPort: ""
+upstreamDir: ""

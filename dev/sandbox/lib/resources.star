@@ -45,6 +45,8 @@ def release(name, chart, namespace, version=None, values=[], set={}, set_string=
         flags += ['--set=domain=' + cfg.domain, '--set-json=sandbox=' + encode_json(cfg.sandbox)] if local else []
         flags += ['--set=%s=%s' % (k, v) for k, v in set.items()]
         flags += ['--set-string=%s=%s' % (k, v) for k, v in set_string.items()]
+        if cfg.route_parents:
+            flags += cfg.route_parents + ['--post-renderer-args=-namespace=' + namespace]
         cfg.releases.append({
             'name': name, 'namespace': namespace, 'chart': chart.split('/')[1] if repo else chart_ref, 'repo': repo or '',
             'local': local, 'image': image or '', 'args': flags + extra,
