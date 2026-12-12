@@ -159,25 +159,31 @@ func (r retention) pick(versions []packageVersion, now time.Time) []packageVersi
 // selector picks the tagged versions of one package to delete.
 type selector func(versions []packageVersion, now time.Time) []packageVersion
 
-// childLister returns the digests of the manifests that the manifest digest of a repository references: the platform
-// manifests and attestations of an image index, none for anything else.
-type childLister func(repository, digest string) ([]string, error)
+// links are what one manifest points to: the manifests an image index references, and the subject of a referrer.
+type links struct {
+	children []string
+	subject  string
+}
+
+// linkReader reads the links of the manifest digest of a repository.
+type linkReader func(repository, digest string) (links, error)
 
 // pruner deletes what pick selects in every repository, or only lists it on a dry run, and then the untagged versions
-// (the platform manifests of the indexes it deleted, or of an aborted push) that no remaining tagged version references
-// and that are older than grace, which covers a push in flight, whose platform manifests land before their index.
+// nothing needs any more: the platform manifests of the indexes it deleted or of an aborted push, which no remaining
+// tagged version references, and the attestations of a deleted subject. An untagged version younger than grace stays,
+// which covers a push in flight, whose platform manifests land before their index.
 type pruner struct {
-	client   *packagesClient
-	pick     selector
-	children childLister
-	grace    time.Duration
-	dryRun   bool
-	now      time.Time
-	out      io.Writer
+	client *packagesClient
+	pick   selector
+	links  linkReader
+	grace  time.Duration
+	dryRun bool
+	now    time.Time
+	out    io.Writer
 }
 
 // prune goes on after a failed deletion and returns every failure at the end, so one stuck version does not keep the
-// others. When the references of a remaining version cannot be read, it deletes no untagged version of that package.
+// others. A manifest it cannot read keeps the untagged versions it might need.
 func (p pruner) prune(ctx context.Context, repositories []string) error {
 	var errs []error
 	for _, repo := range repositories {
@@ -215,30 +221,45 @@ func (p pruner) prune(ctx context.Context, repositories []string) error {
 	return nil
 }
 
-// orphans returns the untagged versions older than the grace period that no tagged version outside doomed references.
+// orphans returns the untagged versions older than the grace period that no tagged version outside doomed references
+// and whose subject, if they have one, is gone as well.
 func (p pruner) orphans(repo string, versions, doomed []packageVersion) ([]packageVersion, error) {
-	gone := map[int64]bool{}
+	gone := map[string]bool{}
 	for _, v := range doomed {
-		gone[v.ID] = true
+		gone[v.Name] = true
 	}
 	referenced := map[string]bool{}
 	for _, v := range versions {
-		if gone[v.ID] || len(v.tags()) == 0 {
+		if gone[v.Name] || len(v.tags()) == 0 {
 			continue
 		}
-		children, err := p.children(repo, v.Name)
+		l, err := p.links(repo, v.Name)
 		if err != nil {
 			return nil, fmt.Errorf("%s: untagged versions kept, the references of %s are unknown: %w", repo, v.Name, err)
 		}
-		for _, c := range children {
+		for _, c := range l.children {
 			referenced[c] = true
 		}
 	}
-	var out []packageVersion
+	var candidates []packageVersion
 	for _, v := range versions {
 		if len(v.tags()) == 0 && !referenced[v.Name] && v.CreatedAt.Before(p.now.Add(-p.grace)) {
-			out = append(out, v)
+			candidates = append(candidates, v)
+			gone[v.Name] = true
 		}
 	}
-	return out, nil
+	var out []packageVersion
+	var errs []error
+	for _, v := range candidates {
+		l, err := p.links(repo, v.Name)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %s kept, it cannot be read: %w", repo, v.Name, err))
+			continue
+		}
+		if l.subject != "" && !gone[l.subject] && slices.ContainsFunc(versions, func(o packageVersion) bool { return o.Name == l.subject }) {
+			continue // an attestation of a version that stays
+		}
+		out = append(out, v)
+	}
+	return out, errors.Join(errs...)
 }

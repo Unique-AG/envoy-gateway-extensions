@@ -12,8 +12,10 @@ import (
 	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/google/go-containerregistry/pkg/registry"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
+	"github.com/google/go-containerregistry/pkg/v1/mutate"
 	"github.com/google/go-containerregistry/pkg/v1/random"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
+	"github.com/google/go-containerregistry/pkg/v1/types"
 )
 
 // testRegistry starts an in-memory registry; fail answers 500 to every request whose path contains it.
@@ -158,20 +160,43 @@ func TestResolveDigest(t *testing.T) {
 	}
 }
 
-func TestIndexChildren(t *testing.T) {
+func TestManifestLinks(t *testing.T) {
 	t.Parallel()
 	host := testRegistry(t, "")
 	idx := push(t, host+"/svc:index", true)
 	img := push(t, host+"/svc:image", false)
-	list := indexChildren(nil)
-	children, err := list("oci://"+host+"/svc", idx.String())
-	if err != nil || len(children) != 2 || !strings.HasPrefix(children[0], "sha256:") {
-		t.Fatalf("children of the index = %v, %v, want its two manifests", children, err)
+	read := manifestLinks(nil)
+	l, err := read("oci://"+host+"/svc", idx.String())
+	if err != nil || len(l.children) != 2 || !strings.HasPrefix(l.children[0], "sha256:") || l.subject != "" {
+		t.Fatalf("links of the index = %+v, %v, want its two manifests", l, err)
 	}
-	if children, err := list(host+"/svc", img.String()); err != nil || len(children) != 0 {
-		t.Fatalf("children of an image = %v, %v, want none", children, err)
+	if l, err := read(host+"/svc", img.String()); err != nil || len(l.children) != 0 || l.subject != "" {
+		t.Fatalf("links of an image = %+v, %v, want none", l, err)
 	}
-	if _, err := list(host+"/svc", "sha256:"+strings.Repeat("0", 64)); err == nil {
-		t.Fatal("children of a missing manifest: want an error")
+	// An attestation pushed as a referrer names the image as its subject.
+	att, err := random.Image(64, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	referrer, ok := mutate.Subject(att, v1.Descriptor{MediaType: types.OCIManifestSchema1, Digest: img, Size: 1}).(v1.Image)
+	if !ok {
+		t.Fatal("mutate.Subject of an image is no image")
+	}
+	ref, err := name.NewTag(host + "/svc:attestation")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := remote.Write(ref, referrer); err != nil {
+		t.Fatal(err)
+	}
+	d, err := referrer.Digest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l, err := read(host+"/svc", d.String()); err != nil || l.subject != img.String() {
+		t.Fatalf("links of a referrer = %+v, %v, want the subject %s", l, err, img)
+	}
+	if _, err := read(host+"/svc", "sha256:"+strings.Repeat("0", 64)); err == nil {
+		t.Fatal("links of a missing manifest: want an error")
 	}
 }

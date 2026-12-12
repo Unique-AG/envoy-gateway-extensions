@@ -171,13 +171,13 @@ func runPrune(ctx context.Context, fs *flag.FlagSet, timeout *time.Duration, arg
 	ctx, cancel := context.WithTimeout(ctx, *timeout)
 	defer cancel()
 	p := pruner{
-		client:   &packagesClient{api: *api, ownerType: *ownerType, token: token, http: &http.Client{Timeout: time.Minute}},
-		pick:     pick,
-		children: indexChildren(registryOptions(ctx)),
-		grace:    *grace,
-		dryRun:   *dryRun,
-		now:      time.Now(),
-		out:      w,
+		client: &packagesClient{api: *api, ownerType: *ownerType, token: token, http: &http.Client{Timeout: time.Minute}},
+		pick:   pick,
+		links:  manifestLinks(registryOptions(ctx)),
+		grace:  *grace,
+		dryRun: *dryRun,
+		now:    time.Now(),
+		out:    w,
 	}
 	return p.prune(ctx, repos)
 }

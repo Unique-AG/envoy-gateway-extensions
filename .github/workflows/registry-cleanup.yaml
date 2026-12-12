@@ -1,0 +1,60 @@
+name: "Registry cleanup"
+
+# Retention of the packages: deletes the snapshot versions beyond the newest SNAPSHOT_KEEP that are older than
+# SNAPSHOT_MAX_AGE, the staging versions older than STAGING_MAX_AGE that a publish run left behind, and the platform
+# manifests nothing references any more (make/release.mk). A release version is never deleted. Off unless the
+# repository variable PUBLISH_ARTIFACTS is "true".
+
+on:
+  schedule:
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: "Only list what would be deleted"
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    name: Prune snapshots and staging
+    if: ${{ vars.PUBLISH_ARTIFACTS == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write # delete package versions
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      DRY_RUN: ${{ inputs.dry-run && 'true' || 'false' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: dev/tools/go.mod
+          cache: false
+
+      # The pruning reads which platform manifests each remaining index references.
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Delete old snapshot versions
+        run: make release/prune-snapshots
+
+      - name: Delete stale staging versions
+        run: make release/prune-staging

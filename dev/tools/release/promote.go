@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -88,34 +89,37 @@ func resolveDigest(ref string, opts []remote.Option, w io.Writer) error {
 	return report(w, desc.Digest.String())
 }
 
-// indexChildren lists the manifests an image index references, read from the registry with opts; a manifest that is
-// not an index (a single-platform image, a chart) references none.
-func indexChildren(opts []remote.Option) childLister {
-	return func(repository, digest string) ([]string, error) {
+// manifestLinks reads, with opts, what a manifest points to: the manifests an image index references (its platform
+// manifests and attestations) and the subject a referrer such as a pushed attestation names.
+func manifestLinks(opts []remote.Option) linkReader {
+	return func(repository, digest string) (links, error) {
 		ref, err := name.NewDigest(strings.TrimPrefix(repository, "oci://") + "@" + digest)
 		if err != nil {
-			return nil, fmt.Errorf("parse %s@%s: %w", repository, digest, err)
+			return links{}, fmt.Errorf("parse %s@%s: %w", repository, digest, err)
 		}
 		desc, err := remote.Get(ref, opts...)
 		if err != nil {
-			return nil, fmt.Errorf("read %s: %w", ref, err)
+			return links{}, fmt.Errorf("read %s: %w", ref, err)
 		}
-		if !desc.MediaType.IsIndex() {
-			return nil, nil
+		var m struct {
+			Manifests []struct {
+				Digest string `json:"digest"`
+			} `json:"manifests"`
+			Subject *struct {
+				Digest string `json:"digest"`
+			} `json:"subject"`
 		}
-		idx, err := desc.ImageIndex()
-		if err != nil {
-			return nil, fmt.Errorf("read the index %s: %w", ref, err)
+		if err := json.Unmarshal(desc.Manifest, &m); err != nil {
+			return links{}, fmt.Errorf("parse the manifest %s: %w", ref, err)
 		}
-		manifest, err := idx.IndexManifest()
-		if err != nil {
-			return nil, fmt.Errorf("read the index %s: %w", ref, err)
+		var l links
+		for _, c := range m.Manifests {
+			l.children = append(l.children, c.Digest)
 		}
-		children := make([]string, 0, len(manifest.Manifests))
-		for _, m := range manifest.Manifests {
-			children = append(children, m.Digest.String())
+		if m.Subject != nil {
+			l.subject = m.Subject.Digest
 		}
-		return children, nil
+		return l, nil
 	}
 }
 

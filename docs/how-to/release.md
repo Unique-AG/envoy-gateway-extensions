@@ -65,6 +65,35 @@ promotion only reports what it would copy, no attestation and no release are cre
 deleted as usual. On a commit that is not a release merge the plan is a snapshot version, so a dry run before the first
 release exercises every job except the release one.
 
+## Snapshots for test environments
+
+Every other push to `main` that changes the service, the charts or the publishing itself goes through the same
+workflow as a snapshot: the same stage, gate and promotion, without tag and GitHub release. A snapshot carries a
+pre-release of the next patch version, `X.Y.(Z+1)-dev.YYYYMMDD.N` (UTC date, `N` the run number of the workflow, for
+example `0.2.1-dev.20261212.42`), on the image and both charts; before the first release the base is the initial
+version, `0.1.0`. It sorts after the last release and before the next one, it is never `latest`, and like every
+published version it is never overwritten. The commit it was built from is the image label
+`org.opencontainers.image.revision`.
+
+A test environment pins one snapshot version exactly, like a release:
+
+```sh
+helm upgrade --install envoy-gateway-extensions oci://ghcr.io/unique-ag/helm-charts/envoy-gateway-extensions \
+  --version 0.2.1-dev.20261212.42 --namespace gateway-system
+```
+
+The packages page of the chart lists the versions; to follow snapshots automatically, let Renovate update that pin
+with unstable versions allowed for this one package, or give Helm a range that admits pre-releases
+(`>=0.2.1-0 <0.3.0-0` takes the newest snapshot or patch release of the `0.2` line). A snapshot is not supported:
+production pins a release.
+
+The `Registry cleanup` workflow (`.github/workflows/registry-cleanup.yaml`) runs every night and deletes snapshots that
+are older than 30 days and not among the newest ten of their package, with their platform manifests and attestations
+(`make release/prune-snapshots`, `SNAPSHOT_MAX_AGE`, `SNAPSHOT_KEEP`). It never deletes a release version, nor a
+version that also carries a release tag. A test environment that pins a snapshot either moves on within 30 days or
+pins a release. The same workflow deletes what an aborted publish run left in the staging path. A manual run with
+`dry-run` only lists what it would delete.
+
 ## When a publication fails
 
 - **A transient failure** (a registry or runner error): rerun all jobs of the run. The staged versions of the failed run
