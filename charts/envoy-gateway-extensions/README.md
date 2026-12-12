@@ -59,7 +59,9 @@ sandbox pins.
 | `backendTraffic` | default request, connect and upstream idle timeouts, and the route list with other timeouts |
 | `dashboard` | off by default; `labels` is what the sidecar of the Grafana installation selects on, `namespace` and `annotations` place it |
 
-`values.schema.json` validates the umbrella's own values; a typo in a key or an invalid duration fails the render.
+`values.schema.json` validates the umbrella's own values; a typo in a key, a key that is not lowerCamelCase or an invalid
+duration fails the render. `extAuthz` is checked by the service chart's own schema, which Helm applies to the values
+under the alias, so a missing endpoint or an unknown key there fails the install with that chart's message.
 
 ## Dashboard
 
@@ -97,6 +99,6 @@ A route that needs other times is a `backendTraffic.routes` entry with `requestT
 
 ## Checks
 
-`make charts/check` lints both charts strictly, renders them with the defaults and with the files in `ci/`, validates the
+`make charts/check` lints both charts strictly, renders them with the files in their `ci/` folders, validates the
 output against the Kubernetes and Envoy Gateway schemas and runs kube-linter. `charts/ext-authz` is packed into this
 chart's `charts/` folder by `make charts/deps` (not committed); `Chart.lock` is.

@@ -25,47 +25,11 @@ service:
   metricsPort: 9090
   healthPort: 8081
 
-# The service's configuration file, written as it is (keys are those of the service README). Optional keys left out
-# keep the service's own default. The endpoints below are placeholders: the service refuses requests until they are set.
-config:
-  jwt:
-    issuer: https://idp.example.com
-    jwksUrl: https://idp.example.com/oauth/v2/keys
-    # The Host the key set request carries, for an identity provider that serves several hosts on one address.
-    # jwksHostHeader: idp.example.com
-    # Every endpoint must be https (Redis: TLS) unless the allowPlaintext of its section is true. Plaintext sends
-    # credentials and records unencrypted: only on a trusted, access-controlled network (for example a cluster whose pod
-    # traffic is otherwise protected or isolated by network policy) or the local sandbox; elsewhere use TLS or an
-    # encrypted tunnel. The service logs a warning at start for each connection without TLS.
-    # allowPlaintext: false
-    # The aud claim every token must carry, usually the client or project ID the identity provider writes into the
-    # tokens of the applications behind the gateway. Unset, any token of the issuer passes and the service logs a warning.
-    # audience: "123456789012345678"
-    # projectId: ""
-    # allowedSkew: 30s
-    # refetchGrace: 30s
-  apiKey:
-    appRepositoryUrl: https://app-repository.example.svc.cluster.local:8443
-    # timeout: 2s
-    # allowPlaintext: false
-  # WebSocket tickets are off while redisAddr is empty.
-  ticket:
-    redisAddr: ""
-    # redisDb: 0
-    # A private CA of the store's TLS certificate, mounted with extraVolumes; default the system roots.
-    # redisCaFile: /etc/ext-authz-redis-ca/ca.crt
-    # allowPlaintext: false
-    # ttl: 20s
-    # keyPrefix: "ws_ticket:"
-    # allowedOrigins: []
-    # mintPathSuffix: /auth/ticket
-    # redeemPaths: []
-    # redeemPathSuffixes: []
-  # Also the longest a Check takes: the proxy's ext_authz timeout must be longer (the umbrella chart checks it).
-  timeouts:
-    dependency: 2s
-  log:
-    level: info
+# The service's configuration file, written as it is. Its keys, their defaults and the required ones are generated into
+# the configuration section of the service README from the service's declarations, which values.schema.json checks
+# here too. The required keys have no default, so an install without them fails; a key left out keeps the service's
+# default. ci/values-lint.yaml shows the least the chart starts with, the chart README what to set beyond it.
+config: {}
 
 # Secrets stay out of the values: each one names an existing Secret and the key that holds the value. A secret without
 # a name is not passed to the pod.

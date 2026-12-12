@@ -35,7 +35,7 @@ always succeeds at the gRPC level, so Envoy sends the service's answer and never
 | --- | --- | --- |
 | Accepted | request goes on | backend answers |
 | Missing, duplicate, malformed, expired or refused credential | 401 | `{"message":"Unauthorized"}` |
-| Key set or app repository unreachable, slow or answering 5xx; API-key mode without an app repository | 403 | `{"message":"Forbidden"}` |
+| Key set or app repository unreachable, slow or answering 5xx | 403 | `{"message":"Forbidden"}` |
 | Ticket store unreachable on mint or redeem | 503 | `{"message":"Service Unavailable"}` |
 
 Refusals carry `content-type: application/json` and `cache-control: no-store`, and never the reason or any part of the
@@ -144,31 +144,37 @@ Kubernetes objects, so a chart writes its values through unchanged. An unknown k
 at start with a message naming the key; a key in the kebab case of earlier versions (`jwks-url`) is refused with the
 name to use instead (`jwksUrl`). Durations are Go durations such as `2s`.
 
+The tables below are generated from the declarations in `internal/config/config.go`, which also give `--help` its
+reference and the chart its values schema. The [audience](#audience) and [transport security](#transport-security)
+sections explain `jwt.audience` and the `allowPlaintext` keys.
+
+<!-- Generated from internal/config/config.go by make charts/schema; edit the declarations there. -->
+
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `jwt.issuer` | required | the only accepted `iss` claim |
-| `jwt.jwksUrl` | required | `https` URL of the identity provider's key set (`http` only with `jwt.allowPlaintext`) |
-| `jwt.jwksHostHeader` | none | host sent as `Forwarded: host=<value>` with the key-set request |
-| `jwt.audience` | none (not checked, with a warning at start) | required `aud` claim; set it ([audience](#audience)) |
-| `jwt.allowedSkew` | `0s` | clock skew allowed for `exp` and `nbf` |
+| `jwt.issuer` | required | the only accepted iss claim |
+| `jwt.jwksUrl` | required | https URL of the identity provider's key set (http only with jwt.allowPlaintext) |
+| `jwt.allowPlaintext` | `false` | allow an http key-set URL, for a trusted network only |
+| `jwt.jwksHostHeader` | none | host sent in the Forwarded header (host=...) of the key-set request |
+| `jwt.audience` | none | required aud claim; unset, any token of the issuer passes and a warning is logged at start |
+| `jwt.allowedSkew` | `0s` | clock skew allowed for exp and nbf |
 | `jwt.refetchGrace` | `10s` | minimum age of the cached key set before an unknown key ID fetches it again |
-| `jwt.projectId` | none (no roles header) | project whose roles claim becomes `x-user-roles` |
-| `jwt.allowPlaintext` | `false` | allow an `http` key-set URL, only on a trusted network ([transport security](#transport-security)) |
-| `apiKey.appRepositoryUrl` | none (API-key mode refuses every request) | `https` base URL of the app repository (`http` only with `apiKey.allowPlaintext`) |
-| `apiKey.timeout` | `timeouts.dependency` | timeout of the app repository call and of a whole API-key Check, at most 5s |
-| `apiKey.allowPlaintext` | `false` | allow an `http` app repository URL, only on a trusted network ([transport security](#transport-security)) |
-| `ticket.redisAddr` | none (tickets off) | `host:port` of the ticket store |
+| `jwt.projectId` | none | project whose roles claim becomes x-user-roles; unset, no roles header |
+| `apiKey.appRepositoryUrl` | required | https base URL of the app repository (http only with apiKey.allowPlaintext) |
+| `apiKey.allowPlaintext` | `false` | allow an http app repository URL, for a trusted network only |
+| `apiKey.timeout` | the value of `timeouts.dependency` | timeout of the app repository call and of an API-key Check, at most 5s |
+| `ticket.redisAddr` | required, may be empty | host:port of the ticket store; empty turns WebSocket tickets off |
 | `ticket.redisDb` | `0` | database number of the ticket store |
-| `ticket.redisCaFile` | none (the system roots) | PEM file of the CAs that sign the ticket store's TLS certificate |
-| `ticket.allowPlaintext` | `false` (TLS) | talk to the ticket store without TLS, only on a trusted network ([transport security](#transport-security)) |
+| `ticket.redisCaFile` | none | PEM file of the CAs that sign the ticket store's TLS certificate; unset, the system roots |
+| `ticket.allowPlaintext` | `false` | talk to the ticket store without TLS, for a trusted network only |
 | `ticket.ttl` | `20s` | ticket lifetime, whole seconds from 5s to 60s |
-| `ticket.allowedOrigins` | none (any `Origin`) | `Origin` values a ticket may be redeemed from |
-| `ticket.mintPathSuffix` | required with tickets | path suffix of the `POST` that mints a ticket |
+| `ticket.allowedOrigins` | none | Origin values a ticket may be redeemed from; unset, any Origin |
+| `ticket.mintPathSuffix` | none | path suffix of the POST that mints a ticket (required with tickets) |
 | `ticket.redeemPaths` | none | exact paths of WebSocket upgrades that redeem a ticket |
-| `ticket.redeemPathSuffixes` | none | path suffixes of WebSocket upgrades that redeem a ticket; with tickets, at least one path or suffix is required |
+| `ticket.redeemPathSuffixes` | none | path suffixes of WebSocket upgrades that redeem a ticket; tickets need a path or a suffix |
 | `ticket.keyPrefix` | `ws_ticket:` | prefix of the ticket store keys, the same as the Kong plugin's |
-| `timeouts.dependency` | `2s` | timeout of each key-set and ticket-store call and of a whole JWT-mode Check, at most 5s; the proxy's ext_authz timeout must be longer |
-| `log.level` | `info` | `debug`, `info`, `warn` or `error`; logs are JSON on stderr |
+| `timeouts.dependency` | `2s` | timeout of each key-set and ticket-store call and of a JWT-mode Check, at most 5s |
+| `log.level` | `info` | the lowest level logged |
 
 Secrets come from the environment only, never from the file:
 
@@ -176,7 +182,9 @@ Secrets come from the environment only, never from the file:
 | --- | --- |
 | `EXT_AUTHZ_REDIS_PASSWORD` | password of the ticket store (optional) |
 | `EXT_AUTHZ_APP_REPOSITORY_TOKEN` | bearer token sent to the app repository (optional) |
-| `EXT_AUTHZ_TICKET_RECORD_SECRET` | HMAC key of the ticket records, the same as the Kong plugin's; required with tickets, at least 32 bytes (a shorter value stops the service at start) |
+| `EXT_AUTHZ_TICKET_RECORD_SECRET` | HMAC key of the ticket records, the same as the Kong plugin's; required with tickets, at least 32 bytes |
+
+<!-- End of the generated part. -->
 
 ## Metrics
 

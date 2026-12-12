@@ -10,8 +10,9 @@ which also writes the policies that point the proxies at it. It works alone as w
 ## Contract with the service
 
 The chart exposes what the service fixes: one gRPC port per mode (JWT and API key), a metrics port, a health port, one
-configuration file and secrets in environment variables. `values.yaml` shows the ports and the keys; nothing is
-renamed on the way.
+configuration file and secrets in environment variables. `values.yaml` shows the ports; the keys of the configuration
+file are those of the service's [configuration reference](../../services/ext-authz/README.md#configuration), and
+nothing is renamed on the way.
 
 - `config` is written as the configuration file, as it is. A key left out keeps the service's default, so every
   dependency is reached over TLS unless its section sets `allowPlaintext`. A connection without TLS sends credentials
@@ -25,12 +26,18 @@ renamed on the way.
   not passed to the pod. The ticket record secret must be the same for every gateway that shares the ticket store, and
   at least 32 bytes long.
 - The pods change when the configuration changes (a checksum annotation), because the service reads its file once.
+- `values.schema.json` is generated (`make charts/schema`): `values.schema.base.json` holds the chart's own values, and
+  `config` comes from the declarations of the service's configuration, the same schema the service checks its file
+  against at start. Every section is closed, so an unknown or kebab-case key fails the install as it would fail the
+  service, and the keys the service requires have no default. Objects written into the pod as they are (`affinity`,
+  `resources`, the security contexts, the Cilium rules) only have their keys' style checked. Tickets without
+  `secrets.ticketRecordSecret` fail the render. `ci/values-lint.yaml` holds the least the chart renders with.
 
 ## Values that matter
 
 | Value | Purpose |
 | --- | --- |
-| `config` | the service's configuration; the endpoints in the defaults are placeholders, so replace them |
+| `config` | the service's configuration; the keys the service requires have no default, so an install must set them (`ci/values-lint.yaml` shows them) |
 | `secrets` | references to existing Secrets for the Redis password, the app repository token and the ticket record secret |
 | `extraVolumes`, `extraVolumeMounts` | files the configuration points to, such as the CA of the ticket store's TLS certificate |
 | `replicaCount`, `autoscaling` | two replicas by default; with autoscaling on, the replicas follow CPU |

@@ -75,6 +75,9 @@ linters:
             - github.com/prometheus/client_model
             # The ticket store client: SET NX EX and GETDEL against the Redis the Kong plugin shares.
             - github.com/redis/go-redis/v9
+            # The JSON schema validator Helm uses for values: the service checks its file against the schema the chart
+            # ships, with the same rules and messages.
+            - github.com/santhosh-tekuri/jsonschema/v6
             # The google.rpc status codes of an ext_authz CheckResponse.
             - google.golang.org/genproto/googleapis/rpc
             # The official Zitadel client and its gRPC transport: the idp-setup role provisions a real Zitadel with them.

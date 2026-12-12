@@ -1,4 +1,6 @@
-// Package config reads the service configuration: one YAML file with every setting, secrets from the environment.
+// Package config reads the service configuration: one YAML file with every setting, secrets from the environment. The
+// struct tags of the types below declare every key once; the JSON schema the file is checked against, the defaults,
+// --help and the chart's values schema are derived from them (schema.go).
 package config
 
 import (
@@ -8,8 +10,6 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
-	"regexp"
-	"strings"
 	"time"
 
 	"sigs.k8s.io/yaml"
@@ -24,6 +24,21 @@ const (
 	EnvTicketRecordSecret = "EXT_AUTHZ_TICKET_RECORD_SECRET"
 )
 
+// EnvVar documents one environment variable.
+type EnvVar struct {
+	Name, Doc string
+}
+
+// Environment lists every environment variable the service reads, for --help.
+func Environment() []EnvVar {
+	return []EnvVar{
+		{EnvRedisPassword, "password of the ticket store (optional)"},
+		{EnvAppRepositoryToken, "bearer token sent to the app repository (optional)"},
+		{EnvTicketRecordSecret, fmt.Sprintf("HMAC key of the ticket records, the same as the Kong plugin's; required with tickets, "+
+			"at least %d bytes", minTicketRecordSecret)},
+	}
+}
+
 // Ticket lifetime bounds, the same as the Kong plugin accepts, so both gateways can share one setting.
 const (
 	minTicketTTL = 5 * time.Second
@@ -36,42 +51,6 @@ const minTicketRecordSecret = 32
 
 // maxDependencyTimeout keeps every dependency call well inside the 10 s within which a request must be refused.
 const maxDependencyTimeout = 5 * time.Second
-
-// Reference documents every key of the file and every environment variable; --help prints it.
-const Reference = `Configuration file (YAML, lowerCamelCase keys, unknown keys are an error):
-
-	jwt.issuer                 required; the only accepted iss claim
-	jwt.jwksUrl                required; https URL of the identity provider's key set (http only with jwt.allowPlaintext)
-	jwt.allowPlaintext         allow an http key-set URL, for a trusted network only (default false)
-	jwt.jwksHostHeader         host sent as Forwarded: host=<value> with the key-set request (default none)
-	jwt.audience               required aud claim (default none: not checked, a warning at start)
-	jwt.allowedSkew            clock skew allowed for exp and nbf (default 0s)
-	jwt.refetchGrace           minimum age of the cached key set before an unknown key ID fetches it again (default 10s)
-	jwt.projectId              project whose roles claim becomes x-user-roles (default none: no roles header)
-	apiKey.appRepositoryUrl    https base URL of the app repository (default none: API-key mode refuses every request)
-	apiKey.allowPlaintext      allow an http app repository URL, for a trusted network only (default false)
-	apiKey.timeout             timeout of the app-repository call and of an API-key Check (default timeouts.dependency)
-	ticket.redisAddr           host:port of the ticket store (default none: WebSocket tickets off)
-	ticket.redisDb             database number of the ticket store (default 0)
-	ticket.redisCaFile         PEM file of the CAs that sign the ticket store's TLS certificate (default the system roots)
-	ticket.allowPlaintext      talk to the ticket store without TLS, for a trusted network only (default false: TLS)
-	ticket.ttl                 ticket lifetime, whole seconds from 5s to 60s (default 20s)
-	ticket.allowedOrigins      Origin values a ticket may be redeemed from (default none: any Origin)
-	ticket.mintPathSuffix      path suffix of the POST that mints a ticket (required with tickets)
-	ticket.redeemPaths         exact paths of WebSocket upgrades that redeem a ticket
-	ticket.redeemPathSuffixes  path suffixes of WebSocket upgrades that redeem a ticket
-	ticket.keyPrefix           prefix of the ticket store keys (default ws_ticket:)
-	timeouts.dependency        timeout of each key-set and ticket-store call and of a JWT-mode Check, at most 5s (default 2s)
-	log.level                  debug, info, warn or error (default info)
-
-Durations are Go durations such as 2s or 500ms. Tickets need at least one redeem path or suffix.
-
-Environment:
-
-	EXT_AUTHZ_REDIS_PASSWORD        password of the ticket store (optional)
-	EXT_AUTHZ_APP_REPOSITORY_TOKEN  sent as Authorization: Bearer to the app repository (optional)
-	EXT_AUTHZ_TICKET_RECORD_SECRET  HMAC key of the ticket records, at least 32 bytes (required with tickets)
-`
 
 // Duration is a time.Duration written as a Go duration string.
 type Duration time.Duration
@@ -96,57 +75,105 @@ func (d *Duration) UnmarshalJSON(b []byte) error {
 // D returns the value as a time.Duration.
 func (d Duration) D() time.Duration { return time.Duration(d) }
 
+// The tags of the fields below declare the file's keys (schema.go reads them):
+//
+//	json      the key
+//	doc       what it does, for --help, the README and the schema's descriptions
+//	default   the value a missing or zero key takes; "=section.key" takes that key's value
+//	required  "true": the key must be set and not empty; "present": it must be set, empty is a choice
+//	enum      the allowed values, separated by spaces
+//	minimum   the smallest allowed number
+//	format    url (http or https), hostPort (host:port or empty) or path (starts with /)
+
 // Config is the whole service configuration.
 type Config struct {
-	JWT      JWT      `json:"jwt"`
-	APIKey   APIKey   `json:"apiKey"`
-	Ticket   Ticket   `json:"ticket"`
-	Timeouts Timeouts `json:"timeouts"`
-	Log      Log      `json:"log"`
+	JWT      JWT      `json:"jwt" doc:"the token checks of the JWT mode"`
+	APIKey   APIKey   `json:"apiKey" doc:"the API-key mode"`
+	Ticket   Ticket   `json:"ticket" doc:"WebSocket tickets, part of the JWT mode"`
+	Timeouts Timeouts `json:"timeouts" doc:"the calls to dependencies"`
+	Log      Log      `json:"log" doc:"the structured log"`
 	Secrets  Secrets  `json:"-"`
 }
 
 // JWT configures the token checks of the JWT mode.
+//
+//nolint:lll // One declaration per key.
 type JWT struct {
-	Issuer         string   `json:"issuer"`
-	JWKSURL        string   `json:"jwksUrl"`
-	JWKSHostHeader string   `json:"jwksHostHeader"`
-	Audience       string   `json:"audience"`
-	AllowedSkew    Duration `json:"allowedSkew"`
-	RefetchGrace   Duration `json:"refetchGrace"`
-	ProjectID      string   `json:"projectId"`
-	AllowPlaintext bool     `json:"allowPlaintext"`
+	Issuer         string   `json:"issuer" required:"true" doc:"the only accepted iss claim"`
+	JWKSURL        string   `json:"jwksUrl" required:"true" format:"url" doc:"https URL of the identity provider's key set (http only with jwt.allowPlaintext)"`
+	AllowPlaintext bool     `json:"allowPlaintext" default:"false" doc:"allow an http key-set URL, for a trusted network only"`
+	JWKSHostHeader string   `json:"jwksHostHeader" doc:"host sent in the Forwarded header (host=...) of the key-set request"`
+	Audience       string   `json:"audience" doc:"required aud claim; unset, any token of the issuer passes and a warning is logged at start"`
+	AllowedSkew    Duration `json:"allowedSkew" default:"0s" doc:"clock skew allowed for exp and nbf"`
+	RefetchGrace   Duration `json:"refetchGrace" default:"10s" doc:"minimum age of the cached key set before an unknown key ID fetches it again"`
+	ProjectID      string   `json:"projectId" doc:"project whose roles claim becomes x-user-roles; unset, no roles header"`
 }
 
 // APIKey configures the API-key mode.
+//
+//nolint:lll // One declaration per key.
 type APIKey struct {
-	AppRepositoryURL string   `json:"appRepositoryUrl"`
-	Timeout          Duration `json:"timeout"`
-	AllowPlaintext   bool     `json:"allowPlaintext"`
+	AppRepositoryURL string   `json:"appRepositoryUrl" required:"true" format:"url" doc:"https base URL of the app repository (http only with apiKey.allowPlaintext)"`
+	AllowPlaintext   bool     `json:"allowPlaintext" default:"false" doc:"allow an http app repository URL, for a trusted network only"`
+	Timeout          Duration `json:"timeout" default:"=timeouts.dependency" doc:"timeout of the app repository call and of an API-key Check, at most 5s"`
 }
 
 // Ticket configures WebSocket tickets, part of the JWT mode.
+//
+//nolint:lll // One declaration per key.
 type Ticket struct {
-	RedisAddr          string   `json:"redisAddr"`
-	RedisDB            int      `json:"redisDb"`
-	TTL                Duration `json:"ttl"`
-	AllowedOrigins     []string `json:"allowedOrigins"`
-	MintPathSuffix     string   `json:"mintPathSuffix"`
-	RedeemPaths        []string `json:"redeemPaths"`
-	RedeemPathSuffixes []string `json:"redeemPathSuffixes"`
-	KeyPrefix          string   `json:"keyPrefix"`
-	RedisCAFile        string   `json:"redisCaFile"`
-	AllowPlaintext     bool     `json:"allowPlaintext"`
+	RedisAddr          string   `json:"redisAddr" required:"present" format:"hostPort" doc:"host:port of the ticket store; empty turns WebSocket tickets off"`
+	RedisDB            int      `json:"redisDb" default:"0" minimum:"0" doc:"database number of the ticket store"`
+	RedisCAFile        string   `json:"redisCaFile" doc:"PEM file of the CAs that sign the ticket store's TLS certificate; unset, the system roots"`
+	AllowPlaintext     bool     `json:"allowPlaintext" default:"false" doc:"talk to the ticket store without TLS, for a trusted network only"`
+	TTL                Duration `json:"ttl" default:"20s" doc:"ticket lifetime, whole seconds from 5s to 60s"`
+	AllowedOrigins     []string `json:"allowedOrigins" doc:"Origin values a ticket may be redeemed from; unset, any Origin"`
+	MintPathSuffix     string   `json:"mintPathSuffix" format:"path" doc:"path suffix of the POST that mints a ticket (required with tickets)"`
+	RedeemPaths        []string `json:"redeemPaths" format:"path" doc:"exact paths of WebSocket upgrades that redeem a ticket"`
+	RedeemPathSuffixes []string `json:"redeemPathSuffixes" format:"path" doc:"path suffixes of WebSocket upgrades that redeem a ticket; tickets need a path or a suffix"`
+	KeyPrefix          string   `json:"keyPrefix" default:"ws_ticket:" doc:"prefix of the ticket store keys, the same as the Kong plugin's"`
 }
 
 // Timeouts bounds the calls to dependencies.
+//
+//nolint:lll // One declaration per key.
 type Timeouts struct {
-	Dependency Duration `json:"dependency"`
+	Dependency Duration `json:"dependency" default:"2s" doc:"timeout of each key-set and ticket-store call and of a JWT-mode Check, at most 5s"`
 }
 
 // Log configures the structured log.
 type Log struct {
-	Level string `json:"level"`
+	Level string `json:"level" default:"info" enum:"debug info warn error" doc:"the lowest level logged"`
+}
+
+// The rules of a section that join its keys, which the tags cannot state; the schema carries them as if/then.
+func (JWT) schemaRules() []map[string]any { return []map[string]any{httpsUnlessPlaintext("jwksUrl")} }
+
+func (APIKey) schemaRules() []map[string]any {
+	return []map[string]any{httpsUnlessPlaintext("appRepositoryUrl")}
+}
+
+// With a ticket store, tickets need the mint suffix and a redeem path or suffix.
+func (Ticket) schemaRules() []map[string]any {
+	nonEmpty := func(key string) map[string]any {
+		return map[string]any{"required": []string{key}, "properties": map[string]any{key: map[string]any{"minItems": 1}}}
+	}
+	return []map[string]any{{
+		"if": map[string]any{"properties": map[string]any{"redisAddr": map[string]any{"minLength": 1}}, "required": []string{"redisAddr"}},
+		"then": map[string]any{
+			"required": []string{"mintPathSuffix"},
+			"anyOf":    []any{nonEmpty("redeemPaths"), nonEmpty("redeemPathSuffixes")},
+		},
+	}}
+}
+
+// httpsUnlessPlaintext requires an https URL in key unless allowPlaintext of the same section is true.
+func httpsUnlessPlaintext(key string) map[string]any {
+	plaintext := map[string]any{"properties": map[string]any{"allowPlaintext": map[string]any{"const": true}}, "required": []string{"allowPlaintext"}}
+	return map[string]any{
+		"if":   map[string]any{"not": plaintext},
+		"then": map[string]any{"properties": map[string]any{key: map[string]any{"pattern": "^https://"}}},
+	}
 }
 
 // Secrets come from the environment only.
@@ -159,7 +186,7 @@ type Secrets struct {
 // TicketsEnabled reports whether tickets are minted and redeemed.
 func (c Config) TicketsEnabled() bool { return c.Ticket.RedisAddr != "" }
 
-// LogLevel returns the configured level; Load has checked it.
+// LogLevel returns the configured level; the schema has checked it.
 func (c Config) LogLevel() slog.Level {
 	var level slog.Level
 	_ = level.UnmarshalText([]byte(c.Log.Level))
@@ -175,61 +202,37 @@ func Load(path string, getenv func(string) string) (Config, error) {
 	return Parse(data, getenv)
 }
 
-// Parse is Load for the file's content.
+// Parse is Load for the file's content: the file must match the schema of the declarations, then the checks the
+// schema cannot state run on the decoded values.
 func Parse(data []byte, getenv func(string) string) (Config, error) {
+	if err := validateDocument(data); err != nil {
+		return Config{}, fmt.Errorf("check the configuration: %w", err)
+	}
 	var c Config
 	if err := yaml.UnmarshalStrict(data, &c); err != nil {
-		return Config{}, fmt.Errorf("parse the configuration: %w", hintKeyStyle(err))
+		return Config{}, fmt.Errorf("parse the configuration: %w", err)
 	}
 	c.Secrets = Secrets{
 		RedisPassword:      getenv(EnvRedisPassword),
 		AppRepositoryToken: getenv(EnvAppRepositoryToken),
 		TicketRecordSecret: getenv(EnvTicketRecordSecret),
 	}
-	c.applyDefaults()
+	if err := applyDefaults(&c); err != nil {
+		return Config{}, fmt.Errorf("apply the defaults: %w", err)
+	}
 	if err := c.validate(); err != nil {
 		return Config{}, fmt.Errorf("check the configuration: %w", err)
 	}
 	return c, nil
 }
 
-func (c *Config) applyDefaults() {
-	if c.JWT.RefetchGrace == 0 {
-		c.JWT.RefetchGrace = Duration(10 * time.Second)
-	}
-	if c.Timeouts.Dependency == 0 {
-		c.Timeouts.Dependency = Duration(2 * time.Second)
-	}
-	if c.APIKey.Timeout == 0 {
-		c.APIKey.Timeout = c.Timeouts.Dependency
-	}
-	if c.Ticket.TTL == 0 {
-		c.Ticket.TTL = Duration(20 * time.Second)
-	}
-	if c.Ticket.KeyPrefix == "" {
-		c.Ticket.KeyPrefix = "ws_ticket:"
-	}
-	if c.Log.Level == "" {
-		c.Log.Level = "info"
-	}
-}
-
+// validate checks what the schema cannot: the parsed URLs, the durations' bounds and the secrets.
 func (c *Config) validate() error {
-	var errs []error
-	if c.JWT.Issuer == "" {
-		errs = append(errs, errors.New("jwt.issuer is required"))
-	}
-	errs = append(errs,
-		checkURL("jwt", "jwksUrl", c.JWT.JWKSURL, true, c.JWT.AllowPlaintext),
-		checkURL("apiKey", "appRepositoryUrl", c.APIKey.AppRepositoryURL, false, c.APIKey.AllowPlaintext))
+	errs := []error{checkURL("jwt.jwksUrl", c.JWT.JWKSURL), checkURL("apiKey.appRepositoryUrl", c.APIKey.AppRepositoryURL)}
 	for name, d := range map[string]Duration{"timeouts.dependency": c.Timeouts.Dependency, "apiKey.timeout": c.APIKey.Timeout} {
 		if d.D() > maxDependencyTimeout {
 			errs = append(errs, fmt.Errorf("%s is %s, at most %s", name, d.D(), maxDependencyTimeout))
 		}
-	}
-	var level slog.Level
-	if err := level.UnmarshalText([]byte(c.Log.Level)); err != nil {
-		errs = append(errs, fmt.Errorf("log.level %q: want debug, info, warn or error", c.Log.Level))
 	}
 	if c.TicketsEnabled() {
 		errs = append(errs, c.validateTicket())
@@ -243,20 +246,6 @@ func (c *Config) validateTicket() error {
 	if ttl := t.TTL.D(); ttl < minTicketTTL || ttl > maxTicketTTL || ttl%time.Second != 0 {
 		errs = append(errs, fmt.Errorf("ticket.ttl is %s, want whole seconds from %s to %s", ttl, minTicketTTL, maxTicketTTL))
 	}
-	if t.RedisDB < 0 {
-		errs = append(errs, fmt.Errorf("ticket.redisDb is %d, want 0 or more", t.RedisDB))
-	}
-	if !strings.HasPrefix(t.MintPathSuffix, "/") {
-		errs = append(errs, errors.New("ticket.mintPathSuffix is required with tickets and starts with /"))
-	}
-	if len(t.RedeemPaths)+len(t.RedeemPathSuffixes) == 0 {
-		errs = append(errs, errors.New("tickets need ticket.redeemPaths or ticket.redeemPathSuffixes"))
-	}
-	for _, p := range append(append([]string{}, t.RedeemPaths...), t.RedeemPathSuffixes...) {
-		if !strings.HasPrefix(p, "/") {
-			errs = append(errs, fmt.Errorf("redeem path %q does not start with /", p))
-		}
-	}
 	if t.AllowPlaintext && t.RedisCAFile != "" {
 		errs = append(errs, errors.New("ticket.redisCaFile needs TLS, which ticket.allowPlaintext turns off"))
 	}
@@ -269,38 +258,11 @@ func (c *Config) validateTicket() error {
 	return errors.Join(errs...)
 }
 
-// kebabKey finds an unknown key written in kebab case, the style of the keys before they became lowerCamelCase.
-var kebabKey = regexp.MustCompile(`unknown field "([a-z0-9]+(?:-[a-z0-9]+)+)"`)
-
-// hintKeyStyle names the lowerCamelCase key when err is about an unknown kebab-case one.
-func hintKeyStyle(err error) error {
-	m := kebabKey.FindStringSubmatch(err.Error())
-	if m == nil {
-		return err
-	}
-	parts := strings.Split(m[1], "-")
-	for i := 1; i < len(parts); i++ {
-		parts[i] = strings.ToUpper(parts[i][:1]) + parts[i][1:]
-	}
-	return fmt.Errorf("%w: keys are lowerCamelCase, write %s instead of %s", err, strings.Join(parts, ""), m[1])
-}
-
-// checkURL requires the absolute https URL section.key, or an http one when allowPlaintext is set; an empty one is an
-// error only when required.
-func checkURL(section, key, raw string, required, allowPlaintext bool) error {
-	name := section + "." + key
-	if raw == "" {
-		if required {
-			return fmt.Errorf("%s is required", name)
-		}
-		return nil
-	}
+// checkURL requires an absolute URL with a host in the key name; the schema has checked its scheme.
+func checkURL(name, raw string) error {
 	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return fmt.Errorf("%s %q: want an http or https URL", name, raw)
-	}
-	if u.Scheme == "http" && !allowPlaintext {
-		return fmt.Errorf("%s %q: want an https URL; %s.allowPlaintext allows http on a trusted network", name, raw, section)
+	if err != nil || u.Host == "" {
+		return fmt.Errorf("%s %q: want an http or https URL with a host", name, raw)
 	}
 	return nil
 }

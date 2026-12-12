@@ -1,0 +1,9 @@
+# The values the chart cannot render without, for the lint and render checks; everything else keeps its default.
+config:
+  jwt:
+    issuer: https://idp.example.com
+    jwksUrl: https://idp.example.com/oauth/v2/keys
+  apiKey:
+    appRepositoryUrl: https://app-repository.apps.svc.cluster.local:8443
+  ticket:
+    redisAddr: ""

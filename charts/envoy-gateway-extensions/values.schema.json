@@ -42,6 +42,13 @@
       "additionalProperties": {
         "type": "string"
       }
+    },
+    "openObject": {
+      "description": "A Kubernetes object written as it is; its keys are lowerCamelCase.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-zA-Z0-9]*$"
+      }
     }
   },
   "properties": {
@@ -55,6 +62,7 @@
       "type": "string"
     },
     "extAuthz": {
+      "description": "The values of the service chart, under its alias; Helm checks them against that chart's own schema.",
       "type": "object"
     },
     "gatewayClass": {
@@ -162,7 +170,7 @@
           "type": "string"
         },
         "strategy": {
-          "type": "object"
+          "$ref": "#/definitions/openObject"
         },
         "podLabels": {
           "$ref": "#/definitions/stringMap"
@@ -174,19 +182,25 @@
           "$ref": "#/definitions/stringMap"
         },
         "tolerations": {
-          "type": "array"
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/openObject"
+          }
         },
         "affinity": {
-          "type": "object"
+          "$ref": "#/definitions/openObject"
         },
         "topologySpreadConstraints": {
-          "type": "array"
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/openObject"
+          }
         },
         "priorityClassName": {
           "type": "string"
         },
         "resources": {
-          "type": "object"
+          "$ref": "#/definitions/openObject"
         },
         "shutdown": {
           "type": "object",
@@ -259,6 +273,9 @@
                   "UDP"
                 ]
               }
+            },
+            "propertyNames": {
+              "pattern": "^[a-z][a-zA-Z0-9]*$"
             }
           }
         }

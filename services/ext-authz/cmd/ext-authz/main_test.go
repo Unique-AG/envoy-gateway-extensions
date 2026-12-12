@@ -26,6 +26,10 @@ import (
 	"github.com/Unique-AG/envoy-gateway-extensions/services/ext-authz/internal/fakes"
 )
 
+// minimalConfig is the least the service starts with: no ticket store, dependencies that never answer.
+const minimalConfig = "jwt:\n  issuer: https://i.test\n  jwksUrl: http://127.0.0.1:1/keys\n  allowPlaintext: true\n" +
+	"apiKey:\n  appRepositoryUrl: http://127.0.0.1:1\n  allowPlaintext: true\nticket:\n  redisAddr: \"\"\n"
+
 func TestParseFlags(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -63,7 +67,7 @@ func TestHelp(t *testing.T) {
 	if err := run(t.Context(), []string{"--help"}, os.Getenv, &out); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), config.Reference) || !strings.Contains(out.String(), "-jwt-addr") {
+	if !strings.Contains(out.String(), config.Reference()) || !strings.Contains(out.String(), "-jwt-addr") {
 		t.Errorf("help lacks the flags or the configuration reference:\n%s", out.String())
 	}
 	_, err := parseFlags([]string{"-h"}, io.Discard)
@@ -86,7 +90,7 @@ func TestRunErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer busy.Close()
-	path := writeConfig(t, "jwt:\n  issuer: https://i.test\n  jwksUrl: http://127.0.0.1:1/keys\n  allowPlaintext: true\n")
+	path := writeConfig(t, minimalConfig)
 	args := []string{
 		"--config", path, "--jwt-addr", "127.0.0.1:0", "--api-key-addr", busy.Addr().String(),
 		"--metrics-addr", "127.0.0.1:0", "--health-addr", "127.0.0.1:0",
@@ -208,7 +212,7 @@ func waitReady(t *testing.T, url string) {
 
 func TestServeWithoutAppRepository(t *testing.T) {
 	t.Parallel()
-	cfg, err := config.Parse([]byte("jwt:\n  issuer: https://i.test\n  jwksUrl: http://127.0.0.1:1/keys\n  allowPlaintext: true\n"), func(string) string { return "" })
+	cfg, err := config.Parse([]byte(minimalConfig), func(string) string { return "" })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,7 +233,7 @@ func TestServeWithoutAppRepository(t *testing.T) {
 
 func TestServeStopsWhenAServerFails(t *testing.T) {
 	t.Parallel()
-	cfg, err := config.Parse([]byte("jwt:\n  issuer: https://i.test\n  jwksUrl: http://127.0.0.1:1/keys\n  allowPlaintext: true\n"), func(string) string { return "" })
+	cfg, err := config.Parse([]byte(minimalConfig), func(string) string { return "" })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -330,6 +334,7 @@ func TestAudienceWarning(t *testing.T) {
 			t.Parallel()
 			cfg := config.Config{}
 			cfg.JWT.Issuer, cfg.JWT.JWKSURL, cfg.JWT.Audience = "https://i.test", "https://idp.test/keys", c.audience
+			cfg.APIKey.AppRepositoryURL = "https://repo.test"
 			var buf bytes.Buffer
 			if _, err := newService(cfg, slog.New(slog.NewJSONHandler(&buf, nil))); err != nil {
 				t.Fatal(err)

@@ -74,7 +74,7 @@ func parseFlags(args []string, out io.Writer) (options, error) {
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(), "Usage: ext-authz [flags]\n\nFlags:\n")
 		fs.PrintDefaults()
-		fmt.Fprint(fs.Output(), "\n"+config.Reference)
+		fmt.Fprint(fs.Output(), "\n"+config.Reference())
 	}
 	if err := fs.Parse(args); err != nil {
 		return o, fmt.Errorf("parse the flags: %w", err)
@@ -211,16 +211,12 @@ func newService(cfg config.Config, log *slog.Logger) (*service, error) {
 	apiOpts := authz.APIKeyOptions{Common: common}
 	// The app repository is the API-key mode's only dependency, so its timeout bounds the Check.
 	apiOpts.DependencyTimeout = cfg.APIKey.Timeout.D()
-	if cfg.APIKey.AppRepositoryURL != "" {
-		c, err := apprepo.New(cfg.APIKey.AppRepositoryURL, cfg.Secrets.AppRepositoryToken, cfg.APIKey.Timeout.D(), client,
-			cfg.APIKey.AllowPlaintext)
-		if err != nil {
-			return nil, fmt.Errorf("set up the API-key mode: %w", err)
-		}
-		apiOpts.Client = c
-	} else {
-		log.Warn("apiKey.appRepositoryUrl is not set: the API-key mode refuses every request")
+	c, err := apprepo.New(cfg.APIKey.AppRepositoryURL, cfg.Secrets.AppRepositoryToken, cfg.APIKey.Timeout.D(), client,
+		cfg.APIKey.AllowPlaintext)
+	if err != nil {
+		return nil, fmt.Errorf("set up the API-key mode: %w", err)
 	}
+	apiOpts.Client = c
 	s.apiKey = authz.NewAPIKey(apiOpts)
 	return s, nil
 }

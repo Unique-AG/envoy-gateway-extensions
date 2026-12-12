@@ -1,1 +1,4 @@
 *.md
+ci/
+# The source of the generated values.schema.json.
+values.schema.base.json

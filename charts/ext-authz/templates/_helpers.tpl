@@ -59,3 +59,11 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- define "ext-authz.proxyNamespace" -}}
 {{- default .Release.Namespace .Values.networkPolicy.proxy.namespace }}
 {{- end }}
+
+{{/* What joins the configuration to the chart's own values, which the generated schema of the configuration cannot
+see: tickets need the record secret. */}}
+{{- define "ext-authz.checkConfig" -}}
+{{- if and (dig "ticket" "redisAddr" "" .Values.config) (not .Values.secrets.ticketRecordSecret.name) }}
+{{- fail "secrets.ticketRecordSecret.name is required while config.ticket.redisAddr is set: the service refuses tickets without the record secret" }}
+{{- end }}
+{{- end }}
