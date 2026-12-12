@@ -2,7 +2,8 @@ replicaCount: 2
 
 image:
   repository: ghcr.io/unique-ag/ext-authz
-  # Defaults to the appVersion of the chart. A digest, when set, wins over the tag.
+  # Defaults to the appVersion of the chart, a tag the publishing job adds once to the image of the commit that first
+  # publishes that appVersion. A digest, when set, wins over the tag.
   tag: ""
   digest: ""
   pullPolicy: IfNotPresent

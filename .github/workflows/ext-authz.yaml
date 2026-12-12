@@ -291,5 +291,9 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # The published chart deploys the image tag of its appVersion by default; this run's image gets it unless it exists.
+      - name: Tag the image with the chart's appVersion
+        run: make image/tag-app-version
+
       - name: Package and push the charts
         run: make charts/publish

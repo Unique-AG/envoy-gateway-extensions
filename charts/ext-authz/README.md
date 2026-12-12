@@ -37,7 +37,7 @@ renamed on the way.
 | `podDisruptionBudget` | on by default, at most one pod unavailable |
 | `networkPolicy` | which flavour (`kubernetes` or `cilium`), which pods may call the service, and the egress to the identity provider, the app repository and Redis |
 | `serviceMonitor` | off by default, because it needs the Prometheus Operator CRDs |
-| `image` | repository and tag (the appVersion by default) or a digest |
+| `image` | repository and tag (the appVersion by default: the publishing job tags the image of the commit that first publishes an appVersion with it, once) or a digest |
 
 ## Network policy
 

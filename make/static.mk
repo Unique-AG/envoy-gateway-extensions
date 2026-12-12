@@ -2,7 +2,7 @@
 # without a Go module run from images pinned by digest or from a Python venv in .tools/py-*, so the workflows and a
 # developer run the same versions (Renovate updates the annotated lines).
 .PHONY: static static/helm static/render static/kubeconform static/kube-linter static/yaml static/workflows
-.PHONY: image/build image/lint image/scan image/scan-platforms image/multiarch image/meta
+.PHONY: image/build image/lint image/scan image/scan-platforms image/multiarch image/meta image/tag-app-version
 
 # renovate: datasource=docker depName=hadolint/hadolint
 HADOLINT_IMAGE := hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d
@@ -63,6 +63,16 @@ image/meta: ## Print the published image name, platforms and registry as key=val
 	@echo image=$(IMAGE_REGISTRY)/$(IMAGE_NAME)
 	@echo platforms=$(subst $(space),$(comma),$(strip $(IMAGE_PLATFORMS)))
 	@echo registry=$(firstword $(subst /, ,$(IMAGE_REGISTRY)))
+
+# Outward-facing: the chart of an image deploys the tag of its appVersion by default, so the publishing job adds that tag
+# to the image it pushed for IMAGE_COMMIT. The tag is added once and never moved; a new appVersion releases a new image.
+IMAGE_CHART = charts/$(IMAGE_NAME)
+IMAGE_COMMIT ?= $(GITHUB_SHA)
+image/tag-app-version: ## Tag the pushed image of IMAGE_COMMIT with its chart's appVersion, unless that tag exists (needs a registry login)
+	$(if $(IMAGE_COMMIT),,$(error IMAGE_COMMIT is empty: name the commit whose pushed image gets the tag))
+	@ref=$(IMAGE_REGISTRY)/$(IMAGE_NAME):$$(sed -n 's/^appVersion: *//p' $(IMAGE_CHART)/Chart.yaml); \
+	if docker buildx imagetools inspect "$$ref" > /dev/null 2>&1; then echo "$$ref exists and stays as it is"; \
+	else docker buildx imagetools create --tag "$$ref" $(IMAGE_REGISTRY)/$(IMAGE_NAME):sha-$(IMAGE_COMMIT); fi
 
 image/build: ## Build the image of IMAGE_MODULE as IMAGE
 	docker build -t $(IMAGE) $(IMAGE_MODULE)

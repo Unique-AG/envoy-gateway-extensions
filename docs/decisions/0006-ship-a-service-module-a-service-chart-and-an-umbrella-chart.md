@@ -32,4 +32,7 @@ gated by a repository variable and is off by default.
 - A tenant that already owns a Gateway names it in the values instead of creating one.
 - The charts are rendered and schema-checked in CI without a cluster, and installed in the sandbox for the suite.
 - Releasing is a deliberate act: raise the chart version and set the variable.
+- The service chart deploys the image tag of its `appVersion` by default. The publishing job adds that tag once, to
+  the image of the commit that first publishes it, and never moves it; a new image under the default needs a new
+  `appVersion`.
 - The umbrella chart's file dependency is packed at build time; the lock file stays committed.
