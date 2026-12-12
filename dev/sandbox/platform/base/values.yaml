@@ -22,7 +22,7 @@ dummySecrets:
   - name: ws-ticket-record-secret
     namespace: system
     stringData:
-      secret: dummy-ws-ticket-secret-not-real
+      secret: dummy-ws-ticket-record-secret-not-real
   - name: redis-replication-auth
     namespace: system
     stringData:

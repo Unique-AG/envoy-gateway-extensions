@@ -173,7 +173,7 @@ Secrets come from the environment only, never from the file:
 | --- | --- |
 | `EXT_AUTHZ_REDIS_PASSWORD` | password of the ticket store (optional) |
 | `EXT_AUTHZ_APP_REPOSITORY_TOKEN` | bearer token sent to the app repository (optional) |
-| `EXT_AUTHZ_TICKET_RECORD_SECRET` | HMAC key of the ticket records, the same as the Kong plugin's; required with tickets |
+| `EXT_AUTHZ_TICKET_RECORD_SECRET` | HMAC key of the ticket records, the same as the Kong plugin's; required with tickets, at least 32 bytes (a shorter value stops the service at start) |
 
 ## Metrics
 

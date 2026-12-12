@@ -46,7 +46,10 @@ func env(values map[string]string) func(string) string {
 	return func(k string) string { return values[k] }
 }
 
-var ticketSecret = map[string]string{EnvTicketRecordSecret: "secret", EnvRedisPassword: "pw", EnvAppRepositoryToken: "tok"}
+// recordSecret is the shortest record secret the service accepts.
+var recordSecret = strings.Repeat("r", minTicketRecordSecret)
+
+var ticketSecret = map[string]string{EnvTicketRecordSecret: recordSecret, EnvRedisPassword: "pw", EnvAppRepositoryToken: "tok"}
 
 func TestParseDefaults(t *testing.T) {
 	t.Parallel()
@@ -83,7 +86,7 @@ func TestParseFull(t *testing.T) {
 	if !c.JWT.AllowPlaintext || !c.APIKey.AllowPlaintext || !c.Ticket.AllowPlaintext {
 		t.Errorf("allow-plaintext not read: %t %t %t", c.JWT.AllowPlaintext, c.APIKey.AllowPlaintext, c.Ticket.AllowPlaintext)
 	}
-	if c.Secrets != (Secrets{RedisPassword: "pw", AppRepositoryToken: "tok", TicketRecordSecret: "secret"}) {
+	if c.Secrets != (Secrets{RedisPassword: "pw", AppRepositoryToken: "tok", TicketRecordSecret: recordSecret}) {
 		t.Errorf("secrets not read from the environment")
 	}
 	if c.LogLevel() != slog.LevelDebug {
@@ -113,6 +116,7 @@ func TestParseErrors(t *testing.T) {
 		{"dependency timeout too long", minimal + "timeouts:\n  dependency: 9s\n", "at most 5s", nil},
 		{"log level", minimal + "log:\n  level: loud\n", "log.level", nil},
 		{"tickets without secret", tickets, EnvTicketRecordSecret, nil},
+		{"ticket secret too short", tickets, "at least 32", map[string]string{EnvTicketRecordSecret: recordSecret[:31]}},
 		{"ticket TTL too long", tickets + "  ttl: 2m\n", "ticket.ttl", ticketSecret},
 		{"ticket TTL not whole seconds", tickets + "  ttl: 5500ms\n", "ticket.ttl", ticketSecret},
 		{"negative database", tickets + "  redis-db: -1\n", "ticket.redis-db", ticketSecret},
