@@ -32,12 +32,15 @@ therefore means the whole chain works, not just that manifests were applied. The
 
 ```mermaid
 flowchart LR
-    cni[CNI module] --> platform[Platform: CRDs, namespaces, certificates] --> gw[Gateway module]
+    cni[CNI module] --> platform[Platform: CRDs, namespaces, certificates] -.-> mon[Monitoring, optional]
+    platform --> gw[Gateway module]
+    mon -.-> gw
     gw --> idp[IdP module] --> workloads --> e2e
 ```
 
 `dev/sandbox/Tiltfile` reads `dev/sandbox/config/settings.env`, runs the cluster guards and composes the stages in
-this order: the CNI module, the platform every gateway needs, the gateway module, the identity provider module, the workloads and the e2e stage. Both make and the
+this order: the CNI module, the platform every gateway needs, the optional Prometheus and Grafana of `MONITORING=on`
+([Monitoring](../../dev/sandbox/README.md#monitoring)), the gateway module, the identity provider module, the workloads and the e2e stage. Both make and the
 `Tiltfile` take their settings from the same file, so `make test/e2e` computes the same e2e environment as the Tilt e2e
 stage.
 

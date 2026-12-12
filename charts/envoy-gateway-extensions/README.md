@@ -73,6 +73,8 @@ module parses the JSON and fails on a service metric the service does not export
 `extAuthz.serviceMonitor.enabled` scrapes the service (it needs the Prometheus Operator CRDs), and with the network
 policy on, `extAuthz.networkPolicy.metrics` has to admit the Prometheus pods to the metrics port. The proxies serve their
 series on the admin port at `/stats/prometheus`; scraping them is the environment's business, like any metrics exposure.
+The sandbox shows both scrapes and the dashboard with its optional monitoring stage
+([sandbox README](../../dev/sandbox/README.md#monitoring)).
 
 ## Timeouts per route
 

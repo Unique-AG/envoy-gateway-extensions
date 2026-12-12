@@ -20,8 +20,9 @@ them: the Gateway belongs to the platform that runs the gateway.
 | `values-envoy-gateway-kind.yaml` | the kind changes of the controller release |
 | `values-extensions.yaml` | values of the umbrella chart: secrets, the route lists of each authentication kind, the route timeouts |
 | `values-extensions-kind.yaml` | the kind changes of the umbrella release |
+| `values-gateway-addons.yaml` | with `MONITORING=on`: values of Envoy Gateway's add-ons chart that keep only its Grafana dashboards |
 | `workloads/` | values the workloads stage adds to a release for this gateway ([Workloads](#workloads)) |
-| `chart/` | local chart: the namespaces, the Gateway, the docs redirect and, in `kind`, the metrics NodePort |
+| `chart/` | local chart: the namespaces, the Gateway, the docs redirect, in `kind` the metrics NodePort, and with `MONITORING=on` the PodMonitors of the proxies and the controller |
 | `BASELINE.md` | the measured result of every e2e test |
 
 The files carry no install order: the `Tiltfile` sets it, in the order of the table below.
@@ -34,9 +35,11 @@ The files carry no install order: the `Tiltfile` sets it, in the order of the ta
 | `envoy-gateway` | chart `gateway-helm` (`ENVOY_GATEWAY_CHART_VERSION`), release in the controller namespace, values `values-envoy-gateway.yaml`, `values-envoy-gateway-kind.yaml` |
 | `envoy-gateway-namespaces` | release of `chart/` with `parts={namespaces}`: the namespaces the umbrella release's policies live in before the identity provider module has created them |
 | `envoy-gateway-extensions` | release of the umbrella chart with `envoy-gateway-ext-authz`: GatewayClass, EnvoyProxy, the policies and the service, with the image built from `services/envoy-gateway-ext-authz` by Tilt; values `values-extensions.yaml`, `values-extensions-kind.yaml` |
-| `envoy-gateway-config` | release of `chart/` with `parts={config}`: the Gateway named by `GATEWAY_REF`, the docs redirect and the metrics NodePort |
+| `envoy-gateway-config` | release of `chart/` with `parts={config}`: the Gateway named by `GATEWAY_REF`, the docs redirect and the metrics NodePort; with `MONITORING=on` also `monitoring`, the PodMonitors |
+| `envoy-gateway-dashboards` | with `MONITORING=on`: chart `gateway-addons-helm` (`ENVOY_GATEWAY_ADDONS_CHART_VERSION`) with every add-on off, which leaves its ConfigMap of Grafana dashboards, next to the controller |
 | `envoy-gateway-ready` | curl with retries until the docs host answers 301 through the host port: Gateway Programmed, listener, route, policy and proxies work |
 | `gateway-dns`, `gateway-dns-check` | from `gateway_module()`: pods resolve the sandbox names to the proxy Service (TLS on 443), and a Job checks the docs host from a pod ([in-cluster names](../../platform/README.md#hostnames)) |
+| `grafana-ready`, `monitoring-ready` | with `MONITORING=on`, after the rest: Grafana answers through the host port, and Prometheus and Grafana have the scrapes and dashboards ([Monitoring](../../README.md#monitoring)) |
 
 `GATEWAY_REPLICAS` is capped at the two workers with a log line, as for every gateway: the required anti-affinity below
 would leave a Pending pod.

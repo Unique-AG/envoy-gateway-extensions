@@ -7,7 +7,7 @@ and deletes the cluster and calls Tilt; everything inside the cluster is declare
 
 ```text
 make sandbox/cluster   Docker network + kind cluster (nodes stay NotReady until the CNI is installed)
-tilt: cni module -> platform -> gateway module -> idp module -> workloads -> e2e
+tilt: cni module -> platform -> [monitoring] -> gateway module -> idp module -> workloads -> e2e
 ```
 
 Every stage starts only after the previous gate holds, so a green `make sandbox/start` means the whole chain works.
@@ -21,6 +21,7 @@ Every stage starts only after the previous gate holds, so a green `make sandbox/
 | `config/` | `settings.env` (every switch and version) and `tools.env` (the pinned CLIs) |
 | `platform/` | what every gateway needs ([README](platform/README.md)) and the platform stage, with the cilium-l2 forwarder and the in-cluster DNS of the sandbox names |
 | `e2e/` | the e2e stage |
+| `monitoring/` | the optional [monitoring stage](#monitoring): Prometheus and Grafana, and the readiness check of what a gateway module delivers to them |
 | `cni/<name>/` | a CNI module, selected by `CNI`, with its own README |
 | `gateways/<name>/` | a gateway module, selected by `GATEWAY`, with its own README |
 | `idps/<name>/` | an identity provider module, selected by `IDP`, with its own README |
@@ -44,6 +45,7 @@ on your own `PATH`. macOS and Linux on amd64 and arm64 only.
 | `make test/e2e` | the suite as plain `go test` against the running sandbox, the node-level package last and on its own (what Tilt's `e2e` resource runs); `GO_TEST_FLAGS=-short` for the short run |
 | `make sandbox/idp-token` | for the Zitadel module (the default of this target, like `sandbox/up`): prints a real access token of a machine user (`IDP_USER`, default `sandbox-user-1`) on stdout, for `curl -H "Authorization: Bearer $(make -s sandbox/idp-token)"`; it reads the generated credentials from the cluster and verifies the gateway against the sandbox CA |
 | `make sandbox/ca` | writes the public certificate of the sandbox CA to `CA_FILE` (`.tools/sandbox-ca.crt`); only for whoever wants to import it, see [the Zitadel module](idps/zitadel/README.md#browser-walkthrough) for why that is not the default |
+| `make sandbox/monitoring-check` | with `MONITORING=on`: waits until Prometheus reports every scrape job of `MONITORING_JOBS` up and Grafana lists every dashboard UID of `MONITORING_DASHBOARDS` (what the Tilt resource `monitoring-ready` runs with the module's lists) |
 | `make sandbox/restore` | after a killed node-level run: uncordons every worker and waits until every Deployment is Available |
 | `make sandbox/down` | `tilt down`, the forwarder, the cluster and the Docker network |
 
@@ -58,7 +60,7 @@ includes and exports it; the `Tiltfile` reads it and passes it to every stage as
 an image is pinned once, where it is used. Highest wins:
 
 1. A Tilt flag, for the switches only: `tilt up -- --gateway=kong`, or `tilt args -- --gateway=...` on a running session
-   (`--cni`, `--idp`, `--gateway`, `--depth`).
+   (`--cni`, `--idp`, `--gateway`, `--depth`, `--monitoring`).
 2. A Make variable or an environment variable: `make sandbox/up GATEWAY=kong`, `make sandbox/up GATEWAY_REPLICAS=1`,
    `make sandbox/up FORWARDER=off`.
 3. The default in `config/settings.env`.
@@ -71,6 +73,7 @@ The defaults are in `config/settings.env`.
 | `UP_IDP` | the `IDP` of `make sandbox/up`, `sandbox/idp-token` and `sandbox/ca` when none is given on the command line or in the environment (`IDP=mock make sandbox/up` for the mock); `sandbox/start`, `sandbox/e2e`, `test/e2e`, CI and the static checks keep `IDP` |
 | `E2E_DEPTH` | `short` skips the long tests (those that skip under `-short`), `full` adds them, among them the disruptive node-level tests, `off` stops after the workloads; applies to `make sandbox/e2e` only, `make sandbox/up` and `make sandbox/start` never run the tests (`tilt args -- --depth=short` on the running session adds them) |
 | `GATEWAY_REPLICAS` | capped at the two workers, on the next `make sandbox/up` |
+| `MONITORING` | `on` adds the [monitoring stage](#monitoring), `off` (default) leaves it out; on the next `make sandbox/up` (switching it off leaves an installed stack until `make sandbox/down`) |
 | `FORWARDER` | `on` (default) carries the host ports through the forwarder, `off` (Linux only) dials the LB IP directly, see [Ingress](#ingress) |
 | `SANDBOX_METRICS_NODE_PORT`, `SANDBOX_METRICS_HOST_PORT` | the NodePort of the gateway's metrics (status) port on worker 1 and the host port the kind config maps to it, at `make sandbox/cluster` only |
 | `SANDBOX_HOST_SERVICES`, `SANDBOX_HOST_WEB`, `SANDBOX_HOST_IDP`, `SANDBOX_HOST_DOCS` | the label of each test host under `SANDBOX_DOMAIN`; every label must differ |
@@ -123,8 +126,8 @@ Mac's). The forwarder, its ports and the restart of a stopped sandbox are in
 ## Links in the Tilt UI
 
 The pages a person opens in a browser are links in the Tilt UI (`make sandbox/up`, at `http://localhost:<SANDBOX_TILT_PORT>`, 10351 by
-default). They appear on the resources `idp-ready` and `apps-ready` once those are green, and they are built from the hosts
-`app`, `api` and `id` under `SANDBOX_DOMAIN` and the host port the sandbox resolved. The URLs below are the defaults on port
+default). They appear on the resources `idp-ready` and `apps-ready` (and `grafana-ready` with [monitoring](#monitoring))
+once those are green, and they are built from the hosts `app`, `api` and `id` under `SANDBOX_DOMAIN` and the host port the sandbox resolved. The URLs below are the defaults on port
 443; when the forwarder falls back to `FORWARDER_FALLBACK_HTTPS_PORT`, the port is part of every URL, as in the Tilt links.
 The sandbox certificates are its own: open each host once in a new tab and accept the warning, or run `make sandbox/ca` and
 trust the CA ([Zitadel module](idps/zitadel/README.md#browser-walkthrough) says why that is not the default).
@@ -158,6 +161,11 @@ Authorization Code and PKCE.
 
 - read the issuer and the key set location the mock publishes
 
+**Grafana**: `https://app.127.0.0.1.nip.io/grafana/` (`grafana-ready`, `MONITORING=on` with the Envoy Gateway module, also
+as part of a combined module).
+
+- read the dashboards of the umbrella chart and of Envoy Gateway's control plane and proxies, see [Monitoring](#monitoring)
+
 **Gateway echo probe**: `https://api.127.0.0.1.nip.io/sandbox-echo/probe` (`apps-ready`, both identity providers).
 
 - see the gateway answer 200 on a route without a token, proving the host path from the browser to a backend
@@ -190,6 +198,33 @@ The forwarder moves new connections between the two gateways: `make sandbox/shif
 the shift ([coexistence tests](../../test/e2e/README.md#coexistence-tests)). `make sandbox/e2e GATEWAY=<combined module>`
 runs them with the rest of the suite. A single-gateway module renders exactly as without this section: no
 `gateways.env`, no post-renderer, one forwarder upstream.
+
+## Monitoring
+
+`MONITORING=on` (`make sandbox/up MONITORING=on`, or `tilt args -- --monitoring=on` on a running session) adds a stage
+between the platform and the gateway module: kube-prometheus-stack, released as `MONITORING_REF`, with its operator, one
+Prometheus and Grafana on worker 1, which the node-level tests never disrupt. Alertmanager, the exporters, the stack's
+own rules and dashboards and the scrapes of the control plane stay off; Prometheus scrapes the kubelet's container
+series and every ServiceMonitor and PodMonitor of the cluster. The stage runs before the gateway module, so a module's
+release can create monitors, whose CRDs the stage installs. It is off by default: measured on macOS Docker Desktop
+(arm64) with the Envoy Gateway module and the short suite, the three nodes peaked at about 5.2 GiB with it on, of which
+the stack took about 0.85 GiB (Grafana with its sidecars about 0.5 GiB, Prometheus about 0.2 GiB), well inside the 12 GB
+Docker needs.
+
+Grafana is served by the sandbox Gateway under `/grafana/` on the web host, like the other pages of
+[Links in the Tilt UI](#links-in-the-tilt-ui). Anyone who reaches it reads the dashboards without signing in; the user
+`admin` with the dummy password of `monitoring/values-kube-prometheus-stack.yaml` may change them. Both exist for the
+local sandbox only. The Grafana sidecar loads every ConfigMap labelled `grafana_dashboard: "1"`, in any namespace.
+
+What a gateway module adds with the stage on:
+
+| Module | Scrapes | Dashboards | Readiness |
+| --- | --- | --- | --- |
+| Envoy Gateway, also inside a combined module | the service's ServiceMonitor of the umbrella chart, with its metrics port open to this Prometheus; PodMonitors of the proxies (`/stats/prometheus`) and the controller | the umbrella chart's dashboard; the dashboards of Envoy Gateway's add-ons chart (control plane, proxies, clusters, resources), installed with every add-on off | `grafana-ready` proves Grafana through the host port, then `monitoring-ready` waits until the three scrape jobs are up and Grafana lists the umbrella dashboard and the control plane and proxy dashboards |
+| Kong | none | none | none: Prometheus holds only the stack's own scrapes |
+
+Kong is left out on purpose: the sandbox has no dashboard for it, and the Kong module's network policy already admits a
+Prometheus of this name, so a PodMonitor for its status port is the whole step once one is wanted.
 
 ## What the sandbox does not model
 
