@@ -261,7 +261,9 @@ jobs:
 
   publish-charts:
     name: Publish the charts to GHCR
-    needs: [go, fuzz, build, charts]
+    # After the image job, so this run's image exists before it is tagged with the appVersion; with the gate off that
+    # job is skipped, and so is this one.
+    needs: [go, fuzz, build, charts, publish-image]
     # Outward-facing, gated like the image. A chart version the registry has is skipped: raise `version` in Chart.yaml to
     # release.
     if: ${{ vars.PUBLISH_EXT_AUTHZ == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
