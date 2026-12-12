@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -31,7 +32,8 @@ import (
 	"github.com/Unique-AG/envoy-gateway-extensions/services/ext-authz/internal/ticket"
 )
 
-// stopTimeout bounds the wait for Checks in flight once the listeners are closed.
+// stopTimeout bounds the wait for the calls in flight once the listeners are closed, for all servers together, so the
+// shutdown delay plus this stays inside the pod's termination grace period.
 const stopTimeout = 10 * time.Second
 
 func main() {
@@ -267,16 +269,8 @@ func serve(ctx context.Context, cfg config.Config, ls listeners, log *slog.Logge
 		ready.Store(false)
 		healthSrv.Shutdown()
 	}
-	stopGRPC(grpcJWT)
-	stopGRPC(grpcAPIKey)
-	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopTimeout)
-	defer cancel()
-	errs := []error{failed}
-	for _, srv := range []*http.Server{httpMetrics, httpHealth} {
-		if err := srv.Shutdown(stopCtx); err != nil {
-			errs = append(errs, fmt.Errorf("stop the HTTP server: %w", err))
-		}
-	}
+	errs := append([]error{failed},
+		stopAll(context.WithoutCancel(ctx), stopTimeout, []*grpc.Server{grpcJWT, grpcAPIKey}, []*http.Server{httpMetrics, httpHealth})...)
 	for range pending {
 		if err := <-errc; err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errs = append(errs, fmt.Errorf("serve: %w", err))
@@ -299,8 +293,28 @@ func newGRPC(srv authv3.AuthorizationServer, healthSrv healthv1.HealthServer) *g
 	return g
 }
 
-// stopGRPC waits for the Checks in flight, at most stopTimeout.
-func stopGRPC(g *grpc.Server) {
+// stopAll stops every server at once and waits for their calls in flight, all of them together within timeout.
+func stopAll(ctx context.Context, timeout time.Duration, grpcs []*grpc.Server, https []*http.Server) []error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	errs := make([]error, len(https))
+	var wg sync.WaitGroup
+	for _, g := range grpcs {
+		wg.Go(func() { stopGRPC(ctx, g) })
+	}
+	for i, srv := range https {
+		wg.Go(func() {
+			if err := srv.Shutdown(ctx); err != nil {
+				errs[i] = fmt.Errorf("stop the HTTP server: %w", err)
+			}
+		})
+	}
+	wg.Wait()
+	return errs
+}
+
+// stopGRPC waits for the calls in flight until ctx ends, then closes the rest.
+func stopGRPC(ctx context.Context, g *grpc.Server) {
 	done := make(chan struct{})
 	go func() {
 		g.GracefulStop()
@@ -308,7 +322,7 @@ func stopGRPC(g *grpc.Server) {
 	}()
 	select {
 	case <-done:
-	case <-time.After(stopTimeout):
+	case <-ctx.Done():
 		g.Stop()
 		<-done
 	}
