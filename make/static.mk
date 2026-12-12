@@ -65,14 +65,15 @@ image/meta: ## Print the published image name, platforms and registry as key=val
 	@echo registry=$(firstword $(subst /, ,$(IMAGE_REGISTRY)))
 
 # Outward-facing: the chart of an image deploys the tag of its appVersion by default, so the publishing job adds that tag
-# to the image it pushed for IMAGE_COMMIT. The tag is added once and never moved; a new appVersion releases a new image.
+# to the image it pushed for IMAGE_COMMIT. The tag is added once and never moved: it is created only when the registry
+# answers that it is missing, and any other lookup failure stops the job.
 IMAGE_CHART = charts/$(IMAGE_NAME)
 IMAGE_COMMIT ?= $(GITHUB_SHA)
 image/tag-app-version: ## Tag the pushed image of IMAGE_COMMIT with its chart's appVersion, unless that tag exists (needs a registry login)
 	$(if $(IMAGE_COMMIT),,$(error IMAGE_COMMIT is empty: name the commit whose pushed image gets the tag))
-	@ref=$(IMAGE_REGISTRY)/$(IMAGE_NAME):$$(sed -n 's/^appVersion: *//p' $(IMAGE_CHART)/Chart.yaml); \
-	if docker buildx imagetools inspect "$$ref" > /dev/null 2>&1; then echo "$$ref exists and stays as it is"; \
-	else docker buildx imagetools create --tag "$$ref" $(IMAGE_REGISTRY)/$(IMAGE_NAME):sha-$(IMAGE_COMMIT); fi
+	cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./image-tag \
+		-tag $(IMAGE_REGISTRY)/$(IMAGE_NAME):$(shell sed -n 's/^appVersion: *//p' $(IMAGE_CHART)/Chart.yaml) \
+		-source $(IMAGE_REGISTRY)/$(IMAGE_NAME):sha-$(IMAGE_COMMIT)
 
 image/build: ## Build the image of IMAGE_MODULE as IMAGE
 	docker build -t $(IMAGE) $(IMAGE_MODULE)
