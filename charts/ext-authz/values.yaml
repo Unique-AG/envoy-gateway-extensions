@@ -61,6 +61,7 @@ config:
     # mint-path-suffix: /auth/ticket
     # redeem-paths: []
     # redeem-path-suffixes: []
+  # Also the longest a Check takes: the proxy's ext_authz timeout must be longer (the umbrella chart checks it).
   timeouts:
     dependency: 2s
   log:

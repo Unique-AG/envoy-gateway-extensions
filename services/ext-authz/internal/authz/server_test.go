@@ -1,7 +1,10 @@
 package authz
 
 import (
+	"context"
 	"encoding/json"
+	"io"
+	"log/slog"
 	"maps"
 	"net/http"
 	"net/url"
@@ -10,9 +13,11 @@ import (
 	"testing"
 	"time"
 
+	authv3 "github.com/envoyproxy/go-control-plane/envoy/service/auth/v3"
 	"github.com/golang-jwt/jwt/v5"
 
 	"github.com/Unique-AG/envoy-gateway-extensions/services/ext-authz/internal/fakes"
+	"github.com/Unique-AG/envoy-gateway-extensions/services/ext-authz/internal/metrics"
 )
 
 var sandboxIdentity = map[string]string{
@@ -371,6 +376,24 @@ func TestAPIKeyOutages(t *testing.T) {
 		h := newHarness(t, withoutAppRepository)
 		expectRefused(t, check(t, h.apiKey, apiKeyRequest("sandbox-valid-key")), http.StatusForbidden, "sandbox-valid-key")
 	})
+}
+
+func TestCheckBudget(t *testing.T) {
+	t.Parallel()
+	const budget = 50 * time.Millisecond
+	var left time.Duration
+	srv := newServer(ModeJWT, Common{Metrics: metrics.New(), Log: slog.New(slog.NewTextHandler(io.Discard, nil)), DependencyTimeout: budget},
+		func(ctx context.Context, _ request) decision {
+			deadline, _ := ctx.Deadline()
+			left = time.Until(deadline)
+			return forbidden(reasonInternal)
+		})
+	if _, err := srv.Check(t.Context(), &authv3.CheckRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if left <= 0 || left > budget {
+		t.Errorf("a Check has %s left, want at most the dependency timeout %s", left, budget)
+	}
 }
 
 func TestPanicRefuses(t *testing.T) {

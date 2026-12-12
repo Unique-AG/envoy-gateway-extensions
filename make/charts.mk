@@ -26,6 +26,8 @@ charts/lint: tools/install charts/deps ## Strict helm lint of every chart, the u
 	$(foreach c,$(CHARTS),$(HELM) lint --strict $(c) &&) true
 	$(HELM) lint --strict $(UMBRELLA_CHART) -f $(UMBRELLA_VALUES)
 	$(HELM) lint --strict $(UMBRELLA_CHART) -f $(UMBRELLA_VALUES) -f $(UMBRELLA_ALTERNATIVES)
+	@$(HELM) template egx $(UMBRELLA_CHART) --set extAuth.timeout=2s > /dev/null 2>&1 && \
+		{ echo "an extAuth.timeout that does not exceed the service's dependency timeout rendered" >&2; exit 1; } || true
 
 # One file per chart and values file in .tools/charts; the summary counts the objects of each.
 charts/render: tools/install charts/deps ## Render every chart with each values file into .tools/charts

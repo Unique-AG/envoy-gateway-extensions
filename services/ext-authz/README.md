@@ -149,7 +149,7 @@ at start with a message naming the key. Durations are Go durations such as `2s`.
 | `jwt.project-id` | none (no roles header) | project whose roles claim becomes `x-user-roles` |
 | `jwt.allow-plaintext` | `false` | allow an `http` key-set URL, only on a trusted network ([transport security](#transport-security)) |
 | `api-key.app-repository-url` | none (API-key mode refuses every request) | `https` base URL of the app repository (`http` only with `api-key.allow-plaintext`) |
-| `api-key.timeout` | `timeouts.dependency` | timeout of the app repository call, at most 5s |
+| `api-key.timeout` | `timeouts.dependency` | timeout of the app repository call and of a whole API-key Check, at most 5s |
 | `api-key.allow-plaintext` | `false` | allow an `http` app repository URL, only on a trusted network ([transport security](#transport-security)) |
 | `ticket.redis-addr` | none (tickets off) | `host:port` of the ticket store |
 | `ticket.redis-db` | `0` | database number of the ticket store |
@@ -161,7 +161,7 @@ at start with a message naming the key. Durations are Go durations such as `2s`.
 | `ticket.redeem-paths` | none | exact paths of WebSocket upgrades that redeem a ticket |
 | `ticket.redeem-path-suffixes` | none | path suffixes of WebSocket upgrades that redeem a ticket; with tickets, at least one path or suffix is required |
 | `ticket.key-prefix` | `ws_ticket:` | prefix of the ticket store keys, the same as the Kong plugin's |
-| `timeouts.dependency` | `2s` | timeout of each key-set and ticket-store call, at most 5s |
+| `timeouts.dependency` | `2s` | timeout of each key-set and ticket-store call and of a whole JWT-mode Check, at most 5s; the proxy's ext_authz timeout must be longer |
 | `log.level` | `info` | `debug`, `info`, `warn` or `error`; logs are JSON on stderr |
 
 Secrets come from the environment only, never from the file:

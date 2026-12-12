@@ -203,6 +203,8 @@ func newService(cfg config.Config, log *slog.Logger) (*service, error) {
 	}
 	s.jwt = authz.NewJWT(jwtOpts)
 	apiOpts := authz.APIKeyOptions{Common: common}
+	// The app repository is the API-key mode's only dependency, so its timeout bounds the Check.
+	apiOpts.DependencyTimeout = cfg.APIKey.Timeout.D()
 	if cfg.APIKey.AppRepositoryURL != "" {
 		c, err := apprepo.New(cfg.APIKey.AppRepositoryURL, cfg.Secrets.AppRepositoryToken, cfg.APIKey.Timeout.D(), client,
 			cfg.APIKey.AllowPlaintext)

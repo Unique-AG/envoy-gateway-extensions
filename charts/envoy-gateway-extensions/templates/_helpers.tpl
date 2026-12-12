@@ -44,6 +44,29 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end }}
 {{- end }}
 
+{{/* A Go or Gateway API duration such as 2s, 1m30s or 1.5s in milliseconds; units below a millisecond count as 0. */}}
+{{- define "egx.durationMs" -}}
+{{- $units := dict "h" 3600000.0 "m" 60000.0 "s" 1000.0 "ms" 1.0 }}
+{{- $total := 0.0 }}
+{{- range regexFindAll "[0-9.]+(ms|h|m|s)" (toString .) -1 }}
+{{- $total = addf $total (mulf (float64 (regexFind "[0-9.]+" .)) (get $units (regexReplaceAll "[0-9.]+" . ""))) }}
+{{- end }}
+{{- $total }}
+{{- end }}
+
+{{/* Fails unless the proxy waits longer than the service may take for a Check: its longest dependency timeout. A
+proxy that gives up first answers statusOnError instead of the service's refusal. */}}
+{{- define "egx.checkTimeouts" -}}
+{{- $config := index .Values "ext-authz" "config" | default dict }}
+{{- $dependency := dig "timeouts" "dependency" "2s" $config }}
+{{- $budget := include "egx.durationMs" $dependency | float64 }}
+{{- $appRepository := include "egx.durationMs" (dig "api-key" "timeout" $dependency $config) | float64 }}
+{{- if gt $appRepository $budget }}{{ $budget = $appRepository }}{{ end }}
+{{- if le (include "egx.durationMs" .Values.extAuth.timeout | float64) $budget }}
+{{- fail (printf "extAuth.timeout %s must be above the longest dependency timeout of the service (%vms): timeouts.dependency and api-key.timeout of ext-authz.config" .Values.extAuth.timeout $budget) }}
+{{- end }}
+{{- end }}
+
 {{/* The extAuth block of a SecurityPolicy that calls the service on a port (dict root, port). The backend carries its
 namespace, which a ReferenceGrant admits when the policy lives elsewhere. */}}
 {{- define "egx.extAuth" -}}

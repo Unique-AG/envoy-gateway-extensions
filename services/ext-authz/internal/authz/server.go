@@ -63,7 +63,7 @@ type Server struct {
 	decide  func(context.Context, request) decision
 	metrics *metrics.Metrics
 	log     *slog.Logger
-	// timeout bounds a whole Check, which calls at most two dependencies in a row.
+	// timeout bounds a whole Check, so the proxy's own timeout only has to stay above one dependency timeout.
 	timeout time.Duration
 }
 
@@ -71,7 +71,7 @@ type Server struct {
 type Common struct {
 	Metrics *metrics.Metrics
 	Log     *slog.Logger
-	// DependencyTimeout bounds one dependency call; a Check gets twice that.
+	// DependencyTimeout bounds one dependency call and a whole Check: a second call in a row gets what is left.
 	DependencyTimeout time.Duration
 }
 
@@ -111,7 +111,7 @@ func NewAPIKey(o APIKeyOptions) *Server {
 }
 
 func newServer(mode string, c Common, decide func(context.Context, request) decision) *Server {
-	return &Server{mode: mode, decide: decide, metrics: c.Metrics, log: c.Log.With("mode", mode), timeout: 2 * c.DependencyTimeout}
+	return &Server{mode: mode, decide: decide, metrics: c.Metrics, log: c.Log.With("mode", mode), timeout: c.DependencyTimeout}
 }
 
 // Check decides one request. It never returns an error: Envoy would apply its own failure policy, and the service's
