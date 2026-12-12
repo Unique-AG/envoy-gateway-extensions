@@ -84,6 +84,9 @@ A route that needs other times is a `backendTraffic.routes` entry with `requestT
 ## Prerequisite and what stays outside
 
 - The Envoy Gateway controller and its CRDs, and the Gateway API CRDs, are installed separately.
+- The service admits the proxies from `ext-authz.networkPolicy.proxy.namespace`, the controller's namespace by default
+  (`envoy-gateway-system`), where the controller's default deploy type runs them. With the deploy type
+  `GatewayNamespace`, or a controller in another namespace, set it to the namespace the proxies run in.
 - Certificates for the listeners are the Gateway's business: `gateway.listeners` refers to existing Secrets.
 - Backends admit the proxies by the labels Envoy Gateway sets on its pods (`app.kubernetes.io/component=proxy`,
   `app.kubernetes.io/managed-by=envoy-gateway`, in the namespace of the proxies) or by `envoyProxy.podLabels`.

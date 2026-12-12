@@ -46,7 +46,11 @@ With the policy on, the service admits the proxy pods on the gRPC ports and noth
 open only to what `networkPolicy.metrics` lists. Egress is limited to cluster DNS and one rule per dependency. A
 dependency rule without a destination opens its port to every destination, so name the pods, CIDRs or names the
 dependency runs on (`to` for the `kubernetes` flavour, `cilium` for the `cilium` flavour). The proxy pods are found by
-`networkPolicy.proxy`, whose defaults are the labels Envoy Gateway puts on the pods it creates.
+`networkPolicy.proxy`, whose defaults are the labels Envoy Gateway puts on the pods it creates and the namespace its
+controller runs them in by default (`envoy-gateway-system`, the namespace of the controller's install guide). A controller
+installed elsewhere, or one whose deploy type is `GatewayNamespace` (the proxies then run in the Gateway's namespace),
+needs `networkPolicy.proxy.namespace` set to that namespace; otherwise every Check is dropped and the protected routes
+answer `extAuth.statusOnError`.
 
 ## Security context
 
