@@ -37,7 +37,9 @@ config:
     # traffic is otherwise protected or isolated by network policy) or the local sandbox; elsewhere use TLS or an
     # encrypted tunnel. The service logs a warning at start for each connection without TLS.
     # allow-plaintext: false
-    # audience: ""
+    # The aud claim every token must carry, usually the client or project ID the identity provider writes into the
+    # tokens of the applications behind the gateway. Unset, any token of the issuer passes and the service logs a warning.
+    # audience: "123456789012345678"
     # project-id: ""
     # allowed-skew: 30s
     # refetch-grace: 30s

@@ -39,7 +39,7 @@ const Reference = `Configuration file (YAML, unknown keys are an error):
 	jwt.jwks-url            required; https URL of the identity provider's key set (http only with jwt.allow-plaintext)
 	jwt.allow-plaintext     allow an http key-set URL, for a trusted network only (default false)
 	jwt.jwks-host-header    host sent as Forwarded: host=<value> with the key-set request (default none)
-	jwt.audience            required aud claim (default none: not checked)
+	jwt.audience            required aud claim (default none: not checked, a warning at start)
 	jwt.allowed-skew        clock skew allowed for exp and nbf (default 0s)
 	jwt.refetch-grace       minimum age of the cached key set before an unknown key ID fetches it again (default 10s)
 	jwt.project-id          project whose roles claim becomes x-user-roles (default none: no roles header)

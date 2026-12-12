@@ -45,7 +45,7 @@ sandbox pins.
 
 | Value | Purpose |
 | --- | --- |
-| `ext-authz` | the values of the service chart, for example `config`, `secrets` and `networkPolicy` |
+| `ext-authz` | the values of the service chart, for example `config` (set `config.jwt.audience`, see its README), `secrets` and `networkPolicy` |
 | `envoyProxy` | replicas or autoscaling, the Service (name, type, annotations), the Deployment's name and update strategy, pod labels, affinity, resources, shutdown |
 | `gateway` | `create` and `listeners`, or the name and namespace of the Gateway the policies attach to |
 | `extAuth` | timeout, the three route lists and the CORS settings every policy repeats |

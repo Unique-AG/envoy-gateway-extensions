@@ -18,6 +18,9 @@ renamed on the way.
   and records unencrypted; set an opt-out only on a trusted, access-controlled network (for example a cluster whose pod
   traffic is otherwise protected or isolated by network policy) or the local sandbox, and use TLS or an encrypted tunnel
   everywhere else. The service logs a warning at start for each connection without TLS.
+- `config.jwt.audience` is optional so that a deployment that never checked the audience keeps working, but without it
+  any token the issuer signs passes, also one issued for another client of the same identity provider. Set it to the
+  audience of the applications behind the gateway; the service logs a warning at start while it is not set.
 - A secret is never a value: `secrets.*` names an existing Secret and the key in it, and a reference without a name is
   not passed to the pod. The ticket record secret must be the same for every gateway that shares the ticket store.
 - The pods change when the configuration changes (a checksum annotation), because the service reads its file once.

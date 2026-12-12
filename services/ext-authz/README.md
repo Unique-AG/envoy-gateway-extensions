@@ -74,6 +74,14 @@ so it must come over https: anyone who could change a plaintext answer could sig
 followed only to the same host and never from https to http. `jwt.allow-plaintext` permits an `http` URL, for a network
 nobody else can read or write.
 
+#### Audience
+
+Without `jwt.audience` the service accepts every token the issuer signs: ID tokens and tokens issued for any other
+client or project of the same identity provider become credentials for the protected routes. The check is optional only
+so that a deployment that never checked the audience keeps working when it moves to this service, and the service logs
+a warning at start while it is not set. Set it to the audience the identity provider writes into the tokens of the
+applications behind the gateway.
+
 ### WebSocket tickets
 
 A browser cannot send an `Authorization` header with a WebSocket upgrade, so it trades its token for a short-lived,
@@ -135,7 +143,7 @@ at start with a message naming the key. Durations are Go durations such as `2s`.
 | `jwt.issuer` | required | the only accepted `iss` claim |
 | `jwt.jwks-url` | required | `https` URL of the identity provider's key set (`http` only with `jwt.allow-plaintext`) |
 | `jwt.jwks-host-header` | none | host sent as `Forwarded: host=<value>` with the key-set request |
-| `jwt.audience` | none (not checked) | required `aud` claim |
+| `jwt.audience` | none (not checked, with a warning at start) | required `aud` claim; set it ([audience](#audience)) |
 | `jwt.allowed-skew` | `0s` | clock skew allowed for `exp` and `nbf` |
 | `jwt.refetch-grace` | `10s` | minimum age of the cached key set before an unknown key ID fetches it again |
 | `jwt.project-id` | none (no roles header) | project whose roles claim becomes `x-user-roles` |
