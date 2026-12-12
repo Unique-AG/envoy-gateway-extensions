@@ -24,9 +24,10 @@ sandbox pins.
 ## Contract
 
 - **Fail closed.** `extAuth.failOpen` can only be `false` (the schema refuses anything else). When the service
-  cannot be reached or does not answer within `extAuth.timeout`, the client gets `extAuth.statusOnError`. The timeout
-  stays above the service's own dependency timeout, so a slow dependency is refused by the service (403) before the
-  proxy gives up.
+  cannot be reached or does not answer within `extAuth.timeout`, the client gets `extAuth.statusOnError`. A Check
+  takes at most the service's longest dependency timeout (`timeouts.dependency` or `api-key.timeout` of
+  `ext-authz.config`), and the render fails unless `extAuth.timeout` is longer, so a slow dependency is refused by the
+  service (403) before the proxy gives up.
 - **A route policy replaces the Gateway's.** A route named in an `extAuth` list gets its own SecurityPolicy, and for that
   route the Gateway's `extAuth` and CORS no longer apply. So the chart writes `extAuth.cors` into every policy, and the
   per-route BackendTrafficPolicy repeats the connection timeouts of the Gateway's.

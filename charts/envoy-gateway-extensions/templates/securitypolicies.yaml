@@ -1,5 +1,6 @@
 {{- $jwtPort := index .Values "ext-authz" "service" "jwtGrpcPort" | default 9001 }}
 {{- $keyPort := index .Values "ext-authz" "service" "apiKeyGrpcPort" | default 9002 }}
+{{- include "egx.checkTimeouts" . }}
 # The Gateway enforces the JWT mode, so a route that no list names is protected.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy

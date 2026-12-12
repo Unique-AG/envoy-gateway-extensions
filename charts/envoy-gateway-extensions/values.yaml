@@ -85,8 +85,9 @@ gateway:
 # the kind of list and `name`, in `namespace` (default: the release namespace), attached to the HTTPRoutes `routes`.
 extAuth:
   # Time the service has to decide; a proxy that cannot get an answer in time denies the request with statusOnError.
-  # Keep it above the service's dependency timeout (2s by default): a slow identity provider or app repository is then
-  # refused by the service with its own 403, and the client cannot tell the outage from a refusal.
+  # A Check takes at most the service's longest dependency timeout (ext-authz.config timeouts.dependency, 2s by
+  # default, or api-key.timeout), and the render fails unless this is longer: a slow identity provider or app
+  # repository is then refused by the service with its own 403, and the client cannot tell the outage from a refusal.
   timeout: 3s
   # Answered to the client when the service cannot be reached or does not answer: never a pass-through.
   failOpen: false

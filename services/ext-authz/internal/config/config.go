@@ -45,7 +45,7 @@ const Reference = `Configuration file (YAML, unknown keys are an error):
 	jwt.project-id          project whose roles claim becomes x-user-roles (default none: no roles header)
 	api-key.app-repository-url  https base URL of the app repository (default none: API-key mode refuses every request)
 	api-key.allow-plaintext allow an http app repository URL, for a trusted network only (default false)
-	api-key.timeout         timeout of the app-repository call (default timeouts.dependency)
+	api-key.timeout         timeout of the app-repository call and of an API-key Check (default timeouts.dependency)
 	ticket.redis-addr       host:port of the ticket store (default none: WebSocket tickets off)
 	ticket.redis-db         database number of the ticket store (default 0)
 	ticket.redis-ca-file    PEM file of the CAs that sign the ticket store's TLS certificate (default the system roots)
@@ -56,7 +56,7 @@ const Reference = `Configuration file (YAML, unknown keys are an error):
 	ticket.redeem-paths     exact paths of WebSocket upgrades that redeem a ticket
 	ticket.redeem-path-suffixes  path suffixes of WebSocket upgrades that redeem a ticket
 	ticket.key-prefix       prefix of the ticket store keys (default ws_ticket:)
-	timeouts.dependency     timeout of each key-set and ticket-store call, at most 5s (default 2s)
+	timeouts.dependency     timeout of each key-set and ticket-store call and of a JWT-mode Check, at most 5s (default 2s)
 	log.level               debug, info, warn or error (default info)
 
 Durations are Go durations such as 2s or 500ms. Tickets need at least one redeem path or suffix.
