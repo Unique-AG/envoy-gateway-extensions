@@ -258,3 +258,56 @@ func TestServeBadTicketStoreCA(t *testing.T) {
 		t.Fatalf("serve: %v, want the ticket store's CA error", err)
 	}
 }
+
+func TestPlaintextWarnings(t *testing.T) {
+	t.Parallel()
+	plain := config.Config{}
+	plain.JWT.Issuer, plain.JWT.JWKSURL, plain.JWT.AllowPlaintext = "https://i.test", "http://idp.test/keys", true
+	plain.APIKey.AppRepositoryURL, plain.APIKey.AllowPlaintext = "http://user:repo-secret@repo.test", true
+	plain.Ticket.RedisAddr, plain.Ticket.AllowPlaintext = "store.test:6379", true
+	plain.Secrets.RedisPassword = "store-secret"
+	secure := config.Config{}
+	secure.JWT.Issuer, secure.JWT.JWKSURL = "https://i.test", "https://idp.test/keys"
+	secure.APIKey.AppRepositoryURL = "https://repo.test"
+	secure.Ticket.RedisAddr = "store.test:6380"
+	cases := []struct {
+		name string
+		cfg  config.Config
+		want []string
+	}{
+		{"every connection in plaintext", plain, []string{"jwt.allow-plaintext", "api-key.allow-plaintext", "ticket.allow-plaintext"}},
+		{"every connection over TLS", secure, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			var buf bytes.Buffer
+			svc, err := newService(c.cfg, slog.New(slog.NewJSONHandler(&buf, nil)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, closeStore := range svc.closers {
+				_ = closeStore()
+			}
+			var got []string
+			for _, line := range strings.Split(strings.TrimSpace(buf.String()), "\n") {
+				if strings.Contains(line, "connection without TLS") {
+					got = append(got, line)
+				}
+			}
+			if len(got) != len(c.want) {
+				t.Fatalf("%d plaintext warnings, want %d:\n%s", len(got), len(c.want), buf.String())
+			}
+			for i, setting := range c.want {
+				if !strings.Contains(got[i], `"setting":"`+setting+`"`) {
+					t.Errorf("warning %d does not name %s: %s", i, setting, got[i])
+				}
+			}
+			for _, leak := range []string{"repo-secret", "store-secret", "repo.test", "store.test", "idp.test"} {
+				if strings.Contains(buf.String(), leak) {
+					t.Errorf("the log carries %q", leak)
+				}
+			}
+		})
+	}
+}

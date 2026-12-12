@@ -14,7 +14,10 @@ configuration file and secrets in environment variables. `values.yaml` shows the
 renamed on the way.
 
 - `config` is written as the configuration file, as it is. A key left out keeps the service's default, so every
-  dependency is reached over TLS unless its section sets `allow-plaintext`.
+  dependency is reached over TLS unless its section sets `allow-plaintext`. A connection without TLS sends credentials
+  and records unencrypted; set an opt-out only on a trusted, access-controlled network (for example a cluster whose pod
+  traffic is otherwise protected or isolated by network policy) or the local sandbox, and use TLS or an encrypted tunnel
+  everywhere else. The service logs a warning at start for each connection without TLS.
 - A secret is never a value: `secrets.*` names an existing Secret and the key in it, and a reference without a name is
   not passed to the pod. The ticket record secret must be the same for every gateway that shares the ticket store.
 - The pods change when the configuration changes (a checksum annotation), because the service reads its file once.

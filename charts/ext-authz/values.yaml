@@ -32,8 +32,10 @@ config:
     jwks-url: https://idp.example.com/oauth/v2/keys
     # The Host the key set request carries, for an identity provider that serves several hosts on one address.
     # jwks-host-header: idp.example.com
-    # Every endpoint must be https (Redis: TLS) unless the allow-plaintext of its section says otherwise; only for a
-    # network nobody else can read or write, such as a local cluster.
+    # Every endpoint must be https (Redis: TLS) unless the allow-plaintext of its section is true. Plaintext sends
+    # credentials and records unencrypted: only on a trusted, access-controlled network (for example a cluster whose pod
+    # traffic is otherwise protected or isolated by network policy) or the local sandbox; elsewhere use TLS or an
+    # encrypted tunnel. The service logs a warning at start for each connection without TLS.
     # allow-plaintext: false
     # audience: ""
     # project-id: ""
@@ -160,7 +162,7 @@ networkPolicy:
       to: []
       cilium: {}
     appRepository:
-      ports: [{port: 8080, protocol: TCP}]
+      ports: [{port: 8443, protocol: TCP}]
       to: []
       cilium: {}
     redis:

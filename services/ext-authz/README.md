@@ -113,6 +113,17 @@ is set. 200 accepts the key; any 4xx refuses it (401); anything else, a timeout 
 field of a 200 answer becomes `x-user-roles`: a string as it is, an array of non-empty strings without commas joined
 with commas; missing, `null` or empty sets no header, and any other shape is logged and sets no header either.
 
+### Transport security
+
+Every connection to a dependency is encrypted by default: the key set and the app repository over https, the ticket
+store over TLS. Each has an opt-out, `jwt.allow-plaintext`, `api-key.allow-plaintext` and `ticket.allow-plaintext`.
+A connection without TLS sends credentials and records unencrypted: the API keys and the app repository token, the
+ticket store's password and the identities in the ticket records, and a key set that anyone on the path could replace
+with keys of their own. Use an opt-out only on a trusted, access-controlled network, such as a cluster whose pod traffic
+is otherwise protected or isolated by network policy, or the local sandbox; everywhere else TLS or an encrypted tunnel
+is required. At start the service logs a warning for each connection that runs without TLS, naming the connection and
+the key that allows it, never its address.
+
 ## Configuration
 
 One YAML file (`--config`, default `/etc/ext-authz/config.yaml`); an unknown key or an invalid value stops the service
@@ -127,14 +138,14 @@ at start with a message naming the key. Durations are Go durations such as `2s`.
 | `jwt.allowed-skew` | `0s` | clock skew allowed for `exp` and `nbf` |
 | `jwt.refetch-grace` | `10s` | minimum age of the cached key set before an unknown key ID fetches it again |
 | `jwt.project-id` | none (no roles header) | project whose roles claim becomes `x-user-roles` |
-| `jwt.allow-plaintext` | `false` | allow an `http` key-set URL, for a trusted network only |
+| `jwt.allow-plaintext` | `false` | allow an `http` key-set URL, only on a trusted network ([transport security](#transport-security)) |
 | `api-key.app-repository-url` | none (API-key mode refuses every request) | `https` base URL of the app repository (`http` only with `api-key.allow-plaintext`) |
 | `api-key.timeout` | `timeouts.dependency` | timeout of the app repository call, at most 5s |
-| `api-key.allow-plaintext` | `false` | allow an `http` app repository URL, for a trusted network only |
+| `api-key.allow-plaintext` | `false` | allow an `http` app repository URL, only on a trusted network ([transport security](#transport-security)) |
 | `ticket.redis-addr` | none (tickets off) | `host:port` of the ticket store |
 | `ticket.redis-db` | `0` | database number of the ticket store |
 | `ticket.redis-ca-file` | none (the system roots) | PEM file of the CAs that sign the ticket store's TLS certificate |
-| `ticket.allow-plaintext` | `false` (TLS) | talk to the ticket store without TLS, for a trusted network only |
+| `ticket.allow-plaintext` | `false` (TLS) | talk to the ticket store without TLS, only on a trusted network ([transport security](#transport-security)) |
 | `ticket.ttl` | `20s` | ticket lifetime, whole seconds from 5s to 60s |
 | `ticket.allowed-origins` | none (any `Origin`) | `Origin` values a ticket may be redeemed from |
 | `ticket.mint-path-suffix` | required with tickets | path suffix of the `POST` that mints a ticket |

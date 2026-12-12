@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"sync/atomic"
@@ -131,7 +132,31 @@ type service struct {
 	closers     []func() error
 }
 
+// plaintextConnections names each dependency the configuration reaches without TLS, with the key that allows it.
+func plaintextConnections(cfg config.Config) [][2]string {
+	var out [][2]string
+	isHTTP := func(raw string) bool {
+		u, err := url.Parse(raw)
+		return err == nil && u.Scheme == "http"
+	}
+	if cfg.JWT.AllowPlaintext && isHTTP(cfg.JWT.JWKSURL) {
+		out = append(out, [2]string{"key set", "jwt.allow-plaintext"})
+	}
+	if cfg.APIKey.AllowPlaintext && isHTTP(cfg.APIKey.AppRepositoryURL) {
+		out = append(out, [2]string{"app repository", "api-key.allow-plaintext"})
+	}
+	if cfg.Ticket.AllowPlaintext && cfg.TicketsEnabled() {
+		out = append(out, [2]string{"ticket store", "ticket.allow-plaintext"})
+	}
+	return out
+}
+
 func newService(cfg config.Config, log *slog.Logger) (*service, error) {
+	// Only the connection and the key are logged: an address may carry credentials.
+	for _, c := range plaintextConnections(cfg) {
+		log.Warn("connection without TLS: credentials and records cross the network unencrypted; use it only on a trusted, access-controlled network",
+			"connection", c[0], "setting", c[1])
+	}
 	dep := cfg.Timeouts.Dependency.D()
 	client := &http.Client{Transport: &http.Transport{
 		DialContext:           (&net.Dialer{Timeout: dep, KeepAlive: 30 * time.Second}).DialContext,
