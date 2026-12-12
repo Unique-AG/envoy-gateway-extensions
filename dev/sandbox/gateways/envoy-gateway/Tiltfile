@@ -5,6 +5,7 @@ load('../../lib/derive.star', 'capped_replicas')
 load('../../lib/images.star', 'build_envoy_gateway_ext_authz')
 load('../../lib/modules.star', 'gateway_module')
 load('../../lib/resources.star', 'module_path', 'release')
+load('../../monitoring/monitoring.star', 'grafana_route', 'prometheus_selector')
 
 # The names the releases below and e2e.env, a plain file, share: the GatewayClass, the Deployment and the Service of the
 # proxy fleet (fixed in the EnvoyProxy, because the suite and the sandbox's in-cluster DNS rule refer to them) and the
@@ -67,6 +68,19 @@ def _cors_origins(cfg):
     fixed = ['https://' + d, 'https://www.' + d, 'https://' + cfg.hosts.web] + ['https://client-%s.%s' % (c, d) for c in ['a', 'b', 'c']]
     return fixed + cfg.sandbox['browserOrigins']
 
+def _monitoring(cfg, values):
+    """The umbrella values of the sandbox's optional Prometheus: the service's ServiceMonitor, its metrics port open to
+    Prometheus, and Grafana's route among the routes without authentication (the list of the values files plus it)."""
+    no_auth = []
+    for v in values:
+        no_auth = decode_yaml(read_file(module_path(cfg.module_dir, v))).get('extAuth', {}).get('noAuthRoutes', no_auth)
+    route = grafana_route(cfg)
+    return {
+        'extAuthz.serviceMonitor.enabled': True,
+        'extAuthz.networkPolicy.metrics.fromEndpoints': [{'matchLabels': prometheus_selector(cfg)}],
+        'extAuth.noAuthRoutes': no_auth + [{'name': 'sandbox-monitoring', 'namespace': route['namespace'], 'routes': [route['name']]}],
+    }
+
 def _extensions(cfg, namespace, replicas, values):
     """The umbrella chart as a release of its own folder. release() would pass the chart the sandbox object and the
     domain, which a chart for deployments takes no value for, and cannot name the image keys of a sub-chart."""
@@ -95,6 +109,8 @@ def _extensions(cfg, namespace, replicas, values):
     if replicas == 1:
         # A budget that keeps one proxy available cannot be met by a single proxy.
         flags += ['--set=envoyProxy.podDisruptionBudget.enabled=false']
+    if cfg.monitoring:
+        set_json.update(_monitoring(cfg, values))
     flags += ['--set-json=%s=%s' % (k, encode_json(v)) for k, v in set_json.items()]
     flags += ['--set-string=%s=%s' % (k, v) for k, v in set_string.items()]
 
@@ -141,6 +157,8 @@ def setup(cfg, deps):
     config_set = {'parts': '{config}', 'gatewayClass': GATEWAY_CLASS, 'kind.metricsNodePort': 0 if secondary else cfg.metrics_node_port}
     if secondary:
         config_set['docsRedirect'] = 'null'
+    if cfg.monitoring:
+        config_set.update({'parts': '{config,monitoring}', 'monitoring.controller.namespace': CONTROLLER_NAMESPACE})
 
     # The umbrella chart's dependency is a file chart that helm packs into charts/ (not committed); pack it before any
     # release reads it, and again when the Tiltfile reloads.
@@ -159,7 +177,7 @@ def setup(cfg, deps):
         # The policies of the identity provider's routes live in the namespace of those routes, which must exist first.
         release('envoy-gateway-namespaces', 'chart', namespace, wait='none', set={'parts': '{namespaces}'}),
         _extensions(cfg, namespace, replicas, ['values-extensions.yaml', 'values-extensions-kind.yaml']),
-        # Gateway, docs redirect and the metrics NodePort.
+        # Gateway, docs redirect and the metrics NodePort; with monitoring the scrapes of the controller and the proxies.
         release('envoy-gateway-config', 'chart', namespace, wait='none', set=config_set),
     # The docs redirect needs no backend: a 301 shows that the listener, the route, the policy and the proxies work.
     # The proxy Service answers the sandbox names inside the cluster (TLS on port 443).

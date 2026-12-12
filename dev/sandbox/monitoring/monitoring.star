@@ -10,6 +10,10 @@ def grafana_url(cfg, path=''):
     """The URL of Grafana (and of path under it) as a browser opens it, through the host port of cfg."""
     return cfg.url(cfg.hosts.web, GRAFANA_PATH + path)
 
+def grafana_route(cfg):
+    """The namespace and name of Grafana's HTTPRoute, which the chart names after the release."""
+    return {'namespace': cfg.monitoring['namespace'], 'name': cfg.monitoring['name'] + '-grafana'}
+
 def prometheus_selector(cfg):
     """The labels of the Prometheus pods of the stack (Cilium endpoint selector form), for a network policy that
     admits them to a metrics port."""

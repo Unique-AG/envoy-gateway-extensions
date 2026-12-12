@@ -7,7 +7,7 @@ domain: ""
 sandbox: {}
 
 # The parts a release renders. The Tiltfile installs the chart twice: the namespaces before the policies that live in
-# them, the config once the controller and the proxy fleet exist.
+# them, the config once the controller and the proxy fleet exist, with monitoring when the sandbox runs Prometheus.
 parts: [namespaces, config]
 
 # The GatewayClass of the Gateway, which the umbrella release creates; the Tiltfile passes the same name to both.
@@ -40,6 +40,14 @@ docsRedirect:
   redirect:
     hostname: docs.example.com
     path: /overview
+
+# The scrapes of the controller and the proxies for the sandbox's optional Prometheus (part monitoring). The controller
+# runs in its own namespace, named by the Tiltfile, and its pods carry the labels of its chart.
+monitoring:
+  controller:
+    namespace: ""
+    podLabels:
+      control-plane: envoy-gateway
 
 # The changes kind needs, apart so that everything above reads like a deployable setup (reasons: the module README).
 kind:

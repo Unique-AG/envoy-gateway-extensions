@@ -70,6 +70,10 @@ service and the request rate, status codes and latency of the proxy. It queries 
 proxy's Prometheus series, so the Prometheus behind the chosen data source has to scrape both. A Go test of the service
 module parses the JSON and fails on a service metric the service does not export.
 
+`extAuthz.serviceMonitor.enabled` scrapes the service (it needs the Prometheus Operator CRDs), and with the network
+policy on, `extAuthz.networkPolicy.metrics` has to admit the Prometheus pods to the metrics port. The proxies serve their
+series on the admin port at `/stats/prometheus`; scraping them is the environment's business, like any metrics exposure.
+
 ## Timeouts per route
 
 A route that needs other times is a `backendTraffic.routes` entry with `requestTimeout` (the time for the whole answer;
