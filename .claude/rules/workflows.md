@@ -18,7 +18,7 @@ Judgment rules:
   `persist-credentials: false`, every job a `timeout-minutes`, and no workflow uses `pull_request_target`.
 - The end-to-end workflow (`sandbox-e2e.yaml`) reads no secret: a merge group runs in the base repository's context.
 - The `ignored` list of `gatekeeper.yaml` equals the job names of `sandbox-e2e.yaml`; change both together.
-- End-to-end depth is set by the label `e2e/tests-full`; the merge queue always runs the full suite on every leg.
+- End-to-end depth is set by the label `e2e/tests-full`; the merge queue always runs the full suite on every scenario.
 - A path filter is fine for checks that only concern some files; repository-wide rules (`repository-policy.yaml`)
   run without one.
 - A workflow's file name is the kebab case of its `name:` (`Sandbox · Static checks` is `sandbox-static-checks.yaml`).

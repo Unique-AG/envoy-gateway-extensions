@@ -51,9 +51,9 @@ triage or write access, asks for more:
 Use `e2e/tests-full` for a change to the tests or to what they exercise. Locally, `make test/e2e` runs the full suite
 against the running sandbox (see [variables and precedence](./dev/sandbox/README.md#variables-and-precedence)). The label
 stays on the pull request, so every push runs the full suite; remove it to go back to the
-short run. A pull request that changes the Zitadel identity provider module, the code that provisions it or the suite's token source also gets a Zitadel leg without a label, and one that changes anything else the sandbox depends on (the Zitadel module aside) gets the `envoy-gateway` and `combined` legs. When the change touches a path the sandbox depends on, the merge queue runs the full suite on every leg (mock, zitadel, envoy-gateway and combined) on the combined commit before a pull request merges, so a pull request can
+short run. A pull request that changes the Zitadel identity provider module, the code that provisions it or the suite's token source also gets a Zitadel scenario without a label, and one that changes anything else the sandbox depends on (the Zitadel module aside) gets the `envoy-gateway` and `combined` scenarios. When the change touches a path the sandbox depends on, the merge queue runs the full suite on every scenario (mock, zitadel, envoy-gateway and combined) on the combined commit before a pull request merges, so a pull request can
 be reviewed and queued after the short run. A run that fails in the queue removes the pull request from it; check the
-diagnostics artifact of the failed leg, fix the cause and queue the pull request again.
+diagnostics artifact of the failed scenario, fix the cause and queue the pull request again.
 
 The `Sandbox e2e` check is the one end-to-end check that always reports, also when no cluster was needed. Every workflow
 that runs on `pull_request` also runs on `merge_group`.
@@ -82,7 +82,7 @@ For maintainers with admin access. The merge queue, the required checks and the 
 - Label `e2e/tests-full` (colour `d93f0b`, description "Sandbox e2e: run the full suite, including the node-level disruption tests"). The label `e2e/setups-all` no longer has an effect: delete it from the repository.
 - In the ruleset of `main`: require a pull request with a review from a code owner (`.github/CODEOWNERS`).
 - In the same ruleset: turn on "Require merge queue" with merge method squash, build concurrency 2, group size 1 to 5, "Only merge non-failing pull requests", a minimum of 1 pull request and a status check timeout of 90 minutes.
-- In the same ruleset, require the checks `Sandbox e2e`, `gatekeeper` and `Repository policy`, each from GitHub Actions. The job `Repository policy` is the one of the `Repository · Policy` workflow, which runs on every pull request. `gatekeeper` waits for every other check that reports, so the path-filtered checks need not be required one by one. Do not require the leg names (`Sandbox e2e · <mode> · workers <n>`, and `Sandbox e2e · <mode> · workers <n> · zitadel` on the Zitadel legs): they change with the labels.
+- In the same ruleset, require the checks `Sandbox e2e`, `gatekeeper` and `Repository policy`, each from GitHub Actions. The job `Repository policy` is the one of the `Repository · Policy` workflow, which runs on every pull request. `gatekeeper` waits for every other check that reports, so the path-filtered checks need not be required one by one. Do not require the scenario checks (`Sandbox e2e · <scenario>`, such as `Sandbox e2e · mock`): which scenarios run changes with the paths a pull request touches.
 - Without the queue the two labels still work on pull requests, but nothing runs the full suite on every merge; a manual run (`workflow_dispatch`) is then the only full run without labels.
 
 ## Claude Code

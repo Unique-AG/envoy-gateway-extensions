@@ -13,7 +13,8 @@ const goToolsWorkflow = "name: \"Go · tools\"\non:\n  pull_request:\n  merge_gr
 	"      - uses: actions/checkout@0000000000000000000000000000000000000000\n        with:\n          persist-credentials: false\n" +
 	"      - uses: ./.github/actions/go-module\n        with:\n          module: dev/tools\n"
 
-// e2eWorkflowYAML has a plain job and a matrix job whose name and legs come from JSON literals, as sandbox-e2e.yaml.
+// e2eWorkflowYAML has a plain job and a matrix job whose name and scenarios come from JSON literals, as
+// sandbox-e2e.yaml.
 const e2eWorkflowYAML = "name: \"Sandbox · E2E\"\n" +
 	"on:\n" +
 	"  pull_request:\n" +
@@ -381,7 +382,7 @@ func TestEveryRuleFails(t *testing.T) {
 			".github/workflows/go-tools.yaml", "R9", "not on merge_group",
 		},
 		{
-			"e2e leg missing from the ignored list",
+			"e2e scenario missing from the ignored list",
 			map[string]string{".github/workflows/gatekeeper.yaml": strings.Replace(gatekeeperYAML, ",Sandbox e2e · a · workers 2", "", 1)},
 			".github/workflows/gatekeeper.yaml", "R9", `ignored lacks "Sandbox e2e · a · workers 2"`,
 		},

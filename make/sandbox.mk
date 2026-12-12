@@ -225,8 +225,9 @@ sandbox/doctor: ## Check the required tools and show the pinned versions
 	@$(MAKE) --no-print-directory sandbox/lb-ip
 	@echo "doctor: all tools found"
 
-# Paths that decide whether a pull request also runs the Envoy Gateway and combined legs: everything those legs build and
-# run, which is every path of sandbox/e2e-changed except the Zitadel module (both legs use the mock identity provider).
+# Paths that decide whether a pull request also runs the Envoy Gateway and combined scenarios: everything those
+# scenarios build and run, which is every path of sandbox/e2e-changed except the Zitadel module (both scenarios use the
+# mock identity provider).
 # Same contract as sandbox/e2e-changed.
 ENVOY_PATHS := $(E2E_PATHS) ':!dev/sandbox/idps/zitadel'
 sandbox/envoy-changed: ## Print whether the change since BASE needs a sandbox end-to-end run on Envoy Gateway

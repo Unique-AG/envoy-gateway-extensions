@@ -2,17 +2,19 @@ name: "Sandbox · E2E"
 
 # Fresh kind sandbox on a Linux runner: the whole Tilt chain, then the suite. The sandbox has one shape (Cilium announcing
 # the LB IP, two workers), so two things pick what runs:
-#   suite: short (default on pull requests) skips the long tests; full adds them, among them the disruptive node-level
-#          tests (label e2e/tests-full)
-#   legs:  written out below on purpose (a policy change is a reviewed edit). mock is Kong with the mock identity
-#          provider and runs always; zitadel is Kong with the real Zitadel; envoy-gateway is Envoy Gateway with the
-#          external authorization service; combined runs both gateways side by side behind the forwarder, which the
-#          coexistence tests move traffic through. A merge group runs every leg. A pull request adds zitadel when it
-#          changes the Zitadel module, the suite's token source or this file, and adds envoy-gateway and combined when
-#          it changes the service, the charts or those modules, so a module is tested before the queue.
+#   suite:     short (default on pull requests) skips the long tests; full adds them, among them the disruptive
+#              node-level tests (label e2e/tests-full)
+#   scenarios: written out below on purpose (a policy change is a reviewed edit). mock is Kong with the mock identity
+#              provider and runs always; zitadel is Kong with the real Zitadel; envoy-gateway is Envoy Gateway with
+#              the external authorization service; combined runs both gateways side by side behind the forwarder,
+#              which the coexistence tests move traffic through. A merge group runs every scenario. A pull request
+#              adds zitadel when it changes the Zitadel module, the suite's token source or this file, and adds
+#              envoy-gateway and combined when it changes the service, the charts or those modules, so a module is
+#              tested before the queue.
 # Pull requests and merge groups start clusters only when a path the sandbox depends on changed (a pull request also
-# with the label); a merge group then runs the full suite on every leg. A manual run takes the suite and the legs as inputs.
-# The host reaches LB_IP on the sandbox network directly (FORWARDER=off), which only Linux can do; the combined leg
+# with the label); a merge group then runs the full suite on every scenario. A manual run takes the suite and the
+# scenarios as inputs.
+# The host reaches LB_IP on the sandbox network directly (FORWARDER=off), which only Linux can do; the combined scenario
 # needs the forwarder for the shift, which runs as a container on the runner.
 #
 # The workflow has no path filter: a required workflow that a path filter skips leaves its check pending and blocks
@@ -39,7 +41,7 @@ on:
           - short
         default: full
       idp:
-        description: "the Kong legs: both, only the mock or only the real Zitadel"
+        description: "the Kong scenarios: both, only the mock or only the real Zitadel"
         type: choice
         options:
           - both
@@ -47,7 +49,7 @@ on:
           - zitadel
         default: both
       gateways:
-        description: "all: add the Envoy Gateway and combined legs; kong: the Kong legs only"
+        description: "all: add the Envoy Gateway and combined scenarios; kong: the Kong scenarios only"
         type: choice
         options:
           - all
@@ -76,8 +78,8 @@ jobs:
     name: Sandbox e2e plan
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # Merge queue: the full suite on every leg. Dispatch: the inputs. Pull requests: the label for the suite, the
-    # Zitadel paths for the Zitadel leg, the Envoy Gateway paths for the Envoy Gateway and combined legs.
+    # Merge queue: the full suite on every scenario. Dispatch: the inputs. Pull requests: the label for the suite, the
+    # Zitadel paths for the Zitadel scenario, the Envoy Gateway paths for the Envoy Gateway and combined scenarios.
     outputs:
       idps: >-
         ${{ github.event_name == 'merge_group' && 'both'
@@ -113,7 +115,7 @@ jobs:
           BASE: ${{ github.event.merge_group.base_sha || 'HEAD^1' }}
         run: echo "relevant=$(make -s --no-print-directory sandbox/e2e-changed BASE="$BASE")" >> "$GITHUB_OUTPUT"
 
-      # Only pull requests: the merge queue and a manual run pick their legs without it.
+      # Only pull requests: the merge queue and a manual run pick their scenarios without it.
       - name: Zitadel paths changed
         id: zitadel
         if: ${{ github.event_name == 'pull_request' }}
@@ -125,33 +127,34 @@ jobs:
         if: ${{ github.event_name == 'pull_request' }}
         run: echo "changed=$(make -s --no-print-directory sandbox/envoy-changed BASE=HEAD^1)" >> "$GITHUB_OUTPUT"
 
-  # The idps and gateways outputs pick the legs, the tests output the suite of every leg. Each combination is written
-  # out; every one holds the same four legs, so a leg has one definition. Leg names leave out the suite, so a label
-  # change keeps the same check names, and contain no commas (the ignored input of gatekeeper is a comma list).
+  # The idps and gateways outputs pick the scenarios, the tests output the suite of every scenario. Each combination is
+  # written out; every one holds the same four scenarios, so a scenario has one definition. Scenario names leave out the
+  # suite, so a label change keeps the same check names, and contain no commas (the ignored input of gatekeeper is a
+  # comma list).
   # GO_TEST_FLAGS goes through env, never into a script.
   e2e:
-    name: Sandbox e2e · ${{ matrix.leg }}
+    name: Sandbox e2e · ${{ matrix.scenario }}
     needs: plan
     if: ${{ needs.plan.outputs.run == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ needs.plan.outputs.tests == 'full' && 60 || 30 }}
     strategy:
       fail-fast: false
-      # Each JSON literal is one line on purpose: the repository check reads the leg names from the literals, which a line
-      # break would split.
+      # Each JSON literal is one line on purpose: the repository check reads the scenario names from the literals, which
+      # a line break would split.
       # yamllint disable rule:line-length
       matrix: >-
         ${{ fromJSON(needs.plan.outputs.idps == 'both' && needs.plan.outputs.gateways == 'all'
-        && '{"include":[{"leg":"mock","idp":"mock","gateway":"kong","forwarder":"off"},{"leg":"zitadel","idp":"zitadel","gateway":"kong","forwarder":"off"},{"leg":"envoy-gateway","idp":"mock","gateway":"envoy-gateway","forwarder":"off"},{"leg":"combined","idp":"mock","gateway":"combined","forwarder":"on"}]}'
+        && '{"include":[{"scenario":"mock","idp":"mock","gateway":"kong","forwarder":"off"},{"scenario":"zitadel","idp":"zitadel","gateway":"kong","forwarder":"off"},{"scenario":"envoy-gateway","idp":"mock","gateway":"envoy-gateway","forwarder":"off"},{"scenario":"combined","idp":"mock","gateway":"combined","forwarder":"on"}]}'
         || needs.plan.outputs.idps == 'both'
-        && '{"include":[{"leg":"mock","idp":"mock","gateway":"kong","forwarder":"off"},{"leg":"zitadel","idp":"zitadel","gateway":"kong","forwarder":"off"}]}'
+        && '{"include":[{"scenario":"mock","idp":"mock","gateway":"kong","forwarder":"off"},{"scenario":"zitadel","idp":"zitadel","gateway":"kong","forwarder":"off"}]}'
         || needs.plan.outputs.idps == 'zitadel' && needs.plan.outputs.gateways == 'all'
-        && '{"include":[{"leg":"zitadel","idp":"zitadel","gateway":"kong","forwarder":"off"},{"leg":"envoy-gateway","idp":"mock","gateway":"envoy-gateway","forwarder":"off"},{"leg":"combined","idp":"mock","gateway":"combined","forwarder":"on"}]}'
+        && '{"include":[{"scenario":"zitadel","idp":"zitadel","gateway":"kong","forwarder":"off"},{"scenario":"envoy-gateway","idp":"mock","gateway":"envoy-gateway","forwarder":"off"},{"scenario":"combined","idp":"mock","gateway":"combined","forwarder":"on"}]}'
         || needs.plan.outputs.idps == 'zitadel'
-        && '{"include":[{"leg":"zitadel","idp":"zitadel","gateway":"kong","forwarder":"off"}]}'
+        && '{"include":[{"scenario":"zitadel","idp":"zitadel","gateway":"kong","forwarder":"off"}]}'
         || needs.plan.outputs.gateways == 'all'
-        && '{"include":[{"leg":"mock","idp":"mock","gateway":"kong","forwarder":"off"},{"leg":"envoy-gateway","idp":"mock","gateway":"envoy-gateway","forwarder":"off"},{"leg":"combined","idp":"mock","gateway":"combined","forwarder":"on"}]}'
-        || '{"include":[{"leg":"mock","idp":"mock","gateway":"kong","forwarder":"off"}]}') }}
+        && '{"include":[{"scenario":"mock","idp":"mock","gateway":"kong","forwarder":"off"},{"scenario":"envoy-gateway","idp":"mock","gateway":"envoy-gateway","forwarder":"off"},{"scenario":"combined","idp":"mock","gateway":"combined","forwarder":"on"}]}'
+        || '{"include":[{"scenario":"mock","idp":"mock","gateway":"kong","forwarder":"off"}]}') }}
       # yamllint enable rule:line-length
     env:
       IDP: ${{ matrix.idp }}
@@ -205,7 +208,7 @@ jobs:
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: sandbox-e2e-logs-${{ matrix.leg }}
+          name: sandbox-e2e-logs-${{ matrix.scenario }}
           path: ${{ env.CI_DIR }}/
           retention-days: 14
           if-no-files-found: warn
@@ -214,8 +217,8 @@ jobs:
         if: ${{ always() }}
         run: make sandbox/down
 
-  # The only e2e check a ruleset requires: its name is stable while the legs change with the identity providers. It never
-  # sits behind a condition, because a job skipped by a condition reports success.
+  # The only e2e check a ruleset requires: its name is stable while the scenarios change with the identity providers. It
+  # never sits behind a condition, because a job skipped by a condition reports success.
   result:
     name: Sandbox e2e
     needs:
@@ -233,9 +236,9 @@ jobs:
           NOTE: >-
             ${{ needs.plan.outputs.run != 'true'
             && 'No sandbox, mock services, suite or e2e workflow file changed and no e2e label set: no cluster was started.'
-            || format('Requested: {0} suite ({1}); Kong identity providers: {2}; Envoy Gateway and combined legs: {3}.
-            The merge queue always runs the full suite on every leg before merging; the label e2e/tests-full
-            requests the full suite here.',
+            || format('Requested: {0} suite ({1}); Kong identity providers: {2};
+            Envoy Gateway and combined scenarios: {3}. The merge queue always runs the full suite on every scenario
+            before merging; the label e2e/tests-full requests the full suite here.',
             needs.plan.outputs.tests,
             github.event_name,
             needs.plan.outputs.idps == 'both' && 'mock and zitadel' || needs.plan.outputs.idps,

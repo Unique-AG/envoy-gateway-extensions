@@ -269,32 +269,33 @@ time to fetch, each keyed on what it was built from. Caches are restored only in
 nothing more; the image publishing job uses none. The target behind every quality bar is in
 [docs/reference/checks.md](../../docs/reference/checks.md).
 
-The end-to-end workflow runs one setup (Cilium announcing the LB IP, two workers), so the suite and the legs are what
-vary. The suite is `short` (skips the long tests) or `full` (adds them, among them the node-level tests that restart,
-kill and drain pods). A leg is one gateway module with one identity provider, written out in the workflow, and is named
-`Sandbox e2e · <leg>`; the suite is not part of the name:
+The end-to-end workflow runs one setup (Cilium announcing the LB IP, two workers), so the suite and the scenarios are
+what vary. The suite is `short` (skips the long tests) or `full` (adds them, among them the node-level tests that
+restart, kill and drain pods). A scenario is one gateway module with one identity provider, written out in the
+workflow, and is named `Sandbox e2e · <scenario>`; the suite is not part of the name:
 
-| Leg | Gateway module | Identity provider | Forwarder |
+| Scenario | Gateway module | Identity provider | Forwarder |
 | --- | --- | --- | --- |
 | `mock` | Kong | mock | off |
 | `zitadel` | Kong | the real Zitadel | off |
 | `envoy-gateway` | Envoy Gateway with the service | mock | off |
 | `combined` | both side by side ([Combined gateways](#combined-gateways)) | mock | on |
 
-The combined leg needs the forwarder, because the traffic shift is the forwarder's. It runs as a container on the runner.
+The combined scenario needs the forwarder, because the traffic shift is the forwarder's. It runs as a container on the
+runner.
 
-| Run | Suite | Legs |
+| Run | Suite | Scenarios |
 | --- | --- | --- |
 | pull request, no label | short | mock |
 | pull request with label e2e/tests-full | full | mock |
-| merge queue | full | every leg |
-| manual run (`gh workflow run sandbox-e2e.yaml -f tests=full -f idp=both -f gateways=all`) | input `tests` (`full` or `short`) | input `idp` (`both`, `mock` or `zitadel`) for the Kong legs, input `gateways` (`all` adds `envoy-gateway` and `combined`, `kong` leaves them out) |
+| merge queue | full | every scenario |
+| manual run (`gh workflow run sandbox-e2e.yaml -f tests=full -f idp=both -f gateways=all`) | input `tests` (`full` or `short`) | input `idp` (`both`, `mock` or `zitadel`) for the Kong scenarios, input `gateways` (`all` adds `envoy-gateway` and `combined`, `kong` leaves them out) |
 
-A pull request that changes the Zitadel module, the code that provisions it, the suite's token source or the workflow adds the
-Zitadel leg to its mock leg (`make sandbox/zitadel-changed BASE=origin/main` prints `true` or `false`), so the module
-is tested before the merge queue. A pull request that changes anything the `envoy-gateway` and `combined` legs build or
-run, which is every path the sandbox depends on except the Zitadel module, adds those two legs
-(`make sandbox/envoy-changed BASE=origin/main`).
+A pull request that changes the Zitadel module, the code that provisions it, the suite's token source or the workflow
+adds the Zitadel scenario to its mock scenario (`make sandbox/zitadel-changed BASE=origin/main` prints `true` or
+`false`), so the module is tested before the merge queue. A pull request that changes anything the `envoy-gateway` and
+`combined` scenarios build or run, which is every path the sandbox depends on except the Zitadel module, adds those two
+scenarios (`make sandbox/envoy-changed BASE=origin/main`).
 
 A pull request or merge group starts clusters only when a path the sandbox depends on changed (`E2E_PATHS` in
 `make/sandbox.mk`; `make sandbox/e2e-changed BASE=origin/main` prints `true` or `false`) or, on a pull request, when the

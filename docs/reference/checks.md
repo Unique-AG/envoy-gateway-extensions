@@ -32,7 +32,7 @@ under `.github/workflows/`. The rules a contributor follows are in [CONTRIBUTING
 | Actions are pinned to a commit SHA | none: the pinned-actions workflow |
 | The pull request title is a Conventional Commit with a scope | none: the `Gatekeeper` workflow |
 | Gateway behaviour in a real sandbox | `make sandbox/start`, `make test/e2e` |
-| Whether the change needs an end-to-end run, a Zitadel leg or the Envoy Gateway and combined legs | `make sandbox/e2e-changed`, `make sandbox/zitadel-changed`, `make sandbox/envoy-changed` |
+| Whether the change needs an end-to-end run, a Zitadel scenario or the Envoy Gateway and combined scenarios | `make sandbox/e2e-changed`, `make sandbox/zitadel-changed`, `make sandbox/envoy-changed` |
 
 `make check` runs every target above that needs no cluster, image build or long run; its prerequisites in the root
 `Makefile` are the authoritative list. `make policy/pins` regenerates the [pins reference](pins.md), which
@@ -71,7 +71,7 @@ workflow, `go-<name>.yaml` after the last segment of its path. Every Go job runs
 a path filter skips reports no check, and `gatekeeper` waits only for the checks that report, so none of them is
 required on its own.
 
-The end-to-end depth, the label `e2e/tests-full`, the identity provider (mock or Zitadel) of each leg
+The end-to-end depth, the label `e2e/tests-full`, the identity provider (mock or Zitadel) of each scenario
 and what each run starts are described in
 [CI in dev/sandbox/README.md](../../dev/sandbox/README.md#ci). What the checks have shown about the
 gateways is in the [evidence](evidence.md). The repository settings that make a check required are listed
