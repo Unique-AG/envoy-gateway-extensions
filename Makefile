@@ -32,6 +32,7 @@ KIND := $(TOOLS_BIN)/kind
 TILT := $(TOOLS_BIN)/tilt
 HELM := $(TOOLS_BIN)/helm
 KUBECTL := $(TOOLS_BIN)/kubectl
+HELM_UNITTEST := $(TOOLS_BIN)/helm-unittest
 
 # Isolation: the developer's kube config and Helm repositories are never read or written.
 export KUBECONFIG := $(CURDIR)/.tools/kubeconfig

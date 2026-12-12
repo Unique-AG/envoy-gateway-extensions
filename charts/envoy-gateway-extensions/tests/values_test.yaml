@@ -1,0 +1,57 @@
+# The service's values sit under the dependency's alias, and Helm checks them against the service chart's own schema:
+# this chart's schema only admits the alias as an object, so every refusal below comes from the service chart.
+suite: values
+templates:
+  - securitypolicies.yaml
+tests:
+  - it: renders with the lint values
+    values: [../ci/values-lint.yaml]
+    asserts:
+      - isKind: {of: SecurityPolicy}
+  - it: refuses an install without the service's configuration
+    asserts:
+      - failedTemplate:
+          errorPattern: "extAuthz:\\n- at '/config': missing properties 'jwt', 'apiKey', 'ticket'"
+  - it: refuses a service configuration without a required key
+    set:
+      extAuthz.config.jwt.jwksUrl: https://idp.example.com/oauth/v2/keys
+      extAuthz.config.apiKey.appRepositoryUrl: https://app-repository.example.com
+      extAuthz.config.ticket.redisAddr: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "extAuthz:\\n- at '/config/jwt': missing property 'issuer'"
+  - it: refuses an unknown key of the service configuration
+    values: [../ci/values-lint.yaml]
+    set:
+      extAuthz.config.jwt.issuerUrl: https://idp.example.com
+    asserts:
+      - failedTemplate:
+          errorPattern: "extAuthz:\\n- at '/config/jwt': additional properties 'issuerUrl' not allowed"
+  - it: refuses a kebab-case key of the service configuration
+    values: [../ci/values-lint.yaml]
+    set:
+      extAuthz.config.jwt.jwks-url: https://idp.example.com/keys
+    asserts:
+      - failedTemplate:
+          errorPattern: "extAuthz:\\n- at '/config/jwt': additional properties 'jwks-url' not allowed"
+  - it: refuses an unknown value of the service chart
+    values: [../ci/values-lint.yaml]
+    set:
+      extAuthz.replicas: 3
+    asserts:
+      - failedTemplate:
+          errorPattern: "extAuthz:\\n- at '': additional properties 'replicas' not allowed"
+  - it: refuses the chart name in place of the alias
+    values: [../ci/values-lint.yaml]
+    set:
+      ext-authz.replicaCount: 3
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional properties 'ext-authz' not allowed"
+  - it: refuses an unknown value of this chart
+    values: [../ci/values-lint.yaml]
+    set:
+      dashboard.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional properties 'dashboard' not allowed"

@@ -99,6 +99,8 @@ A route that needs other times is a `backendTraffic.routes` entry with `requestT
 
 ## Checks
 
-`make charts/check` lints both charts strictly, renders them with the files in their `ci/` folders, validates the
-output against the Kubernetes and Envoy Gateway schemas and runs kube-linter. `charts/ext-authz` is packed into this
+`make charts/check` lints both charts strictly, runs their helm-unittest suites (`tests/*_test.yaml`; the suites in
+`tests/schema-skipped/` run without the values schemas, for the template checks the schemas would answer first),
+renders them with the files in their `ci/` folders, validates the output against the Kubernetes and Envoy Gateway
+schemas and runs kube-linter. `charts/ext-authz` is packed into this
 chart's `charts/` folder by `make charts/deps` (not committed); `Chart.lock` is.

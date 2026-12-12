@@ -24,6 +24,7 @@ their own files: Go modules, workflow actions, Dockerfile base images and image 
 | `TILT_VERSION` | github-releases | `tilt-dev/tilt` | `dev/sandbox/config/tools.env` |
 | `HELM_VERSION` | github-releases | `helm/helm` | `dev/sandbox/config/tools.env` |
 | `KUBECTL_VERSION` | github-releases | `kubernetes/kubernetes` | `dev/sandbox/config/tools.env` |
+| `HELM_UNITTEST_VERSION` | github-releases | `helm-unittest/helm-unittest` | `dev/sandbox/config/tools.env` |
 | `MARKDOWNLINT_IMAGE` | docker | `davidanson/markdownlint-cli2` | `make/policy.mk` |
 | `RENOVATE_IMAGE` | docker | `renovate/renovate` | `make/policy.mk` |
 | `HADOLINT_IMAGE` | docker | `hadolint/hadolint` | `make/static.mk` |

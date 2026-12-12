@@ -174,8 +174,8 @@ jobs:
         uses: ./.github/actions/sandbox-tools
 
       # The generated values schema in step with the service's configuration declarations, strict lint of every chart
-      # with each values file, the render, the schema check against the Kubernetes and Envoy Gateway CRD schemas, and
-      # kube-linter.
+      # with each values file, the helm-unittest suites, the render, the schema check against the Kubernetes and Envoy
+      # Gateway CRD schemas, and kube-linter.
       - name: Chart checks
         run: make charts/check
 

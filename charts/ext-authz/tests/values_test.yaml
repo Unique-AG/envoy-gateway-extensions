@@ -1,0 +1,92 @@
+# The values the chart refuses before it renders: the required configuration keys and every key that neither the
+# service's declarations nor the chart know.
+suite: values
+templates:
+  - configmap.yaml
+tests:
+  - it: renders with the lint values
+    values: [../ci/values-lint.yaml]
+    asserts:
+      - hasDocuments: {count: 1}
+  - it: refuses an install without the configuration
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config': missing properties 'jwt', 'apiKey', 'ticket'"
+  - it: refuses a configuration without a required key
+    set:
+      config.jwt.jwksUrl: https://idp.example.com/oauth/v2/keys
+      config.apiKey.appRepositoryUrl: https://app-repository.example.com
+      config.ticket.redisAddr: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/jwt': missing property 'issuer'"
+  - it: refuses a configuration without ticket.redisAddr, which turns tickets off only when written as empty
+    set:
+      config.jwt.issuer: https://idp.example.com
+      config.jwt.jwksUrl: https://idp.example.com/oauth/v2/keys
+      config.apiKey.appRepositoryUrl: https://app-repository.example.com
+    asserts:
+      - failedTemplate:
+          errorPattern: "missing property 'ticket'"
+  - it: refuses an unknown configuration key
+    values: [../ci/values-lint.yaml]
+    set:
+      config.jwt.issuerUrl: https://idp.example.com
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/jwt': additional properties 'issuerUrl' not allowed"
+  - it: refuses a kebab-case configuration key
+    values: [../ci/values-lint.yaml]
+    set:
+      config.jwt.jwks-url: https://idp.example.com/keys
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/jwt': additional properties 'jwks-url' not allowed"
+  - it: refuses an unknown value of the chart
+    values: [../ci/values-lint.yaml]
+    set:
+      replicas: 3
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional properties 'replicas' not allowed"
+  - it: refuses a plain http key-set URL unless allowPlaintext is set
+    values: [../ci/values-lint.yaml]
+    set:
+      config.jwt.jwksUrl: http://idp.example.com/keys
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/jwt/jwksUrl'"
+  - it: refuses a duration the service cannot read
+    values: [../ci/values-lint.yaml]
+    set:
+      config.timeouts.dependency: 2sec
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/timeouts/dependency'"
+  - it: refuses tickets without the record secret
+    values: [../ci/values-lint.yaml]
+    set:
+      config.ticket.redisAddr: redis:6379
+      config.ticket.mintPathSuffix: /auth/ticket
+      config.ticket.redeemPaths: [/ws]
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            secrets.ticketRecordSecret.name is required while config.ticket.redisAddr is set: the service refuses
+            tickets without the record secret
+  - it: renders tickets with the record secret
+    values: [../ci/values-lint.yaml]
+    set:
+      config.ticket.redisAddr: redis:6379
+      config.ticket.mintPathSuffix: /auth/ticket
+      config.ticket.redeemPaths: [/ws]
+      secrets.ticketRecordSecret.name: ticket-record
+    asserts:
+      - hasDocuments: {count: 1}
+  - it: refuses a network policy flavour other than kubernetes or cilium
+    values: [../ci/values-lint.yaml]
+    set:
+      networkPolicy.flavor: calico
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/networkPolicy/flavor'"

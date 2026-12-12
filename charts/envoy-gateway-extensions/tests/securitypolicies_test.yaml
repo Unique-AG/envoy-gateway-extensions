@@ -1,0 +1,87 @@
+# One SecurityPolicy for the Gateway (JWT mode) and one per route list entry, each calling the service's Service on the
+# port of its mode.
+suite: securitypolicies
+templates:
+  - securitypolicies.yaml
+values: [../ci/values-lint.yaml]
+release:
+  name: egx
+  namespace: gateway-system
+set:
+  extAuth.apiKeyRoutes:
+    - {name: public-api, namespace: apps, routes: [public-api-v1, public-api-v2]}
+  extAuth.noAuthRoutes:
+    - {name: frontend, routes: [frontend]}
+  extAuth.blockedRoutes:
+    - {name: internal, namespace: apps, routes: [internal-admin]}
+tests:
+  - it: protects the Gateway with the JWT mode
+    documentSelector: {path: metadata.name, value: egx-envoy-gateway-extensions-gateway}
+    asserts:
+      - equal:
+          path: spec.targetRefs
+          value: [{group: gateway.networking.k8s.io, kind: Gateway, name: edge}]
+      - equal:
+          path: spec.extAuth.grpc.backendRefs
+          value: [{group: "", kind: Service, name: egx-ext-authz, namespace: gateway-system, port: 9001}]
+      - equal: {path: spec.extAuth.failOpen, value: false}
+      - equal: {path: spec.extAuth.statusOnError, value: 503}
+  - it: calls the API-key port for the API-key routes, in the entry's namespace
+    documentSelector: {path: metadata.name, value: apikey-public-api}
+    asserts:
+      - equal: {path: metadata.namespace, value: apps}
+      - equal:
+          path: spec.targetRefs
+          value:
+            - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: public-api-v1}
+            - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: public-api-v2}
+      - equal:
+          path: spec.extAuth.grpc.backendRefs[0]
+          value: {group: "", kind: Service, name: egx-ext-authz, namespace: gateway-system, port: 9002}
+  - it: follows the service ports and names of the service chart
+    set:
+      extAuthz.service.jwtGrpcPort: 7001
+      extAuthz.service.apiKeyGrpcPort: 7002
+      extAuthz.fullnameOverride: authz
+    asserts:
+      - equal:
+          path: spec.extAuth.grpc.backendRefs[0].port
+          value: 7001
+        documentSelector: {path: metadata.name, value: egx-envoy-gateway-extensions-gateway}
+      - equal:
+          path: spec.extAuth.grpc.backendRefs[0].name
+          value: authz
+        documentSelector: {path: metadata.name, value: egx-envoy-gateway-extensions-gateway}
+      - equal:
+          path: spec.extAuth.grpc.backendRefs[0].port
+          value: 7002
+        documentSelector: {path: metadata.name, value: apikey-public-api}
+  - it: gives the no-auth routes no extAuth, so the service never sets identity headers on them
+    documentSelector: {path: metadata.name, value: noauth-frontend}
+    asserts:
+      - equal: {path: metadata.namespace, value: gateway-system}
+      - equal:
+          path: spec.targetRefs
+          value: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: frontend}]
+      - notExists: {path: spec.extAuth}
+  - it: denies every request of the blocked routes
+    documentSelector: {path: metadata.name, value: blocked-internal}
+    asserts:
+      - equal: {path: spec.authorization, value: {defaultAction: Deny}}
+      - notExists: {path: spec.extAuth}
+  - it: writes the CORS block into every policy, since a route's policy replaces the Gateway's
+    set:
+      extAuth.cors.allowOrigins: [https://app.example.com]
+    asserts:
+      - equal: {path: spec.cors.allowOrigins, value: [https://app.example.com]}
+  - it: adds no CORS block without origins
+    set:
+      extAuth.cors.allowOrigins: []
+    asserts:
+      - notExists: {path: spec.cors}
+  - it: refuses a route list entry without routes
+    set:
+      extAuth.noAuthRoutes: [{name: frontend}]
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/extAuth/noAuthRoutes/0': missing property 'routes'"

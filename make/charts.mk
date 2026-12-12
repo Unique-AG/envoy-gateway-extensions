@@ -1,6 +1,7 @@
-# Checks of the charts under charts/: strict lint, render, schema check against the Kubernetes and Envoy Gateway
-# schemas, and kube-linter. The tools are those of static.mk (the pinned CLIs and the schema catalog).
-.PHONY: charts/check charts/deps charts/schema charts/schema-check charts/lint charts/render charts/kubeconform charts/kube-linter
+# Checks of the charts under charts/: strict lint, helm-unittest suites, render, schema check against the Kubernetes and
+# Envoy Gateway schemas, and kube-linter. The tools are those of static.mk (the pinned CLIs and the schema catalog).
+.PHONY: charts/check charts/deps charts/schema charts/schema-check charts/lint charts/unittest charts/render
+.PHONY: charts/kubeconform charts/kube-linter
 .PHONY: charts/publish
 
 CHARTS_DIR := charts
@@ -15,19 +16,10 @@ UMBRELLA_CHART := $(CHARTS_DIR)/envoy-gateway-extensions
 UMBRELLA_VALUES := $(call CHARTS_LINT_VALUES,$(UMBRELLA_CHART))
 UMBRELLA_ALTERNATIVES := $(UMBRELLA_CHART)/ci/values-alternatives.yaml
 CHARTS_NAMESPACE := gateway-system
-# Render cases of the check that extAuth.timeout exceeds the service's dependency timeout, in each unit the service reads.
-CHARTS_DEPENDENCY := extAuthz.config.timeouts.dependency
-CHARTS_TIMEOUTS_RENDER := extAuth.timeout=3s $(CHARTS_DEPENDENCY)=1500000us,extAuth.timeout=2s \
-	$(CHARTS_DEPENDENCY)=1500000µs,extAuth.timeout=1501ms $(CHARTS_DEPENDENCY)=1m30s,extAuth.timeout=91s
-CHARTS_TIMEOUTS_REFUSE := extAuth.timeout=2s $(CHARTS_DEPENDENCY)=2000000000ns,extAuth.timeout=1s \
-	$(CHARTS_DEPENDENCY)=1m30s,extAuth.timeout=1m extAuthz.config.apiKey.timeout=500000000ns,extAuth.timeout=500ms \
-	$(CHARTS_DEPENDENCY)=0s,extAuth.timeout=1s extAuthz.config.apiKey.timeout=0s,extAuth.timeout=2s
-# The service chart's schema refuses these as well; the invalid ones skip it to reach the umbrella chart's own check.
-CHARTS_TIMEOUTS_INVALID := $(CHARTS_DEPENDENCY)=2d $(CHARTS_DEPENDENCY)=-1s extAuthz.config.apiKey.timeout=2sec
 # The Kubernetes version of the schemas is that of the kind node image.
 CHARTS_KUBE_VERSION := $(patsubst v%,%,$(word 2,$(subst :, ,$(word 1,$(subst @, ,$(KIND_NODE_IMAGE))))))
 
-charts/check: charts/schema-check charts/lint charts/kubeconform charts/kube-linter ## Lint, render, schema-check and kube-linter the charts
+charts/check: charts/schema-check charts/lint charts/unittest charts/kubeconform charts/kube-linter ## Lint, unit-test, render, schema-check and kube-linter the charts
 
 # The service chart's values schema takes its config from the declarations of the service's configuration, which also
 # write the key tables of the service README.
@@ -45,11 +37,13 @@ charts/deps: tools/install ## Pack the local chart dependencies of the umbrella 
 charts/lint: tools/install charts/deps ## Strict helm lint of every chart with its lint values, the umbrella chart also with the alternatives
 	$(foreach c,$(CHARTS),$(HELM) lint --strict $(c) -f $(call CHARTS_LINT_VALUES,$(c)) &&) true
 	$(HELM) lint --strict $(UMBRELLA_CHART) -f $(UMBRELLA_VALUES) -f $(UMBRELLA_ALTERNATIVES)
-	$(foreach s,$(CHARTS_TIMEOUTS_RENDER),$(HELM) template egx $(UMBRELLA_CHART) -f $(UMBRELLA_VALUES) --set $(s) > /dev/null &&) true
-	@$(foreach s,$(CHARTS_TIMEOUTS_REFUSE),$(HELM) template egx $(UMBRELLA_CHART) -f $(UMBRELLA_VALUES) --set $(s) 2>&1 | grep -q 'must be above' || \
-		{ echo "$(s) was not refused as a timeout below the service's" >&2; exit 1; };) true
-	@$(foreach s,$(CHARTS_TIMEOUTS_INVALID),$(HELM) template egx $(UMBRELLA_CHART) -f $(UMBRELLA_VALUES) --skip-schema-validation --set $(s) 2>&1 | grep -q 'is not a duration' || \
-		{ echo "$(s) was not refused as a duration the service cannot read" >&2; exit 1; };) true
+
+# The suites of every chart (tests/*_test.yaml); a chart's tests/schema-skipped suites run without the values schemas,
+# for the template checks the schemas would otherwise answer first.
+charts/unittest: tools/install charts/deps ## helm-unittest suites of every chart
+	$(foreach c,$(CHARTS),$(HELM_UNITTEST) --strict --with-subchart=false $(c) &&) true
+	$(foreach c,$(CHARTS),$(if $(wildcard $(c)/tests/schema-skipped/*_test.yaml),\
+		$(HELM_UNITTEST) --strict --with-subchart=false --skip-schema-validation -f 'tests/schema-skipped/*_test.yaml' $(c) &&)) true
 
 # One file per chart and values file in .tools/charts; the summary counts the objects of each.
 charts/render: tools/install charts/deps ## Render every chart with its lint values, the umbrella chart also with the alternatives, into .tools/charts

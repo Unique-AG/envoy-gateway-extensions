@@ -1,0 +1,23 @@
+suite: configmap
+templates:
+  - configmap.yaml
+values: [../ci/values-lint.yaml]
+tests:
+  - it: writes the configuration as it is given
+    set:
+      config.timeouts.dependency: 1500ms
+    asserts:
+      - isKind: {of: ConfigMap}
+      - equal:
+          path: data["config.yaml"]
+          decodeBase64: false
+          value: |
+            apiKey:
+              appRepositoryUrl: https://app-repository.apps.svc.cluster.local:8443
+            jwt:
+              issuer: https://idp.example.com
+              jwksUrl: https://idp.example.com/oauth/v2/keys
+            ticket:
+              redisAddr: ""
+            timeouts:
+              dependency: 1500ms

@@ -68,6 +68,10 @@ func defaultTools() []tool {
 		{name: "tilt", pin: "TILT_VERSION", base: "https://github.com/tilt-dev/tilt/releases/download", asset: tiltAsset},
 		{name: "helm", pin: "HELM_VERSION", base: "https://get.helm.sh", asset: helmAsset},
 		{name: "kubectl", pin: "KUBECTL_VERSION", base: "https://dl.k8s.io/release", asset: kubectlAsset},
+		{
+			name: "helm-unittest", pin: "HELM_UNITTEST_VERSION",
+			base: "https://github.com/helm-unittest/helm-unittest/releases/download", asset: helmUnittestAsset,
+		},
 	}
 }
 
@@ -94,6 +98,13 @@ func kubectlAsset(version string, p platform) asset {
 	return asset{file: file, sums: file + ".sha256"}
 }
 
+// helm-unittest names macOS "macos" and ships the plugin's binary, which runs on its own without Helm.
+func helmUnittestAsset(version string, p platform) asset {
+	goos := map[string]string{"darwin": "macos", "linux": "linux"}[p.goos]
+	file := fmt.Sprintf("%s/helm-unittest-%s-%s-%s.tgz", version, goos, p.goarch, strings.TrimPrefix(version, "v"))
+	return asset{file: file, sums: version + "/helm-unittest-checksum.sha", member: "untt-" + goos + "-" + p.goarch}
+}
+
 // readPins returns the KEY=VALUE lines of a pins file; blank lines and # comments are skipped.
 func readPins(name string) (map[string]string, error) {
 	data, err := os.ReadFile(name) //nolint:gosec // G304: the pins file is named by the caller (make/tools.mk).
@@ -116,12 +127,13 @@ func readPins(name string) (map[string]string, error) {
 }
 
 // checksumFor returns the sha256 that a published checksum file gives for the file name: a "<sha256>  <name>" line
-// (sha256sum format, as kind, Tilt and Helm publish it) or the bare digest alone (kubectl).
+// (sha256sum format, as kind, Tilt and Helm publish it; helm-unittest prefixes the name with its build directory) or
+// the bare digest alone (kubectl).
 func checksumFor(sums []byte, name string) (string, error) {
 	lines := strings.Split(strings.TrimSpace(string(sums)), "\n")
 	for _, line := range lines {
 		f := strings.Fields(line)
-		if (len(f) == 1 && len(lines) == 1) || (len(f) == 2 && strings.TrimPrefix(f[1], "*") == name) {
+		if (len(f) == 1 && len(lines) == 1) || (len(f) == 2 && path.Base(strings.TrimPrefix(f[1], "*")) == name) {
 			if !sha256Pattern.MatchString(f[0]) {
 				return "", fmt.Errorf("checksum of %s is not a sha256: %q", name, f[0])
 			}
@@ -252,7 +264,7 @@ func (in installer) install(ctx context.Context, t tool, version string) error {
 		return fmt.Errorf("%s %s: %w", t.name, version, err)
 	}
 	if current {
-		fmt.Fprintf(in.out, "%-8s %s up to date (sha256 verified)\n", t.name, version)
+		fmt.Fprintf(in.out, "%-13s %s up to date (sha256 verified)\n", t.name, version)
 		return nil
 	}
 	a := t.asset(version, in.platform)
@@ -285,7 +297,7 @@ func (in installer) install(ctx context.Context, t tool, version string) error {
 	if err := writeAtomic(stamp, []byte(want+" sha256:"+hex.EncodeToString(binSum[:])+"\n"), 0o644); err != nil {
 		return err
 	}
-	fmt.Fprintf(in.out, "%-8s %s installed (sha256 verified)\n", t.name, version)
+	fmt.Fprintf(in.out, "%-13s %s installed (sha256 verified)\n", t.name, version)
 	return nil
 }
 
@@ -345,7 +357,7 @@ func run(ctx context.Context, pinsFile string, in installer, tools []tool) error
 }
 
 func main() {
-	pins := flag.String("pins", "", "KEY=VALUE file with KIND_VERSION, TILT_VERSION, HELM_VERSION and KUBECTL_VERSION")
+	pins := flag.String("pins", "", "KEY=VALUE file with KIND_VERSION, TILT_VERSION, HELM_VERSION, KUBECTL_VERSION and HELM_UNITTEST_VERSION")
 	dir := flag.String("dir", "", "directory that receives the binaries")
 	flag.Parse()
 	if *pins == "" || *dir == "" || flag.NArg() != 0 {

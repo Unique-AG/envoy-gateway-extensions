@@ -15,6 +15,7 @@ under `.github/workflows/`. The rules a contributor follows are in [CONTRIBUTING
 | Fuzz targets of each module (`FUZZ_TARGETS` in its `module.mk`) | `make test/fuzz` |
 | Every image pinned by digest is a multi-platform index | `make image/multiarch` |
 | The charts under `charts/` lint strictly, render with each values file and match the Kubernetes and Envoy Gateway schemas | `make charts/check` |
+| The charts' helm-unittest suites pass: refused values, rendered objects, the timeout budget | `make charts/unittest` (in `make charts/check`) |
 | The service chart's values schema and the service README's key tables match the configuration's declarations | `make charts/schema-check` (in `make charts/check`; `make charts/schema` rewrites them) |
 | Helm charts lint, and every release Tilt installs renders with the values Tilt passes (a render plan of the Tiltfile, per CNI, gateway and identity provider module; a release missing from it fails) into `.tools/static` | `make static/helm`, `make static/render` |
 | Kubernetes manifests match their schemas | `make static/kubeconform` |
