@@ -31,7 +31,7 @@ func (c *clock) Advance(d time.Duration) { c.now.Add(int64(d)) }
 func newVerifier(p *fakes.IdP, c *clock, audience string) *Verifier {
 	return New(Config{
 		AllowPlaintext: true, Issuer: fakes.Issuer, Audience: audience, URL: p.KeySetURL(), HostHeader: fakes.PublicHost,
-		RefetchGrace: 10 * time.Second, Timeout: time.Second, Client: http.DefaultClient, Now: c.Now,
+		RefetchGrace: 10 * time.Second, Timeout: time.Second, Client: http.DefaultClient, now: c.Now,
 	})
 }
 
@@ -204,7 +204,7 @@ func TestOutages(t *testing.T) {
 		p.SetDelay(5 * time.Second)
 		v := New(Config{
 			AllowPlaintext: true, Issuer: fakes.Issuer, URL: p.KeySetURL(), HostHeader: fakes.PublicHost,
-			RefetchGrace: time.Second, Timeout: 100 * time.Millisecond, Now: newClock().Now,
+			RefetchGrace: time.Second, Timeout: 100 * time.Millisecond, now: newClock().Now,
 		})
 		start := time.Now()
 		if got := reasonOf(verifyErr(t, v, p.Token(t, fakes.Claims("u")))); got != "unavailable" {
@@ -308,7 +308,7 @@ func TestParseKeySet(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			keys, err := ParseKeySet([]byte(c.doc))
+			keys, err := parseKeySet([]byte(c.doc))
 			if c.want < 0 {
 				if err == nil {
 					t.Fatalf("got %d keys, want an error", len(keys))

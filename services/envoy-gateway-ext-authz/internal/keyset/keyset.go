@@ -61,8 +61,9 @@ type Config struct {
 	Timeout      time.Duration // of one key-set request
 	// AllowPlaintext permits an http URL. Without TLS anyone on the path could swap in a key of their own.
 	AllowPlaintext bool
-	Client         *http.Client     // its redirect policy is replaced by one that keeps to the host of URL
-	Now            func() time.Time // nil: time.Now
+	Client         *http.Client // its redirect policy is replaced by one that keeps to the host of URL
+	// Tests of this package pin the clock.
+	now func() time.Time // nil: time.Now
 }
 
 // Verifier checks tokens; it is safe for concurrent use.
@@ -85,8 +86,8 @@ type keyState struct {
 
 // New returns a Verifier that fetches the key set on first use.
 func New(cfg Config) *Verifier {
-	if cfg.Now == nil {
-		cfg.Now = time.Now
+	if cfg.now == nil {
+		cfg.now = time.Now
 	}
 	if cfg.Client == nil {
 		cfg.Client = http.DefaultClient
@@ -99,7 +100,7 @@ func New(cfg Config) *Verifier {
 		jwt.WithIssuer(cfg.Issuer),
 		jwt.WithLeeway(cfg.Leeway),
 		jwt.WithExpirationRequired(),
-		jwt.WithTimeFunc(cfg.Now),
+		jwt.WithTimeFunc(cfg.now),
 	}
 	if cfg.Audience != "" {
 		opts = append(opts, jwt.WithAudience(cfg.Audience))
@@ -149,7 +150,7 @@ func (v *Verifier) Verify(ctx context.Context, token string) (jwt.MapClaims, err
 // keysFor returns the key of kid, or every key for a token without one, fetching the set when it is missing, older
 // than maxKeyAge, or lacks kid and is older than the grace period.
 func (v *Verifier) keysFor(ctx context.Context, kid string) (jwt.VerificationKeySet, error) {
-	now := v.cfg.Now()
+	now := v.cfg.now()
 	s := v.snapshot()
 	if s.needsFetch(kid, now, v.cfg.RefetchGrace) {
 		s = v.refresh(ctx, s.attempted)
@@ -183,7 +184,7 @@ func (v *Verifier) refresh(ctx context.Context, seen time.Time) keyState {
 	keys, err := v.download(context.WithoutCancel(ctx))
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	v.state.attempted, v.state.err = v.cfg.Now(), err
+	v.state.attempted, v.state.err = v.cfg.now(), err
 	if err == nil {
 		v.state.keys, v.state.fetched = keys, v.state.attempted
 	}
@@ -264,7 +265,7 @@ func (v *Verifier) download(ctx context.Context) (map[string]*rsa.PublicKey, err
 	if len(body) > maxKeySetSize {
 		return nil, fmt.Errorf("the key set exceeds %d bytes: %w", maxKeySetSize, ErrUnavailable)
 	}
-	keys, err := ParseKeySet(body)
+	keys, err := parseKeySet(body)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
@@ -281,9 +282,9 @@ type jwk struct {
 	E   string `json:"e"`
 }
 
-// ParseKeySet returns the RS256 signing keys of a JWKS document by key ID; other keys are skipped, and a set without
+// parseKeySet returns the RS256 signing keys of a JWKS document by key ID; other keys are skipped, and a set without
 // a usable key is an error.
-func ParseKeySet(doc []byte) (map[string]*rsa.PublicKey, error) {
+func parseKeySet(doc []byte) (map[string]*rsa.PublicKey, error) {
 	var set struct {
 		Keys []jwk `json:"keys"`
 	}

@@ -108,14 +108,14 @@ func (c *Client) Validate(ctx context.Context, q Query) (Answer, error) {
 	}
 	// An answer that is not a JSON object carries no roles; the 200 alone accepts the key.
 	_ = json.Unmarshal(body, &doc)
-	roles, ok := FormatRoles(doc.Roles)
+	roles, ok := formatRoles(doc.Roles)
 	return Answer{Roles: roles, RolesUnusable: !ok}, nil
 }
 
-// FormatRoles turns the roles of an answer into a comma-separated list. A missing, null or empty value gives "" and
+// formatRoles turns the roles of an answer into a comma-separated list. A missing, null or empty value gives "" and
 // true; a string is taken as it is; an array must hold non-empty strings without commas. Anything else gives "" and
 // false.
-func FormatRoles(raw json.RawMessage) (string, bool) {
+func formatRoles(raw json.RawMessage) (string, bool) {
 	trimmed := strings.TrimSpace(string(raw))
 	if trimmed == "" || trimmed == "null" {
 		return "", true

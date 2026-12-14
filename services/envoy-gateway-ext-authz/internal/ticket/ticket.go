@@ -64,8 +64,9 @@ type Config struct {
 	Secret    []byte
 	TTL       time.Duration // whole seconds
 	KeyPrefix string
-	Now       func() time.Time // nil: time.Now
-	Random    io.Reader        // nil: crypto/rand
+	// Tests of this package pin the clock and the entropy.
+	now    func() time.Time // nil: time.Now
+	random io.Reader        // nil: crypto/rand
 }
 
 // Service mints and redeems tickets.
@@ -76,11 +77,11 @@ type Service struct {
 
 // New returns a Service over store.
 func New(cfg Config, store Store) *Service {
-	if cfg.Now == nil {
-		cfg.Now = time.Now
+	if cfg.now == nil {
+		cfg.now = time.Now
 	}
-	if cfg.Random == nil {
-		cfg.Random = rand.Reader
+	if cfg.random == nil {
+		cfg.random = rand.Reader
 	}
 	return &Service{cfg: cfg, store: store}
 }
@@ -95,7 +96,7 @@ func (s *Service) Mint(ctx context.Context, id Identity) (string, error) {
 		return "", &Rejection{ReasonInvalidIdentity}
 	}
 	raw := make([]byte, ticketBytes)
-	if _, err := io.ReadFull(s.cfg.Random, raw); err != nil {
+	if _, err := io.ReadFull(s.cfg.random, raw); err != nil {
 		return "", fmt.Errorf("generate a ticket: %w", err)
 	}
 	t := base64.RawURLEncoding.EncodeToString(raw)
@@ -105,7 +106,7 @@ func (s *Service) Mint(ctx context.Context, id Identity) (string, error) {
 		CompanyName:   id.CompanyName,
 		CompanyDomain: id.CompanyDomain,
 		Roles:         id.Roles,
-		Exp:           s.cfg.Now().Add(s.cfg.TTL).Unix(),
+		Exp:           s.cfg.now().Add(s.cfg.TTL).Unix(),
 	}
 	hash := hashTicket(t)
 	envelope, err := seal(s.cfg.Secret, hash, rec)
@@ -136,7 +137,7 @@ func (s *Service) Redeem(ctx context.Context, t string) (Identity, error) {
 	if !found {
 		return Identity{}, &Rejection{ReasonUnknown}
 	}
-	return open(s.cfg.Secret, hash, raw, s.cfg.Now())
+	return open(s.cfg.Secret, hash, raw, s.cfg.now())
 }
 
 func hashTicket(t string) string {

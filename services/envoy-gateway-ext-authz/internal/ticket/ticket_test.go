@@ -32,7 +32,7 @@ func (c *clock) Now() time.Time          { return time.Unix(0, c.now.Load()) }
 func (c *clock) Advance(d time.Duration) { c.now.Add(int64(d)) }
 
 func newService(store Store, c *clock) *Service {
-	return New(Config{Secret: testSecret, TTL: 20 * time.Second, KeyPrefix: "ws_ticket:", Now: c.Now}, store)
+	return New(Config{Secret: testSecret, TTL: 20 * time.Second, KeyPrefix: "ws_ticket:", now: c.Now}, store)
 }
 
 var fullIdentity = Identity{
@@ -265,7 +265,7 @@ func TestMintFailures(t *testing.T) {
 	if _, err := newService(existingStore{fakes.NewStore(nil)}, c).Mint(t.Context(), fullIdentity); reasonOf(err) != "store" {
 		t.Errorf("existing key: %v, want ErrStore", err)
 	}
-	svc := New(Config{Secret: testSecret, TTL: time.Second, Random: iotest.ErrReader(errors.New("no entropy"))}, fakes.NewStore(nil))
+	svc := New(Config{Secret: testSecret, TTL: time.Second, random: iotest.ErrReader(errors.New("no entropy"))}, fakes.NewStore(nil))
 	if _, err := svc.Mint(t.Context(), fullIdentity); err == nil || reasonOf(err) == "store" {
 		t.Errorf("random source failure: %v, want an error that is not the store's", err)
 	}
