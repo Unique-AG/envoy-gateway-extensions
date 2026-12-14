@@ -77,7 +77,9 @@ required on its own.
 
 The end-to-end depth, the label `e2e/tests-full`, the identity provider (mock or Zitadel) of each scenario
 and what each run starts are described in
-[CI in dev/sandbox/README.md](../../dev/sandbox/README.md#ci). What the checks have shown about the
+[CI in dev/sandbox/README.md](../../dev/sandbox/README.md#ci). Every scenario runs with the default `MONITORING=off`, so
+the [monitoring stage](../../dev/sandbox/README.md#monitoring), its scrapes and its dashboards are proven only by a
+local run with `MONITORING=on`, never in CI. What the checks have shown about the
 gateways is in the [evidence](evidence.md). The repository settings that make a check required are listed
 in [CONTRIBUTING.md](../../CONTRIBUTING.md#repository-settings).
 
