@@ -23,6 +23,7 @@ import (
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/apprepo"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/keyset"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/metrics"
+	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/testutil"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/testutil/fakes"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/ticket"
 )
@@ -209,18 +210,9 @@ func check(t *testing.T, c authv3.AuthorizationClient, r req) result {
 // counter reads one series of a counter from the metrics.
 func (h *harness) counter(t *testing.T, name string, labels map[string]string) float64 {
 	t.Helper()
-	families, err := h.metrics.Gatherer().Gather()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range families {
-		if f.GetName() != name {
-			continue
-		}
-		for _, m := range f.GetMetric() {
-			if matches(m, labels) {
-				return m.GetCounter().GetValue()
-			}
+	for _, m := range testutil.Scrape(t, h.metrics.Handler())[name].GetMetric() {
+		if matches(m, labels) {
+			return m.GetCounter().GetValue()
 		}
 	}
 	return 0

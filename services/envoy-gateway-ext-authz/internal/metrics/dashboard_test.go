@@ -11,6 +11,8 @@ import (
 	"time"
 
 	dto "github.com/prometheus/client_model/go"
+
+	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/testutil"
 )
 
 // The dashboard of the umbrella chart, relative to the module root's package directory.
@@ -50,12 +52,8 @@ func exported(t *testing.T) (names, labels map[string]bool) {
 	m := New()
 	m.Decision("jwt", OutcomeDenied, "missing_credential", time.Millisecond)
 	m.DependencyError(DependencyKeySet)
-	families, err := m.Gatherer().Gather()
-	if err != nil {
-		t.Fatalf("gather: %v", err)
-	}
 	names, labels = map[string]bool{}, map[string]bool{"le": true}
-	for _, f := range families {
+	for _, f := range testutil.Scrape(t, m.Handler()) {
 		names[f.GetName()] = true
 		if f.GetType() == dto.MetricType_HISTOGRAM {
 			for _, suffix := range []string{"_bucket", "_sum", "_count"} {

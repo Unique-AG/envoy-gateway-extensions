@@ -81,6 +81,3 @@ func (m *Metrics) DependencyError(dependency string) {
 func (m *Metrics) Handler() http.Handler {
 	return promhttp.HandlerFor(m.registry, promhttp.HandlerOpts{})
 }
-
-// Gatherer exposes the registry to tests.
-func (m *Metrics) Gatherer() prometheus.Gatherer { return m.registry }

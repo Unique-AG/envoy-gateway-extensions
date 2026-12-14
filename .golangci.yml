@@ -73,6 +73,9 @@ linters:
             # Metrics of the authorization service in the Prometheus format Envoy Gateway setups scrape.
             - github.com/prometheus/client_golang
             - github.com/prometheus/client_model
+            # The text format parser: tests read the service's metrics the way a Prometheus scrape does.
+            - github.com/prometheus/common/expfmt
+            - github.com/prometheus/common/model
             # The ticket store client: SET NX EX and GETDEL against the Redis the Kong plugin shares.
             - github.com/redis/go-redis/v9
             # The JSON schema validator Helm uses for values: the service checks its file against the schema the chart
