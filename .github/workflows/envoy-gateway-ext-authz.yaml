@@ -22,6 +22,7 @@ on:
       - dev/sandbox/config/**
       - .github/workflows/envoy-gateway-ext-authz.yaml
       - .github/actions/go-module/**
+      - .github/actions/go-setup/**
       - .github/actions/sandbox-tools/**
   merge_group:
     types: [checks_requested]
@@ -43,6 +44,7 @@ on:
       - dev/sandbox/config/**
       - .github/workflows/envoy-gateway-ext-authz.yaml
       - .github/actions/go-module/**
+      - .github/actions/go-setup/**
       - .github/actions/sandbox-tools/**
 
 permissions:
@@ -87,9 +89,10 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: ./.github/actions/go-setup
         with:
           go-version-file: services/envoy-gateway-ext-authz/go.mod
+          purpose: fuzz-envoy-gateway-ext-authz
           cache-dependency-path: services/envoy-gateway-ext-authz/go.sum
 
       - name: Fuzz credential, key set and ticket parsing (30 s per target)
@@ -151,10 +154,13 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: ./.github/actions/go-setup
         with:
           go-version-file: dev/tools/go.mod
-          cache-dependency-path: dev/tools/go.sum
+          purpose: charts
+          cache-dependency-path: |
+            dev/tools/go.sum
+            services/envoy-gateway-ext-authz/go.sum
 
       - name: Install the sandbox CLIs
         uses: ./.github/actions/sandbox-tools

@@ -32,11 +32,12 @@ jobs:
           # The merge group's commits since its base are needed; a string, because 0 is falsy in an expression.
           fetch-depth: ${{ github.event_name == 'merge_group' && '0' || '1' }}
 
+      # The entry of Repository · Policy, which builds from the same module; this workflow never runs on main.
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: ./.github/actions/go-setup
         with:
           go-version-file: dev/tools/go.mod
-          cache-dependency-path: dev/tools/go.sum
+          purpose: policy
 
       - name: Check the title
         if: github.event_name == 'pull_request'

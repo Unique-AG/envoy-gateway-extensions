@@ -64,10 +64,10 @@ jobs:
           fetch-depth: 2
 
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: ./.github/actions/go-setup
         with:
           go-version-file: dev/tools/go.mod
-          cache-dependency-path: dev/tools/go.sum
+          purpose: publish
 
       # A dry run publishes nothing public and may run on any commit of main; every other run checks.
       - name: Verify the merge queue tested this commit
@@ -108,9 +108,10 @@ jobs:
           IMAGE_MODULE: services/envoy-gateway-ext-authz
 
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: ./.github/actions/go-setup
         with:
           go-version-file: dev/tools/go.mod
+          purpose: publish
           cache: false
 
       - name: Set up Docker Buildx
@@ -167,9 +168,10 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: ./.github/actions/go-setup
         with:
           go-version-file: test/e2e/go.mod
+          purpose: e2e
           cache: false
 
       - name: Install the sandbox CLIs
@@ -272,9 +274,10 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: ./.github/actions/go-setup
         with:
           go-version-file: dev/tools/go.mod
+          purpose: publish
           cache: false
 
       - name: Log in to GHCR
@@ -336,9 +339,10 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: ./.github/actions/go-setup
         with:
           go-version-file: dev/tools/go.mod
+          purpose: publish
           cache: false
 
       # The pruning reads which platform manifests each remaining index references.

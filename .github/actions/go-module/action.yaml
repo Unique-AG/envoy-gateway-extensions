@@ -13,10 +13,10 @@ runs:
   using: composite
   steps:
     - name: Set up Go
-      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      uses: ./.github/actions/go-setup
       with:
         go-version-file: ${{ inputs.module }}/go.mod
-        # dev/tools/go.sum: the fixed module that pins the linters and test runner every module's checks use.
+        purpose: module-${{ inputs.module }}
         cache-dependency-path: |
           ${{ inputs.module }}/go.sum
           dev/tools/go.sum

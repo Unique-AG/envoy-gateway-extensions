@@ -17,7 +17,7 @@ name: "Sandbox · E2E"
 # The host reaches LB_IP on the sandbox network directly (FORWARDER=off), which only Linux can do; the combined scenario
 # needs the forwarder for the shift, which runs as a container on the runner.
 #
-# The workflow has no path filter: a required workflow that a path filter skips leaves its check pending and blocks
+# Pull requests and merge groups have no path filter: a required workflow that a path filter skips leaves its check pending and blocks
 # the merge. The plan job decides instead, and the aggregate job "Sandbox e2e" always reports; it is the only e2e
 # check that a ruleset needs to require. This workflow must never read secrets: merge groups run in the context of
 # the base repository.
@@ -31,6 +31,19 @@ on:
     types: [checks_requested]
     branches:
       - main
+  # Only main saves Go cache entries, and only a scenario builds what the scenarios need: a change to the cache key on
+  # main runs the default scenario once.
+  push:
+    branches:
+      - main
+    paths:
+      - test/e2e/go.mod
+      - test/e2e/go.sum
+      - dev/tools/go.mod
+      - dev/tools/go.sum
+      - dev/sandbox/config/tools.env
+      - .github/actions/go-setup/**
+      - .github/workflows/sandbox-e2e.yaml
   workflow_dispatch:
     inputs:
       tests:
@@ -93,6 +106,7 @@ jobs:
         || 'kong' }}
       run: >-
         ${{ github.event_name == 'workflow_dispatch'
+        || github.event_name == 'push'
         || steps.changes.outputs.relevant == 'true'
         || contains(github.event.pull_request.labels.*.name, 'e2e/tests-full') }}
       tests: >-
@@ -168,11 +182,11 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: ./.github/actions/go-setup
         with:
           go-version-file: test/e2e/go.mod
+          purpose: e2e
           cache-dependency-path: |
-            test/mock-services/go.sum
             test/e2e/go.sum
             dev/tools/go.sum
 

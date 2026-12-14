@@ -22,6 +22,7 @@ on:
       - dev/tools/**
       - .github/workflows/mock-services.yaml
       - .github/actions/go-module/**
+      - .github/actions/go-setup/**
   merge_group:
     types: [checks_requested]
     branches:
@@ -39,6 +40,7 @@ on:
       - dev/tools/**
       - .github/workflows/mock-services.yaml
       - .github/actions/go-module/**
+      - .github/actions/go-setup/**
 
 permissions:
   contents: read
@@ -78,9 +80,10 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: ./.github/actions/go-setup
         with:
           go-version-file: test/mock-services/go.mod
+          purpose: fuzz-mock-services
           cache-dependency-path: test/mock-services/go.sum
 
       - name: Fuzz token and header parsing (30 s per target)

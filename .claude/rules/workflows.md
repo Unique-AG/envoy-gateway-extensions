@@ -19,6 +19,8 @@ Judgment rules:
 - The end-to-end workflow (`sandbox-e2e.yaml`) reads no secret: a merge group runs in the base repository's context.
 - The `ignored` list of `gatekeeper.yaml` equals the job names of `sandbox-e2e.yaml`; change both together.
 - End-to-end depth is set by the label `e2e/tests-full`; the merge queue always runs the full suite on every scenario.
+- A job sets up Go through `.github/actions/go-setup` with a `purpose` naming what it builds, and a job that writes to
+  the registry sets `cache: false`. Only a push to `main` saves an entry, so the job that builds a purpose must run there.
 - A path filter is fine for checks that only concern some files; repository-wide rules (`repository-policy.yaml`)
   run without one.
 - A workflow's file name is the kebab case of its `name:` (`Sandbox · Static checks` is `sandbox-static-checks.yaml`).

@@ -71,10 +71,10 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: ./.github/actions/go-setup
         with:
           go-version-file: dev/tools/go.mod
-          cache-dependency-path: dev/tools/go.sum
+          purpose: static
 
       - name: Install the sandbox CLIs
         uses: ./.github/actions/sandbox-tools
@@ -99,8 +99,17 @@ jobs:
           echo "yamllint=$(sed -n 's/^YAMLLINT_VERSION := //p' make/static.mk)" >> "$GITHUB_OUTPUT"
           echo "python=$(python3 -c 'import platform; print(platform.python_version())')" >> "$GITHUB_OUTPUT"
 
-      - name: Cache the Python venv
+      # Saved only on main, like the Go caches.
+      - name: Restore and save the Python venv
+        if: ${{ github.event_name == 'push' }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tools/py-yamllint-${{ steps.py.outputs.yamllint }}
+          key: py-${{ runner.os }}-${{ runner.arch }}-python-${{ steps.py.outputs.python }}-yamllint-${{ steps.py.outputs.yamllint }}
+
+      - name: Restore the Python venv
+        if: ${{ github.event_name != 'push' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .tools/py-yamllint-${{ steps.py.outputs.yamllint }}
           key: py-${{ runner.os }}-${{ runner.arch }}-python-${{ steps.py.outputs.python }}-yamllint-${{ steps.py.outputs.yamllint }}

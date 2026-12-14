@@ -39,9 +39,10 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: ./.github/actions/go-setup
         with:
           go-version-file: dev/tools/go.mod
+          purpose: registry-cleanup
           cache: false
 
       # The pruning reads which platform manifests each remaining index references.
