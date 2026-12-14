@@ -45,3 +45,37 @@ tests:
               jwksUrl: https://idp.example.com/oauth/v2/keys
             ticket:
               redisAddr: ""
+  - it: leaves jwt.claims out unless it is set, so the service reads Zitadel's claims
+    asserts:
+      - notMatchRegex:
+          path: data["config.yaml"]
+          decodeBase64: false
+          pattern: claims
+  - it: writes jwt.claims as given
+    set:
+      config.jwt.projectId: "000000000000000001"
+      config.jwt.claims:
+        userId: uid
+        companyId: tenant_id
+        companyName: tenant_name
+        companyDomain: tenant_domain
+        roles: "https://idp.example.com/{projectId}/roles"
+    asserts:
+      - equal:
+          path: data["config.yaml"]
+          decodeBase64: false
+          value: |
+            apiKey:
+              appRepositoryUrl: https://app-repository.apps.svc.cluster.local:8443
+            jwt:
+              claims:
+                companyDomain: tenant_domain
+                companyId: tenant_id
+                companyName: tenant_name
+                roles: https://idp.example.com/{projectId}/roles
+                userId: uid
+              issuer: https://idp.example.com
+              jwksUrl: https://idp.example.com/oauth/v2/keys
+              projectId: "000000000000000001"
+            ticket:
+              redisAddr: ""

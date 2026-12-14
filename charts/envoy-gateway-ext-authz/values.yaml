@@ -29,7 +29,8 @@ service:
 # the configuration section of the service README from the service's declarations, which values.schema.json checks
 # here too. The required keys have no default, so an install without them fails; a key left out keeps the service's
 # default. ci/values-lint.yaml shows the least the chart starts with, the chart README what to set beyond it. Leave
-# jwt.algorithms at its default, RS256, until the identity provider signs with another algorithm.
+# jwt.algorithms at its default, RS256, until the identity provider signs with another algorithm. Set jwt.claims only
+# for an identity provider whose tokens do not carry Zitadel's claims; the identity headers stay the same.
 config: {}
 
 # Secrets stay out of the values: each one names an existing Secret and the key that holds the value. A secret without

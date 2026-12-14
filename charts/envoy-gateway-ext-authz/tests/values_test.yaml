@@ -70,6 +70,27 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "at '/config/jwt/algorithms'"
+  - it: refuses an empty claim name
+    values: [../ci/values-lint.yaml]
+    set:
+      config.jwt.claims.userId: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/jwt/claims/userId'"
+  - it: refuses a claim name that is not a string
+    values: [../ci/values-lint.yaml]
+    set:
+      config.jwt.claims.roles: [roles]
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/jwt/claims/roles'"
+  - it: refuses an unknown claim key
+    values: [../ci/values-lint.yaml]
+    set:
+      config.jwt.claims.email: email
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/jwt/claims'"
   - it: refuses a duration the service cannot read
     values: [../ci/values-lint.yaml]
     set:

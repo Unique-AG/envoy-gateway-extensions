@@ -27,6 +27,13 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "extAuthz:\\n- at '/config/jwt/algorithms/0'"
+  - it: refuses an empty claim name of the service configuration
+    values: [../ci/values-lint.yaml]
+    set:
+      extAuthz.config.jwt.claims.roles: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "extAuthz:\\n- at '/config/jwt/claims': 'allOf' failed\\n  - at '/config/jwt/claims/roles': minLength"
   - it: refuses an unknown key of the service configuration
     values: [../ci/values-lint.yaml]
     set:
