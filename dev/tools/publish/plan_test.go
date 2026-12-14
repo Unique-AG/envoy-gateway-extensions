@@ -33,20 +33,20 @@ func TestDecide(t *testing.T) {
 		{
 			name: "release commit in a dry run", manifest: `{".": "0.2.0"}`, snapshot: true,
 			changed: ".release-please-manifest.json\n",
-			want:    plan{kind: "snapshot", version: "0.2.1-dev.20261212.5"},
+			want:    plan{kind: "snapshot", version: "0.2.1-dev.20261212.5.g0a1b2c3"},
 		},
 		{
 			name: "release commit whose tag exists", manifest: `{".": "0.2.0"}`,
 			changed: ".release-please-manifest.json\n", remote: "abc\trefs/tags/v0.2.0\n",
-			want: plan{kind: "snapshot", version: "0.2.1-dev.20261212.5"},
+			want: plan{kind: "snapshot", version: "0.2.1-dev.20261212.5.g0a1b2c3"},
 		},
 		{
 			name: "ordinary commit after a release", manifest: `{".": "0.2.0"}`,
-			want: plan{kind: "snapshot", version: "0.2.1-dev.20261212.5"},
+			want: plan{kind: "snapshot", version: "0.2.1-dev.20261212.5.g0a1b2c3"},
 		},
 		{
 			name: "before the first release", manifest: `{}`,
-			want: plan{kind: "snapshot", version: "0.1.0-dev.20261212.5"},
+			want: plan{kind: "snapshot", version: "0.1.0-dev.20261212.5.g0a1b2c3"},
 		},
 		{name: "broken manifest", manifest: `{".": 1}`, wantErr: "parse"},
 		{name: "manifest with a pre-release", manifest: `{".": "0.2.0-rc.1"}`, wantErr: "not a release version"},
@@ -68,8 +68,11 @@ func TestDecide(t *testing.T) {
 				if tt.gitErr != nil {
 					return "", tt.gitErr
 				}
-				if args[0] == "diff" {
+				switch args[0] {
+				case "diff":
 					return tt.changed, nil
+				case "rev-parse":
+					return commit + "\n", nil
 				}
 				return tt.remote, nil
 			}

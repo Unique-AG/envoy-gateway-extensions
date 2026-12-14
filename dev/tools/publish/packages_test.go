@@ -39,7 +39,7 @@ func TestStagingSelection(t *testing.T) {
 	versions := []packageVersion{
 		version(1, time.Hour, "0.2.0"),
 		version(2, time.Hour),
-		version(3, time.Hour, "0.2.1-dev.20261212.4"),
+		version(3, time.Hour, "0.2.1-dev.20261212.4.g0a1b2c3"),
 		version(4, 5*day, "0.1.9"),
 		version(5, 5*day), // untagged: the collection in prune decides
 	}
@@ -66,13 +66,13 @@ func TestRetention(t *testing.T) {
 	t.Parallel()
 	day := 24 * time.Hour
 	versions := []packageVersion{
-		version(1, 40*day, "0.1.1-dev.20261101.1"),
-		version(2, 39*day, "0.1.1-dev.20261102.2"),
-		version(3, 38*day, "0.1.1-dev.20261103.3", "0.1.1"), // also a release: stays
+		version(1, 40*day, "0.1.1-dev.20261101.1.g0a1b2c3"),
+		version(2, 39*day, "0.1.1-dev.20261102.2.g0a1b2c3"),
+		version(3, 38*day, "0.1.1-dev.20261103.3.g0a1b2c3", "0.1.1"), // also a release: stays
 		version(4, 37*day), // a platform manifest: stays
-		version(5, 2*day, "0.2.1-dev.20261210.9"),
+		version(5, 2*day, "0.2.1-dev.20261210.9.g0a1b2c3"),
 		version(6, 50*day, "0.1.0"),
-		version(7, 36*day, "0.1.1-dev.20261105.5"),
+		version(7, 36*day, "0.1.1-dev.20261105.5.g0a1b2c3"),
 	}
 	tests := []struct {
 		name string

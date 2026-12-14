@@ -42,8 +42,8 @@ the combined commit; the staged run tests the artifacts a consumer installs. A d
 skips the check, and nothing bypasses it: a commit that reached `main` another way ships with the next one that comes
 through the queue.
 
-Every merge to `main` that is not a release publishes the same way as a snapshot, a pre-release `X.Y.Z-dev.N` of the
-next patch, for test environments; snapshots are deleted after a retention period. Publishing of both kinds is off
+Every merge to `main` that is not a release publishes the same way as a snapshot, a pre-release `X.Y.Z-dev.YYYYMMDD.N.gSHA` of
+the next patch with the commit it was built from, for test environments; snapshots are deleted after a retention period. Publishing of both kinds is off
 until a repository variable turns it on.
 
 ## Consequences

@@ -56,7 +56,7 @@ func TestRunStamp(t *testing.T) {
 func TestRunPruneDryRunNeedsNoToken(t *testing.T) {
 	t.Setenv("GITHUB_TOKEN", "")
 	fake := &fakePackages{packages: map[string][]packageVersion{
-		"svc": {version(1, 60*24*time.Hour, "0.1.1-dev.20261001.1"), version(2, time.Hour, "0.1.1-dev.20261212.2")},
+		"svc": {version(1, 60*24*time.Hour, "0.1.1-dev.20261001.1.g0a1b2c3"), version(2, time.Hour, "0.1.1-dev.20261212.2.g0a1b2c3")},
 	}}
 	srv := httptest.NewServer(fake)
 	t.Cleanup(srv.Close)

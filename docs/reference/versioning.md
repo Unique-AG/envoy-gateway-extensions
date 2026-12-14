@@ -48,7 +48,8 @@ Not part of the interface, so a change there never decides the version on its ow
 - the end-to-end suite and every other test;
 - make targets, workflows and repository settings;
 - the Go packages of the service, which are internal; log messages and their wording;
-- snapshot versions (`X.Y.Z-dev.N`), which exist for test environments and are deleted after a while.
+- snapshot versions (see [Snapshot versions](#snapshot-versions)), which exist for test environments and are deleted
+  after a while.
 
 ## Who decides
 
@@ -63,3 +64,21 @@ Not part of the interface, so a change there never decides the version on its ow
    the version, or overrides it before the merge with a pull request that sets `release-as` the same way as for
    general availability.
 4. General availability, and so `1.0.0`, is decided by the code owners.
+
+## Snapshot versions
+
+A snapshot is published from `main` without a tag and carries `X.Y.(Z+1)-dev.YYYYMMDD.N.gSHA`: the patch after the
+last release (before the first release the initial version, `0.1.0`), the UTC date, the run number of the workflow that
+publishes snapshots and the first seven hex digits of the commit, for example `0.2.1-dev.20261212.42.g3f9c2ab`. The
+image tag, both chart versions and both `appVersion` fields carry the same value.
+
+- It is a SemVer 2.0.0 pre-release without build metadata, so Helm accepts it as a chart version and it is a valid OCI
+  tag, which cannot hold a `+`.
+- It sorts above the last release and below the next one. Among snapshots the date and the run number decide, which
+  come before the commit and grow with every run, so a later snapshot always sorts higher; the commit only names the
+  source.
+- The `g` before the commit keeps that identifier alphanumeric: SemVer forbids leading zeros in a purely numeric
+  identifier, and a commit can start with `0`. `git describe` writes commits the same way.
+- A snapshot is never `latest` and, like every published version, never overwritten.
+
+`dev/tools/publish` checks these properties in its unit tests, with the SemVer parser Helm uses.

@@ -92,6 +92,8 @@ linters:
             - go.yaml.in/yaml/v3
             # Registry client of the publish tool: copies staged images and charts by digest with the docker login.
             - github.com/google/go-containerregistry
+            # The SemVer parser Helm reads chart versions with: a test checks snapshot versions as Helm parses them.
+            - github.com/Masterminds/semver/v3
           deny:
             - pkg: github.com/sirupsen/logrus
               desc: use log/slog from the standard library

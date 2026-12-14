@@ -70,7 +70,11 @@ func decide(ctx context.Context, git gitRunner, in planInput) (plan, error) {
 	if err != nil {
 		return plan{}, err
 	}
-	v, err := snapshotVersion(released, initial, in.at, in.run)
+	head, err := git(ctx, "rev-parse", "HEAD")
+	if err != nil {
+		return plan{}, fmt.Errorf("read the checked-out commit: %w", err)
+	}
+	v, err := snapshotVersion(released, initial, in.at, in.run, strings.TrimSpace(head))
 	if err != nil {
 		return plan{}, err
 	}

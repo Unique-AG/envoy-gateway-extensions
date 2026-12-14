@@ -56,7 +56,7 @@ func TestStamp(t *testing.T) {
 	src := testCharts(t)
 	out := filepath.Join(t.TempDir(), "stamped")
 	charts, err := stamp(stampInput{
-		src: src, out: out, version: "0.2.1-dev.20261212.5", imageChart: "svc",
+		src: src, out: out, version: "0.2.1-dev.20261212.5.g0a1b2c3", imageChart: "svc",
 		repository: "ghcr.io/example/staging/svc", digest: testDigest,
 	})
 	if err != nil {
@@ -70,7 +70,7 @@ func TestStamp(t *testing.T) {
 		AppVersion string `yaml:"appVersion"`
 	}
 	readYAML(t, filepath.Join(out, "svc", "Chart.yaml"), &svc)
-	if svc.Version != "0.2.1-dev.20261212.5" || svc.AppVersion != "0.2.1-dev.20261212.5" {
+	if svc.Version != "0.2.1-dev.20261212.5.g0a1b2c3" || svc.AppVersion != "0.2.1-dev.20261212.5.g0a1b2c3" {
 		t.Errorf("service chart version %q, appVersion %q", svc.Version, svc.AppVersion)
 	}
 	var values struct {
@@ -78,7 +78,7 @@ func TestStamp(t *testing.T) {
 		Replicas int                                      `yaml:"replicaCount"`
 	}
 	readYAML(t, filepath.Join(out, "svc", "values.yaml"), &values)
-	if values.Image.Repository != "ghcr.io/example/staging/svc" || values.Image.Tag != "0.2.1-dev.20261212.5" ||
+	if values.Image.Repository != "ghcr.io/example/staging/svc" || values.Image.Tag != "0.2.1-dev.20261212.5.g0a1b2c3" ||
 		values.Image.Digest != testDigest || values.Replicas != 2 {
 		t.Errorf("stamped values %+v", values)
 	}
@@ -87,7 +87,7 @@ func TestStamp(t *testing.T) {
 		Dependencies []struct{ Name, Version string } `yaml:"dependencies"`
 	}
 	readYAML(t, filepath.Join(out, "umbrella", "Chart.yaml"), &umbrella)
-	if umbrella.Version != "0.2.1-dev.20261212.5" || umbrella.Dependencies[0].Version != "0.2.1-dev.20261212.5" ||
+	if umbrella.Version != "0.2.1-dev.20261212.5.g0a1b2c3" || umbrella.Dependencies[0].Version != "0.2.1-dev.20261212.5.g0a1b2c3" ||
 		umbrella.Dependencies[1].Version != "1.2.3" {
 		t.Errorf("stamped umbrella chart %+v", umbrella)
 	}

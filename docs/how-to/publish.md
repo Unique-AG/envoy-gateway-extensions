@@ -94,17 +94,18 @@ release exercises every job except the release one.
 
 Every other push to `main` that changes the service, the charts or the publishing itself goes through the same
 workflow as a snapshot: the same stage, gate and promotion, without tag and GitHub release. A snapshot carries a
-pre-release of the next patch version, `X.Y.(Z+1)-dev.YYYYMMDD.N` (UTC date, `N` the run number of the workflow, for
-example `0.2.1-dev.20261212.42`), on the image and both charts; before the first release the base is the initial
-version, `0.1.0`. It sorts after the last release and before the next one, it is never `latest`, and like every
-published version it is never overwritten. The commit it was built from is the image label
+pre-release of the next patch version, `X.Y.(Z+1)-dev.YYYYMMDD.N.gSHA` (UTC date, `N` the run number of the workflow,
+`SHA` the first seven hex digits of the commit, for example `0.2.1-dev.20261212.42.g3f9c2ab`), on the image and both
+charts; before the first release the base is the initial version, `0.1.0`. It sorts after the last release and before
+the next one, it is never `latest`, and like every published version it is never overwritten
+([Snapshot versions](../reference/versioning.md#snapshot-versions)). The full commit is the image label
 `org.opencontainers.image.revision`.
 
 A test environment pins one snapshot version exactly, like a release:
 
 ```sh
 helm upgrade --install envoy-gateway-extensions oci://ghcr.io/unique-ag/helm-charts/envoy-gateway-extensions \
-  --version 0.2.1-dev.20261212.42 --namespace gateway-system
+  --version 0.2.1-dev.20261212.42.g3f9c2ab --namespace gateway-system
 ```
 
 The packages page of the chart lists the versions; to follow snapshots automatically, let Renovate update that pin
