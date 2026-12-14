@@ -212,8 +212,9 @@ def setup(cfg, deps):
         if e2e_env.get('GATEWAY_WORKLOAD') != workload or 'gateway.envoyproxy.io/owning-gateway-name=' + cfg.sandbox['gateway']['name'] not in selector:
             fail('e2e.env: GATEWAY_WORKLOAD must be %s and GATEWAY_POD_SELECTOR must select gateway.envoyproxy.io/owning-gateway-name=%s' % (workload, cfg.sandbox['gateway']['name']))
         authz = '%s/%s-envoy-gateway-ext-authz' % (namespace, EXTENSIONS_RELEASE)
-        if e2e_env.get('GATEWAY_AUTHZ_SERVICE') != authz:
-            fail('e2e.env: GATEWAY_AUTHZ_SERVICE must be %s' % authz)
+        for key in ['GATEWAY_AUTHZ_SERVICE', 'GATEWAY_AUTHZ_WORKLOAD']:
+            if e2e_env.get(key) != authz:
+                fail('e2e.env: %s must be %s' % (key, authz))
     config_set = {'parts': '{config}', 'gatewayClass': GATEWAY_CLASS, 'kind.metricsNodePort': 0 if secondary else cfg.metrics_node_port}
     if secondary:
         config_set['docsRedirect'] = 'null'

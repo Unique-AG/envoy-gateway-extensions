@@ -223,6 +223,12 @@ func TestLoadConfigAuthz(t *testing.T) {
 		{name: "unset", env: map[string]string{}},
 		{name: "service", env: map[string]string{"GATEWAY_AUTHZ_SERVICE": " system/authz "}, want: AuthzConfig{Service: "system/authz"}},
 		{name: "service without namespace", env: map[string]string{"GATEWAY_AUTHZ_SERVICE": "authz"}, wantErr: "GATEWAY_AUTHZ_SERVICE"},
+		{
+			name: "service and workload",
+			env:  map[string]string{"GATEWAY_AUTHZ_SERVICE": "system/authz", "GATEWAY_AUTHZ_WORKLOAD": "system/authz-deployment"},
+			want: AuthzConfig{Service: "system/authz", Workload: "system/authz-deployment"},
+		},
+		{name: "workload with a path", env: map[string]string{"GATEWAY_AUTHZ_WORKLOAD": "system/authz/x"}, wantErr: "GATEWAY_AUTHZ_WORKLOAD"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

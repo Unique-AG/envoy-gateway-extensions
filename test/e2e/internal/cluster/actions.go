@@ -117,6 +117,24 @@ func WaitPodGone(ctx context.Context, cs kubernetes.Interface, p corev1.Pod, tim
 	})
 }
 
+// WaitReadyPods waits until want pods in namespace that selector matches are Ready and none is being deleted. Unlike
+// WaitRollout it reads the pods, so it cannot pass on a Deployment status written before a pod was deleted.
+func WaitReadyPods(ctx context.Context, cs kubernetes.Interface, namespace, selector string, want int, timeout time.Duration) error {
+	return poll(ctx, timeout, fmt.Sprintf("%d Ready pods %s in %s", want, selector, namespace), func(ctx context.Context) (bool, string, error) {
+		pods, err := cs.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{LabelSelector: selector})
+		if err != nil {
+			return false, "", fmt.Errorf("listing pods %s in %s: %w", selector, namespace, err)
+		}
+		ready := 0
+		for _, p := range pods.Items {
+			if PodReady(p) {
+				ready++
+			}
+		}
+		return ready == want && len(pods.Items) == want, fmt.Sprintf("%d of %d pods Ready", ready, len(pods.Items)), nil
+	})
+}
+
 // RestartDeployment triggers a rolling restart, as kubectl rollout restart does.
 func RestartDeployment(ctx context.Context, cs kubernetes.Interface, namespace, name string) error {
 	patch := fmt.Sprintf(`{"spec":{"template":{"metadata":{"annotations":{"kubectl.kubernetes.io/restartedAt":%q}}}}}`,

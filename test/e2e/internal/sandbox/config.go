@@ -86,9 +86,10 @@ type Coexistence struct {
 	ShiftCommand  []string // GATEWAY_SHIFT_COMMAND, split on spaces: moves new connections, given <primary>/<secondary>
 }
 
-// AuthzConfig names the external authorization service the gateway calls, for the tests that probe it directly.
+// AuthzConfig names the external authorization service the gateway calls, for the tests that probe and restart it.
 type AuthzConfig struct {
-	Service string // GATEWAY_AUTHZ_SERVICE: namespace/name of its Service
+	Service  string // GATEWAY_AUTHZ_SERVICE: namespace/name of its Service
+	Workload string // GATEWAY_AUTHZ_WORKLOAD: namespace/name of its Deployment
 }
 
 // IdPConfig is what the suite needs of the identity provider beyond its host.
@@ -177,8 +178,13 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 			errs = append(errs, fmt.Errorf("%s=%q is not host:port: %w", name, addr, err))
 		}
 	}
-	cfg.Authz = AuthzConfig{Service: strings.TrimSpace(getenv("GATEWAY_AUTHZ_SERVICE"))}
-	for name, value := range map[string]string{"GATEWAY_WORKLOAD": cfg.Workload, "GATEWAY_AUTHZ_SERVICE": cfg.Authz.Service} {
+	cfg.Authz = AuthzConfig{
+		Service:  strings.TrimSpace(getenv("GATEWAY_AUTHZ_SERVICE")),
+		Workload: strings.TrimSpace(getenv("GATEWAY_AUTHZ_WORKLOAD")),
+	}
+	for name, value := range map[string]string{
+		"GATEWAY_WORKLOAD": cfg.Workload, "GATEWAY_AUTHZ_SERVICE": cfg.Authz.Service, "GATEWAY_AUTHZ_WORKLOAD": cfg.Authz.Workload,
+	} {
 		if value == "" {
 			continue
 		}

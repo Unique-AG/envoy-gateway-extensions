@@ -664,3 +664,31 @@ func TestServicesSelectingNamesOnlyMatchingSelectors(t *testing.T) {
 		t.Fatalf("got %v, want [proxy-metrics]", got)
 	}
 }
+
+func TestWaitReadyPodsCountsOnlyReadyPodsNotBeingDeleted(t *testing.T) {
+	t.Parallel()
+	sel := map[string]string{"app": "authz"}
+	deleting := pod("system", "authz-old", "w1", "10.0.0.3", sel)
+	deleting.DeletionTimestamp = &metav1.Time{Time: time.Now()}
+	pending := pod("system", "authz-new", "w2", "", sel)
+	pending.Status.Phase = corev1.PodPending
+	cases := []struct {
+		name    string
+		pods    []runtime.Object
+		wantErr bool
+	}{
+		{"two Ready", []runtime.Object{pod("system", "authz-a", "w1", "10.0.0.1", sel), pod("system", "authz-b", "w2", "10.0.0.2", sel)}, false},
+		{"one Ready, one being deleted", []runtime.Object{pod("system", "authz-a", "w1", "10.0.0.1", sel), deleting}, true},
+		{"one Ready, one Pending", []runtime.Object{pod("system", "authz-a", "w1", "10.0.0.1", sel), pending}, true},
+		{"two Ready and one being deleted", []runtime.Object{pod("system", "authz-a", "w1", "10.0.0.1", sel), pod("system", "authz-b", "w2", "10.0.0.2", sel), deleting}, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			err := WaitReadyPods(context.Background(), fake.NewClientset(c.pods...), "system", "app=authz", 2, 1500*time.Millisecond)
+			if (err != nil) != c.wantErr {
+				t.Fatalf("err %v, want error %t", err, c.wantErr)
+			}
+		})
+	}
+}
