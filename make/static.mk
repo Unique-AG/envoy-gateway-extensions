@@ -70,7 +70,8 @@ image/build: ## Build the image of IMAGE_MODULE as IMAGE
 image/lint: ## hadolint the Dockerfile of every module with an image
 	$(foreach m,$(IMAGE_MODULES),docker run --rm -i -v $(CURDIR)/.hadolint.yaml:/hadolint.yaml:ro $(HADOLINT_IMAGE) hadolint --config /hadolint.yaml - < $(m)/Dockerfile &&) true
 
-# HIGH and CRITICAL findings with a fix available fail; the Trivy database is cached in .tools/trivy.
+# HIGH and CRITICAL findings with a fix available fail. The Trivy database stays in .tools/trivy between local runs; a
+# runner downloads it each time, because the root-owned files the container writes there cannot be saved to a cache.
 image/scan: ## Trivy scan of the built image IMAGE
 	docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v $(CURDIR)/.tools/trivy:/root/.cache/trivy $(TRIVY_IMAGE) image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --no-progress $(IMAGE)
 

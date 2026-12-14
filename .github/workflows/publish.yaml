@@ -221,9 +221,37 @@ jobs:
         if: ${{ always() }}
         run: make sandbox/down
 
+  # The digest that is promoted, not the pull request's build: this job's build differs, and a new finding with a fix
+  # may have appeared since the merge.
+  scan:
+    name: Scan
+    needs: [plan, stage]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read # pull the staged image
+    env:
+      IMAGE_DIGEST: ${{ needs.stage.outputs.digest }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Scan every platform of the staged image for HIGH and CRITICAL vulnerabilities
+        run: make publish/scan
+
   promote:
     name: Promote
-    needs: [plan, stage, gate]
+    needs: [plan, stage, gate, scan]
     if: ${{ github.event_name != 'workflow_dispatch' }}
     environment: publish
     runs-on: ubuntu-latest
@@ -287,7 +315,7 @@ jobs:
 
   cleanup:
     name: Clean up staging
-    needs: [plan, stage, gate, promote]
+    needs: [plan, stage, gate, scan, promote]
     if: ${{ always() && needs.plan.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10

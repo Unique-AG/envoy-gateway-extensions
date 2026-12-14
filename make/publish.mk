@@ -2,7 +2,8 @@
 # with the version and the image digest, push them to the staging path, promote what passed the end-to-end gate by
 # digest, and delete staging and old snapshot versions. The steps beyond a make line are in dev/tools/publish. The registry login is that of the docker
 # CLI; a local registry without TLS needs REGISTRY_PLAIN_HTTP=true.
-.PHONY: publish/verify-tested publish/plan publish/gate-env publish/stamp publish/stage publish/promote publish/prune-staging publish/prune-snapshots
+.PHONY: publish/verify-tested publish/plan publish/gate-env publish/stamp publish/stage publish/scan publish/promote
+.PHONY: publish/prune-staging publish/prune-snapshots
 
 # An absolute path, so a chain of calls in one recipe line works.
 PUBLISH_TOOL = cd $(CURDIR)/dev/tools && CGO_ENABLED=0 GOWORK=off go run ./publish
@@ -20,6 +21,8 @@ CHART_DIGESTS ?=
 DRY_RUN ?= false
 # The docker CLI's login file, which helm reads too; the release tool finds it on its own.
 REGISTRY_AUTH ?= $(or $(DOCKER_CONFIG),$(HOME)/.docker)/config.json
+# Host network, so a local registry on localhost is the same address inside the Trivy container.
+TRIVY_REMOTE_FLAGS = --network host -v $(REGISTRY_AUTH):/root/.docker/config.json:ro -v $(CURDIR)/.tools/trivy:/root/.cache/trivy
 HELM_REGISTRY_FLAGS = --registry-config $(REGISTRY_AUTH) $(if $(filter true,$(REGISTRY_PLAIN_HTTP)),--plain-http)
 PUBLISH_DRY_RUN = $(if $(filter true,$(DRY_RUN)),-dry-run)
 # Retention: staging versions older than STAGING_MAX_AGE go on every pruning run (a run that died before its own
@@ -91,6 +94,14 @@ publish/stage: ## Push the packaged charts to STAGING_CHART_REGISTRY and print t
 		$(HELM) push $(PUBLISH_PACKAGES)/$$c-$(VERSION).tgz $(STAGING_CHART_REGISTRY) $(HELM_REGISTRY_FLAGS) >&2 || exit 1; \
 		d=$$($(PUBLISH_TOOL) digest -ref $(call oci_ref,$(STAGING_CHART_REGISTRY))/$$c:$(VERSION)) || exit 1; \
 		line="$$line$$c@$$d "; done; echo "$$line"
+
+# The pushed index itself, not a local build, platform by platform, with the threshold of the pull request scan
+# (image/scan); the docker CLI's login reaches the private staging package.
+publish/scan: ## Trivy scan of every platform of the staged image IMAGE_DIGEST
+	$(call require_var,IMAGE_DIGEST,the digest of the staged image index)
+	$(foreach p,$(IMAGE_PLATFORMS),docker run --rm $(TRIVY_REMOTE_FLAGS) $(TRIVY_IMAGE) image --image-src remote \
+		--platform $(p) --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --no-progress \
+		$(if $(filter true,$(REGISTRY_PLAIN_HTTP)),--insecure) $(STAGING_IMAGE_REGISTRY)/$(PUBLISH_IMAGE)@$(IMAGE_DIGEST) &&) true
 
 # A version is published once: an existing public tag on the same digest is skipped, on another digest the run fails.
 publish/promote: ## Copy the staged image and charts of VERSION by digest to IMAGE_REGISTRY and CHART_REGISTRY

@@ -127,19 +127,6 @@ jobs:
           platforms: ${{ steps.image.outputs.platforms }}
           push: false
 
-      # The Trivy database of make image/scan (.tools/trivy), one key per day; an older day's database is restored
-      # when today's is not cached yet, and Trivy updates it when it is stale.
-      - name: Trivy database key
-        id: trivy
-        run: echo "day=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache the Trivy database
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .tools/trivy
-          key: trivy-db-${{ runner.os }}-${{ runner.arch }}-${{ steps.trivy.outputs.day }}
-          restore-keys: trivy-db-${{ runner.os }}-${{ runner.arch }}-
-
       # Loads each platform from the build cache as mock-services:ci-<arch> and scans it.
       - name: Scan every platform for HIGH and CRITICAL vulnerabilities
         run: make image/scan-platforms
