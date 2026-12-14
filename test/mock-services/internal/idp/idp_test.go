@@ -184,7 +184,7 @@ func TestBrokenVariantsAreRejected(t *testing.T) {
 	// The HS256 token is the algorithm-confusion attack: it verifies with the
 	// public key as shared secret, which a correct gateway must not allow.
 	token := mint(t, ts, map[string]any{"variant": VariantHS256})
-	if _, err := jwt.Parse(token, func(*jwt.Token) (any, error) { return srv.PublicKeyPEM(), nil },
+	if _, err := jwt.Parse(token, func(*jwt.Token) (any, error) { return srv.signing().pubPEM, nil },
 		jwt.WithValidMethods([]string{"HS256"})); err != nil {
 		t.Errorf("hs256 token does not verify with the public key: %v", err)
 	}
