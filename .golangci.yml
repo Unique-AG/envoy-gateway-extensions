@@ -110,6 +110,15 @@ linters:
               desc: use log/slog from the standard library
             - pkg: io/ioutil
               desc: deprecated, use io and os
+        testutil:
+          # Test helpers stay out of the production build; the helper packages may build on each other.
+          files:
+            - "!$test"
+            - "!**/internal/testutil/**"
+          list-mode: lax
+          deny:
+            - pkg: github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/testutil
+              desc: test helpers, import them from _test.go files only
     errcheck:
       check-type-assertions: true
       exclude-functions:
