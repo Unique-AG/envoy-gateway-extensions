@@ -199,8 +199,14 @@ func newService(cfg config.Config, log *slog.Logger) (*service, error) {
 	log.Info("identity claims", "userId", names.UserID, "companyId", names.CompanyID, "companyName", names.CompanyName,
 		"companyDomain", names.CompanyDomain, "roles", names.Roles, "setting", "jwt.claims")
 	if cfg.TicketsEnabled() {
+		if n := len(cfg.Ticket.RedisClusterNodes); n > 0 {
+			log.Info("ticket store", "topology", "cluster", "seedNodes", n, "setting", "ticket.redisClusterNodes")
+		} else {
+			log.Info("ticket store", "topology", "single endpoint", "setting", "ticket.redisAddr")
+		}
 		store, err := ticket.NewRedisStore(ticket.RedisConfig{
-			Addr: cfg.Ticket.RedisAddr, Password: cfg.Secrets.RedisPassword, DB: cfg.Ticket.RedisDB, Timeout: dep,
+			Addr: cfg.Ticket.RedisAddr, ClusterNodes: cfg.Ticket.RedisClusterNodes, Username: cfg.Ticket.RedisUsername,
+			Password: cfg.Secrets.RedisPassword, DB: cfg.Ticket.RedisDB, Timeout: dep,
 			CAFile: cfg.Ticket.RedisCAFile, Plaintext: cfg.Ticket.AllowPlaintext,
 		})
 		if err != nil {

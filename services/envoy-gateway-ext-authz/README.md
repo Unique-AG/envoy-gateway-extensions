@@ -206,8 +206,10 @@ sections explain `jwt.audience` and the `allowPlaintext` keys.
 | `apiKey.appRepositoryUrl` | required | https base URL of the app repository (http only with apiKey.allowPlaintext) |
 | `apiKey.allowPlaintext` | `false` | allow an http app repository URL, for a trusted network only |
 | `apiKey.timeout` | the value of `timeouts.dependency` | timeout of the app repository call and of an API-key Check, at most 5s |
-| `ticket.redisAddr` | required, may be empty | host:port of the ticket store; empty turns WebSocket tickets off |
-| `ticket.redisDb` | `0` | database number of the ticket store |
+| `ticket.redisAddr` | required, may be empty | host:port of a single Redis endpoint, such as the primary-following Service of a replication; empty, with no ticket.redisClusterNodes, turns WebSocket tickets off |
+| `ticket.redisClusterNodes` | none | host:port seed nodes of a Redis Cluster, used instead of ticket.redisAddr, which stays empty; a cluster has database 0 only |
+| `ticket.redisUsername` | none | ACL user of the ticket store; unset, the default user |
+| `ticket.redisDb` | `0` | database number of the ticket store; 0 with ticket.redisClusterNodes |
 | `ticket.redisCaFile` | none | PEM file of the CAs that sign the ticket store's TLS certificate; unset, the system roots |
 | `ticket.allowPlaintext` | `false` | talk to the ticket store without TLS, for a trusted network only |
 | `ticket.ttl` | `20s` | ticket lifetime, whole seconds from 5s to 60s |

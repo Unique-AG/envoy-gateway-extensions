@@ -7,10 +7,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
+	"github.com/redis/go-redis/v9"
 )
 
 // plaintextStore is a store without TLS, as miniredis.RunT serves.
@@ -161,5 +163,83 @@ func TestRedisStoreWrongPassword(t *testing.T) {
 	}
 	if err := store.Close(); err == nil {
 		t.Error("a second close reported no error")
+	}
+}
+
+// The options decide what a cluster client does on a redirect, a dead node or a replica, which no fake Redis shows.
+func TestNewRedisStoreOptions(t *testing.T) {
+	t.Parallel()
+	_, caFile := tlsRedis(t)
+	cluster, err := NewRedisStore(RedisConfig{
+		ClusterNodes: []string{"redis-0.redis:6379", "redis-1.redis:6379"}, Username: "tickets", Password: "pw",
+		Timeout: 2 * time.Second, CAFile: caFile,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cluster.Close() })
+	cc, ok := cluster.client.(*redis.ClusterClient)
+	if !ok {
+		t.Fatalf("client %T, want a cluster client", cluster.client)
+	}
+	co := cc.Options()
+	if !slices.Equal(co.Addrs, []string{"redis-0.redis:6379", "redis-1.redis:6379"}) || co.Username != "tickets" || co.Password != "pw" {
+		t.Errorf("cluster addressing %v %q", co.Addrs, co.Username)
+	}
+	if co.MaxRedirects != clusterRedirects || co.MaxRetries != -1 || co.ReadOnly || co.RouteByLatency || co.RouteRandomly {
+		t.Errorf("cluster routing: redirects %d, retries %d, replica reads %t %t %t", co.MaxRedirects, co.MaxRetries,
+			co.ReadOnly, co.RouteByLatency, co.RouteRandomly)
+	}
+	if co.DialTimeout != 2*time.Second || co.ReadTimeout != 2*time.Second || co.WriteTimeout != 2*time.Second || co.PoolTimeout != 2*time.Second {
+		t.Errorf("cluster timeouts %s %s %s %s", co.DialTimeout, co.ReadTimeout, co.WriteTimeout, co.PoolTimeout)
+	}
+	if co.TLSConfig == nil || co.TLSConfig.ServerName != "" || co.TLSConfig.RootCAs == nil {
+		t.Errorf("cluster TLS %+v: want each node verified for its own host against the CA file", co.TLSConfig)
+	}
+
+	single, err := NewRedisStore(RedisConfig{Addr: "redis-replication-master:6379", Username: "tickets", DB: 7, Timeout: time.Second, Plaintext: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = single.Close() })
+	sc, ok := single.client.(*redis.Client)
+	if !ok {
+		t.Fatalf("client %T, want a single-endpoint client", single.client)
+	}
+	// The client reads MaxRetries -1 as no retries and stores that as 0.
+	so := sc.Options()
+	if so.Addr != "redis-replication-master:6379" || so.Username != "tickets" || so.DB != 7 || so.MaxRetries != 0 || so.TLSConfig != nil {
+		t.Errorf("single options %q %q db %d retries %d TLS %v", so.Addr, so.Username, so.DB, so.MaxRetries, so.TLSConfig)
+	}
+}
+
+// miniredis answers CLUSTER SLOTS as a one-node cluster, so the cluster client runs its routing against it.
+func TestRedisStoreCluster(t *testing.T) {
+	t.Parallel()
+	srv := miniredis.RunT(t)
+	srv.RequireAuth("store-password")
+	store := plaintextStore(t, RedisConfig{ClusterNodes: []string{srv.Addr()}, Password: "store-password", Timeout: time.Second})
+	t.Cleanup(func() { _ = store.Close() })
+	ctx := t.Context()
+	for _, key := range []string{"ws_ticket:a", "ws_ticket:b", "ws_ticket:c"} {
+		if stored, err := store.Put(ctx, key, "record", 20*time.Second); err != nil || !stored {
+			t.Fatalf("put %s: %t, %v", key, stored, err)
+		}
+		if stored, err := store.Put(ctx, key, "other", 20*time.Second); err != nil || stored {
+			t.Errorf("second put of %s: %t, %v; want not stored", key, stored, err)
+		}
+		if value, found, err := store.Take(ctx, key); err != nil || !found || value != "record" {
+			t.Fatalf("take %s: %q %t %v", key, value, found, err)
+		}
+		if _, found, err := store.Take(ctx, key); err != nil || found {
+			t.Errorf("second take of %s: %t %v; want not found", key, found, err)
+		}
+	}
+	srv.Close()
+	if _, err := store.Put(ctx, "ws_ticket:d", "record", time.Second); err == nil {
+		t.Error("put on a stopped cluster succeeded")
+	}
+	if _, _, err := store.Take(ctx, "ws_ticket:d"); err == nil {
+		t.Error("take on a stopped cluster succeeded")
 	}
 }

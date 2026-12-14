@@ -321,6 +321,52 @@ func TestPlaintextWarnings(t *testing.T) {
 	}
 }
 
+// The start log names the ticket store's topology and never its addresses or password.
+func TestTicketStoreTopologyLog(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		addr  string
+		nodes []string
+		want  []string
+	}{
+		{"single endpoint", "store.test:6379", nil, []string{`"topology":"single endpoint"`, `"setting":"ticket.redisAddr"`}},
+		{
+			"cluster", "",
+			[]string{"store-0.test:6379", "store-1.test:6379", "store-2.test:6379"},
+			[]string{`"topology":"cluster"`, `"seedNodes":3`, `"setting":"ticket.redisClusterNodes"`},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			cfg := config.Config{}
+			cfg.JWT.Issuer, cfg.JWT.JWKSURL = "https://i.test", "https://idp.test/keys"
+			cfg.APIKey.AppRepositoryURL = "https://repo.test"
+			cfg.Ticket.RedisAddr, cfg.Ticket.RedisClusterNodes = c.addr, c.nodes
+			cfg.Secrets.RedisPassword = "store-secret"
+			var buf bytes.Buffer
+			svc, err := newService(cfg, slog.New(slog.NewJSONHandler(&buf, nil)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, closeStore := range svc.closers {
+				_ = closeStore()
+			}
+			for _, w := range c.want {
+				if !strings.Contains(buf.String(), w) {
+					t.Errorf("start log lacks %s:\n%s", w, buf.String())
+				}
+			}
+			for _, leak := range []string{"store-secret", "store.test", "store-0.test"} {
+				if strings.Contains(buf.String(), leak) {
+					t.Errorf("the log carries %q", leak)
+				}
+			}
+		})
+	}
+}
+
 func TestAudienceWarning(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

@@ -122,6 +122,9 @@ func valueSchema(f reflect.StructField) map[string]any {
 		if n, err := strconv.Atoi(f.Tag.Get("minItems")); err == nil {
 			s["minItems"] = n
 		}
+		if f.Tag.Get("uniqueItems") == "true" {
+			s["uniqueItems"] = true
+		}
 	}
 	if doc := f.Tag.Get("doc"); doc != "" {
 		s["description"] = doc

@@ -267,13 +267,27 @@
           "allOf": [
             {
               "if": {
-                "properties": {
-                  "redisAddr": {
-                    "minLength": 1
+                "anyOf": [
+                  {
+                    "properties": {
+                      "redisAddr": {
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "redisAddr"
+                    ]
+                  },
+                  {
+                    "properties": {
+                      "redisClusterNodes": {
+                        "minItems": 1
+                      }
+                    },
+                    "required": [
+                      "redisClusterNodes"
+                    ]
                   }
-                },
-                "required": [
-                  "redisAddr"
                 ]
               },
               "then": {
@@ -302,6 +316,28 @@
                 "required": [
                   "mintPathSuffix"
                 ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "redisClusterNodes": {
+                    "minItems": 1
+                  }
+                },
+                "required": [
+                  "redisClusterNodes"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "redisAddr": {
+                    "const": ""
+                  },
+                  "redisDb": {
+                    "const": 0
+                  }
+                }
               }
             }
           ],
@@ -349,7 +385,7 @@
               "type": "array"
             },
             "redisAddr": {
-              "description": "host:port of the ticket store; empty turns WebSocket tickets off",
+              "description": "host:port of a single Redis endpoint, such as the primary-following Service of a replication; empty, with no ticket.redisClusterNodes, turns WebSocket tickets off",
               "pattern": "^([^:/\\s]+:[0-9]{1,5})?$",
               "type": "string"
             },
@@ -357,11 +393,25 @@
               "description": "PEM file of the CAs that sign the ticket store's TLS certificate; unset, the system roots",
               "type": "string"
             },
+            "redisClusterNodes": {
+              "description": "host:port seed nodes of a Redis Cluster, used instead of ticket.redisAddr, which stays empty; a cluster has database 0 only",
+              "items": {
+                "minLength": 1,
+                "pattern": "^([^:/\\s]+:[0-9]{1,5})?$",
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
             "redisDb": {
               "default": 0,
-              "description": "database number of the ticket store",
+              "description": "database number of the ticket store; 0 with ticket.redisClusterNodes",
               "minimum": 0,
               "type": "integer"
+            },
+            "redisUsername": {
+              "description": "ACL user of the ticket store; unset, the default user",
+              "type": "string"
             },
             "ttl": {
               "default": "20s",

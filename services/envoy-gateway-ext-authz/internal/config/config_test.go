@@ -153,11 +153,33 @@ func TestParseFull(t *testing.T) {
 	}
 }
 
+func TestParseCluster(t *testing.T) {
+	t.Parallel()
+	doc := jwtOnly + "apiKey:\n  appRepositoryUrl: https://repo\n" +
+		"ticket:\n  redisAddr: \"\"\n  redisClusterNodes: [redis-0.redis:6379, redis-1.redis:6379, 10.0.0.3:6380]\n" +
+		"  redisUsername: tickets\n  mintPathSuffix: /auth/ticket\n  redeemPaths: [/ws]\n"
+	c, err := Parse([]byte(doc), env(ticketSecret))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.TicketsEnabled() || c.Ticket.RedisDB != 0 || c.Ticket.RedisUsername != "tickets" ||
+		!slices.Equal(c.Ticket.RedisClusterNodes, []string{"redis-0.redis:6379", "redis-1.redis:6379", "10.0.0.3:6380"}) {
+		t.Errorf("ticket %+v", c.Ticket)
+	}
+	c, err = Parse([]byte(minimal+"  redisClusterNodes: []\n"), env(nil))
+	if err != nil || c.TicketsEnabled() {
+		t.Errorf("an empty node list: %v, tickets %t; want tickets off", err, c.TicketsEnabled())
+	}
+}
+
 func TestParseErrors(t *testing.T) {
 	t.Parallel()
 	repo := "apiKey:\n  appRepositoryUrl: https://repo\n"
 	tickets := jwtOnly + repo + "ticket:\n  redisAddr: redis:6379\n  mintPathSuffix: /auth/ticket\n  redeemPathSuffixes: [/graphql]\n"
 	noTickets := "ticket:\n  redisAddr: \"\"\n"
+	clusterTail := "  mintPathSuffix: /auth/ticket\n  redeemPathSuffixes: [/graphql]\n"
+	clusterHead := jwtOnly + repo + "ticket:\n  redisAddr: \"\"\n"
+	clusterTickets := clusterHead + "  redisClusterNodes: [redis-0:6379]\n" + clusterTail
 	cases := []struct {
 		name, doc, want string
 		env             map[string]string
@@ -203,6 +225,13 @@ func TestParseErrors(t *testing.T) {
 		{"no mint suffix", jwtOnly + repo + "ticket:\n  redisAddr: r:1\n  redeemPaths: [/ws]\n", "ticket: missing property 'mintPathSuffix'", ticketSecret},
 		{"no redeem path", jwtOnly + repo + "ticket:\n  redisAddr: r:1\n  mintPathSuffix: /m\n", "ticket: missing property 'redeemPaths'", ticketSecret},
 		{"redeem path without slash", tickets + "  redeemPaths: [ws]\n", "ticket.redeemPaths.0: 'ws' does not match pattern '^/'", ticketSecret},
+		{"cluster and single address", clusterTickets + "  redisAddr: redis:6379\n", "ticket.redisAddr: value must be ''", ticketSecret},
+		{"cluster with a database", clusterTickets + "  redisDb: 7\n", "ticket.redisDb: value must be 0", ticketSecret},
+		{"cluster node without port", jwtOnly + repo + "ticket:\n  redisAddr: \"\"\n  redisClusterNodes: [redis-0]\n", "ticket.redisClusterNodes.0: 'redis-0' does not match pattern", ticketSecret},
+		{"cluster node port out of range", clusterHead + "  redisClusterNodes: [redis-0:6379, redis-1:70000]\n" + clusterTail, `ticket.redisClusterNodes.1 "redis-1:70000": want a host and a port from 1 to 65535`, ticketSecret},
+		{"cluster node twice", clusterHead + "  redisClusterNodes: [redis-0:6379, redis-0:6379]\n" + clusterTail, "ticket.redisClusterNodes: items at 0 and 1 are equal", ticketSecret},
+		{"cluster without mint suffix", jwtOnly + repo + "ticket:\n  redisAddr: \"\"\n  redisClusterNodes: [r:1]\n  redeemPaths: [/ws]\n", "ticket: missing property 'mintPathSuffix'", ticketSecret},
+		{"cluster without secret", clusterTickets, EnvTicketRecordSecret, nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

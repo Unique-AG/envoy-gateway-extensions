@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -85,6 +87,7 @@ func (d Duration) D() time.Duration { return time.Duration(d) }
 //	enum      the allowed values, separated by spaces; of each entry for a list
 //	minimum   the smallest allowed number
 //	minItems  the fewest entries of a list
+//	uniqueItems "true": no entry of a list twice
 //	format    url (http or https), hostPort (host:port or empty) or path (starts with /)
 
 // Config is the whole service configuration.
@@ -140,8 +143,10 @@ type APIKey struct {
 //
 //nolint:lll // One declaration per key.
 type Ticket struct {
-	RedisAddr          string   `json:"redisAddr" required:"present" format:"hostPort" doc:"host:port of the ticket store; empty turns WebSocket tickets off"`
-	RedisDB            int      `json:"redisDb" default:"0" minimum:"0" doc:"database number of the ticket store"`
+	RedisAddr          string   `json:"redisAddr" required:"present" format:"hostPort" doc:"host:port of a single Redis endpoint, such as the primary-following Service of a replication; empty, with no ticket.redisClusterNodes, turns WebSocket tickets off"`
+	RedisClusterNodes  []string `json:"redisClusterNodes" format:"hostPort" uniqueItems:"true" doc:"host:port seed nodes of a Redis Cluster, used instead of ticket.redisAddr, which stays empty; a cluster has database 0 only"`
+	RedisUsername      string   `json:"redisUsername" doc:"ACL user of the ticket store; unset, the default user"`
+	RedisDB            int      `json:"redisDb" default:"0" minimum:"0" doc:"database number of the ticket store; 0 with ticket.redisClusterNodes"`
 	RedisCAFile        string   `json:"redisCaFile" doc:"PEM file of the CAs that sign the ticket store's TLS certificate; unset, the system roots"`
 	AllowPlaintext     bool     `json:"allowPlaintext" default:"false" doc:"talk to the ticket store without TLS, for a trusted network only"`
 	TTL                Duration `json:"ttl" default:"20s" doc:"ticket lifetime, whole seconds from 5s to 60s"`
@@ -180,17 +185,23 @@ func (APIKey) schemaRules() []map[string]any {
 	return []map[string]any{httpsUnlessPlaintext("appRepositoryUrl")}
 }
 
-// With a ticket store, tickets need the mint suffix and a redeem path or suffix.
+// With a ticket store, tickets need the mint suffix and a redeem path or suffix. A cluster replaces the single address
+// and has database 0 only.
 func (Ticket) schemaRules() []map[string]any {
 	nonEmpty := func(key string) map[string]any {
 		return map[string]any{"required": []string{key}, "properties": map[string]any{key: map[string]any{"minItems": 1}}}
 	}
+	single := map[string]any{"properties": map[string]any{"redisAddr": map[string]any{"minLength": 1}}, "required": []string{"redisAddr"}}
+	cluster := nonEmpty("redisClusterNodes")
 	return []map[string]any{{
-		"if": map[string]any{"properties": map[string]any{"redisAddr": map[string]any{"minLength": 1}}, "required": []string{"redisAddr"}},
+		"if": map[string]any{"anyOf": []any{single, cluster}},
 		"then": map[string]any{
 			"required": []string{"mintPathSuffix"},
 			"anyOf":    []any{nonEmpty("redeemPaths"), nonEmpty("redeemPathSuffixes")},
 		},
+	}, {
+		"if":   cluster,
+		"then": map[string]any{"properties": map[string]any{"redisAddr": map[string]any{"const": ""}, "redisDb": map[string]any{"const": 0}}},
 	}}
 }
 
@@ -211,7 +222,9 @@ type Secrets struct {
 }
 
 // TicketsEnabled reports whether tickets are minted and redeemed.
-func (c Config) TicketsEnabled() bool { return c.Ticket.RedisAddr != "" }
+func (c Config) TicketsEnabled() bool {
+	return c.Ticket.RedisAddr != "" || len(c.Ticket.RedisClusterNodes) > 0
+}
 
 // LogLevel returns the configured level; the schema has checked it.
 func (c Config) LogLevel() slog.Level {
@@ -302,6 +315,11 @@ func (c *Config) validateTicket() error {
 	if t.AllowPlaintext && t.RedisCAFile != "" {
 		errs = append(errs, errors.New("ticket.redisCaFile needs TLS, which ticket.allowPlaintext turns off"))
 	}
+	for i, node := range t.RedisClusterNodes {
+		if err := checkHostPort(node); err != nil {
+			errs = append(errs, fmt.Errorf("ticket.redisClusterNodes.%d %q: %w", i, node, err))
+		}
+	}
 	switch n := len(c.Secrets.TicketRecordSecret); {
 	case n == 0:
 		errs = append(errs, fmt.Errorf("%s is required with tickets", EnvTicketRecordSecret))
@@ -309,6 +327,18 @@ func (c *Config) validateTicket() error {
 		errs = append(errs, fmt.Errorf("%s has %d bytes, at least %d needed", EnvTicketRecordSecret, n, minTicketRecordSecret))
 	}
 	return errors.Join(errs...)
+}
+
+// checkHostPort requires a host and a port from 1 to 65535; the schema has checked the shape.
+func checkHostPort(addr string) error {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return fmt.Errorf("want host:port: %w", err)
+	}
+	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 || host == "" {
+		return errors.New("want a host and a port from 1 to 65535")
+	}
+	return nil
 }
 
 // checkURL requires an absolute URL with a host in the key name; the schema has checked its scheme.
