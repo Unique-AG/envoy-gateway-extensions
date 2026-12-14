@@ -68,6 +68,37 @@ func push(t *testing.T, ref string, index bool) v1.Hash {
 	return d
 }
 
+// promotions parses <from>=<to> pairs for promote.
+func promotions(t *testing.T, pairs ...string) []promotion {
+	t.Helper()
+	ps := make([]promotion, 0, len(pairs))
+	for _, a := range pairs {
+		p, err := parsePromotion(a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ps = append(ps, p)
+	}
+	return ps
+}
+
+// tagDigest returns the digest ref points to, or "" when the tag is missing.
+func tagDigest(t *testing.T, ref string) string {
+	t.Helper()
+	tag, err := name.NewTag(ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	desc, err := remote.Head(tag)
+	if isNotFound(err) {
+		return ""
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return desc.Digest.String()
+}
+
 func TestPromote(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -86,25 +117,25 @@ func TestPromote(t *testing.T) {
 		{name: "same digest is skipped", index: true, again: true, wantOut: "already, skipped", wantCopied: true},
 		{name: "other digest fails", existing: true, wantErr: "never moved"},
 		{name: "dry run writes nothing", index: true, dryRun: true, wantOut: "dry run"},
-		{name: "failed lookup stops", fail: "/public/svc/manifests/", wantErr: "left untouched"},
+		{name: "failed lookup stops", fail: "/public/svc/manifests/", wantErr: "nothing copied"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			host := testRegistry(t, tt.fail)
 			digest := push(t, host+"/staging/svc:0.2.0", tt.index)
-			from := host + "/staging/svc@" + digest.String()
 			to := host + "/public/svc:0.2.0"
+			ps := promotions(t, host+"/staging/svc@"+digest.String()+"="+to)
 			if tt.existing {
 				push(t, to, false)
 			}
 			if tt.again {
-				if err := promote(from, to, false, nil, &bytes.Buffer{}); err != nil {
+				if err := promote(ps, false, nil, &bytes.Buffer{}); err != nil {
 					t.Fatalf("first promote() = %v", err)
 				}
 			}
 			var out bytes.Buffer
-			err := promote(from, to, tt.dryRun, nil, &out)
+			err := promote(ps, tt.dryRun, nil, &out)
 			if tt.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 					t.Fatalf("promote() = %v, want an error containing %q", err, tt.wantErr)
@@ -117,29 +148,104 @@ func TestPromote(t *testing.T) {
 			if !strings.Contains(out.String(), tt.wantOut) {
 				t.Errorf("output %q, want %q", out.String(), tt.wantOut)
 			}
-			ref, err := name.NewTag(to)
-			if err != nil {
-				t.Fatal(err)
-			}
-			desc, err := remote.Head(ref)
+			got := tagDigest(t, to)
 			switch {
-			case tt.wantCopied && (err != nil || desc.Digest != digest):
-				t.Errorf("public tag: %v, %v; want %s", desc, err, digest)
-			case !tt.wantCopied && !isNotFound(err):
-				t.Errorf("public tag exists after a dry run: %v", err)
+			case tt.wantCopied && got != digest.String():
+				t.Errorf("public tag on %q, want %s", got, digest)
+			case !tt.wantCopied && got != "":
+				t.Errorf("public tag exists after a dry run: %s", got)
 			}
 		})
 	}
 }
 
-func TestPromoteNeedsDigestAndTag(t *testing.T) {
+// TestPromoteSeveral covers a rerun after a promotion stopped halfway: the image was copied, the charts were not.
+func TestPromoteSeveral(t *testing.T) {
 	t.Parallel()
-	for _, tc := range [][2]string{
-		{"ghcr.io/example/staging/svc:0.2.0", "ghcr.io/example/svc:0.2.0"},
-		{"ghcr.io/example/staging/svc@" + testDigest, "ghcr.io/example/svc@" + testDigest},
+	tests := []struct {
+		name     string
+		image    string // what the public image tag holds before: "", "same" or "other"
+		umbrella string // the same for the umbrella chart
+		wantErr  string
+		wantOut  []string
+	}{
+		{name: "fresh promotion copies all", wantOut: []string{"svc:0.2.0 copied", "chart:0.2.0 copied", "umbrella:0.2.0 copied"}},
+		{
+			name: "rerun completes a half promotion", image: "same",
+			wantOut: []string{"svc:0.2.0 is sha256:", "chart:0.2.0 copied", "umbrella:0.2.0 copied"},
+		},
+		{name: "a moved image stops before any chart", image: "other", wantErr: "svc:0.2.0 exists on"},
+		{name: "a moved last chart stops before the image", umbrella: "other", wantErr: "umbrella:0.2.0 exists on"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			host := testRegistry(t, "")
+			names := []string{"svc", "chart", "umbrella"}
+			digests := map[string]v1.Hash{}
+			pairs := make([]string, 0, len(names))
+			for i, n := range names {
+				digests[n] = push(t, host+"/staging/"+n+":0.2.0", i == 0)
+				pairs = append(pairs, host+"/staging/"+n+"@"+digests[n].String()+"="+host+"/public/"+n+":0.2.0")
+			}
+			ps := promotions(t, pairs...)
+			for n, state := range map[string]string{"svc": tt.image, "umbrella": tt.umbrella} {
+				switch state {
+				case "same":
+					if err := promote(ps[:1], false, nil, &bytes.Buffer{}); err != nil {
+						t.Fatal(err)
+					}
+				case "other":
+					push(t, host+"/public/"+n+":0.2.0", false)
+				}
+			}
+			before := map[string]string{}
+			for _, n := range names {
+				before[n] = tagDigest(t, host+"/public/"+n+":0.2.0")
+			}
+			var out bytes.Buffer
+			err := promote(ps, false, nil, &out)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) || !strings.Contains(err.Error(), "nothing copied") {
+					t.Fatalf("promote() = %v, want an error containing %q", err, tt.wantErr)
+				}
+				for _, n := range names {
+					if got := tagDigest(t, host+"/public/"+n+":0.2.0"); got != before[n] {
+						t.Errorf("%s changed from %q to %q although the promotion failed", n, before[n], got)
+					}
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("promote() = %v", err)
+			}
+			for _, n := range names {
+				if got := tagDigest(t, host+"/public/"+n+":0.2.0"); got != digests[n].String() {
+					t.Errorf("public %s on %q, want %s", n, got, digests[n])
+				}
+			}
+			lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+			if len(lines) != len(tt.wantOut) {
+				t.Fatalf("output %q, want %d lines", out.String(), len(tt.wantOut))
+			}
+			for i, want := range tt.wantOut {
+				if !strings.Contains(lines[i], want) {
+					t.Errorf("line %d = %q, want %q", i, lines[i], want)
+				}
+			}
+		})
+	}
+}
+
+func TestParsePromotion(t *testing.T) {
+	t.Parallel()
+	for _, arg := range []string{
+		"ghcr.io/example/staging/svc@" + testDigest,
+		"ghcr.io/example/staging/svc:0.2.0=ghcr.io/example/svc:0.2.0",
+		"ghcr.io/example/staging/svc@" + testDigest + "=ghcr.io/example/svc@" + testDigest,
 	} {
-		if err := promote(tc[0], tc[1], true, nil, &bytes.Buffer{}); err == nil {
-			t.Errorf("promote(%s, %s) passed", tc[0], tc[1])
+		if _, err := parsePromotion(arg); err == nil {
+			t.Errorf("parsePromotion(%s) passed", arg)
 		}
 	}
 }

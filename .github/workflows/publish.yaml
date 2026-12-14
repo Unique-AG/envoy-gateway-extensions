@@ -323,7 +323,9 @@ jobs:
       contents: read
       packages: write # delete the staged package versions
     env:
-      VERSION: ${{ needs.plan.outputs.version }}
+      # This run's staged version goes only after a promotion or a dry run: after a failure it stays, so "re-run failed
+      # jobs" copies the same digests; the age limit below removes it if nobody does.
+      VERSION: ${{ (needs.promote.result == 'success' || github.event_name == 'workflow_dispatch') && needs.plan.outputs.version || '' }}
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # A dry run stages for real, so its staging versions are deleted for real too.
       DRY_RUN: "false"

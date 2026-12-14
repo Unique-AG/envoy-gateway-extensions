@@ -21,7 +21,8 @@ func TestRunArguments(t *testing.T) {
 	}{
 		{name: "no command", args: nil, wantErr: flag.ErrHelp.Error()},
 		{name: "unknown command", args: []string{"tag"}, wantErr: `unknown command "tag"`},
-		{name: "promote without target", args: []string{"promote", "-from", "x@" + testDigest}, wantErr: "required flag"},
+		{name: "promote without an artifact", args: []string{"promote", "-dry-run"}, wantErr: "required flag"},
+		{name: "promote without a target", args: []string{"promote", "-artifact", "x@" + testDigest}, wantErr: "<public tag>"},
 		{name: "digest with an extra argument", args: []string{"digest", "-ref", "x:1", "y"}, wantErr: "unexpected arguments"},
 		{name: "stamp without digest", args: []string{"stamp", "-out", "o", "-version", "0.1.0", "-image-chart", "svc"}, wantErr: "required flag"},
 		{name: "staging prune without a selection", args: []string{"prune-staging", "-repository", "ghcr.io/x/y"}, wantErr: "required flag"},

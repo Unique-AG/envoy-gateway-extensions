@@ -103,15 +103,16 @@ publish/scan: ## Trivy scan of every platform of the staged image IMAGE_DIGEST
 		--platform $(p) --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --no-progress \
 		$(if $(filter true,$(REGISTRY_PLAIN_HTTP)),--insecure) $(STAGING_IMAGE_REGISTRY)/$(PUBLISH_IMAGE)@$(IMAGE_DIGEST) &&) true
 
-# A version is published once: an existing public tag on the same digest is skipped, on another digest the run fails.
+# A version is published once: every public tag is looked up first, and one on another digest fails the run before
+# anything is copied; one on the same digest is skipped, so a rerun completes a promotion that stopped halfway. The
+# image goes first, so a published chart never points at a missing image.
 publish/promote: ## Copy the staged image and charts of VERSION by digest to IMAGE_REGISTRY and CHART_REGISTRY
 	$(call require_var,VERSION,the version to publish)
 	$(call require_var,IMAGE_DIGEST,the digest the gate tested)
 	$(call require_var,CHART_DIGESTS,the staged charts as <chart>@<digest>)
-	$(PUBLISH_TOOL) promote $(PUBLISH_DRY_RUN) -from $(STAGING_IMAGE_REGISTRY)/$(PUBLISH_IMAGE)@$(IMAGE_DIGEST) \
-		-to $(IMAGE_REGISTRY)/$(PUBLISH_IMAGE):$(VERSION)
-	$(foreach c,$(CHART_DIGESTS),$(PUBLISH_TOOL) promote $(PUBLISH_DRY_RUN) -from $(call oci_ref,$(STAGING_CHART_REGISTRY))/$(c) \
-		-to $(call oci_ref,$(CHART_REGISTRY))/$(firstword $(subst @, ,$(c))):$(VERSION) &&) true
+	$(PUBLISH_TOOL) promote $(PUBLISH_DRY_RUN) \
+		-artifact $(STAGING_IMAGE_REGISTRY)/$(PUBLISH_IMAGE)@$(IMAGE_DIGEST)=$(IMAGE_REGISTRY)/$(PUBLISH_IMAGE):$(VERSION) \
+		$(foreach c,$(CHART_DIGESTS),-artifact $(call oci_ref,$(STAGING_CHART_REGISTRY))/$(c)=$(call oci_ref,$(CHART_REGISTRY))/$(firstword $(subst @, ,$(c))):$(VERSION))
 
 # Through the GitHub Packages API with GITHUB_TOKEN, and the registry login to read which platform manifests an index
 # references: an untagged version goes only once no remaining version references it, so publications may overlap.

@@ -20,60 +20,103 @@ func registryOptions(ctx context.Context) []remote.Option {
 	return []remote.Option{remote.WithContext(ctx), remote.WithAuthFromKeychain(authn.DefaultKeychain)}
 }
 
-// promote copies the manifest from (a reference by digest) to the tag to, byte for byte, so the public name serves
-// exactly what was tested. A tag that exists is never moved: on the same digest the copy is skipped, on another digest
-// promote fails, and a lookup that fails for another reason than a missing tag stops before anything is written.
-func promote(from, to string, dryRun bool, opts []remote.Option, w io.Writer) error {
+// promotion is one artifact to promote: the staged manifest by digest and the public tag it gets.
+type promotion struct {
+	from name.Digest
+	to   name.Tag
+}
+
+// parsePromotion reads <from>=<to>; neither reference can hold a '='.
+func parsePromotion(arg string) (promotion, error) {
+	from, to, ok := strings.Cut(arg, "=")
+	if !ok {
+		return promotion{}, fmt.Errorf("artifact %q is not <staged reference by digest>=<public tag>", arg)
+	}
 	src, err := name.NewDigest(from)
 	if err != nil {
-		return fmt.Errorf("source %s is no reference by digest: %w", from, err)
+		return promotion{}, fmt.Errorf("source %s is no reference by digest: %w", from, err)
 	}
 	dst, err := name.NewTag(to)
 	if err != nil {
-		return fmt.Errorf("target %s is no tagged reference: %w", to, err)
+		return promotion{}, fmt.Errorf("target %s is no tagged reference: %w", to, err)
 	}
-	have, err := remote.Head(dst, opts...)
-	switch {
-	case err == nil && have.Digest.String() == src.DigestStr():
-		return report(w, fmt.Sprintf("%s is %s already, skipped", to, src.DigestStr()))
-	case err == nil:
-		return fmt.Errorf("%s exists on %s, not on %s: a published version is never moved", to, have.Digest, src.DigestStr())
-	case !isNotFound(err):
-		return fmt.Errorf("look up %s (left untouched): %w", to, err)
+	return promotion{from: src, to: dst}, nil
+}
+
+// promote copies each staged manifest to its public tag, byte for byte, so the public names serve exactly what was
+// tested. It looks up every tag before it writes any: a tag that exists on another digest, or a lookup that fails for
+// another reason than a missing tag, stops the promotion with nothing written. A tag on the same digest is skipped,
+// so a rerun completes a promotion that stopped halfway, and a tag is never moved. The copies follow the given order.
+func promote(ps []promotion, dryRun bool, opts []remote.Option, w io.Writer) error {
+	var missing []promotion
+	var problems []error
+	for _, p := range ps {
+		have, err := remote.Head(p.to, opts...)
+		switch {
+		case err == nil && have.Digest.String() == p.from.DigestStr():
+			if err := report(w, fmt.Sprintf("%s is %s already, skipped", p.to, p.from.DigestStr())); err != nil {
+				return err
+			}
+		case err == nil:
+			problems = append(problems, fmt.Errorf("%s exists on %s, not on %s: a published version is never moved",
+				p.to, have.Digest, p.from.DigestStr()))
+		case isNotFound(err):
+			missing = append(missing, p)
+		default:
+			problems = append(problems, fmt.Errorf("look up %s: %w", p.to, err))
+		}
 	}
-	if dryRun {
-		return report(w, fmt.Sprintf("%s would be copied from %s (dry run)", to, from))
+	if len(problems) > 0 {
+		return fmt.Errorf("nothing copied: %w", errors.Join(problems...))
 	}
-	desc, err := remote.Get(src, opts...)
+	for _, p := range missing {
+		if dryRun {
+			if err := report(w, fmt.Sprintf("%s would be copied from %s (dry run)", p.to, p.from)); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := copyManifest(p, opts); err != nil {
+			return err
+		}
+		if err := report(w, fmt.Sprintf("%s copied from %s", p.to, p.from)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// copyManifest writes the manifest of p.from, an image index or a single manifest, under p.to and checks the digest.
+func copyManifest(p promotion, opts []remote.Option) error {
+	desc, err := remote.Get(p.from, opts...)
 	if err != nil {
-		return fmt.Errorf("read %s: %w", from, err)
+		return fmt.Errorf("read %s: %w", p.from, err)
 	}
 	if desc.MediaType.IsIndex() {
 		idx, err := desc.ImageIndex()
 		if err != nil {
-			return fmt.Errorf("read the index %s: %w", from, err)
+			return fmt.Errorf("read the index %s: %w", p.from, err)
 		}
-		err = remote.WriteIndex(dst, idx, opts...)
-		if err != nil {
-			return fmt.Errorf("copy %s to %s: %w", from, to, err)
+		if err := remote.WriteIndex(p.to, idx, opts...); err != nil {
+			return fmt.Errorf("copy %s to %s: %w", p.from, p.to, err)
 		}
 	} else {
 		img, err := desc.Image()
 		if err != nil {
-			return fmt.Errorf("read the manifest %s: %w", from, err)
+			return fmt.Errorf("read the manifest %s: %w", p.from, err)
 		}
-		if err := remote.Write(dst, img, opts...); err != nil {
-			return fmt.Errorf("copy %s to %s: %w", from, to, err)
+		if err := remote.Write(p.to, img, opts...); err != nil {
+			return fmt.Errorf("copy %s to %s: %w", p.from, p.to, err)
 		}
 	}
-	got, err := remote.Head(dst, opts...)
+	got, err := remote.Head(p.to, opts...)
 	if err != nil {
-		return fmt.Errorf("check %s after the copy: %w", to, err)
+		return fmt.Errorf("check %s after the copy: %w", p.to, err)
 	}
-	if got.Digest.String() != src.DigestStr() {
-		return fmt.Errorf("%s was written as %s, not %s", to, got.Digest, src.DigestStr())
+	if got.Digest.String() != p.from.DigestStr() {
+		return fmt.Errorf("%s was written as %s, not %s", p.to, got.Digest, p.from.DigestStr())
 	}
-	return report(w, fmt.Sprintf("%s copied from %s", to, from))
+	return nil
 }
 
 // resolveDigest prints the digest a tag points to; the publishing steps record it right after the push.

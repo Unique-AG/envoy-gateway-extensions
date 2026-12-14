@@ -27,7 +27,7 @@ const usage = "usage: publish <command> [flags]\n\ncommands:\n" +
 	"\tplan             print kind, version and tag of this commit's publication as key=value lines\n" +
 	"\tstamp            copy the charts and write version, appVersion, dependency versions and the image digest\n" +
 	"\tdigest           print the digest a reference points to\n" +
-	"\tpromote          copy a staged artifact by digest to its public tag, never moving an existing tag\n" +
+	"\tpromote          copy staged artifacts by digest to their public tags, never moving an existing tag\n" +
 	"\tprune-staging    delete staging versions of GHCR packages\n" +
 	"\tprune-snapshots  delete old snapshot versions of GHCR packages\n" +
 	"\tverify-tested    check that every merge queue workflow passed on the commit being published"
@@ -70,15 +70,24 @@ func run(ctx context.Context, args []string, w io.Writer) error {
 		defer cancel()
 		return resolveDigest(*ref, registryOptions(ctx), w)
 	case "promote":
-		from := fs.String("from", "", "the staged artifact by digest, such as registry/staging/name@sha256:...")
-		to := fs.String("to", "", "the public tag, such as registry/name:1.2.3")
-		dryRun := fs.Bool("dry-run", false, "check the target and report, write nothing")
-		if err := parse(fs, args[1:], func() bool { return *from != "" && *to != "" }); err != nil {
+		var artifacts repeated
+		fs.Var(&artifacts, "artifact", "a staged artifact by digest and its public tag, such as "+
+			"registry/staging/name@sha256:...=registry/name:1.2.3 (repeat for more, in the order they are copied)")
+		dryRun := fs.Bool("dry-run", false, "check the targets and report, write nothing")
+		if err := parse(fs, args[1:], func() bool { return len(artifacts) > 0 }); err != nil {
 			return err
+		}
+		ps := make([]promotion, 0, len(artifacts))
+		for _, a := range artifacts {
+			p, err := parsePromotion(a)
+			if err != nil {
+				return err
+			}
+			ps = append(ps, p)
 		}
 		ctx, cancel := context.WithTimeout(ctx, *timeout)
 		defer cancel()
-		return promote(*from, *to, *dryRun, registryOptions(ctx), w)
+		return promote(ps, *dryRun, registryOptions(ctx), w)
 	case "prune-staging", "prune-snapshots":
 		return runPrune(ctx, fs, timeout, args, w)
 	case "verify-tested":
