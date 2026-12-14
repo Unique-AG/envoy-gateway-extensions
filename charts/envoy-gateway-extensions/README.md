@@ -29,7 +29,7 @@ environment can follow are in the [publishing guide](../../docs/how-to/publish.m
 | Gateway (optional) | the listeners of `gateway.listeners`, when `gateway.create` is on; an application that brings its own Gateway names it in `gateway.name` instead |
 | SecurityPolicy on the Gateway | gRPC `extAuth` to the JWT mode of the service, so a route no list names is protected |
 | SecurityPolicy per route list entry | API-key routes (`extAuth` to the API-key mode), no-auth routes (no `extAuth`) and blocked routes (every request denied) |
-| ClientTrafficPolicy (switchable) | identity headers and `x-service-id` removed before routing, client address handling, request header limit, underscore headers |
+| ClientTrafficPolicy (switchable) | identity headers a client could spoof, and `x-service-id`, removed before routing, client address handling, request header limit, underscore headers |
 | BackendTrafficPolicy | default timeouts on the Gateway (switchable), other timeouts per route list entry |
 | ReferenceGrant | only when the Gateway's policy or an API-key policy lives outside the release namespace: lets it refer to the service (the no-auth and blocked policies refer to nothing) |
 | Dashboard ConfigMap (optional) | a Grafana dashboard for the service and the proxy, when `grafana.dashboard.enabled` is on |
@@ -82,10 +82,14 @@ reaches the controller through a reference:
   per-route BackendTrafficPolicy repeats the connection timeouts of the Gateway's.
 - **No-auth means no `extAuth` in the route's policy.** The route is public; only CORS applies, and no service removes
   a client's `x-user-id` or `x-company-id` (see the next point).
-- **Early header removal.** The headers only the service sets for the backends, and `x-service-id`, are removed before
-  routing, so a copy a client sends never reaches the service or a backend. `x-user-id` and `x-company-id` stay: the
-  API-key mode takes them from the request, and the service replaces or removes them on every request it accepts, on
-  the JWT and the API-key routes. On a no-auth route a client's copies reach the backend unless the HTTPRoute removes
+- **Early header removal.** `clientTraffic.removeRequestHeaders` is removed from every request before routing, so a
+  client cannot spoof those headers. The default is the identity headers the service sets, minus `x-user-id` and
+  `x-company-id`, which the API-key mode reads from the client, plus `x-service-id`, the header of internal callers; the
+  service README's [decisions](../../services/envoy-gateway-ext-authz/README.md#decisions) are the single source of the
+  header list. The service sets `x-company-name` and `x-company-domain` for parity with the Kong plugins and as labels for
+  logs; no backend known to us reads them to authorize a request, so they are stripped early rather than kept as a
+  contract with the backends. The service replaces or removes `x-user-id` and `x-company-id` on every request it
+  accepts, on the JWT and the API-key routes. On a no-auth route a client's copies reach the backend unless the HTTPRoute removes
   them itself, with a filter in each rule:
   `{type: RequestHeaderModifier, requestHeaderModifier: {remove: [x-user-id, x-company-id]}}`. With
   `clientTraffic.trustedHops: 0` a client's `X-Forwarded-For` and `X-Real-IP` are removed as well: nothing in front of the
