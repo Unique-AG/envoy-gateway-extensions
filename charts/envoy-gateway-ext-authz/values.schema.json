@@ -124,6 +124,26 @@
           ],
           "description": "the token checks of the JWT mode",
           "properties": {
+            "algorithms": {
+              "default": [
+                "RS256"
+              ],
+              "description": "accepted signature algorithms (alg) of the tokens; add one only when the identity provider signs with it",
+              "items": {
+                "enum": [
+                  "ES256",
+                  "ES384",
+                  "ES512",
+                  "RS256",
+                  "RS384",
+                  "RS512"
+                ],
+                "minLength": 1,
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
             "allowPlaintext": {
               "default": false,
               "description": "allow an http key-set URL, for a trusted network only",

@@ -415,3 +415,49 @@ func TestStopAllBoundsPendingHandshakes(t *testing.T) {
 			took, handshakeTimeout, stopTimeout)
 	}
 }
+
+// The configured algorithms reach the verifier: an ES256 token passes only where jwt.algorithms lists ES256, and the
+// start logs the list in effect.
+func TestAlgorithmsReachTheVerifier(t *testing.T) {
+	t.Parallel()
+	idp := fakes.NewIdPFor(t, "ES256")
+	cases := []struct {
+		name, setting, logged string
+		want                  bool
+	}{
+		{"default", "", `"algorithms":["RS256"]`, false},
+		{"ES256 listed", "  algorithms: [ES256]\n", `"algorithms":["ES256"]`, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			cfg, err := config.Parse([]byte("jwt:\n  issuer: "+fakes.Issuer+"\n  jwksUrl: "+idp.KeySetURL()+"\n"+
+				"  jwksHostHeader: "+fakes.PublicHost+"\n  audience: any\n  allowPlaintext: true\n"+c.setting+
+				"apiKey:\n  appRepositoryUrl: http://127.0.0.1:1\n  allowPlaintext: true\nticket:\n  redisAddr: \"\"\n"), func(string) string { return "" })
+			if err != nil {
+				t.Fatal(err)
+			}
+			var buf bytes.Buffer
+			s, err := newService(cfg, slog.New(slog.NewJSONHandler(&buf, nil)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(buf.String(), c.logged) || !strings.Contains(buf.String(), `"setting":"jwt.algorithms"`) {
+				t.Errorf("start log lacks %s:\n%s", c.logged, buf.String())
+			}
+			claims := fakes.Claims("user-1")
+			claims["aud"] = "any"
+			resp, err := s.jwt.Check(t.Context(), &authv3.CheckRequest{Attributes: &authv3.AttributeContext{
+				Request: &authv3.AttributeContext_Request{Http: &authv3.AttributeContext_HttpRequest{
+					Method: http.MethodGet, Path: "/api", Headers: map[string]string{"authorization": "Bearer " + idp.Token(t, claims)},
+				}},
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := resp.GetOkResponse() != nil; got != c.want {
+				t.Fatalf("allowed %t, want %t: %v", got, c.want, resp)
+			}
+		})
+	}
+}

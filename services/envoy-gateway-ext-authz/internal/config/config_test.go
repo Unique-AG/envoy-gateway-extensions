@@ -5,10 +5,13 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/keyset"
 )
 
 // jwtOnly is the JWT section alone; minimal adds the other keys the file must hold.
@@ -27,6 +30,7 @@ const full = "jwt:\n" +
 	"  jwksUrl: http://zitadel.idp:8080/oauth/v2/keys\n" +
 	"  jwksHostHeader: idp.example.test\n" +
 	"  audience: \"000000000000000001\"\n" +
+	"  algorithms: [RS256, ES256]\n" +
 	"  allowedSkew: 30s\n" +
 	"  refetchGrace: 15s\n" +
 	"  projectId: \"000000000000000001\"\n" +
@@ -74,6 +78,9 @@ func TestParseDefaults(t *testing.T) {
 	if c.LogLevel() != slog.LevelInfo {
 		t.Errorf("log level %v", c.LogLevel())
 	}
+	if !slices.Equal(c.JWT.Algorithms, []string{"RS256"}) {
+		t.Errorf("jwt.algorithms default %q, want RS256", c.JWT.Algorithms)
+	}
 }
 
 func TestParseFull(t *testing.T) {
@@ -99,6 +106,9 @@ func TestParseFull(t *testing.T) {
 	}
 	if c.LogLevel() != slog.LevelDebug {
 		t.Errorf("log level %v", c.LogLevel())
+	}
+	if !slices.Equal(c.JWT.Algorithms, []string{"RS256", "ES256"}) {
+		t.Errorf("jwt.algorithms %q", c.JWT.Algorithms)
 	}
 }
 
@@ -130,6 +140,12 @@ func TestParseErrors(t *testing.T) {
 		{"duration negative", minimal + "timeouts:\n  dependency: -1s\n", "timeouts.dependency: '-1s' does not match pattern", nil},
 		{"dependency timeout too long", minimal + "timeouts:\n  dependency: 9s\n", "at most 5s", nil},
 		{"log level", minimal + "log:\n  level: loud\n", "log.level: value must be one of", nil},
+		{"algorithms empty", jwtOnly + "  algorithms: []\n" + repo + noTickets, "jwt.algorithms: minItems", nil},
+		{"algorithm none", jwtOnly + "  algorithms: [none]\n" + repo + noTickets, `jwt.algorithms.0: value must be one of`, nil},
+		{"algorithm HMAC", jwtOnly + "  algorithms: [RS256, HS256]\n" + repo + noTickets, `jwt.algorithms.1: value must be one of 'ES256', 'ES384', 'ES512', 'RS256', 'RS384', 'RS512', got "HS256"`, nil},
+		{"algorithm PSS", jwtOnly + "  algorithms: [PS256]\n" + repo + noTickets, `got "PS256"`, nil},
+		{"algorithm in lower case", jwtOnly + "  algorithms: [rs256]\n" + repo + noTickets, `got "rs256"`, nil},
+		{"algorithms not a list", jwtOnly + "  algorithms: RS256\n" + repo + noTickets, "jwt.algorithms: got string, want array", nil},
 		{"tickets without secret", tickets, EnvTicketRecordSecret, nil},
 		{"ticket secret too short", tickets, "at least 32", map[string]string{EnvTicketRecordSecret: recordSecret[:31]}},
 		{"ticket TTL too long", tickets + "  ttl: 2m\n", "ticket.ttl", ticketSecret},
@@ -207,6 +223,23 @@ func TestDeclarationsAreComplete(t *testing.T) {
 	}
 }
 
+// The declaration's allowed values are what the verifier supports, so the schema refuses nothing it could verify and
+// passes nothing it would drop.
+func TestAlgorithmsMatchTheVerifier(t *testing.T) {
+	t.Parallel()
+	f, ok := reflect.TypeFor[JWT]().FieldByName("Algorithms")
+	if !ok {
+		t.Fatal("no Algorithms field")
+	}
+	enum := strings.Fields(f.Tag.Get("enum"))
+	if !slices.Equal(enum, keyset.Algorithms()) {
+		t.Errorf("enum %q, the verifier supports %q", enum, keyset.Algorithms())
+	}
+	if err := keyset.CheckAlgorithms(strings.Fields(f.Tag.Get("default"))); err != nil {
+		t.Errorf("default: %v", err)
+	}
+}
+
 func TestSchemaDefaultsMatchTheDeclarations(t *testing.T) {
 	t.Parallel()
 	raw, err := json.Marshal(Schema())
@@ -215,10 +248,20 @@ func TestSchemaDefaultsMatchTheDeclarations(t *testing.T) {
 	}
 	type prop struct {
 		Default any `json:"default"`
+		Items   struct {
+			Enum []string `json:"enum"`
+		} `json:"items"`
+		MinItems int      `json:"minItems"`
+		Enum     []string `json:"enum"`
 	}
 	var s struct {
 		Required   []string `json:"required"`
 		Properties struct {
+			JWT struct {
+				Properties struct {
+					Algorithms prop `json:"algorithms"`
+				} `json:"properties"`
+			} `json:"jwt"`
 			Ticket struct {
 				Properties struct {
 					RedisDB prop `json:"redisDb"`
@@ -239,6 +282,13 @@ func TestSchemaDefaultsMatchTheDeclarations(t *testing.T) {
 	}
 	if got := s.Properties.Ticket.Properties.RedisDB.Default; got != 0.0 {
 		t.Errorf("ticket.redisDb default %v, want 0", got)
+	}
+	algs := s.Properties.JWT.Properties.Algorithms
+	if d, ok := algs.Default.([]any); !ok || len(d) != 1 || d[0] != "RS256" {
+		t.Errorf("jwt.algorithms default %v, want [RS256]", algs.Default)
+	}
+	if algs.MinItems != 1 || algs.Enum != nil || !slices.Equal(algs.Items.Enum, keyset.Algorithms()) {
+		t.Errorf("jwt.algorithms schema %+v: want minItems 1 and the enum on the items", algs)
 	}
 	if !slices.Equal(s.Required, []string{"jwt", "apiKey", "ticket"}) {
 		t.Errorf("required sections %v", s.Required)

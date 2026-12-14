@@ -115,12 +115,18 @@ func valueSchema(f reflect.StructField) map[string]any {
 	case f.Type.Kind() == reflect.Slice:
 		items := map[string]any{"type": "string", "minLength": 1}
 		formatSchema(items, f.Tag.Get("format"))
+		if enum := f.Tag.Get("enum"); enum != "" {
+			items["enum"] = strings.Fields(enum)
+		}
 		s = map[string]any{"type": "array", "items": items}
+		if n, err := strconv.Atoi(f.Tag.Get("minItems")); err == nil {
+			s["minItems"] = n
+		}
 	}
 	if doc := f.Tag.Get("doc"); doc != "" {
 		s["description"] = doc
 	}
-	if enum := f.Tag.Get("enum"); enum != "" {
+	if enum := f.Tag.Get("enum"); enum != "" && f.Type.Kind() != reflect.Slice {
 		s["enum"] = strings.Fields(enum)
 	}
 	if v, err := strconv.Atoi(f.Tag.Get("minimum")); err == nil {
@@ -153,6 +159,8 @@ func typedDefault(t reflect.Type, def string) any {
 	case reflect.Int:
 		n, _ := strconv.Atoi(def)
 		return n
+	case reflect.Slice:
+		return strings.Fields(def)
 	default:
 		return def
 	}
@@ -213,6 +221,8 @@ func setLiteral(fv reflect.Value, def string) error {
 			return fmt.Errorf("parse the default %q: %w", def, err)
 		}
 		fv.SetBool(b)
+	case fv.Kind() == reflect.Slice:
+		fv.Set(reflect.ValueOf(strings.Fields(def)))
 	}
 	return nil
 }
@@ -331,8 +341,13 @@ func describe(ve *jsonschema.ValidationError) error {
 			where = "the file"
 		}
 		msg := where + ": " + u.Error.String()
-		if ap, ok := u.Error.Kind.(*kind.AdditionalProperties); ok {
-			msg += keyStyleHint(ap.Properties)
+		switch k := u.Error.Kind.(type) {
+		case *kind.AdditionalProperties:
+			msg += keyStyleHint(k.Properties)
+		case *kind.Enum:
+			if got, err := json.Marshal(k.Got); err == nil {
+				msg += ", got " + string(got)
+			}
 		}
 		if !seen[msg] {
 			seen[msg] = true

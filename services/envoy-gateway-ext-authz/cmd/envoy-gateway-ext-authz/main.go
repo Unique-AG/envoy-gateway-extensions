@@ -164,6 +164,7 @@ func newService(cfg config.Config, log *slog.Logger) (*service, error) {
 		log.Warn("connection without TLS: credentials and records cross the network unencrypted; use it only on a trusted, access-controlled network",
 			"connection", c[0], "setting", c[1])
 	}
+	log.Info("accepted token algorithms", "algorithms", cfg.JWT.Algorithms, "setting", "jwt.algorithms")
 	if cfg.JWT.Audience == "" {
 		log.Warn("jwt.audience is not set: every token the issuer signs is accepted, also one issued for another client",
 			"setting", "jwt.audience")
@@ -183,9 +184,9 @@ func newService(cfg config.Config, log *slog.Logger) (*service, error) {
 	jwtOpts := authz.JWTOptions{
 		Common: common,
 		Verifier: keyset.New(keyset.Config{
-			Issuer: cfg.JWT.Issuer, Audience: cfg.JWT.Audience, URL: cfg.JWT.JWKSURL, HostHeader: cfg.JWT.JWKSHostHeader,
-			Leeway: cfg.JWT.AllowedSkew.D(), RefetchGrace: cfg.JWT.RefetchGrace.D(), Timeout: dep, Client: client,
-			AllowPlaintext: cfg.JWT.AllowPlaintext,
+			Issuer: cfg.JWT.Issuer, Algorithms: cfg.JWT.Algorithms, Audience: cfg.JWT.Audience, URL: cfg.JWT.JWKSURL,
+			HostHeader: cfg.JWT.JWKSHostHeader, Leeway: cfg.JWT.AllowedSkew.D(), RefetchGrace: cfg.JWT.RefetchGrace.D(),
+			Timeout: dep, Client: client, AllowPlaintext: cfg.JWT.AllowPlaintext,
 		}),
 		ProjectID: cfg.JWT.ProjectID,
 	}

@@ -157,6 +157,7 @@ sections explain `jwt.audience` and the `allowPlaintext` keys.
 | `jwt.allowPlaintext` | `false` | allow an http key-set URL, for a trusted network only |
 | `jwt.jwksHostHeader` | none | host sent in the Forwarded header (host=...) of the key-set request |
 | `jwt.audience` | none | required aud claim; unset, any token of the issuer passes and a warning is logged at start |
+| `jwt.algorithms` | `RS256` | accepted signature algorithms (alg) of the tokens; add one only when the identity provider signs with it |
 | `jwt.allowedSkew` | `0s` | clock skew allowed for exp and nbf |
 | `jwt.refetchGrace` | `10s` | minimum age of the cached key set before an unknown key ID fetches it again |
 | `jwt.projectId` | none | project whose roles claim becomes x-user-roles; unset, no roles header |

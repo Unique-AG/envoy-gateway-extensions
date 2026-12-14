@@ -77,10 +77,12 @@ func (d Duration) D() time.Duration { return time.Duration(d) }
 //
 //	json      the key
 //	doc       what it does, for --help, the README and the schema's descriptions
-//	default   the value a missing or zero key takes; "=section.key" takes that key's value
+//	default   the value a missing or zero key takes, entries separated by spaces for a list; "=section.key" takes
+//	          that key's value
 //	required  "true": the key must be set and not empty; "present": it must be set, empty is a choice
-//	enum      the allowed values, separated by spaces
+//	enum      the allowed values, separated by spaces; of each entry for a list
 //	minimum   the smallest allowed number
+//	minItems  the fewest entries of a list
 //	format    url (http or https), hostPort (host:port or empty) or path (starts with /)
 
 // Config is the whole service configuration.
@@ -102,6 +104,7 @@ type JWT struct {
 	AllowPlaintext bool     `json:"allowPlaintext" default:"false" doc:"allow an http key-set URL, for a trusted network only"`
 	JWKSHostHeader string   `json:"jwksHostHeader" doc:"host sent in the Forwarded header (host=...) of the key-set request"`
 	Audience       string   `json:"audience" doc:"required aud claim; unset, any token of the issuer passes and a warning is logged at start"`
+	Algorithms     []string `json:"algorithms" default:"RS256" enum:"ES256 ES384 ES512 RS256 RS384 RS512" minItems:"1" doc:"accepted signature algorithms (alg) of the tokens; add one only when the identity provider signs with it"`
 	AllowedSkew    Duration `json:"allowedSkew" default:"0s" doc:"clock skew allowed for exp and nbf"`
 	RefetchGrace   Duration `json:"refetchGrace" default:"10s" doc:"minimum age of the cached key set before an unknown key ID fetches it again"`
 	ProjectID      string   `json:"projectId" doc:"project whose roles claim becomes x-user-roles; unset, no roles header"`
