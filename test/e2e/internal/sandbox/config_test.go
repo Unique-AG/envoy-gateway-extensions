@@ -211,3 +211,39 @@ func TestLoadConfigSoakDuration(t *testing.T) {
 		t.Errorf("want an error naming E2E_SOAK_DURATION, got %v", err)
 	}
 }
+
+func TestLoadConfigAuthz(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		env     map[string]string
+		want    AuthzConfig
+		wantErr string
+	}{
+		{name: "unset", env: map[string]string{}},
+		{name: "service", env: map[string]string{"GATEWAY_AUTHZ_SERVICE": " system/authz "}, want: AuthzConfig{Service: "system/authz"}},
+		{name: "service without namespace", env: map[string]string{"GATEWAY_AUTHZ_SERVICE": "authz"}, wantErr: "GATEWAY_AUTHZ_SERVICE"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			values := map[string]string{"GATEWAY_DOMAIN": "example.test"}
+			for k, v := range c.env {
+				values[k] = v
+			}
+			cfg, err := LoadConfig(env(values))
+			if c.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+					t.Fatalf("err %v, want %q", err, c.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.Authz != c.want {
+				t.Fatalf("got %+v, want %+v", cfg.Authz, c.want)
+			}
+		})
+	}
+}

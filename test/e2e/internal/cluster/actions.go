@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,7 +21,7 @@ import (
 	"k8s.io/client-go/kubernetes"
 )
 
-// ProbeImage runs the in-cluster probe pods (wget only), pinned by digest.
+// ProbeImage runs the in-cluster probe pods (wget and nc only), pinned by digest.
 const ProbeImage = "busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec"
 
 const pollInterval = time.Second
@@ -362,56 +363,136 @@ type ProbePod struct {
 // RunProbe runs a probe pod to completion and deletes it. It returns whether
 // wget succeeded and its output.
 func RunProbe(ctx context.Context, cs kubernetes.Interface, spec ProbePod) (bool, string, error) {
-	secs := int(spec.Timeout / time.Second)
+	container := corev1.Container{
+		Name:    "probe",
+		Image:   ProbeImage,
+		Command: []string{"wget", "-q", "-T", probeSeconds(spec.Timeout), "-O", "-", spec.URL},
+	}
+	done, logs, err := runPod(ctx, cs, spec.Namespace, spec.Node, spec.Labels, []corev1.Container{container}, spec.Timeout)
+	if err != nil {
+		return false, "", err
+	}
+	return done.Status.Phase == corev1.PodSucceeded, logs[container.Name], nil
+}
+
+// ConnectProbe describes a short-lived pod that opens one TCP connection to each target and sends nothing.
+type ConnectProbe struct {
+	Namespace string
+	Labels    map[string]string
+	Targets   []string      // host:port
+	Timeout   time.Duration // of each connect
+}
+
+// Connection is the outcome of one target of a ConnectProbe.
+type Connection struct {
+	Target string
+	Open   bool   // the TCP handshake completed
+	Output string // what the connect printed, such as "Connection timed out" for dropped packets
+}
+
+// RunConnectProbe runs a ConnectProbe to completion and deletes it. Each target has a container of its own, so every
+// connect has its own exit code and none waits for another; the results are in the order of the targets.
+func RunConnectProbe(ctx context.Context, cs kubernetes.Interface, spec ConnectProbe) ([]Connection, error) {
+	if len(spec.Targets) == 0 {
+		return nil, errors.New("connect probe without targets")
+	}
+	containers := make([]corev1.Container, 0, len(spec.Targets))
+	for i, target := range spec.Targets {
+		host, port, err := net.SplitHostPort(target)
+		if err != nil {
+			return nil, fmt.Errorf("connect probe target %q: %w", target, err)
+		}
+		containers = append(containers, corev1.Container{
+			Name:    fmt.Sprintf("connect-%d", i),
+			Image:   ProbeImage,
+			Command: []string{"nc", "-v", "-z", "-w", probeSeconds(spec.Timeout), host, port},
+		})
+	}
+	done, logs, err := runPod(ctx, cs, spec.Namespace, "", spec.Labels, containers, spec.Timeout)
+	if err != nil {
+		return nil, err
+	}
+	return connections(done, spec.Targets, logs)
+}
+
+// connections reads each container's exit code of a finished connect probe.
+func connections(done *corev1.Pod, targets []string, logs map[string]string) ([]Connection, error) {
+	exit := map[string]int32{}
+	for _, s := range done.Status.ContainerStatuses {
+		if s.State.Terminated != nil {
+			exit[s.Name] = s.State.Terminated.ExitCode
+		}
+	}
+	out := make([]Connection, 0, len(targets))
+	for i, target := range targets {
+		name := fmt.Sprintf("connect-%d", i)
+		code, ok := exit[name]
+		if !ok {
+			return nil, fmt.Errorf("connect probe %s: container %s for %s has not terminated", done.Name, name, target)
+		}
+		out = append(out, Connection{Target: target, Open: code == 0, Output: strings.TrimSpace(logs[name])})
+	}
+	return out, nil
+}
+
+func probeSeconds(timeout time.Duration) string {
+	secs := int(timeout / time.Second)
 	if secs < 1 {
 		secs = 5
 	}
+	return strconv.Itoa(secs)
+}
+
+// runPod runs a pod with containers until it succeeds or fails and deletes it. It returns the finished pod and each
+// container's log.
+func runPod(ctx context.Context, cs kubernetes.Interface, namespace, node string, podLabels map[string]string,
+	containers []corev1.Container, timeout time.Duration,
+) (*corev1.Pod, map[string]string, error) {
 	labels := map[string]string{"app.kubernetes.io/part-of": "sandbox-suite"}
-	for k, v := range spec.Labels {
+	for k, v := range podLabels {
 		labels[k] = v
 	}
 	pod := &corev1.Pod{
-		ObjectMeta: metav1.ObjectMeta{GenerateName: "suite-probe-", Namespace: spec.Namespace, Labels: labels},
+		ObjectMeta: metav1.ObjectMeta{GenerateName: "suite-probe-", Namespace: namespace, Labels: labels},
 		Spec: corev1.PodSpec{
 			RestartPolicy:                 corev1.RestartPolicyNever,
 			TerminationGracePeriodSeconds: new(int64),
-			Containers: []corev1.Container{{
-				Name:    "probe",
-				Image:   ProbeImage,
-				Command: []string{"wget", "-q", "-T", strconv.Itoa(secs), "-O", "-", spec.URL},
-			}},
+			Containers:                    containers,
 		},
 	}
-	if spec.Node != "" {
-		pod.Spec.NodeSelector = map[string]string{"kubernetes.io/hostname": spec.Node}
+	if node != "" {
+		pod.Spec.NodeSelector = map[string]string{"kubernetes.io/hostname": node}
 	}
-	created, err := cs.CoreV1().Pods(spec.Namespace).Create(ctx, pod, metav1.CreateOptions{})
+	created, err := cs.CoreV1().Pods(namespace).Create(ctx, pod, metav1.CreateOptions{})
 	if err != nil {
-		return false, "", fmt.Errorf("creating probe pod: %w", err)
+		return nil, nil, fmt.Errorf("creating probe pod: %w", err)
 	}
 	defer func() {
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
-		_ = cs.CoreV1().Pods(spec.Namespace).Delete(cleanupCtx, created.Name, metav1.DeleteOptions{GracePeriodSeconds: new(int64)})
+		_ = cs.CoreV1().Pods(namespace).Delete(cleanupCtx, created.Name, metav1.DeleteOptions{GracePeriodSeconds: new(int64)})
 	}()
-	var phase corev1.PodPhase
-	err = poll(ctx, 2*time.Minute+spec.Timeout, "probe pod "+created.Name, func(ctx context.Context) (bool, string, error) {
-		p, err := cs.CoreV1().Pods(spec.Namespace).Get(ctx, created.Name, metav1.GetOptions{})
+	var done *corev1.Pod
+	err = poll(ctx, 2*time.Minute+timeout, "probe pod "+created.Name, func(ctx context.Context) (bool, string, error) {
+		p, err := cs.CoreV1().Pods(namespace).Get(ctx, created.Name, metav1.GetOptions{})
 		if err != nil {
 			return false, "", fmt.Errorf("get probe pod %s: %w", created.Name, err)
 		}
-		phase = p.Status.Phase
-		return phase == corev1.PodSucceeded || phase == corev1.PodFailed, "phase " + string(phase), nil
+		done = p
+		return p.Status.Phase == corev1.PodSucceeded || p.Status.Phase == corev1.PodFailed, "phase " + string(p.Status.Phase), nil
 	})
 	if err != nil {
-		return false, "", err
+		return nil, nil, err
 	}
-	logs, _ := podLogs(ctx, cs, spec.Namespace, created.Name)
-	return phase == corev1.PodSucceeded, logs, nil
+	logs := map[string]string{}
+	for _, c := range containers {
+		logs[c.Name], _ = podLogs(ctx, cs, namespace, created.Name, c.Name)
+	}
+	return done, logs, nil
 }
 
-func podLogs(ctx context.Context, cs kubernetes.Interface, namespace, name string) (string, error) {
-	stream, err := cs.CoreV1().Pods(namespace).GetLogs(name, &corev1.PodLogOptions{}).Stream(ctx)
+func podLogs(ctx context.Context, cs kubernetes.Interface, namespace, name, container string) (string, error) {
+	stream, err := cs.CoreV1().Pods(namespace).GetLogs(name, &corev1.PodLogOptions{Container: container}).Stream(ctx)
 	if err != nil {
 		return "", fmt.Errorf("logs of %s/%s: %w", namespace, name, err)
 	}

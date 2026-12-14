@@ -289,6 +289,23 @@ func ServicePods(ctx context.Context, cs kubernetes.Interface, name string) (cor
 	return svc, ready, nil
 }
 
+// ServicesSelecting names the Services in namespace whose selector matches a pod with podLabels, so a probe pod that
+// borrows a workload's labels can be checked to receive none of its traffic.
+func ServicesSelecting(ctx context.Context, cs kubernetes.Interface, namespace string, podLabels map[string]string) ([]string, error) {
+	svcs, err := cs.CoreV1().Services(namespace).List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("listing Services in %s: %w", namespace, err)
+	}
+	var names []string
+	for _, svc := range svcs.Items {
+		if len(svc.Spec.Selector) > 0 && labels.SelectorFromSet(svc.Spec.Selector).Matches(labels.Set(podLabels)) {
+			names = append(names, svc.Name)
+		}
+	}
+	slices.Sort(names)
+	return names, nil
+}
+
 // poll calls check every pollInterval until it returns true, an error, or timeout.
 func poll(ctx context.Context, timeout time.Duration, what string, check func(context.Context) (bool, string, error)) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)

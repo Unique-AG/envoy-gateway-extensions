@@ -571,3 +571,96 @@ func TestDenyIngressSelectsTheDeploymentPodsAndAllowIngressRemovesIt(t *testing.
 		t.Fatalf("%d policies left", len(policies.Items))
 	}
 }
+
+func TestConnectionsReadEachContainersExitCode(t *testing.T) {
+	t.Parallel()
+	terminated := func(name string, code int32) corev1.ContainerStatus {
+		return corev1.ContainerStatus{Name: name, State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: code}}}
+	}
+	targets := []string{"10.96.0.1:443", "10.96.0.20:9001"}
+	logs := map[string]string{"connect-0": "10.96.0.1 (10.96.0.1:443) open\n", "connect-1": "nc: 10.96.0.20 (10.96.0.20:9001): Connection timed out\n"}
+	cases := []struct {
+		name     string
+		statuses []corev1.ContainerStatus
+		want     []Connection
+		wantErr  string
+	}{
+		{
+			name:     "one open, one dropped",
+			statuses: []corev1.ContainerStatus{terminated("connect-1", 1), terminated("connect-0", 0)},
+			want: []Connection{
+				{Target: targets[0], Open: true, Output: "10.96.0.1 (10.96.0.1:443) open"},
+				{Target: targets[1], Open: false, Output: "nc: 10.96.0.20 (10.96.0.20:9001): Connection timed out"},
+			},
+		},
+		{
+			name:     "a container that never ran is an error, not a refusal",
+			statuses: []corev1.ContainerStatus{terminated("connect-0", 0), {Name: "connect-1"}},
+			wantErr:  "container connect-1 for 10.96.0.20:9001 has not terminated",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			done := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "suite-probe-x"}, Status: corev1.PodStatus{ContainerStatuses: c.statuses}}
+			got, err := connections(done, targets, logs)
+			if c.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+					t.Fatalf("err %v, want %q", err, c.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if fmt.Sprint(got) != fmt.Sprint(c.want) {
+				t.Fatalf("got %+v, want %+v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestRunConnectProbeRefusesBadTargetsBeforeCreatingAPod(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		targets []string
+		wantErr string
+	}{
+		{"no targets", nil, "without targets"},
+		{"target without port", []string{"10.96.0.1"}, `target "10.96.0.1"`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			cs := fake.NewClientset()
+			_, err := RunConnectProbe(context.Background(), cs, ConnectProbe{Namespace: "system", Targets: c.targets})
+			if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+				t.Fatalf("err %v, want %q", err, c.wantErr)
+			}
+			if pods, _ := cs.CoreV1().Pods("system").List(context.Background(), metav1.ListOptions{}); len(pods.Items) != 0 {
+				t.Fatalf("%d pods created", len(pods.Items))
+			}
+		})
+	}
+}
+
+func TestServicesSelectingNamesOnlyMatchingSelectors(t *testing.T) {
+	t.Parallel()
+	svc := func(name string, selector map[string]string) *corev1.Service {
+		return &corev1.Service{ObjectMeta: metav1.ObjectMeta{Namespace: "system", Name: name}, Spec: corev1.ServiceSpec{Selector: selector}}
+	}
+	cs := fake.NewClientset(
+		svc("proxy", map[string]string{"component": "proxy", "name": "envoy"}),
+		svc("proxy-metrics", map[string]string{"component": "proxy"}),
+		svc("headless-without-selector", nil),
+		&corev1.Service{ObjectMeta: metav1.ObjectMeta{Namespace: "apps", Name: "other-namespace"}, Spec: corev1.ServiceSpec{Selector: map[string]string{"component": "proxy"}}},
+	)
+	got, err := ServicesSelecting(context.Background(), cs, "system", map[string]string{"component": "proxy", "managed-by": "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(got) != "[proxy-metrics]" {
+		t.Fatalf("got %v, want [proxy-metrics]", got)
+	}
+}

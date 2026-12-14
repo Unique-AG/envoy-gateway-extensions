@@ -1,15 +1,22 @@
 // Package gatewaywide tests behaviour every route shares: probes, client IP,
-// metrics, the network policy contract and the cost of authentication (T-23 to T-26, T-41).
+// metrics, the network policy contracts and the cost of authentication (T-23 to T-26, T-41, T-46).
 package gatewaywide
 
 import (
 	"fmt"
+	"net"
 	"net/http"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/util/intstr"
 
 	"github.com/Unique-AG/envoy-gateway-extensions/test/e2e/internal/cluster"
 	"github.com/Unique-AG/envoy-gateway-extensions/test/e2e/internal/sandbox"
@@ -196,6 +203,147 @@ func TestT26NetworkPolicyContract(t *testing.T) {
 			r.Errorf("a pod without the gateway label reached %s: %s", target, sandbox.Snippet([]byte(out)))
 		}
 	})
+}
+
+// T-46: the authorization service admits the gateway's proxies on its gRPC ports and no other pod on any of its ports.
+// A stand-in for a proxy (its namespace and labels) must connect, so a refusal cannot be a broken probe, and every probe
+// pod first reaches the API server's Service, so a refusal cannot be a pod without network.
+func TestT46AuthzNetworkPolicy(t *testing.T) {
+	env := sandbox.Get(t)
+	env.Run(t, "T-46", func(r *sandbox.Recorder) {
+		const capability = "cilium-network-policy"
+		if !env.Cfg.HasCapability(capability) {
+			r.Skipf("E2E_CAPABILITIES lacks %s: the CNI does not enforce network policies", capability)
+		}
+		if env.Cfg.Authz.Service == "" {
+			r.Skipf("GATEWAY_AUTHZ_SERVICE is not set: the gateway module's e2e.env names the authorization service it calls, if any")
+		}
+		if env.Cfg.Workload == "" || env.Cfg.PodSelector == "" {
+			r.Skipf("GATEWAY_WORKLOAD and GATEWAY_POD_SELECTOR are not set: the stand-in for a proxy takes the gateway pods' namespace and labels")
+		}
+		cs := env.Kube(r)
+		ctx := r.Context()
+		for _, c := range []struct {
+			mode string
+			req  sandbox.Request
+		}{
+			{"JWT", sandbox.Request{Host: env.Cfg.Hosts.Services, Path: sandbox.EchoPath + "/t46", Header: sandbox.Bearer(env.ValidToken(r))}},
+			{"API-key", sandbox.Request{Host: env.Cfg.Hosts.Services, Path: sandbox.VersionedEchoPath + "/t46", Header: sandbox.APIKeyHeader(sandbox.APIKeyValid)}},
+		} {
+			resp := env.MustDo(r, c.req)
+			if _, ok := resp.Echo(); resp.Status != http.StatusOK || !ok {
+				r.Fatalf("%s request through the gateway: want 200 from the backend, got %d %s; the proxies do not get their answer from the service",
+					c.mode, resp.Status, sandbox.Snippet(resp.Body))
+			}
+		}
+
+		svc, pods, err := cluster.ServicePods(ctx, cs, env.Cfg.Authz.Service)
+		if err != nil {
+			r.Fatalf("%v", err)
+		}
+		if len(pods) == 0 || svc.Spec.ClusterIP == "" || svc.Spec.ClusterIP == corev1.ClusterIPNone {
+			r.Fatalf("Service %s needs a ClusterIP and Ready pods, has ClusterIP %q and %d Ready pods", env.Cfg.Authz.Service, svc.Spec.ClusterIP, len(pods))
+		}
+		api, err := cs.CoreV1().Services(metav1.NamespaceDefault).Get(ctx, "kubernetes", metav1.GetOptions{})
+		if err != nil || len(api.Spec.Ports) == 0 {
+			r.Fatalf("the API server's Service default/kubernetes, the reachability check of every probe pod: %v", err)
+		}
+		control := net.JoinHostPort(api.Spec.ClusterIP, strconv.Itoa(int(api.Spec.Ports[0].Port)))
+		targets := []string{control}
+		grpcPorts := 0
+		for _, p := range svc.Spec.Ports {
+			targets = append(targets, net.JoinHostPort(svc.Spec.ClusterIP, strconv.Itoa(int(p.Port))))
+			if grpcPort(p) {
+				grpcPorts++
+				continue
+			}
+			// The port listens, so a refusal on it is the policy's: the API server's pod proxy reads it from the node.
+			if !strings.Contains(p.Name, "metrics") {
+				r.Logf("port %s (%d): no positive control, only the refusals are checked", p.Name, p.Port)
+				continue
+			}
+			port := podPort(p, pods[0])
+			if _, err := cs.CoreV1().Pods(svc.Namespace).ProxyGet("http", pods[0].Name, port, "/metrics", nil).DoRaw(ctx); err != nil {
+				r.Fatalf("port %s of pod %s/%s does not answer /metrics through the API server's pod proxy, so a refusal would prove nothing: %v",
+					port, svc.Namespace, pods[0].Name, err)
+			}
+		}
+		if grpcPorts == 0 {
+			r.Fatalf("Service %s has no gRPC port (appProtocol kubernetes.io/h2c or grpc, or a name grpc or grpc-*)", env.Cfg.Authz.Service)
+		}
+
+		proxyNamespace, _, _ := sandbox.SplitNamespaced(env.Cfg.Workload)
+		proxyLabels, err := labels.ConvertSelectorToLabelsMap(env.Cfg.PodSelector)
+		if err != nil {
+			r.Fatalf("GATEWAY_POD_SELECTOR %q must list label=value pairs for the stand-in for a proxy: %v", env.Cfg.PodSelector, err)
+		}
+		echo, _, err := cluster.ServicePods(ctx, cs, sandbox.EchoApp)
+		if err != nil {
+			r.Fatalf("%v", err)
+		}
+		sources := []struct {
+			name, namespace string
+			labels          map[string]string
+			admitted        bool
+		}{
+			{"a pod with the gateway pods' labels in " + proxyNamespace, proxyNamespace, proxyLabels, true},
+			{"a pod without labels in " + proxyNamespace, proxyNamespace, nil, false},
+			{"a pod with the gateway pods' labels in " + echo.Namespace, echo.Namespace, proxyLabels, false},
+		}
+		for _, src := range sources {
+			if src.labels != nil {
+				used, err := cluster.ServicesSelecting(ctx, cs, src.namespace, src.labels)
+				if err != nil {
+					r.Fatalf("%v", err)
+				}
+				if len(used) > 0 {
+					r.Fatalf("%s would receive the traffic of the Services %v; the gateway pods need a label no Service selects", src.name, used)
+				}
+			}
+			conns, err := cluster.RunConnectProbe(ctx, cs, cluster.ConnectProbe{Namespace: src.namespace, Labels: src.labels, Targets: targets, Timeout: 5 * time.Second})
+			if err != nil {
+				r.Fatalf("probe pod, %s: %v", src.name, err)
+			}
+			if !conns[0].Open {
+				r.Fatalf("%s cannot reach the API server's Service %s, so a refusal would prove nothing: %s", src.name, control, conns[0].Output)
+			}
+			for i, p := range svc.Spec.Ports {
+				conn := conns[i+1]
+				r.Logf("%s → port %s (%d): open %t %s", src.name, p.Name, p.Port, conn.Open, conn.Output)
+				switch {
+				case src.admitted && grpcPort(p) && !conn.Open:
+					r.Fatalf("%s cannot reach gRPC port %s, which the proxies call, so a refusal would prove nothing: %s", src.name, p.Name, conn.Output)
+				case !src.admitted && conn.Open:
+					r.Errorf("%s reached port %s (%d) of %s", src.name, p.Name, p.Port, env.Cfg.Authz.Service)
+				}
+			}
+		}
+	})
+}
+
+// grpcPort reports whether a Service port carries gRPC: by its appProtocol, or by the name prefix where none is set.
+func grpcPort(p corev1.ServicePort) bool {
+	if p.AppProtocol != nil {
+		return *p.AppProtocol == "kubernetes.io/h2c" || *p.AppProtocol == "grpc"
+	}
+	return p.Name == "grpc" || strings.HasPrefix(p.Name, "grpc-")
+}
+
+// podPort resolves the container port behind a Service port on pod, a named target port included.
+func podPort(p corev1.ServicePort, pod corev1.Pod) string {
+	switch {
+	case p.TargetPort.Type == intstr.Int && p.TargetPort.IntVal != 0:
+		return strconv.Itoa(int(p.TargetPort.IntVal))
+	case p.TargetPort.Type == intstr.String:
+		for _, c := range pod.Spec.Containers {
+			for _, cp := range c.Ports {
+				if cp.Name == p.TargetPort.StrVal {
+					return strconv.Itoa(int(cp.ContainerPort))
+				}
+			}
+		}
+	}
+	return strconv.Itoa(int(p.Port))
 }
 
 // T-41: what the authentication costs. The same backend is called through its JWT route and through a route without

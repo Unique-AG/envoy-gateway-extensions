@@ -56,6 +56,7 @@ type Config struct {
 	ReadyTimeout  time.Duration
 	SoakDuration  time.Duration // E2E_SOAK_DURATION: how long the soak run holds its long cases, zero: the run is off
 	IdP           IdPConfig
+	Authz         AuthzConfig
 	Coexistence   Coexistence
 }
 
@@ -83,6 +84,11 @@ type Coexistence struct {
 	PrimaryAddr   string   // GATEWAY_PRIMARY_ADDR: dialled to reach the primary gateway alone
 	SecondaryAddr string   // GATEWAY_SECONDARY_ADDR: dialled to reach the secondary gateway alone
 	ShiftCommand  []string // GATEWAY_SHIFT_COMMAND, split on spaces: moves new connections, given <primary>/<secondary>
+}
+
+// AuthzConfig names the external authorization service the gateway calls, for the tests that probe it directly.
+type AuthzConfig struct {
+	Service string // GATEWAY_AUTHZ_SERVICE: namespace/name of its Service
 }
 
 // IdPConfig is what the suite needs of the identity provider beyond its host.
@@ -171,9 +177,13 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 			errs = append(errs, fmt.Errorf("%s=%q is not host:port: %w", name, addr, err))
 		}
 	}
-	if cfg.Workload != "" {
-		if _, _, err := SplitNamespaced(cfg.Workload); err != nil {
-			errs = append(errs, fmt.Errorf("GATEWAY_WORKLOAD: %w", err))
+	cfg.Authz = AuthzConfig{Service: strings.TrimSpace(getenv("GATEWAY_AUTHZ_SERVICE"))}
+	for name, value := range map[string]string{"GATEWAY_WORKLOAD": cfg.Workload, "GATEWAY_AUTHZ_SERVICE": cfg.Authz.Service} {
+		if value == "" {
+			continue
+		}
+		if _, _, err := SplitNamespaced(value); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", name, err))
 		}
 	}
 	if d := strings.TrimSpace(getenv("E2E_READY_TIMEOUT")); d != "" {
