@@ -1,5 +1,5 @@
 # Unit tests of the Go modules and the e2e tests against a running sandbox.
-.PHONY: test/unit test/cover test/fuzz test/e2e test/e2e-env
+.PHONY: test/unit test/cover test/fuzz test/e2e test/e2e-env test/redis-cluster
 
 UNIT_FLAGS := -race -shuffle=on -count=1 -timeout=5m
 FUZZTIME ?= 30s
@@ -81,3 +81,17 @@ test/e2e: tools/install sandbox/modules $(if $(L2_FORWARDER),sandbox/forwarder/u
 	$(IDP_ISSUER_ENV) cd test/e2e && go test -count=1 -timeout 60m $(GO_TEST_FLAGS) $$(go list ./... | grep -v -e '/nodelevel$$' -e '/coexistence$$')
 	$(IDP_ISSUER_ENV) cd test/e2e && go test -count=1 -timeout 60m $(GO_TEST_FLAGS) ./coexistence/
 	$(IDP_ISSUER_ENV) cd test/e2e && go test -count=1 -timeout 60m $(GO_TEST_FLAGS) ./nodelevel/
+
+# The cluster announces its nodes by in-cluster names, so the test binary runs inside a node's pod and starts from that
+# node; it reads the password redis-cli reads there. REDIS_CLUSTER_COUNT repeats the test, to catch a flaky run.
+REDIS_CLUSTER_COUNT ?= 1
+REDIS_CLUSTER_TEST := .tools/redis-cluster/ticket.test
+REDIS_CLUSTER_PODS := -l app.kubernetes.io/name=ticket-redis,app.kubernetes.io/component=cluster-node
+test/redis-cluster: tools/install ## Run the ticket store's Redis Cluster test against the sandbox started with TICKET_REDIS=cluster
+	@mkdir -p $(dir $(REDIS_CLUSTER_TEST))
+	cd services/envoy-gateway-ext-authz && CGO_ENABLED=0 GOOS=linux GOWORK=off go test -c -o $(CURDIR)/$(REDIS_CLUSTER_TEST) ./internal/ticket
+	set -- $$($(KUBECTL) --context $(CONTEXT) get pods -A $(REDIS_CLUSTER_PODS) -o jsonpath='{.items[0].metadata.namespace} {.items[0].metadata.name}') && \
+		test $$# -eq 2 || { echo "no Redis Cluster pod: start the sandbox with TICKET_REDIS=cluster"; exit 1; } && \
+		$(KUBECTL) --context $(CONTEXT) cp $(REDIS_CLUSTER_TEST) "$$1/$$2:/tmp/ticket.test" && \
+		$(KUBECTL) --context $(CONTEXT) exec -n "$$1" "$$2" -- env TEST_REDIS_CLUSTER_ADDRS=127.0.0.1:6379 \
+			/tmp/ticket.test -test.run '^TestRedisStoreRealCluster$$' -test.v -test.count=$(REDIS_CLUSTER_COUNT)
