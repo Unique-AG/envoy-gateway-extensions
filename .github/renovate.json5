@@ -151,6 +151,32 @@
       groupName: "zitadel",
     },
     {
+      description: "The Envoy proxy tag carries a distroless- prefix that docker versioning cannot order (it reports the value as unversioned), so its versions are read by this pattern",
+      matchFileNames: ["dev/sandbox/gateways/envoy-gateway/values-envoy-gateway.yaml"],
+      matchDepNames: ["docker.io/envoyproxy/envoy"],
+      versioning: "regex:^distroless-v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$",
+    },
+    {
+      description: "The Envoy Gateway charts are published under v-prefixed and unprefixed tags, which are different artifacts; this pattern keeps the pins on the v-prefixed ones",
+      matchDepNames: ["docker.io/envoyproxy/gateway-helm", "docker.io/envoyproxy/gateway-crds-helm", "docker.io/envoyproxy/gateway-addons-helm"],
+      versioning: "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$",
+    },
+    {
+      description: "Group the Envoy Gateway charts with the controller and proxy images: a controller release expects its own CRDs and ships its proxy version as the default",
+      matchDepNames: [
+        "docker.io/envoyproxy/gateway-helm",
+        "docker.io/envoyproxy/gateway-crds-helm",
+        "docker.io/envoyproxy/gateway-addons-helm",
+        "docker.io/envoyproxy/gateway",
+        "docker.io/envoyproxy/envoy",
+      ],
+      groupName: "envoy gateway",
+      separateMajorMinor: false,
+      prBodyNotes: [
+        "Keep the charts, the controller image and the proxy image on one Envoy Gateway release: the proxy image of `values-envoy-gateway.yaml` is the default of that controller release. Before merging, verify the sandbox with the full suite: the `e2e/tests-full` label, or `make sandbox/e2e GATEWAY=envoy-gateway E2E_DEPTH=full` and the same with `GATEWAY=combined`.",
+      ],
+    },
+    {
       description: "The Gateway API CRD bundle is applied only when its checksum matches",
       matchDepNames: ["kubernetes-sigs/gateway-api"],
       prBodyNotes: [
