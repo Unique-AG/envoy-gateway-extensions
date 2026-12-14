@@ -15,10 +15,11 @@ configuration is in `chart/values.yaml`, where the block `kind` holds the sandbo
 | --- | --- |
 | `Tiltfile` | `setup(cfg, deps)` of the module contract ([sandbox README](../../README.md#module-contract)) |
 | `e2e.env` | the e2e keys of this gateway and its known findings, each with its reason |
+| `static.env` | the render of this module that the schema check skips, with the reason |
 | `values-plugins.yaml` | values of the `kong-plugins` chart, which ships the plugin code |
 | `values-kong.yaml` | values of the Kong release: images, replicas, Service, environment, plugins |
 | `values-kong-kind.yaml` | the kind changes of the Kong release |
-| `chart/` | local chart: environment ConfigMaps, GatewayClass, the Gateway named by `GATEWAY_REF`, the docs redirect, the plugin configuration, network policies and, in `kind`, the metrics NodePort and two additive policies |
+| `chart/` | local chart (`ci/values-lint.yaml` holds what its lint needs): environment ConfigMaps, GatewayClass, the Gateway named by `GATEWAY_REF`, the docs redirect, the plugin configuration, network policies and, in `kind`, the metrics NodePort and two additive policies |
 | `workloads/` | values the workloads stage adds to a release for this gateway: the plugin annotations of the extra routes and the web route, the read timeout of the stream Service ([values of a gateway module](../../workloads/README.md#values-of-a-gateway-module)) |
 | `BASELINE.md` | the measured result of every e2e test |
 

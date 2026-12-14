@@ -1,0 +1,2 @@
+# The values the chart cannot render without, for the lint check; the Tiltfile sets the real release name.
+kongRelease: lint

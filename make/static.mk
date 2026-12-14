@@ -53,6 +53,8 @@ MANIFESTS := $(shell find dev/sandbox/cni dev/sandbox/idps dev/sandbox/gateways 
 # Skipped by group, version and kind: the kind config is read by kind, not the API server, and the Kubernetes
 # schema catalog publishes no CustomResourceDefinition schema for 1.37 (the cert-manager chart ships its CRDs).
 KUBECONFORM_SKIP := kind.x-k8s.io/v1alpha4/Cluster,apiextensions.k8s.io/v1/CustomResourceDefinition
+# Render files a module's static.env excludes from the schema check, each with its reason there.
+KUBECONFORM_SKIP_RENDERS := $(foreach f,$(sort $(wildcard dev/sandbox/*/*/static.env)),$(subst $(comma),$(space),$(shell sed -n 's/^KUBECONFORM_SKIP_RENDERS=//p' $(f))))
 
 static: image/multiarch static/helm static/kubeconform static/kube-linter static/yaml static/workflows ## Every static check and the image pin check
 
@@ -87,11 +89,12 @@ image/multiarch: ## Check that every image pinned by digest is a multi-platform 
 
 # The kind config chart is linted without --strict, once per CNI networking file: the kind config is not a Kubernetes
 # object and has no metadata.name. The forwarder chart is linted the same way. Every other chart gets the sandbox values
-# it needs (lbIP, domain); the chart of an identity provider module also its module's values.yaml, which its releases pass.
+# it needs (lbIP, domain), its ci/values-lint.yaml if it has one, and the chart of an identity provider module also its
+# module's values.yaml, which its releases pass.
 static/helm: tools/install ## helm lint of the local charts
 	$(foreach f,$(KIND_NETWORKING_FILES),$(HELM) lint $(KIND_CHART) $(KIND_VALUES) -f $(f) &&) true
 	$(HELM) lint $(FORWARDER_CHART) $(FWD_VALUES)
-	$(foreach c,$(filter-out $(KIND_CHART) $(FORWARDER_CHART),$(HELM_CHARTS)),$(HELM) lint --strict $(c) --set lbIP=$(LB_IP) --set domain=$(SANDBOX_DOMAIN) --set kongRelease=lint $(SANDBOX_SET) $(addprefix -f ,$(filter dev/sandbox/idps/%,$(wildcard $(c)/../values.yaml))) &&) true
+	$(foreach c,$(filter-out $(KIND_CHART) $(FORWARDER_CHART),$(HELM_CHARTS)),$(HELM) lint --strict $(c) --set lbIP=$(LB_IP) --set domain=$(SANDBOX_DOMAIN) $(SANDBOX_SET) $(addprefix -f ,$(wildcard $(c)/ci/values-lint.yaml) $(filter dev/sandbox/idps/%,$(wildcard $(c)/../values.yaml))) &&) true
 
 # Renders what the sandbox installs: the kind config here, every Helm release of the Tiltfile through
 # dev/tools/render-plan. helm template fetches the remote charts but needs no cluster. Left out is what Tilt computes while it runs: the image
@@ -102,13 +105,11 @@ static/render: tools/install ## Render the charts and manifests the Tiltfiles ap
 	cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./render-plan -tilt $(TILT) -helm $(HELM) -tiltfile $(CURDIR)/$(TILTFILE) \
 		-out $(CURDIR)/$(STATIC) -cni '$(RENDER_CNIS)' -gateway '$(RENDER_GATEWAYS)' -idp '$(RENDER_IDPS)' -api-versions '$(APP_API_VERSIONS)'
 
-# The Kubernetes schemas are those of the kind node image's version. The web-app render for Kong is not schema-checked: the chart
-# emits the annotation konghq.com/plugins twice on one route (its own and the extraAnnotations of values-web.yaml), which
-# Helm accepts (the last one wins) and kubeconform's strict YAML parser rejects.
+# The Kubernetes schemas are those of the kind node image's version.
 static/kubeconform: static/render ## Schema check of the rendered and plain manifests
 	$(TOOLS_RUN) kubeconform -strict -summary -kubernetes-version $(patsubst v%,%,$(word 2,$(subst :, ,$(word 1,$(subst @, ,$(KIND_NODE_IMAGE)))))) \
 		-schema-location default -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/$(CRDS_CATALOG_REF)/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
-		-skip $(KUBECONFORM_SKIP) $(abspath $(filter-out $(STATIC)/upstream-sandbox-web-kong.yaml,$(wildcard $(STATIC)/*.yaml)) $(MANIFESTS))
+		-skip $(KUBECONFORM_SKIP) $(abspath $(filter-out $(addprefix $(STATIC)/,$(KUBECONFORM_SKIP_RENDERS)),$(wildcard $(STATIC)/*.yaml)) $(MANIFESTS))
 
 # The sandbox's own manifests (local-*.yaml); the upstream charts (upstream-*.yaml) are schema-checked by kubeconform only.
 static/kube-linter: static/render ## kube-linter of the sandbox's own manifests
