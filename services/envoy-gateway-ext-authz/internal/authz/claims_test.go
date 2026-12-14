@@ -8,6 +8,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
+	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/testutil"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/testutil/fakes"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/ticket"
 )
@@ -197,12 +198,12 @@ func TestJWTModeWithConfiguredClaims(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			tok := h.idp.Token(t, claims(roles))
-			expectAllowed(t, check(t, h.jwt, req{path: echoPath, headers: bearer(tok)}), want)
+			testutil.ExpectAllowed(t, testutil.Check(t, h.jwt, req{Path: echoPath, Headers: testutil.Bearer(tok)}), want)
 		})
 	}
 	t.Run("role with a comma", func(t *testing.T) {
 		t.Parallel()
 		tok := h.idp.Token(t, claims([]any{"a,b"}))
-		expectRefused(t, check(t, h.jwt, req{path: echoPath, headers: bearer(tok)}), http.StatusUnauthorized, "")
+		testutil.ExpectRefused(t, testutil.Check(t, h.jwt, req{Path: echoPath, Headers: testutil.Bearer(tok)}), http.StatusUnauthorized, "")
 	})
 }

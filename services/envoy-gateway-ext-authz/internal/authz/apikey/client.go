@@ -1,5 +1,4 @@
-// Package apprepo asks the app repository whether an API key belongs to a company and app, and what roles it has.
-package apprepo
+package apikey
 
 import (
 	"context"
@@ -22,7 +21,8 @@ var (
 
 const maxAnswerBytes = 64 << 10
 
-// Client calls GET <base>/api-keys/validate; it is safe for concurrent use.
+// Client asks the app repository whether an API key belongs to a company and app, and what roles it has: it calls
+// GET <base>/api-keys/validate. It is safe for concurrent use.
 type Client struct {
 	endpoint string
 	token    string
@@ -46,10 +46,10 @@ type Answer struct {
 	RolesUnusable bool
 }
 
-// New returns a client for the app repository at baseURL; token, when set, goes out as a bearer token. Redirects are
+// NewClient returns a client for the app repository at baseURL; token, when set, goes out as a bearer token. Redirects are
 // not followed, so a key never travels to another host. baseURL must be https unless allowPlaintext is set: every call
 // carries the caller's API key.
-func New(baseURL, token string, timeout time.Duration, client *http.Client, allowPlaintext bool) (*Client, error) {
+func NewClient(baseURL, token string, timeout time.Duration, client *http.Client, allowPlaintext bool) (*Client, error) {
 	u, err := url.Parse(strings.TrimSuffix(baseURL, "/"))
 	if err != nil {
 		return nil, fmt.Errorf("parse the app repository URL: %w", err)

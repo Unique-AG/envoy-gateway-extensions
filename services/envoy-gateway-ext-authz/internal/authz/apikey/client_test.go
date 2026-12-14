@@ -1,4 +1,4 @@
-package apprepo
+package apikey
 
 import (
 	"encoding/json"
@@ -17,7 +17,7 @@ const validKey = "valid-key"
 
 func newClient(t *testing.T, url, token string, timeout time.Duration) *Client {
 	t.Helper()
-	c, err := New(url, token, timeout, &http.Client{}, true)
+	c, err := NewClient(url, token, timeout, &http.Client{}, true)
 	if err != nil {
 		t.Fatalf("new client: %v", err)
 	}
@@ -124,19 +124,19 @@ func TestValidateAnswerNotJSON(t *testing.T) {
 	}
 }
 
-func TestNewBadURL(t *testing.T) {
+func TestNewClientBadURL(t *testing.T) {
 	t.Parallel()
-	if _, err := New("http://[::1", "", time.Second, &http.Client{}, true); err == nil {
+	if _, err := NewClient("http://[::1", "", time.Second, &http.Client{}, true); err == nil {
 		t.Fatal("want an error for a malformed URL")
 	}
 }
 
-func TestNewRefusesPlaintext(t *testing.T) {
+func TestNewClientRefusesPlaintext(t *testing.T) {
 	t.Parallel()
-	if _, err := New("http://app-repository.test", "", time.Second, &http.Client{}, false); err == nil {
+	if _, err := NewClient("http://app-repository.test", "", time.Second, &http.Client{}, false); err == nil {
 		t.Fatal("an http URL was accepted without allowPlaintext")
 	}
-	if _, err := New("https://app-repository.test", "", time.Second, &http.Client{}, false); err != nil {
+	if _, err := NewClient("https://app-repository.test", "", time.Second, &http.Client{}, false); err != nil {
 		t.Fatalf("an https URL: %v", err)
 	}
 }

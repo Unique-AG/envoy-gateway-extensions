@@ -216,7 +216,13 @@ linters:
           - bodyclose
       # The black-box suite shares one gateway and asserts on its counters, timing and pods, so its tests run
       # serially on purpose; the node-level tests must never overlap with anything.
-      - path: (apikey|bypass|gatewaywide|jwt|limits|noauth|nodelevel|streaming|ticket)/[^/]+_test\.go$
+      - path: test/e2e/(apikey|bypass|gatewaywide|jwt|limits|noauth|nodelevel|streaming|ticket)/[^/]+_test\.go$
+        linters:
+          - paralleltest
+          - tparallel
+      # The ticket store's real-cluster test migrates slots and pauses a primary of one shared cluster, so its
+      # steps run in order.
+      - path: internal/ticket/cluster_test\.go$
         linters:
           - paralleltest
           - tparallel

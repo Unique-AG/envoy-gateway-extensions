@@ -1,4 +1,4 @@
-package apprepo
+package apikey
 
 import (
 	"testing"

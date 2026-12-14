@@ -25,8 +25,8 @@ import (
 	healthv1 "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/keepalive"
 
-	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/apprepo"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz"
+	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/apikey"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/config"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/keyset"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/metrics"
@@ -224,16 +224,16 @@ func newService(cfg config.Config, log *slog.Logger) (*service, error) {
 		}
 	}
 	s.jwt = authz.NewJWT(jwtOpts)
-	apiOpts := authz.APIKeyOptions{Common: common}
+	apiOpts := apikey.Options{Common: common}
 	// The app repository is the API-key mode's only dependency, so its timeout bounds the Check.
 	apiOpts.DependencyTimeout = cfg.APIKey.Timeout.D()
-	c, err := apprepo.New(cfg.APIKey.AppRepositoryURL, cfg.Secrets.AppRepositoryToken, cfg.APIKey.Timeout.D(), client,
+	c, err := apikey.NewClient(cfg.APIKey.AppRepositoryURL, cfg.Secrets.AppRepositoryToken, cfg.APIKey.Timeout.D(), client,
 		cfg.APIKey.AllowPlaintext)
 	if err != nil {
 		return nil, fmt.Errorf("set up the API-key mode: %w", err)
 	}
 	apiOpts.Client = c
-	s.apiKey = authz.NewAPIKey(apiOpts)
+	s.apiKey = authz.NewServer(authz.ModeAPIKey, apiOpts.Common, apikey.New(apiOpts))
 	return s, nil
 }
 

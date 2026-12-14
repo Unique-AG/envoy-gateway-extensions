@@ -1,0 +1,81 @@
+// Package apikey is the API-key mode: the key from the bearer header or ?apiKey=, checked by the app repository, which
+// also answers the roles.
+package apikey
+
+import (
+	"context"
+	"errors"
+
+	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz"
+	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/metrics"
+)
+
+// Refusal reasons of this mode.
+const (
+	reasonMissingHeaders     = "missing_required_headers"
+	reasonKeyRejected        = "api_key_rejected"
+	reasonAppRepoUnavailable = "app_repository_unavailable"
+	reasonAppRepoMissing     = "app_repository_not_configured"
+)
+
+// apiKeyParam is the query parameter that carries the key.
+const apiKeyParam = "apiKey"
+
+// Options configure the API-key mode; a nil Client refuses every request.
+type Options struct {
+	authz.Common
+	Client *Client
+}
+
+// Decider decides from an API key the app repository vouches for.
+type Decider struct {
+	o Options
+}
+
+// New returns the decider of the API-key mode.
+func New(o Options) *Decider {
+	return &Decider{o: o}
+}
+
+// Decide implements authz.Decider.
+func (a *Decider) Decide(ctx context.Context, r authz.Request) authz.Decision {
+	if a.o.Client == nil {
+		return authz.Forbidden(reasonAppRepoMissing)
+	}
+	keys := r.Credentials(apiKeyParam)
+	switch len(keys) {
+	case 0:
+		return authz.Unauthorized(authz.ReasonMissingCredential)
+	case 1:
+	default:
+		return authz.Unauthorized(authz.ReasonMultipleCredentials)
+	}
+	appID, okApp := r.Single("x-app-id")
+	companyID, okCompany := r.Single("x-company-id")
+	userID, okUser := r.Single("x-user-id")
+	if !okApp || !okCompany || (!okUser && len(r.Header("x-user-id")) > 0) {
+		return authz.Unauthorized(reasonMissingHeaders)
+	}
+	got, err := a.o.Client.Validate(ctx, Query{APIKey: keys[0], CompanyID: companyID, AppID: appID, UserID: userID})
+	switch {
+	case errors.Is(err, ErrRejected):
+		return authz.Unauthorized(reasonKeyRejected)
+	case err != nil:
+		a.o.Metrics.DependencyError(metrics.DependencyAppRepository)
+		a.o.Log.Warn("app repository unavailable", "error", err)
+		return authz.Forbidden(reasonAppRepoUnavailable)
+	}
+	if got.RolesUnusable || !authz.HeaderSafe(got.Roles) {
+		a.o.Log.Warn("app repository answered roles of an unusable shape; x-user-roles left unset")
+		got.Roles = ""
+	}
+	// The user and company are the validated inputs of the check, so they stay; the rest is vouched by the key only.
+	set := map[string]string{"x-company-id": companyID}
+	if userID != "" {
+		set["x-user-id"] = userID
+	}
+	if got.Roles != "" {
+		set["x-user-roles"] = got.Roles
+	}
+	return authz.AllowWith(set, metrics.OutcomeAllowed)
+}
