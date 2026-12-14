@@ -1,4 +1,4 @@
-# Unit tests of the Go modules and the e2e tests against a running sandbox. The module settings come from go.mk.
+# Unit tests of the Go modules and the e2e tests against a running sandbox.
 .PHONY: test/unit test/cover test/fuzz test/e2e test/e2e-env
 
 UNIT_FLAGS := -race -shuffle=on -count=1 -timeout=5m

@@ -1,8 +1,7 @@
 # Go checks of every module (go/lint) or of one, named by its path (go/lint/test/e2e). A Go module is a directory up to
-# three levels deep with a go.mod; its optional module.mk sets UNIT_PKGS, COVER_FLOOR and FUZZ_TARGETS. The workflow
-# that checks a module runs these targets with GO_MODULES=<module>. The Go tools are pinned in dev/tools/go.mod and run
-# with go tool, so nothing is installed globally. Every per-module target runs with GOWORK=off: go tool -modfile refuses
-# workspace mode, and the Docker build of a module is standalone.
+# three levels deep with a go.mod. The Go tools are pinned in dev/tools/go.mod and run with go tool, so nothing is
+# installed globally. Every per-module target runs with GOWORK=off: go tool -modfile refuses workspace mode, and the
+# Docker build of a module is standalone.
 .PHONY: go/build go/vet go/lint go/lint-fix go/fmt go/vuln go/tidy-check go/summary
 
 GO_MODULES_ALL := $(sort $(patsubst %/go.mod,%,$(foreach f,$(wildcard */go.mod */*/go.mod */*/*/go.mod),$(if $(filter .tools vendor node_modules,$(subst /, ,$(f))),,$(f)))))
@@ -61,8 +60,7 @@ go/fmt/%:
 go/vet/%:
 	cd $* && go vet ./...
 
-# Markdown job summary from the reports of test/unit/% and test/cover/% (CI appends it to $GITHUB_STEP_SUMMARY). It
-# runs no go command, so it needs no workspace setting: in dev/tools/, go tool cover fails while go.work is active.
+# Markdown job summary from the reports of test/unit/% and test/cover/%. It runs no go command, so it needs no workspace setting: in dev/tools/, go tool cover fails while go.work is active.
 go/summary/%:
 	@reruns=0; test -s $(module_report)-reruns.txt && reruns=$$(awk 'END { print NR }' $(module_report)-reruns.txt); \
 	coverage=$$(awk '/^total:/ { print $$3 }' $(module_report)-cover.txt 2>/dev/null); \

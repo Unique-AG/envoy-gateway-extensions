@@ -50,7 +50,7 @@ help: ## List the targets by domain
 		/^[a-zA-Z0-9_.\/-]+:.*## / { t = $$0; sub(/:.*/, "", t); h = $$0; sub(/^[^#]*## /, "", h); \
 		if (d != last) { printf "%s%s\n", (last == "" ? "" : "\n"), d; last = d } printf "  %-26s %s\n", t, h }' $(HELP_FILES)
 
-# Every check that needs no cluster, as CI runs them; "done" means this passes. The sandbox itself: make sandbox/start.
+# Every check that needs no cluster, as CI runs them; "done" means this passes.
 check: ## Every check that needs no cluster, image build or long run
 check: policy/repo policy/secrets policy/editorconfig policy/markdown go/build go/vet go/lint test/unit test/cover \
 	go/vuln go/tidy-check static charts/check image/lint policy/renovate

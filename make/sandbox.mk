@@ -15,7 +15,7 @@ export HELM_PLUGINS := $(CURDIR)/.tools/helm/plugins
 
 CONTEXT := kind-$(SANDBOX_CLUSTER)
 KIND_NETWORKING := $(wildcard dev/sandbox/cni/$(CNI)/kind-networking.yaml)
-# The kind config chart takes every value from the settings (the static checks render it with the same ones).
+# The kind config chart takes every value from the settings.
 KIND_VALUES := --set clusterName=$(SANDBOX_CLUSTER) --set cni=$(CNI) --set idp=$(IDP) --set metricsHostPort=$(SANDBOX_METRICS_HOST_PORT) --set metricsNodePort=$(SANDBOX_METRICS_NODE_PORT) \
 	--set-string registryAuthFile=$(SANDBOX_REGISTRY_AUTH)
 # Tilt resolves every path of the Tiltfiles against the directory of this file.
@@ -49,13 +49,12 @@ sandbox/lb-ip: ## Check that LB_IP and LB_IP_ALT lie inside DOCKER_SUBNET
 	cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./lbip-check -ip $(LB_IP) -subnet $(DOCKER_SUBNET)
 	cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./lbip-check -setting LB_IP_ALT -ip $(LB_IP_ALT) -subnet $(DOCKER_SUBNET)
 
-# The sandbox object every local chart gets (the Gateway, the CA Secret, the mock endpoints, the IdP's issuer and the
-# browser origins, the listeners, the announced addresses), derived once from the settings and three values files: Tilt
-# reads it from here and make static/render passes the same. A combined module's listeners are those of its primary.
+# The sandbox object every local chart gets, derived once from the settings and three values files. A combined module's
+# listeners are those of its primary.
 SANDBOX_ROLES := dev/sandbox/workloads/mock-services/values.yaml
 SANDBOX_IDP := dev/sandbox/idps/$(IDP)/values.yaml
 SANDBOX_LISTENERS := dev/sandbox/gateways/$(or $(GATEWAY_PRIMARY),$(GATEWAY))/chart/values.yaml
-# A recipe line, which sees the host labels and the domain make exports; test.mk asks it for the issuer alone (-issuer).
+# A recipe line, which sees the host labels and the domain make exports.
 SANDBOX_VALUES = cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./sandbox-values -gateway-ref $(GATEWAY_REF) -ca-secret $(SANDBOX_CA_SECRET) -roles $(CURDIR)/$(SANDBOX_ROLES) -idp $(CURDIR)/$(SANDBOX_IDP) -listeners $(CURDIR)/$(SANDBOX_LISTENERS) -browser-port $(BROWSER_PORT)
 sandbox/values: ## Print the sandbox object of the local charts as JSON
 	@$(SANDBOX_VALUES)
@@ -90,9 +89,8 @@ sandbox/start: sandbox/cluster ## Create the cluster and bring it up without UI 
 sandbox/e2e: sandbox/cluster ## Create the cluster, bring it up without UI and run the e2e tests (E2E_DEPTH)
 	$(TILT) ci --timeout $(CI_TIMEOUT) $(TILT_CI_FLAGS) $(TILT_ARGS)
 
-# Paths whose change needs a sandbox end-to-end run. The plan job of sandbox-e2e.yaml asks with BASE=<commit>;
-# a developer: make sandbox/e2e-changed BASE=origin/main. Prints true or false. An unusable BASE prints true, so the
-# run is never skipped by mistake. The list names what the sandbox builds and runs (the server image, the e2e tests,
+# Paths whose change needs a sandbox end-to-end run (make sandbox/e2e-changed BASE=origin/main prints true or false).
+# An unusable BASE prints true, so the run is never skipped by mistake. The list names what the sandbox builds and runs (the server image, the e2e tests,
 # the tool installer), not every Go module, so it stays explicit.
 E2E_PATHS := dev/sandbox test/mock-services test/e2e services charts dev/tools/sandbox-tools dev/tools/sandbox-values dev/tools/lbip-check \
 	dev/tools/route-parents dev/tools/forwarder-shift dev/tools/monitoring-check \
@@ -107,8 +105,7 @@ ZITADEL_PATHS := dev/sandbox/idps/zitadel test/mock-services/internal/idpsetup t
 sandbox/zitadel-changed: ## Print whether the change since BASE needs a sandbox end-to-end run on Zitadel
 	@git diff --quiet $(BASE) HEAD -- $(ZITADEL_PATHS) && echo false || echo true
 
-# Host access to the running sandbox (dev/tools/sandbox-access): it dials the address a client dials, as test/e2e does,
-# and verifies the gateway against the CA of the cluster.
+# Host access to the running sandbox (dev/tools/sandbox-access).
 SANDBOX_ACCESS = cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./sandbox-access
 SANDBOX_ACCESS_FLAGS = -kubectl $(KUBECTL) -context $(CONTEXT) -ca-secret $(SANDBOX_CA_SECRET)
 IDP_USER ?= sandbox-user-1
@@ -123,9 +120,8 @@ sandbox/ca: ## Write the public certificate of the sandbox CA to CA_FILE (.tools
 	@$(MAKE) --no-print-directory -s tools/install >&2
 	@$(SANDBOX_ACCESS) ca $(SANDBOX_ACCESS_FLAGS) -out $(CA_FILE)
 
-# The readiness check of the optional monitoring stage (dev/tools/monitoring-check): the stack's Prometheus reports every
-# scrape job of MONITORING_JOBS up and its Grafana lists every dashboard UID of MONITORING_DASHBOARDS. The gateway module
-# that delivers the scrapes and dashboards runs it from Tilt with its lists.
+# The readiness check of the optional monitoring stage (dev/tools/monitoring-check); a gateway module that delivers
+# scrapes and dashboards runs it from Tilt with its lists.
 MONITORING_JOBS ?=
 MONITORING_DASHBOARDS ?=
 GRAFANA_PATH ?= /
@@ -153,7 +149,7 @@ sandbox/diagnostics: ## Write the cluster state of a failed run to CI_DIR (.tool
 # The forwarder container and the ports it listens on inside; the host ports are FORWARDER_HTTP_PORT and
 # FORWARDER_HTTPS_PORT. The chart renders the Envoy config with the same values. A combined gateway module adds a
 # listener per gateway (FORWARDER_PRIMARY_HTTPS_PORT, FORWARDER_SECONDARY_HTTPS_PORT) and spreads the other two over both
-# gateways by the endpoint files in FWD_UPSTREAM, which make sandbox/shift replaces.
+# gateways by the endpoint files in FWD_UPSTREAM.
 FWD_NAME := $(SANDBOX_CLUSTER)-fwd
 FWD_HTTP := 8080
 FWD_HTTPS := 8443
@@ -165,7 +161,7 @@ FWD_UPSTREAM_IN := /etc/envoy/upstream
 FWD_VALUES := --set lbIP=$(LB_IP) --set httpPort=$(FWD_HTTP) --set httpsPort=$(FWD_HTTPS) \
 	$(if $(GATEWAY_SECONDARY),--set lbIPAlt=$(LB_IP_ALT) --set primaryPort=$(FWD_PRIMARY) --set secondaryPort=$(FWD_SECONDARY) --set upstreamDir=$(FWD_UPSTREAM_IN))
 FWD_CONFIG := .tools/forwarder-envoy.yaml
-# The program that writes the endpoint files; test.mk hands its command line to the coexistence tests.
+# The program that writes the endpoint files.
 FWD_SHIFT_BIN := .tools/forwarder-shift
 FWD_SHIFT = $(CURDIR)/$(FWD_SHIFT_BIN) -dir $(CURDIR)/$(FWD_UPSTREAM) -primary $(LB_IP) -secondary $(LB_IP_ALT)
 
@@ -211,8 +207,7 @@ sandbox/shift: $(FWD_SHIFT_BIN) ## Spread new connections over the two gateways 
 	$(if $(L2_FORWARDER),,$(error FORWARDER=off: the shift happens at the forwarder, run with FORWARDER=on))
 	$(FWD_SHIFT) -container $(FWD_NAME) -container-dir $(FWD_UPSTREAM_IN) $(WEIGHTS)
 
-# The Helm post-renderer of a combined gateway module, as a plugin under HELM_PLUGINS; the module's Tiltfile runs this
-# before any release, the render of make static/render included.
+# The Helm post-renderer of a combined gateway module, as a plugin under HELM_PLUGINS.
 ROUTE_PARENTS_PLUGIN := $(HELM_PLUGINS)/sandbox-route-parents
 sandbox/route-parents: ## Build the Helm post-renderer that puts the routes on both gateways of a combined module
 	@mkdir -p $(ROUTE_PARENTS_PLUGIN)
@@ -237,10 +232,8 @@ sandbox/doctor: ## Check the required tools and show the pinned versions
 	@$(MAKE) --no-print-directory sandbox/lb-ip
 	@echo "doctor: all tools found"
 
-# Paths that decide whether a pull request also runs the Envoy Gateway and combined scenarios: everything those
-# scenarios build and run, which is every path of sandbox/e2e-changed except the Zitadel module (both scenarios use the
-# mock identity provider).
-# Same contract as sandbox/e2e-changed.
+# Paths that decide whether a pull request also runs the Envoy Gateway and combined scenarios: those of
+# sandbox/e2e-changed except the Zitadel module, since both scenarios use the mock identity provider. Same contract.
 ENVOY_PATHS := $(E2E_PATHS) ':!dev/sandbox/idps/zitadel'
 sandbox/envoy-changed: ## Print whether the change since BASE needs a sandbox end-to-end run on Envoy Gateway
 	@git diff --quiet $(BASE) HEAD -- $(ENVOY_PATHS) && echo false || echo true

@@ -1,7 +1,5 @@
-# Publication of the service's image and the charts: check that the merge queue tested the commit, stamp the charts
-# with the version and the image digest, push them to the staging path, promote what passed the end-to-end gate by
-# digest, and delete staging and old snapshot versions. The steps beyond a make line are in dev/tools/publish. The registry login is that of the docker
-# CLI; a local registry without TLS needs REGISTRY_PLAIN_HTTP=true.
+# Publication of the service's image and the charts; the steps beyond a make line are in dev/tools/publish. The
+# registry login is that of the docker CLI; a local registry without TLS needs REGISTRY_PLAIN_HTTP=true.
 .PHONY: publish/verify-tested publish/plan publish/gate-env publish/stamp publish/stage publish/scan publish/promote
 .PHONY: publish/prune-staging publish/prune-snapshots
 
@@ -17,7 +15,7 @@ PUBLISH_PACKAGES := $(PUBLISH_DIR)/packages
 # The released image; the chart of the same name carries its digest.
 PUBLISH_IMAGE := $(ENVOY_GATEWAY_EXT_AUTHZ_IMAGE)
 # The version of the publication, the digest of the image index it pushed and, after publish/stage, the staged
-# charts as <chart>@<digest>; the workflow hands them from job to job.
+# charts as <chart>@<digest>.
 VERSION ?=
 IMAGE_DIGEST ?=
 CHART_DIGESTS ?=
@@ -62,7 +60,7 @@ publish/verify-tested: ## Fail unless every merge queue workflow passed on PUBLI
 		$(if $(GITHUB_STEP_SUMMARY),-summary $(GITHUB_STEP_SUMMARY))
 
 # A release fails unless this commit is the merge of the release pull request with an untagged version; a dry run
-# always plans a snapshot. The image names follow for the jobs that push and attest it.
+# always plans a snapshot.
 publish/plan: ## Print kind, version, tag and the staging and public image names of a PUBLISH_KIND publication of this commit as key=value lines
 	@$(PUBLISH_TOOL) plan -manifest $(CURDIR)/.release-please-manifest.json -config $(CURDIR)/release-please-config.json \
 		-run $(PUBLISH_RUN) -kind $(if $(filter true,$(DRY_RUN)),snapshot,$(PUBLISH_KIND))
@@ -70,7 +68,7 @@ publish/plan: ## Print kind, version, tag and the staging and public image names
 	@echo image=$(IMAGE_REGISTRY)/$(PUBLISH_IMAGE)
 
 # The settings that make the sandbox's Envoy Gateway module install the staged umbrella chart of VERSION with the
-# staged image, pulled with the docker CLI's logins, as KEY=value lines for $GITHUB_ENV.
+# staged image, pulled with the docker CLI's logins, as KEY=value lines.
 publish/gate-env: ## Print the sandbox settings of the end-to-end gate on the staged charts of VERSION
 	$(call require_var,VERSION,the staged version to test)
 	@echo EXTENSIONS_SOURCE=registry
@@ -99,8 +97,8 @@ publish/stage: ## Push the packaged charts to STAGING_CHART_REGISTRY and print t
 		d=$$($(PUBLISH_TOOL) digest -ref $(call oci_ref,$(STAGING_CHART_REGISTRY))/$$c:$(VERSION)) || exit 1; \
 		line="$$line$$c@$$d "; done; echo "$$line"
 
-# The pushed index itself, not a local build, platform by platform, with the threshold of the pull request scan
-# (image/scan); the docker CLI's login reaches the private staging package.
+# The pushed index itself, not a local build, platform by platform; the docker CLI's login reaches the private staging
+# package.
 publish/scan: ## Trivy scan of every platform of the staged image IMAGE_DIGEST
 	$(call require_var,IMAGE_DIGEST,the digest of the staged image index)
 	$(foreach p,$(IMAGE_PLATFORMS),docker run --rm $(TRIVY_REMOTE_FLAGS) $(TRIVY_IMAGE) image --image-src remote \

@@ -1,5 +1,4 @@
-# Checks of the charts under charts/: strict lint, helm-unittest suites, render, schema check against the Kubernetes and
-# Envoy Gateway schemas, and kube-linter. The tools are those of static.mk (the pinned CLIs and the schema catalog).
+# Checks of the charts under charts/, with the pinned tools and schema catalog of the static checks.
 .PHONY: charts/check charts/deps charts/schema charts/schema-check charts/lint charts/unittest charts/render
 .PHONY: charts/kubeconform charts/kube-linter
 
@@ -19,8 +18,7 @@ CHARTS_KUBE_VERSION := $(patsubst v%,%,$(word 2,$(subst :, ,$(word 1,$(subst @, 
 
 charts/check: charts/schema-check charts/lint charts/unittest charts/kubeconform charts/kube-linter ## Lint, unit-test, render, schema-check and kube-linter the charts
 
-# The service chart's values schema takes its config from the declarations of the service's configuration, which also
-# write the key tables of the service README.
+# The service chart's values schema takes its config from the declarations of the service's configuration.
 CHARTS_SCHEMA_GEN := cd services/envoy-gateway-ext-authz && CGO_ENABLED=0 GOWORK=off go run ./cmd/config-schema -root $(CURDIR)
 charts/schema: ## Write the files generated from the service's configuration declarations
 	$(CHARTS_SCHEMA_GEN)

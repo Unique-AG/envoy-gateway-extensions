@@ -1,6 +1,6 @@
 # Static checks of the charts, manifests, YAML and workflows (static/*) and the module images (image/*). Linters
 # without a Go module run from images pinned by digest or from a Python venv in .tools/py-*, so the workflows and a
-# developer run the same versions (Renovate updates the annotated lines).
+# developer run the same versions.
 .PHONY: static static/helm static/render static/kubeconform static/kube-linter static/yaml static/workflows
 .PHONY: image/build image/lint image/scan image/scan-platforms image/multiarch image/meta
 
@@ -15,8 +15,7 @@ YAMLLINT_VERSION := 1.38.0
 # JSON schemas of the CRDs the sandbox installs, pinned by commit.
 # renovate: datasource=git-refs depName=https://github.com/datreeio/CRDs-catalog currentValue=main
 CRDS_CATALOG_REF := b47880ea17febcd167ee477066b2dee882a5c37a
-# Every Go module with a Dockerfile builds an image; IMAGE_MODULE picks the one image/build, image/scan-platforms and
-# image/meta work on. Its name is the module's last path segment unless a setting names it.
+# Every Go module with a Dockerfile builds an image; IMAGE_MODULE picks the one the image targets work on. Its name is the module's last path segment unless a setting names it.
 IMAGE_MODULES := $(sort $(patsubst %/Dockerfile,%,$(wildcard */*/Dockerfile)))
 IMAGE_MODULE ?= test/mock-services
 IMAGE_NAME_test/mock-services = $(MOCK_SERVICES_IMAGE)
@@ -36,7 +35,7 @@ KIND_CHART := dev/sandbox/platform/kind
 # The forwarder chart renders an Envoy bootstrap, which is not a Kubernetes object either.
 FORWARDER_CHART := dev/sandbox/platform/forwarder
 KIND_NETWORKING_FILES := $(sort $(wildcard dev/sandbox/cni/*/kind-networking.yaml))
-# The sandbox object, as Tilt passes it to every local chart; derived once per run (static/helm lints with it).
+# The sandbox object, as Tilt passes it to every local chart; derived once per run.
 SANDBOX_JSON = $(or $(_sandbox_json),$(eval _sandbox_json := $(shell $(MAKE) --no-print-directory -s sandbox/values))$(or $(_sandbox_json),$(error make sandbox/values printed nothing)))
 SANDBOX_SET = --set-json 'sandbox=$(SANDBOX_JSON)'
 # What static/render evaluates the Tiltfile for: every module folder.
@@ -57,8 +56,8 @@ KUBECONFORM_SKIP := kind.x-k8s.io/v1alpha4/Cluster,apiextensions.k8s.io/v1/Custo
 
 static: image/multiarch static/helm static/kubeconform static/kube-linter static/yaml static/workflows ## Every static check and the image pin check
 
-# What the image workflow needs, as key=value lines for $GITHUB_OUTPUT: the published name, the platforms (comma
-# separated, as build-push-action takes them) and the registry to log in to.
+# The published name, the platforms (comma separated, as build-push-action takes them) and the registry to log in to,
+# as key=value lines.
 image/meta: ## Print the published image name, platforms and registry as key=value lines
 	@echo image=$(IMAGE_REGISTRY)/$(IMAGE_NAME)
 	@echo platforms=$(subst $(space),$(comma),$(strip $(IMAGE_PLATFORMS)))
@@ -94,9 +93,8 @@ static/helm: tools/install ## helm lint of the local charts
 	$(HELM) lint $(FORWARDER_CHART) $(FWD_VALUES)
 	$(foreach c,$(filter-out $(KIND_CHART) $(FORWARDER_CHART),$(HELM_CHARTS)),$(HELM) lint --strict $(c) --set lbIP=$(LB_IP) --set domain=$(SANDBOX_DOMAIN) --set kongRelease=lint $(SANDBOX_SET) $(addprefix -f ,$(filter dev/sandbox/idps/%,$(wildcard $(c)/../values.yaml))) &&) true
 
-# Renders what the sandbox installs: the kind config here, every Helm release of the Tiltfile through dev/tools/render-plan,
-# which has Tilt write the releases with the values it passes (and fails when Tilt installs a release the plan lacks).
-# helm template fetches the remote charts but needs no cluster. Left out is what Tilt computes while it runs: the image
+# Renders what the sandbox installs: the kind config here, every Helm release of the Tiltfile through
+# dev/tools/render-plan. helm template fetches the remote charts but needs no cluster. Left out is what Tilt computes while it runs: the image
 # tag and the pod-template checksums of the Tilt-built images.
 static/render: tools/install ## Render the charts and manifests the Tiltfiles apply into .tools/static
 	@rm -rf $(STATIC) && mkdir -p $(STATIC)
