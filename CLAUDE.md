@@ -51,7 +51,9 @@ Everything runs through make; nothing is installed globally. The sandbox CLIs co
 ## Conventions
 
 - The pull request title is a Conventional Commit with a scope (checked); the squash merge makes it the commit on main.
-- Comments are one or two lines and give only the non-obvious why; detail belongs in the README or docs.
+- Comments are one or two lines and give only the non-obvious why; detail belongs in the README or docs. A comment
+  never explains what another file, make target, action or tool does and never repeats a value set elsewhere (a
+  timeout, a path, a list): name it in inline code and let the file or `make help` say what it does.
 - References go stale: in comments, headers, help texts, READMEs and docs, write no names, lists, counts or locations
   of other parts of the repository (targets, workflows, jobs, modules, tools, files, rule numbers, test IDs, versions,
   line numbers) unless the reader needs them or a check validates them; describe the purpose instead. A needed

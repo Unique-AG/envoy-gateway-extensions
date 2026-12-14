@@ -27,6 +27,7 @@ Judgment rules:
 - One workflow per service holds its Go checks, fuzz targets and image. A Go module that is no service gets its own
   `go-<name>.yaml`, named after the last segment of its path (`go-e2e.yaml` for `test/e2e`). Job names are check
   names, so keep them when moving a job.
+- A step's comment says why the step is there, never what its make target or action does.
 - A workflow's header comment says what it is for and why its triggers are as they are; it does not list its jobs,
   steps, targets or tools, which the file shows.
 
