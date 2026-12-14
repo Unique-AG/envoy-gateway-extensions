@@ -8,11 +8,17 @@ extAuthz:
 
 # Cluster-scoped; the controller that serves it must be installed separately.
 gatewayClass:
+  # Off when the class belongs to the cluster's administrators; name then refers to theirs.
+  create: true
   name: envoy-gateway
   controllerName: gateway.envoyproxy.io/gatewayclass-controller
 
 # The proxy fleet the controller manages for every Gateway of the class.
 envoyProxy:
+  # Empty follows gatewayClass.create. Without the class it is linked from the Gateway when gateway.create is on, and
+  # lives in the Gateway's namespace, where the controller looks for it; otherwise the owner of the class or Gateway
+  # must refer to it.
+  create: null
   # Defaults to the release name.
   name: ""
   replicas: 2
@@ -113,6 +119,9 @@ extAuth:
 
 # Rules for the connection of the client.
 clientTraffic:
+  # The ClientTrafficPolicy on the Gateway. Off when the platform already has one there: only one policy of a kind takes
+  # effect on a target.
+  enabled: true
   # Removed from every request before routing, so a client's copy never reaches the service or a backend: the
   # identity headers only the service may set and the header that names the calling service. x-user-id and
   # x-company-id are not in the list: the API-key mode reads them from the request, and the service itself replaces or
@@ -133,6 +142,8 @@ clientTraffic:
 # streamIdleTimeout}: requestTimeout is the time for the whole answer (0s: none, for streams and WebSockets) and
 # streamIdleTimeout the time without a byte in either direction.
 backendTraffic:
+  # The BackendTrafficPolicy on the Gateway, off for the same reason as clientTraffic.enabled; the route entries stay.
+  enabled: true
   requestTimeout: 60s
   connectTimeout: 10s
   # Shorter than the idle timeout of the backends' keep-alive, so the proxy never reuses a connection a backend has

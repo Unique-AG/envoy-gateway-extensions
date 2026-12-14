@@ -25,14 +25,42 @@ environment can follow are in the [publishing guide](../../docs/how-to/publish.m
 
 | Object | Purpose |
 | --- | --- |
-| GatewayClass and EnvoyProxy | the class, and the proxy fleet it parameterizes: a LoadBalancer Service with a fixed name and `externalTrafficPolicy: Local`, replicas or autoscaling, a PodDisruptionBudget, affinity, pod labels, graceful shutdown |
+| GatewayClass and EnvoyProxy | the class, and the proxy fleet it parameterizes: a LoadBalancer Service with a fixed name and `externalTrafficPolicy: Local`, replicas or autoscaling, a PodDisruptionBudget, affinity, pod labels, graceful shutdown (both switchable, see [Ownership](#ownership)) |
 | Gateway (optional) | the listeners of `gateway.listeners`, when `gateway.create` is on; an application that brings its own Gateway names it in `gateway.name` instead |
 | SecurityPolicy on the Gateway | gRPC `extAuth` to the JWT mode of the service, so a route no list names is protected |
 | SecurityPolicy per route list entry | API-key routes (`extAuth` to the API-key mode), no-auth routes (no `extAuth`) and blocked routes (every request denied) |
-| ClientTrafficPolicy | identity headers and `x-service-id` removed before routing, client address handling, request header limit, underscore headers |
-| BackendTrafficPolicy | default timeouts on the Gateway, other timeouts per route list entry |
+| ClientTrafficPolicy (switchable) | identity headers and `x-service-id` removed before routing, client address handling, request header limit, underscore headers |
+| BackendTrafficPolicy | default timeouts on the Gateway (switchable), other timeouts per route list entry |
 | ReferenceGrant | only when a policy lives outside the release namespace: lets it refer to the service |
 | Dashboard ConfigMap (optional) | a Grafana dashboard for the service and the proxy, when `grafana.dashboard.enabled` is on |
+
+## Ownership
+
+The chart is built for the team that runs the gateway. Where a platform or a cluster administrator already owns an object,
+its switch leaves it to them.
+
+| Object | Typical owner | Default | Switch |
+| --- | --- | --- | --- |
+| GatewayClass (cluster-scoped) | cluster administrator or platform | created | `gatewayClass.create` |
+| EnvoyProxy | platform or gateway team | created | `envoyProxy.create`, empty follows `gatewayClass.create` |
+| Gateway | platform | not created | `gateway.create` |
+| ClientTrafficPolicy on the Gateway | platform or gateway team | created | `clientTraffic.enabled` |
+| BackendTrafficPolicy on the Gateway | platform or gateway team | created | `backendTraffic.enabled` |
+| SecurityPolicy on the Gateway | gateway team | created | none: it is the point of the chart |
+| Policies of the route lists | application team decides, gateway team enforces | only for listed routes | one entry per list |
+| ReferenceGrant | owner of the release namespace | only for policies in other namespaces | follows the route lists |
+| Service, its Deployment and the objects around it | gateway team | created | the service chart's own values |
+
+Only one policy of a kind takes effect on a target, so a platform that already has a ClientTrafficPolicy or a
+BackendTrafficPolicy on the Gateway switches the chart's off; the per-route BackendTrafficPolicies stay. The EnvoyProxy
+reaches the controller through a reference:
+
+- with the chart's GatewayClass, its `parametersRef` names the EnvoyProxy in the release namespace;
+- without it, but with `gateway.create`, the Gateway's `infrastructure.parametersRef` names it, and the EnvoyProxy lives in
+  the Gateway's namespace, the only one Envoy Gateway resolves that reference in;
+- with neither, nothing refers to it: the owner of the class or of the Gateway must point their `parametersRef` at it,
+  or switch it off with `envoyProxy.create: false` and keep their own;
+- a GatewayClass created without the EnvoyProxy carries no reference, and the controller's default proxy settings apply.
 
 ## Contract
 
@@ -65,11 +93,12 @@ environment can follow are in the [publishing guide](../../docs/how-to/publish.m
 | Value | Purpose |
 | --- | --- |
 | `extAuthz` | the values of the service chart (the dependency `envoy-gateway-ext-authz` under a lowerCamelCase alias), for example `config` (set `config.jwt.audience`, see its README), `secrets` and `networkPolicy` |
-| `envoyProxy` | replicas or autoscaling, the Service (name, type, annotations), the Deployment's name and update strategy, pod labels, affinity, resources, shutdown |
+| `gatewayClass` | `create`, the class name the Gateway uses and the controller that serves it |
+| `envoyProxy` | `create`, replicas or autoscaling, the Service (name, type, annotations), the Deployment's name and update strategy, pod labels, affinity, resources, shutdown |
 | `gateway` | `create` and `listeners`, or the name and namespace of the Gateway the policies attach to |
 | `extAuth` | timeout, the three route lists and the CORS settings every policy repeats |
-| `clientTraffic` | headers to remove, trusted proxy hops, header size limit, underscore action |
-| `backendTraffic` | default request, connect and upstream idle timeouts, and the route list with other timeouts |
+| `clientTraffic` | `enabled`, headers to remove, trusted proxy hops, header size limit, underscore action |
+| `backendTraffic` | `enabled` for the Gateway's policy, default request, connect and upstream idle timeouts, and the route list with other timeouts |
 | `grafana.dashboard` | off by default; `labels` is what the sidecar of the Grafana installation selects on, `namespace` and `annotations` place it |
 
 `values.schema.json` validates the umbrella's own values; a typo in a key, a key that is not lowerCamelCase or an invalid

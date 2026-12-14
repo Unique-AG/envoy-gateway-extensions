@@ -1,3 +1,4 @@
+{{- if .Values.gatewayClass.create }}
 apiVersion: gateway.networking.k8s.io/v1
 kind: GatewayClass
 metadata:
@@ -6,8 +7,11 @@ metadata:
     {{- include "egx.labels" . | nindent 4 }}
 spec:
   controllerName: {{ .Values.gatewayClass.controllerName }}
+  {{- if include "egx.envoyProxyCreate" . }}
   parametersRef:
     group: gateway.envoyproxy.io
     kind: EnvoyProxy
     name: {{ include "egx.envoyProxyName" . }}
-    namespace: {{ .Release.Namespace }}
+    namespace: {{ include "egx.envoyProxyNamespace" . }}
+  {{- end }}
+{{- end }}

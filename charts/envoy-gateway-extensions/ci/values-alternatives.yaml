@@ -1,5 +1,6 @@
 # The switches values-lint.yaml leaves at their defaults: the Cilium flavour of the network policy, autoscaling,
-# monitoring and a ClusterIP proxy Service.
+# monitoring, a ClusterIP proxy Service, and a GatewayClass the chart does not own, so the Gateway refers to the
+# EnvoyProxy.
 extAuthz:
   autoscaling:
     enabled: true
@@ -18,7 +19,11 @@ extAuthz:
         cilium:
           toEndpoints: [{matchLabels: {k8s:app.kubernetes.io/name: redis}}]
 
+gatewayClass:
+  create: false
+
 envoyProxy:
+  create: true
   autoscaling:
     enabled: true
   podDisruptionBudget:

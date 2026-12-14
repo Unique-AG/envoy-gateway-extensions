@@ -1,9 +1,10 @@
+{{- if include "egx.envoyProxyCreate" . }}
 {{- $p := .Values.envoyProxy }}
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: EnvoyProxy
 metadata:
   name: {{ include "egx.envoyProxyName" . }}
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ include "egx.envoyProxyNamespace" . }}
   labels:
     {{- include "egx.labels" . | nindent 4 }}
 spec:
@@ -86,3 +87,4 @@ spec:
                 type: Utilization
                 averageUtilization: {{ $p.autoscaling.targetCPUUtilizationPercentage }}
       {{- end }}
+{{- end }}

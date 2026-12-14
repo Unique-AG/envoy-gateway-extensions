@@ -24,6 +24,19 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- default (include "egx.fullname" .) .Values.envoyProxy.name }}
 {{- end }}
 
+{{/* "true" when the chart creates the EnvoyProxy; an empty envoyProxy.create follows gatewayClass.create. */}}
+{{- define "egx.envoyProxyCreate" -}}
+{{- $create := .Values.envoyProxy.create }}
+{{- if kindIs "invalid" $create }}{{ $create = .Values.gatewayClass.create }}{{ end }}
+{{- if $create }}true{{ end }}
+{{- end }}
+
+{{/* The namespace of the EnvoyProxy: the release's when the chart's class refers to it, else the Gateway's, the only
+namespace the controller resolves a Gateway's reference in. */}}
+{{- define "egx.envoyProxyNamespace" -}}
+{{- if .Values.gatewayClass.create }}{{ .Release.Namespace }}{{ else }}{{ include "egx.gatewayNamespace" . }}{{ end }}
+{{- end }}
+
 {{/* The namespace of the Gateway and of its policies. */}}
 {{- define "egx.gatewayNamespace" -}}
 {{- default .Release.Namespace .Values.gateway.namespace }}

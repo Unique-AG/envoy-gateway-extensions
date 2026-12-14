@@ -1,4 +1,5 @@
 {{- $b := .Values.backendTraffic }}
+{{- if $b.enabled }}
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: BackendTrafficPolicy
 metadata:
@@ -14,6 +15,7 @@ spec:
       connectionIdleTimeout: {{ $b.upstreamIdleTimeout }}
     tcp:
       connectTimeout: {{ $b.connectTimeout }}
+{{- end }}
 {{- range $b.routes }}
 ---
 # A route policy replaces the Gateway's, so the connection timeouts are written again.
