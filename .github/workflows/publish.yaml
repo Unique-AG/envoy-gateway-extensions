@@ -1,31 +1,28 @@
 name: "Publish"
 
-# Publishes the image and both charts of a push to main under one version: a release when the push is the merge of the
-# release pull request, a snapshot otherwise. The commit must first have passed every merge queue workflow, so the
-# artifacts are built from the commit the queue tested. Every artifact is built once and pushed to the staging path,
-# the sandbox runs the Envoy Gateway scenario against exactly those artifacts, and only then are the same digests copied
-# to their public names; a failed gate leaves nothing public under the version. The staging versions are deleted in
-# every case.
-# Off unless the repository variable PUBLISH_ARTIFACTS is "true". A manual run with dry-run stages and tests for real
-# under a snapshot version of its own but only reports what promotion would do; it runs without the variable.
+# The pipeline the release and the snapshot workflows share: it publishes the image and both charts of one commit of
+# main under one version. The commit must first have passed every merge queue workflow, so the artifacts are built from
+# the commit the queue tested. Every artifact is built once and pushed to the staging path, the sandbox runs the Envoy
+# Gateway scenario against exactly those artifacts, and only then are the same digests copied to their public names; a
+# failed gate leaves nothing public under the version. The jobs that write public state run in the environment publish,
+# where a maintainer can require an approval. A manual run is a dry run: it skips the merge queue check, stages and
+# tests a snapshot of its own for real and promotes nothing, so it needs no approval.
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - services/envoy-gateway-ext-authz/**
-      - charts/**
-      - .release-please-manifest.json
-      - make/publish.mk
-      - dev/tools/publish/**
-      - .github/workflows/publish.yaml
-  workflow_dispatch:
+  workflow_call:
     inputs:
-      dry-run:
-        description: "Stage and test, then only report what promotion would do; no release"
-        type: boolean
-        default: true
+      kind:
+        description: "release (the merge of the release pull request) or snapshot"
+        type: string
+        required: true
+    outputs:
+      version:
+        description: "The published version"
+        value: ${{ jobs.plan.outputs.version }}
+      tag:
+        description: "The git tag of a release, empty for a snapshot"
+        value: ${{ jobs.plan.outputs.tag }}
+  workflow_dispatch:
 
 permissions: {}
 
@@ -38,13 +35,14 @@ defaults:
 
 env:
   CI_DIR: .tools/ci
-  DRY_RUN: ${{ inputs.dry-run && 'true' || 'false' }}
+  # In a called workflow the event is the caller's push, so only a manual run of this file is a dry run.
+  DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
+  PUBLISH_KIND: ${{ inputs.kind || 'snapshot' }}
 
 jobs:
   plan:
     name: Plan
-    # A dry run needs no variable: it publishes nothing beyond the staging path, which it cleans up.
-    if: ${{ (vars.PUBLISH_ARTIFACTS == 'true' || inputs.dry-run) && github.ref == 'refs/heads/main' }}
+    if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     # The merge queue check waits up to an hour for the queue's end-to-end run.
     timeout-minutes: 75
@@ -73,7 +71,7 @@ jobs:
 
       # A dry run publishes nothing public and may run on any commit of main; every other run checks.
       - name: Verify the merge queue tested this commit
-        if: ${{ !inputs.dry-run }}
+        if: ${{ env.DRY_RUN != 'true' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: make publish/verify-tested
@@ -226,6 +224,8 @@ jobs:
   promote:
     name: Promote
     needs: [plan, stage, gate]
+    if: ${{ github.event_name != 'workflow_dispatch' }}
+    environment: publish
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -263,7 +263,6 @@ jobs:
       # The digest is the one of the multi-platform index, so the SBOM and both attestations name the index. Syft reads
       # one platform of it (the runner's own); both platforms hold the same Go modules on the same distroless base.
       - name: Generate the SBOM
-        if: ${{ env.DRY_RUN != 'true' }}
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           image: ${{ needs.plan.outputs.image }}@${{ needs.stage.outputs.digest }}
@@ -272,7 +271,6 @@ jobs:
           upload-artifact: false
 
       - name: Attest build provenance
-        if: ${{ env.DRY_RUN != 'true' }}
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ${{ needs.plan.outputs.image }}
@@ -280,7 +278,6 @@ jobs:
           push-to-registry: true
 
       - name: Attest the SBOM
-        if: ${{ env.DRY_RUN != 'true' }}
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ${{ needs.plan.outputs.image }}
@@ -288,50 +285,9 @@ jobs:
           sbom-path: sbom.spdx.json
           push-to-registry: true
 
-  release:
-    name: Release
-    needs: [plan, promote]
-    if: ${{ needs.plan.outputs.kind == 'release' && !inputs.dry-run }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write # create the tag and the GitHub release
-      issues: write # set the autorelease labels
-      pull-requests: write # mark the merged release pull request as released
-    steps:
-      - name: Create the release App token
-        id: app-token
-        if: ${{ vars.RELEASE_APP_CLIENT_ID != '' }}
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          permission-contents: write
-          permission-issues: write
-          permission-pull-requests: write
-
-      # The tag goes on the merge commit of the release pull request, the commit every artifact was built from.
-      - name: Create the tag and the GitHub release
-        id: release
-        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
-        with:
-          token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
-          config-file: release-please-config.json
-          manifest-file: .release-please-manifest.json
-          skip-github-pull-request: true
-
-      - name: Check the release matches the published version
-        env:
-          CREATED: ${{ steps.release.outputs.release_created }}
-          TAG: ${{ steps.release.outputs.tag_name }}
-          WANT: ${{ needs.plan.outputs.tag }}
-        run: |
-          test "$CREATED" = true || { echo "::error::release-please created no release; expected $WANT"; exit 1; }
-          test "$TAG" = "$WANT" || { echo "::error::release-please tagged $TAG; the artifacts carry $WANT"; exit 1; }
-
   cleanup:
     name: Clean up staging
-    needs: [plan, stage, gate, promote, release]
+    needs: [plan, stage, gate, promote]
     if: ${{ always() && needs.plan.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10

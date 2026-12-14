@@ -1,0 +1,58 @@
+name: "Release"
+
+# Publishes a release when the release pull request is merged: the merge commit changes the release-please manifest,
+# and the plan fails unless the commit is that merge with a version that has no tag yet. After promotion the tag and
+# the GitHub release are created on the same commit, so every published name points at what the gate tested.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .release-please-manifest.json
+
+permissions: {}
+
+jobs:
+  publish:
+    name: Publish
+    uses: ./.github/workflows/publish.yaml
+    with:
+      kind: release
+    # The union of what the called jobs ask for; each job of it still gets only its own.
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+      id-token: write
+      attestations: write
+
+  tag:
+    name: Tag and GitHub release
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: publish
+    permissions:
+      contents: write # create the tag and the GitHub release
+      issues: write # set the autorelease labels
+      pull-requests: write # mark the merged release pull request as released
+    steps:
+      # GITHUB_TOKEN suffices: nothing here opens a pull request, and no workflow runs on tags or releases.
+      - name: Create the tag and the GitHub release
+        id: release
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          skip-github-pull-request: true
+
+      - name: Check the release matches the published version
+        env:
+          CREATED: ${{ steps.release.outputs.release_created }}
+          TAG: ${{ steps.release.outputs.tag_name }}
+          WANT: ${{ needs.publish.outputs.tag }}
+        run: |
+          test "$CREATED" = true || { echo "::error::release-please created no release; expected $WANT"; exit 1; }
+          test "$TAG" = "$WANT" || { echo "::error::release-please tagged $TAG; the artifacts carry $WANT"; exit 1; }

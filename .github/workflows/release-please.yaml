@@ -2,8 +2,9 @@ name: "Release please"
 
 # Keeps the release pull request up to date: release-please reads the conventional commits on main since the last
 # release, proposes the next version and writes it, with the changelog, into one pull request. Merging that pull request
-# is the release; the publish workflow then tests and publishes it and creates the tag and the GitHub release, so this
-# workflow never does. Off unless the repository variable PUBLISH_ARTIFACTS is "true".
+# is the release; the release workflow then tests and publishes it and creates the tag and the GitHub release, so this
+# workflow never does. It fails until the release App is configured, so a missing App shows at once instead of as a
+# release pull request whose checks never report.
 
 on:
   push:
@@ -20,19 +21,27 @@ concurrency:
 jobs:
   release-pull-request:
     name: Release pull request
-    if: ${{ vars.PUBLISH_ARTIFACTS == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Holds the App's private key and admits only main, so no other workflow or branch can read it.
+    environment: release
     permissions:
       contents: write # to push the release branch
       issues: write # to create and set the autorelease labels
       pull-requests: write # to open and update the release pull request
+    env:
+      APP_CONFIGURED: ${{ vars.RELEASE_APP_CLIENT_ID != '' && secrets.RELEASE_APP_PRIVATE_KEY != '' }}
     steps:
-      # A pull request opened with GITHUB_TOKEN starts no workflows, so its checks would never run; the App's token
-      # starts them. Without the App, a maintainer closes and reopens the release pull request to start them.
+      # Checks on a pull request that GITHUB_TOKEN opened or updated wait for a maintainer's approval (or do not start),
+      # so the required gatekeeper check would not report; on one the App opened they start.
+      - name: Require the release App
+        if: ${{ env.APP_CONFIGURED != 'true' }}
+        run: |
+          echo "::error::The release App is missing: set RELEASE_APP_CLIENT_ID and RELEASE_APP_PRIVATE_KEY in the environment release"
+          exit 1
+
       - name: Create the release App token
         id: app-token
-        if: ${{ vars.RELEASE_APP_CLIENT_ID != '' }}
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
@@ -44,7 +53,7 @@ jobs:
       - name: Open or update the release pull request
         uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
-          token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
+          token: ${{ steps.app-token.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
           skip-github-release: true

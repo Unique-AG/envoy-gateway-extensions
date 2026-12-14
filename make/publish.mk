@@ -41,8 +41,10 @@ QUEUE_REQUIRED_WORKFLOWS ?= sandbox-e2e.yaml gatekeeper.yaml
 # The queue's end-to-end run is no required check, so it can still be going when the commit lands.
 QUEUE_WAIT ?= 60m
 
-# The last part of a snapshot version; a local run without a workflow run number gets 0.
+# The run number in a snapshot version; a local run without a workflow run number gets 0.
 PUBLISH_RUN ?= $(or $(GITHUB_RUN_NUMBER),0)
+# release or snapshot: what the workflow publishes.
+PUBLISH_KIND ?= snapshot
 
 # The workflows are read from the checkout, so the set is the one the queue ran on this commit.
 publish/verify-tested: ## Fail unless every merge queue workflow passed on PUBLISH_SHA, the checked-out commit
@@ -52,11 +54,11 @@ publish/verify-tested: ## Fail unless every merge queue workflow passed on PUBLI
 		-workflows $(CURDIR)/.github/workflows $(addprefix -require ,$(QUEUE_REQUIRED_WORKFLOWS)) -timeout $(QUEUE_WAIT) \
 		$(if $(GITHUB_STEP_SUMMARY),-summary $(GITHUB_STEP_SUMMARY))
 
-# A release when this commit changed the release-please manifest and its tag does not exist yet, a snapshot otherwise;
-# a dry run always plans a snapshot. The image names follow for the jobs that push and attest it.
-publish/plan: ## Print kind, version, tag and the staging and public image names of this commit's publication as key=value lines
+# A release fails unless this commit is the merge of the release pull request with an untagged version; a dry run
+# always plans a snapshot. The image names follow for the jobs that push and attest it.
+publish/plan: ## Print kind, version, tag and the staging and public image names of a PUBLISH_KIND publication of this commit as key=value lines
 	@$(PUBLISH_TOOL) plan -manifest $(CURDIR)/.release-please-manifest.json -config $(CURDIR)/release-please-config.json \
-		-run $(PUBLISH_RUN) $(if $(filter true,$(DRY_RUN)),-snapshot)
+		-run $(PUBLISH_RUN) -kind $(if $(filter true,$(DRY_RUN)),snapshot,$(PUBLISH_KIND))
 	@echo staging-image=$(STAGING_IMAGE_REGISTRY)/$(PUBLISH_IMAGE)
 	@echo image=$(IMAGE_REGISTRY)/$(PUBLISH_IMAGE)
 

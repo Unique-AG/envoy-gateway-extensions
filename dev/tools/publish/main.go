@@ -94,8 +94,8 @@ func runPlan(ctx context.Context, fs *flag.FlagSet, timeout *time.Duration, args
 	fs.StringVar(&in.manifest, "manifest", ".release-please-manifest.json", "the release-please manifest")
 	fs.StringVar(&in.config, "config", "release-please-config.json", "the release-please configuration")
 	fs.StringVar(&in.remote, "remote", "origin", "the git remote whose tags count")
-	fs.IntVar(&in.run, "run", 0, "the run number of the publishing workflow, the last part of a snapshot version")
-	fs.BoolVar(&in.snapshot, "snapshot", false, "plan a snapshot even for a release commit (a dry run)")
+	fs.IntVar(&in.run, "run", 0, "the run number of the publishing workflow, which a snapshot version carries")
+	fs.StringVar(&in.kind, "kind", kindSnapshot, "release (fails unless this commit is a release) or snapshot")
 	date := fs.String("date", "", "the UTC date of a snapshot as YYYYMMDD (default today)")
 	if err := parse(fs, args, func() bool { return true }); err != nil {
 		return err

@@ -1,0 +1,36 @@
+name: "Snapshot"
+
+# Publishes a snapshot of every push to main that changes what is published or how, for test environments: a
+# pre-release version without tag or GitHub release. The merge of the release pull request is left to the release
+# workflow; it also changes the charts, so the path filter alone would publish it here too.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - services/envoy-gateway-ext-authz/**
+      - charts/**
+      - make/publish.mk
+      - dev/tools/publish/**
+      - .github/workflows/publish.yaml
+      - .github/workflows/snapshot.yaml
+
+permissions: {}
+
+jobs:
+  publish:
+    name: Publish
+    # The prefix of the title release-please gives the release pull request; a test of the publish tool keeps the two
+    # equal.
+    if: "${{ !startsWith(github.event.head_commit.message, 'chore(release): release ') }}"
+    uses: ./.github/workflows/publish.yaml
+    with:
+      kind: snapshot
+    # The union of what the called jobs ask for; each job of it still gets only its own.
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+      id-token: write
+      attestations: write

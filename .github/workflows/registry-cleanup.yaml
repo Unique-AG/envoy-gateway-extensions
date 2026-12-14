@@ -2,8 +2,7 @@ name: "Registry cleanup"
 
 # Retention of the packages: deletes the snapshot versions beyond the newest SNAPSHOT_KEEP that are older than
 # SNAPSHOT_MAX_AGE, the staging versions older than STAGING_MAX_AGE that a publish run left behind, and the platform
-# manifests nothing references any more (make/publish.mk). A release version is never deleted. Off unless the
-# repository variable PUBLISH_ARTIFACTS is "true".
+# manifests nothing references any more (make/publish.mk). A release version is never deleted.
 
 on:
   schedule:
@@ -24,7 +23,6 @@ concurrency:
 jobs:
   prune:
     name: Prune snapshots and staging
-    if: ${{ vars.PUBLISH_ARTIFACTS == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
