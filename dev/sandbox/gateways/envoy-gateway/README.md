@@ -19,7 +19,7 @@ them: the Gateway belongs to the platform that runs the gateway.
 | `e2e.env` | the e2e keys of this gateway and its known findings, each with its reason |
 | `values-envoy-gateway.yaml` | values of the controller chart: images, no CRDs, one proxy fleet in the Gateway's namespace |
 | `values-envoy-gateway-kind.yaml` | the kind changes of the controller release |
-| `values-extensions.yaml` | values of the umbrella chart: secrets, the route lists of each authentication kind, the route timeouts |
+| `values-extensions.yaml` | values of the umbrella chart: secrets, the namespace whose routes choose their mode by label, the route lists of each authentication kind, the route timeouts |
 | `values-extensions-kind.yaml` | the kind changes of the umbrella release |
 | `values-gateway-addons.yaml` | with `MONITORING=on`: values of Envoy Gateway's add-ons chart that keep only its Grafana dashboards |
 | `workloads/` | values the workloads stage adds to a release for this gateway ([Workloads](#workloads)) |
@@ -80,16 +80,19 @@ EXTENSIONS_SOURCE=registry EXTENSIONS_CHART_VERSION=0.1.0 GATEWAY=envoy-gateway 
 
 The application charts render their routes with the annotations of another gateway for prefix stripping and checks,
 which Envoy Gateway does not read. A gateway module may add values to a release of the workloads stage with
-`workloads/values-<release>.yaml`; this module uses it for three releases:
+`workloads/values-<release>.yaml`; this module uses it for four releases:
 
 | Release | What the file changes | Why |
 | --- | --- | --- |
 | `sandbox-echo`, `sandbox-stream` | the default route and the block route become `extraRoutes` with the same names; the default route strips its prefix with a `URLRewrite` filter | Envoy Gateway applies no annotation; without the filter the backend receives `/sandbox-echo/echo/...` and answers 404 |
 | `sandbox-echo`, `sandbox-stream` | the scoped route becomes an `extraRoute` with the same name and allow list, and it and the extra routes without authentication remove `x-user-id` and `x-company-id` with a `RequestHeaderModifier` filter | the gateway keeps both headers for the API-key mode, and a route without `extAuth` has no service to replace them (T-05); the chart's scoped route has fixed filters |
 | `sandbox-web` | the default route becomes an `extraRoute` that removes the `Upgrade` header, `x-user-id` and `x-company-id` with a filter | the chart's route relies on an annotation to strip the `Upgrade` header (see T-22 under [Known findings](#e2e-tests)), and the filter above applies too |
+| all four, `sandbox-echo-v2` included | every extra route outside the JWT mode carries the mode label (`api-key`, `none` or `blocked`) | the application chooses the mode, as the umbrella chart's [mode label](../../../../charts/envoy-gateway-extensions/README.md#choosing-the-auth-mode-of-a-route) describes; a route without it keeps the Gateway's JWT mode |
 
-The policies refer to the routes by the names the chart gives them, so the files keep those names. The stage sets the
-sandbox Gateway as the first parent reference of every extra route a file lists.
+The charts' own routes (versioned, probe and root) take no label, so `values-extensions.yaml` lists them by name, with
+the routes of the other namespaces; the files keep the chart's names for that. The suite runs unchanged against both
+kinds, which shows each mode through the label (T-13 for the API-key header route, the no-auth and blocked tests for the
+others). The stage sets the sandbox Gateway as the first parent reference of every extra route a file lists.
 
 The backends admit this module's proxies by two labels the controller sets on them in `system`,
 `app.kubernetes.io/managed-by=envoy-gateway` and `app.kubernetes.io/component=proxy`; the controller fixes
@@ -101,7 +104,7 @@ The backends admit this module's proxies by two labels the controller sets on th
 | Base source | Base setting | Changed for kind and why |
 | --- | --- | --- |
 | `values-envoy-gateway.yaml` (chart `gateway-helm`) | public images, each pinned to its upstream multi-arch index digest; no pull secret; `crds.enabled: false`; one proxy fleet per Gateway in the Gateway's namespace | `values-envoy-gateway-kind.yaml`: one controller on worker 1 (see [Placement and ingress](#placement-and-ingress)); everything else unchanged |
-| `values-extensions.yaml` (umbrella chart) | route lists per authentication kind, timeouts of the routes that need other ones, the secrets the service reads | `values-extensions-kind.yaml`: placement and update strategy of the proxies, small resource requests |
+| `values-extensions.yaml` (umbrella chart) | the mode label read in `apps`, route lists per authentication kind for the routes without it, timeouts of the routes that need other ones, the secrets the service reads | `values-extensions-kind.yaml`: placement and update strategy of the proxies, small resource requests |
 | Secret `ws-ticket-record-secret` | read by the service | From `dummySecrets` of `dev/sandbox/platform/base/values.yaml`: namespace `system`, key `secret`, dummy value, the platform stage's Secret shared by every gateway module, so a ticket record stays valid on any gateway |
 | Secret `redis-replication-auth` | read by the service | From `dummySecrets`, the platform stage's Secret shared by every gateway module |
 | listener Secrets `*-gateway-tls` | referenced by the Gateway listeners | `listeners` of `dev/sandbox/platform/base/values.yaml`: one Certificate per listener from the sandbox CA |
@@ -134,7 +137,7 @@ What the sandbox has in common with a deployment of the charts and what it does 
 | --- | --- |
 | Images and charts | the controller, CRD, umbrella and service charts as released; only values change |
 | Gateway API objects | GatewayClass with `EnvoyProxy` parameters, HTTPS listeners that terminate TLS, one Secret each |
-| Policies | the SecurityPolicies (JWT mode on the Gateway, API-key mode and no-auth per route list, blocked routes), the ClientTrafficPolicy and the BackendTrafficPolicies of the chart |
+| Policies | the SecurityPolicies (JWT mode on the Gateway, API-key, no-auth and blocked per mode label and per route list), the ClientTrafficPolicy and the BackendTrafficPolicies of the chart |
 | Service | `LoadBalancer` with `externalTrafficPolicy: Local` |
 
 ### Intentional differences

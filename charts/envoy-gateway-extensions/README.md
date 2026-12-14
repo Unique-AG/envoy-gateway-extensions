@@ -27,11 +27,12 @@ environment can follow are in the [publishing guide](../../docs/how-to/publish.m
 | --- | --- |
 | GatewayClass and EnvoyProxy | the class, and the proxy fleet it parameterizes: a LoadBalancer Service with a fixed name and `externalTrafficPolicy: Local`, replicas or autoscaling, a PodDisruptionBudget, affinity, pod labels, graceful shutdown (both switchable, see [Ownership](#ownership)) |
 | Gateway (optional) | the listeners of `gateway.listeners`, when `gateway.create` is on; an application that brings its own Gateway names it in `gateway.name` instead |
-| SecurityPolicy on the Gateway | gRPC `extAuth` to the JWT mode of the service, so a route no list names is protected |
+| SecurityPolicy on the Gateway | gRPC `extAuth` to the JWT mode of the service, so a route that no mode label and no list names is protected |
+| SecurityPolicy per mode and namespace (optional) | one per mode in every namespace of `extAuth.selectors.namespaces`, selecting the HTTPRoutes that carry the mode label (see [Choosing the auth mode of a route](#choosing-the-auth-mode-of-a-route)) |
 | SecurityPolicy per route list entry | API-key routes (`extAuth` to the API-key mode), no-auth routes (no `extAuth`) and blocked routes (every request denied) |
 | ClientTrafficPolicy (switchable) | identity headers a client could spoof, and `x-service-id`, removed before routing, client address handling, request header limit, underscore headers |
 | BackendTrafficPolicy | default timeouts on the Gateway (switchable), other timeouts per route list entry |
-| ReferenceGrant | only when the Gateway's policy or an API-key policy lives outside the release namespace: lets it refer to the service (the no-auth and blocked policies refer to nothing) |
+| ReferenceGrant | only when the Gateway's policy or an API-key policy lives outside the release namespace (a namespace of `extAuth.selectors.namespaces` always has one): lets it refer to the service (the no-auth and blocked policies refer to nothing) |
 | Dashboard ConfigMap (optional) | a Grafana dashboard for the service and the proxy, when `grafana.dashboard.enabled` is on |
 
 ## Ownership
@@ -47,8 +48,10 @@ its switch leaves it to them.
 | ClientTrafficPolicy on the Gateway | platform or gateway team | created | `clientTraffic.enabled` |
 | BackendTrafficPolicy on the Gateway | platform or gateway team | created | `backendTraffic.enabled` |
 | SecurityPolicy on the Gateway | gateway team | created | none: it is the point of the chart |
-| Policies of the route lists | application team decides, gateway team enforces | only for listed routes | one entry per list |
-| ReferenceGrant | owner of the release namespace | only for the Gateway's or API-key policies in other namespaces | follows `gateway.namespace` and `extAuth.apiKeyRoutes` |
+| Mode of a route | application team, with the mode label on its HTTPRoute | none: a route without the label keeps the JWT mode | the label, read in `extAuth.selectors.namespaces` |
+| Policies of the modes | gateway team: what each mode does | only in the namespaces listed | `extAuth.selectors.namespaces` |
+| Policies of the route lists | application team decides, gateway team edits the list | only for listed routes | one entry per list |
+| ReferenceGrant | owner of the release namespace | only for the Gateway's or API-key policies in other namespaces | follows `gateway.namespace`, `extAuth.selectors.namespaces` and `extAuth.apiKeyRoutes` |
 | Service, its Deployment and the objects around it | gateway team | created | the service chart's own values |
 
 Only one policy of a kind takes effect on a target, so a platform that already has a ClientTrafficPolicy or a
@@ -77,9 +80,10 @@ reaches the controller through a reference:
   the service's port takes a stopping pod out within one interval, because the service reports `NOT_SERVING` as soon as
   it is told to stop, and outlier detection ejects a pod after two refused or reset connections. Override any key, set
   one to `null` to drop it, or set `extAuth.backendSettings: null` for none.
-- **A route policy replaces the Gateway's.** A route named in an `extAuth` list gets its own SecurityPolicy, and for that
-  route the Gateway's `extAuth` and CORS no longer apply. So the chart writes `extAuth.cors` into every policy, and the
-  per-route BackendTrafficPolicy repeats the connection timeouts of the Gateway's.
+- **A route policy replaces the Gateway's.** A route with a mode label or in an `extAuth` list gets its own
+  SecurityPolicy, and for that route the Gateway's `extAuth` and CORS no longer apply. So the chart writes
+  `extAuth.cors` into every policy, and the per-route BackendTrafficPolicy repeats the connection timeouts of the
+  Gateway's.
 - **No-auth means no `extAuth` in the route's policy.** The route is public; only CORS applies, and no service removes
   a client's `x-user-id` or `x-company-id` (see the next point).
 - **Early header removal.** `clientTraffic.removeRequestHeaders` is removed from every request before routing, so a
@@ -97,7 +101,46 @@ reaches the controller through a reference:
 - **Idle connections.** `backendTraffic.upstreamIdleTimeout` must stay below the keep-alive time of the backends, or a
   proxy reuses a connection a backend has already closed and the client sees a 502.
 - **Route lists** are `{name, namespace, routes}`: a policy named after the list and `name`, in `namespace` (default the
-  release namespace), attached to the HTTPRoutes in `routes`.
+  release namespace), attached to the HTTPRoutes in `routes`. They are the central alternative to the mode label, kept
+  for the migration.
+
+## Choosing the auth mode of a route
+
+An application chart chooses the mode of its route; the gateway team decides what each mode does. The chart sets one
+label on the HTTPRoute, with the key `extAuth.selectors.labelKey` (`unique-ag.github.io/auth-mode` by default):
+
+| Value | Mode | What the policy does |
+| --- | --- | --- |
+| `api-key` | API key | `extAuth` to the API-key port of the service |
+| `none` | no authentication | no `extAuth`, only CORS |
+| `blocked` | blocked | every request denied with 403, without a call to the service |
+
+A route without the label, or with any other value, gets no policy of its own, so the Gateway's policy applies: the
+JWT mode. A typo therefore fails closed. The label is read only on HTTPRoutes, and only in the namespaces of
+`extAuth.selectors.namespaces`: for each, the chart renders one SecurityPolicy per mode whose `targetSelectors` match
+the label value. A new route needs no change to this chart; a new namespace needs one entry. With the list empty (the
+default) no label is read.
+
+A route labelled `none` reaches no service, so nothing replaces a client's `x-user-id` and `x-company-id` there: the
+application chart must remove them in each rule of that route with a `RequestHeaderModifier` filter (see
+[Contract](#contract)).
+
+Each policy lives in the namespace of the routes it selects. Envoy Gateway can also select routes in other namespaces
+from one policy (`targetSelectors[].namespaces`), but that needs a ReferenceGrant in every route namespace that admits
+the policy, and a policy that reaches into every namespace widens what a label in any of them can switch off. One policy
+per namespace keeps the scope a list the gateway team reviews; the ReferenceGrant towards the service in the release
+namespace grows by one namespace instead.
+
+**One mechanism per route.** A route that carries the label and is also named in a list is targeted by two
+SecurityPolicies. The chart cannot see the labels of other releases when it renders, so it cannot refuse this. Measured
+with Envoy Gateway v1.10.1 in the sandbox: one policy takes the route, and the other reports `Accepted: False` with the
+reason `Conflicted` for the whole policy, although it keeps applying to its other routes. Which one wins does not follow
+the mechanism: with both policies created in the same second, the one whose name sorts first won, so the list won for
+one route and the label for another. A route listed and labelled with different modes has no predictable mode.
+
+To move a route from a list to the label, label it with the same mode first, then remove the list entry: while both
+exist they do the same, and only the status reports the conflict. Removing the entry first leaves the route in the JWT
+mode until the label arrives.
 
 ## Values that matter
 
@@ -107,7 +150,7 @@ reaches the controller through a reference:
 | `gatewayClass` | `create`, the class name the Gateway uses and the controller that serves it |
 | `envoyProxy` | `create`, replicas or autoscaling, the Service (name, type, annotations), the Deployment's name and update strategy, pod labels, affinity, resources, shutdown |
 | `gateway` | `create` and `listeners`, or the name and namespace of the Gateway the policies attach to |
-| `extAuth` | timeout, the backend settings of the connection to the service, the three route lists and the CORS settings every policy repeats |
+| `extAuth` | timeout, the backend settings of the connection to the service, the mode label and its namespaces (`selectors`), the three route lists and the CORS settings every policy repeats |
 | `clientTraffic` | `enabled`, headers to remove, trusted proxy hops, header size limit, underscore action |
 | `backendTraffic` | `enabled` for the Gateway's policy, default request, connect and upstream idle timeouts, and the route list with other timeouts |
 | `grafana.dashboard` | off by default; `labels` is what the sidecar of the Grafana installation selects on, `namespace` and `annotations` place it |
@@ -153,8 +196,9 @@ A route that needs other times is a `backendTraffic.routes` entry with `requestT
 - Backends admit the proxies by the labels Envoy Gateway sets on its pods (`app.kubernetes.io/component=proxy`,
   `app.kubernetes.io/managed-by=envoy-gateway`, in the namespace of the proxies) or by `envoyProxy.podLabels`.
   `app.kubernetes.io/name` of the proxy pods is fixed by the controller.
-- Anything specific to one environment (an address for the load balancer, route lists, metrics exposure) belongs to the
-  values of that environment, not to the chart.
+- Anything specific to one environment (an address for the load balancer, the namespaces of the mode label, route
+  lists, metrics exposure) belongs to the values of that environment, not to the chart.
+- GRPCRoutes are not selected by the mode label nor named by the lists; they keep the Gateway's JWT mode.
 
 ## Checks
 

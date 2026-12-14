@@ -33,8 +33,9 @@ The suite's default paths reach Kong, so `e2e.env` carries Kong's known findings
 Every release of this module runs the `sandbox-route-parents` Helm post-renderer. For each HTTPRoute whose parent
 references include `GATEWAY_REF`, it adds the same reference to `GATEWAY_REF_ALT`. Documents without such a route pass
 through unchanged, and the release namespace fills in a parent reference without a namespace. Kong reads its plugin
-annotations and ignores Envoy Gateway's policies. Envoy Gateway applies its policies, which name the routes, and
-ignores Kong's annotations.
+annotations and ignores Envoy Gateway's policies. Envoy Gateway applies its policies, which select the routes by their
+mode label or name them, and ignores Kong's annotations. Here the block and scoped routes are the charts' own, which take
+no label, so the Envoy Gateway module lists them by name in the secondary role.
 
 A route that only one gateway can serve carries the annotation `sandbox.unique.test/only-gateway`. With `primary` the
 post-renderer leaves it on `GATEWAY_REF`; with `secondary` it moves its parent references to `GATEWAY_REF_ALT`.
@@ -42,7 +43,7 @@ post-renderer leaves it on `GATEWAY_REF`; with `secondary` it moves its parent r
 
 | Route | Kong | Envoy Gateway |
 | --- | --- | --- |
-| default route of `sandbox-echo` and `sandbox-stream` | the chart's route with `konghq.com/strip-path`, renamed `<app>-kong` | `<app>-default`, the name its policies list, with a `URLRewrite` filter (`ReplacePrefixMatch: /`) |
+| default route of `sandbox-echo` and `sandbox-stream` | the chart's route with `konghq.com/strip-path`, renamed `<app>-kong` | `<app>-default`, the chart's name, with a `URLRewrite` filter (`ReplacePrefixMatch: /`) |
 | `sandbox-web-default` | the same route on both; its plugin annotation is written once, because the chart writes it twice and the post-renderer's YAML parser rejects a duplicate key | the same route; Envoy Gateway does not strip the `Upgrade` header there (T-22 is a known finding on both gateways) |
 
 A single route with the `URLRewrite` filter for both does not work on Kong. Kong turns the filter into regular
