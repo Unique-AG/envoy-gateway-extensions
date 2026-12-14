@@ -18,7 +18,7 @@ no cluster) and the e2e tests themselves (`make sandbox/start` for the whole cha
 | Package | Tests | Request type |
 | --- | --- | --- |
 | `jwt` | T-01 to T-06 | identity headers from a JWT |
-| `ticket` | T-07 to T-10, T-45 | single-use WebSocket tickets, GraphQL subscriptions, the Socket.IO polling start |
+| `ticket` | T-07 to T-10, T-45, T-48, T-49 | single-use WebSocket tickets, GraphQL subscriptions, the Socket.IO polling start, the ticket store's replication and cluster |
 | `apikey` | T-11 to T-13 | API keys and versioned routes |
 | `noauth` | T-14, T-20 to T-22, T-44 | scoped routes, web apps, CORS, block list, redirects, the opt-out routes |
 | `streaming` | T-15 to T-17 | SSE, long calls, upstream keep-alive |
@@ -92,11 +92,13 @@ provider and the node-level disruptions.
 | `GATEWAY_IDP_SERVICE`, `GATEWAY_IDP_HEALTH_PATH` | no | `namespace/name` of the identity provider's Service and a path that answers 200 on its port, for T-34 and the key-set cases of T-28 |
 | `GATEWAY_IDP_CLIENTS_SECRET` | no | kind sandbox only: `namespace/name` of the Secret whose `clients.json` key holds the machine users' client credentials. Refused unless `E2E_KUBE_CONTEXT` starts with `kind-`, as for `GATEWAY_CA_SECRET` |
 | `GATEWAY_IDP_CLIENTS_FILE` | no | the same JSON as a file, for any cluster other than the sandbox |
-| `E2E_KUBE_CONTEXT` | no | kube context for T-26, T-28, T-34 to T-38, T-46, T-47 and `GATEWAY_CA_SECRET` |
+| `E2E_KUBE_CONTEXT` | no | kube context for T-26, T-28, T-34 to T-38, T-46 to T-49 and `GATEWAY_CA_SECRET` |
 | `GATEWAY_WORKLOAD` | no | `namespace/name` of the gateway Deployment (T-35 to T-38); T-46 places the stand-in for a proxy in its namespace |
 | `GATEWAY_POD_SELECTOR` | no | label selector of the gateway pods (T-34 to T-38); its `label=value` pairs also label the stand-in for a proxy of T-46 |
 | `GATEWAY_AUTHZ_SERVICE` | no | `namespace/name` of the Service of the external authorization service the gateway calls, if it has one (T-46) |
 | `GATEWAY_AUTHZ_WORKLOAD` | no | `namespace/name` of that service's Deployment (T-47) |
+| `GATEWAY_TICKET_REDIS_TOPOLOGY` | no | `single`, `replication` or `cluster`: the Redis behind the tickets; T-48 needs `replication`, T-49 `cluster`, and each skips otherwise |
+| `GATEWAY_TICKET_REDIS_PODS` | with the topology | label selector of the store's pods, listed in every namespace; the suite runs `redis-cli` in them through the API server, which must authenticate on its own (`REDISCLI_AUTH`) |
 | `E2E_READY_TIMEOUT` | no | readiness wait and reconnect limit, default 90 s |
 | `GATEWAY_PRIMARY_ADDR`, `GATEWAY_SECONDARY_ADDR` | with `coexistence` | `host:port` that reaches only the primary or only the secondary gateway (T-39, T-40) |
 | `GATEWAY_SHIFT_COMMAND` | no | command, split on spaces, that moves new connections on the default dial path; the suite appends `<primary>/<secondary>` in percent (T-40) |
@@ -242,6 +244,11 @@ and the skip message names it.
   requests, the failures by status and the longest time without a successful answer. It needs
   `GATEWAY_AUTHZ_WORKLOAD` with at least 2 replicas (it skips otherwise, naming both), and no gateway replica count:
   the proxies stay as they are.
+- T-48 and T-49 look inside the ticket store with `redis-cli` in the pods of `GATEWAY_TICKET_REDIS_PODS`, whose roles
+  they read with `ROLE`. T-48 requires one primary and a replica whose master link is up, finds the record of a new
+  ticket among the keys the primary gained and waits up to 10 s for every replica to hold it. T-49 requires
+  `cluster_state:ok` on every primary, mints 12 tickets with one token, requires their records on at least two
+  primaries and then redeems each ticket once and refuses its replay.
 - T-10 sets a 2-minute token lifetime with the mock; a real identity provider sets its own, so the expiry during the
   idle phase is logged as not applicable there.
 

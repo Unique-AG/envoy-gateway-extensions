@@ -1,5 +1,5 @@
 // Package ticket tests single-use WebSocket tickets and the subscriptions
-// they open (T-07 to T-10, T-45).
+// they open (T-07 to T-10, T-45), and the ticket store's topologies (T-48, T-49).
 package ticket
 
 import (

@@ -49,7 +49,7 @@ on:
           - zitadel
         default: both
       gateways:
-        description: "default: the default gateway only; all: also the Envoy Gateway and combined scenarios"
+        description: "default: the default gateway only; all: also the Envoy Gateway scenarios, one per ticket store topology, and combined"
         type: choice
         options:
           - all
@@ -126,7 +126,7 @@ jobs:
         if: ${{ github.event_name == 'pull_request' }}
         run: echo "changed=$(make -s --no-print-directory sandbox/envoy-changed BASE=HEAD^1)" >> "$GITHUB_OUTPUT"
 
-  # Every combination holds the same four scenarios, so a scenario has one definition. Scenario names leave out the
+  # Every combination holds the same six scenarios, so a scenario has one definition. Scenario names leave out the
   # suite, so a label change keeps the same check names, and contain no commas (the ignored input of gatekeeper is a
   # comma list).
   # GO_TEST_FLAGS goes through env, never into a script.
@@ -143,21 +143,23 @@ jobs:
       # yamllint disable rule:line-length
       matrix: >-
         ${{ fromJSON(needs.plan.outputs.idps == 'both' && needs.plan.outputs.gateways == 'all'
-        && '{"include":[{"scenario":"mock","idp":"mock","gateway":"kong","forwarder":"off"},{"scenario":"zitadel","idp":"zitadel","gateway":"kong","forwarder":"off"},{"scenario":"envoy-gateway","idp":"mock","gateway":"envoy-gateway","forwarder":"off"},{"scenario":"combined","idp":"mock","gateway":"combined","forwarder":"on"}]}'
+        && '{"include":[{"scenario":"mock","idp":"mock","gateway":"kong","forwarder":"off"},{"scenario":"zitadel","idp":"zitadel","gateway":"kong","forwarder":"off"},{"scenario":"envoy-gateway","idp":"mock","gateway":"envoy-gateway","forwarder":"off"},{"scenario":"envoy-gateway-replication","idp":"mock","gateway":"envoy-gateway","forwarder":"off","redis":"replication"},{"scenario":"envoy-gateway-cluster","idp":"mock","gateway":"envoy-gateway","forwarder":"off","redis":"cluster"},{"scenario":"combined","idp":"mock","gateway":"combined","forwarder":"on"}]}'
         || needs.plan.outputs.idps == 'both'
         && '{"include":[{"scenario":"mock","idp":"mock","gateway":"kong","forwarder":"off"},{"scenario":"zitadel","idp":"zitadel","gateway":"kong","forwarder":"off"}]}'
         || needs.plan.outputs.idps == 'zitadel' && needs.plan.outputs.gateways == 'all'
-        && '{"include":[{"scenario":"zitadel","idp":"zitadel","gateway":"kong","forwarder":"off"},{"scenario":"envoy-gateway","idp":"mock","gateway":"envoy-gateway","forwarder":"off"},{"scenario":"combined","idp":"mock","gateway":"combined","forwarder":"on"}]}'
+        && '{"include":[{"scenario":"zitadel","idp":"zitadel","gateway":"kong","forwarder":"off"},{"scenario":"envoy-gateway","idp":"mock","gateway":"envoy-gateway","forwarder":"off"},{"scenario":"envoy-gateway-replication","idp":"mock","gateway":"envoy-gateway","forwarder":"off","redis":"replication"},{"scenario":"envoy-gateway-cluster","idp":"mock","gateway":"envoy-gateway","forwarder":"off","redis":"cluster"},{"scenario":"combined","idp":"mock","gateway":"combined","forwarder":"on"}]}'
         || needs.plan.outputs.idps == 'zitadel'
         && '{"include":[{"scenario":"zitadel","idp":"zitadel","gateway":"kong","forwarder":"off"}]}'
         || needs.plan.outputs.gateways == 'all'
-        && '{"include":[{"scenario":"mock","idp":"mock","gateway":"kong","forwarder":"off"},{"scenario":"envoy-gateway","idp":"mock","gateway":"envoy-gateway","forwarder":"off"},{"scenario":"combined","idp":"mock","gateway":"combined","forwarder":"on"}]}'
+        && '{"include":[{"scenario":"mock","idp":"mock","gateway":"kong","forwarder":"off"},{"scenario":"envoy-gateway","idp":"mock","gateway":"envoy-gateway","forwarder":"off"},{"scenario":"envoy-gateway-replication","idp":"mock","gateway":"envoy-gateway","forwarder":"off","redis":"replication"},{"scenario":"envoy-gateway-cluster","idp":"mock","gateway":"envoy-gateway","forwarder":"off","redis":"cluster"},{"scenario":"combined","idp":"mock","gateway":"combined","forwarder":"on"}]}'
         || '{"include":[{"scenario":"mock","idp":"mock","gateway":"kong","forwarder":"off"}]}') }}
       # yamllint enable rule:line-length
     env:
       IDP: ${{ matrix.idp }}
       GATEWAY: ${{ matrix.gateway }}
       FORWARDER: ${{ matrix.forwarder }}
+      # Only the Envoy Gateway scenarios that prove the ticket store's other topologies name one.
+      TICKET_REDIS: ${{ matrix.redis || 'single' }}
       GO_TEST_FLAGS: ${{ needs.plan.outputs.tests == 'short' && '-short' || '' }}
     steps:
       - name: Checkout repository

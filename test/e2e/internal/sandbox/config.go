@@ -58,6 +58,20 @@ type Config struct {
 	IdP           IdPConfig
 	Authz         AuthzConfig
 	Coexistence   Coexistence
+	TicketStore   TicketStore
+}
+
+// Topologies of the ticket store that GATEWAY_TICKET_REDIS_TOPOLOGY names.
+const (
+	TicketStoreSingle      = "single"
+	TicketStoreReplication = "replication"
+	TicketStoreCluster     = "cluster"
+)
+
+// TicketStore names the Redis that holds the gateway's WebSocket tickets, for the tests that look inside it.
+type TicketStore struct {
+	Topology string // GATEWAY_TICKET_REDIS_TOPOLOGY: single, replication or cluster; empty: those tests skip
+	Pods     string // GATEWAY_TICKET_REDIS_PODS: label selector of the store's pods, in every namespace
 }
 
 // defaultSecurityPattern is the name of the security counter when a module names none: the one Kong's plugins export.
@@ -206,6 +220,11 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		}
 		cfg.SoakDuration = soak
 	}
+	cfg.TicketStore = TicketStore{
+		Topology: strings.TrimSpace(getenv("GATEWAY_TICKET_REDIS_TOPOLOGY")),
+		Pods:     strings.TrimSpace(getenv("GATEWAY_TICKET_REDIS_PODS")),
+	}
+	errs = append(errs, cfg.TicketStore.validate()...)
 	known, err := ParseKnownFindings(getenv("E2E_KNOWN_FINDINGS"))
 	if err != nil {
 		errs = append(errs, err)
@@ -262,6 +281,21 @@ func loadSecurityMetrics(getenv func(string) string) (SecurityMetrics, []error) 
 		errs = append(errs, fmt.Errorf("GATEWAY_SECURITY_METRIC_PATH=%q does not start with /", out.Path))
 	}
 	return out, errs
+}
+
+func (s TicketStore) validate() []error {
+	switch s.Topology {
+	case "":
+		return nil
+	case TicketStoreSingle, TicketStoreReplication, TicketStoreCluster:
+	default:
+		return []error{fmt.Errorf("GATEWAY_TICKET_REDIS_TOPOLOGY=%q is none of %s, %s, %s",
+			s.Topology, TicketStoreSingle, TicketStoreReplication, TicketStoreCluster)}
+	}
+	if s.Pods == "" {
+		return []error{errors.New("GATEWAY_TICKET_REDIS_TOPOLOGY needs GATEWAY_TICKET_REDIS_PODS, the label selector of the store's pods")}
+	}
+	return nil
 }
 
 func (c IdPConfig) validate(kubeContext string) []error {

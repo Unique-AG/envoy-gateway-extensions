@@ -195,6 +195,32 @@ func TestLoadConfigSecurityMetrics(t *testing.T) {
 	}
 }
 
+func TestLoadConfigTicketStore(t *testing.T) {
+	t.Parallel()
+	cfg, err := LoadConfig(env(map[string]string{"GATEWAY_DOMAIN": "example.test"}))
+	if err != nil || cfg.TicketStore != (TicketStore{}) {
+		t.Fatalf("unset: %+v, %v", cfg.TicketStore, err)
+	}
+	cfg, err = LoadConfig(env(map[string]string{
+		"GATEWAY_DOMAIN": "example.test", "GATEWAY_TICKET_REDIS_TOPOLOGY": "cluster", "GATEWAY_TICKET_REDIS_PODS": "app.kubernetes.io/part-of=x",
+	}))
+	if err != nil || cfg.TicketStore != (TicketStore{Topology: TicketStoreCluster, Pods: "app.kubernetes.io/part-of=x"}) {
+		t.Fatalf("set: %+v, %v", cfg.TicketStore, err)
+	}
+	for name, c := range map[string]struct {
+		values map[string]string
+		want   string
+	}{
+		"unknown topology":  {map[string]string{"GATEWAY_TICKET_REDIS_TOPOLOGY": "sentinel", "GATEWAY_TICKET_REDIS_PODS": "app=x"}, "is none of single, replication, cluster"},
+		"topology, no pods": {map[string]string{"GATEWAY_TICKET_REDIS_TOPOLOGY": "replication"}, "needs GATEWAY_TICKET_REDIS_PODS"},
+	} {
+		c.values["GATEWAY_DOMAIN"] = "example.test"
+		if _, err := LoadConfig(env(c.values)); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want an error with %q, got %v", name, c.want, err)
+		}
+	}
+}
+
 func TestLoadConfigSoakDuration(t *testing.T) {
 	t.Parallel()
 	cfg, err := LoadConfig(env(map[string]string{"GATEWAY_DOMAIN": "example.test"}))

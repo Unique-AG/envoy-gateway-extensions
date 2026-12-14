@@ -9,6 +9,7 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 )
 
@@ -21,17 +22,23 @@ var ErrNoKubeContext = errors.New("E2E_KUBE_CONTEXT is not set")
 // KubeClient builds a client for E2E_KUBE_CONTEXT from the kubeconfig that
 // KUBECONFIG names (the sandbox points it into .tools/).
 func KubeClient(kubeContext string) (kubernetes.Interface, error) {
+	cs, _, err := kubeClientConfig(kubeContext)
+	return cs, err
+}
+
+// kubeClientConfig is KubeClient with the REST config that streaming calls such as exec need.
+func kubeClientConfig(kubeContext string) (kubernetes.Interface, *rest.Config, error) {
 	rules := clientcmd.NewDefaultClientConfigLoadingRules()
 	overrides := &clientcmd.ConfigOverrides{CurrentContext: kubeContext}
 	restCfg, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(rules, overrides).ClientConfig()
 	if err != nil {
-		return nil, fmt.Errorf("kube context %q: %w", kubeContext, err)
+		return nil, nil, fmt.Errorf("kube context %q: %w", kubeContext, err)
 	}
 	cs, err := kubernetes.NewForConfig(restCfg)
 	if err != nil {
-		return nil, fmt.Errorf("client for kube context %q: %w", kubeContext, err)
+		return nil, nil, fmt.Errorf("client for kube context %q: %w", kubeContext, err)
 	}
-	return cs, nil
+	return cs, restCfg, nil
 }
 
 // LoadCA returns the roots that verify the gateway: GATEWAY_CA_FILE, or the ca.crt key of GATEWAY_CA_SECRET (kind

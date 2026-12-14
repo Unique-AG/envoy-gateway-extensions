@@ -74,4 +74,5 @@ jobs:
           # sandbox-e2e.yaml.
           ignored: "Sandbox e2e plan,Sandbox e2e,\
             Sandbox e2e · mock,Sandbox e2e · zitadel,\
-            Sandbox e2e · envoy-gateway,Sandbox e2e · combined"
+            Sandbox e2e · envoy-gateway,Sandbox e2e · envoy-gateway-replication,\
+            Sandbox e2e · envoy-gateway-cluster,Sandbox e2e · combined"

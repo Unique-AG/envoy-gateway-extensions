@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
 )
 
 const maxBody = 4 << 20
@@ -31,6 +32,7 @@ type Env struct {
 
 	kubeOnce sync.Once
 	kube     kubernetes.Interface
+	kubeREST *rest.Config
 	kubeErr  error
 
 	clientsOnce sync.Once
@@ -110,7 +112,7 @@ func (e *Env) Kube(r *Recorder) kubernetes.Interface {
 }
 
 func (e *Env) kubeClient() (kubernetes.Interface, error) {
-	e.kubeOnce.Do(func() { e.kube, e.kubeErr = KubeClient(e.Cfg.KubeContext) })
+	e.kubeOnce.Do(func() { e.kube, e.kubeREST, e.kubeErr = kubeClientConfig(e.Cfg.KubeContext) })
 	return e.kube, e.kubeErr
 }
 
