@@ -176,37 +176,17 @@ tests. The measured result per test is in `BASELINE.md`.
 
 ## Experiments
 
-[`experiments/`](experiments/) holds two manifests that the module never installs. Both were applied by hand to the
-running sandbox and removed again.
+Two policies were applied by hand to the running sandbox and removed again; the module installs neither.
 
-### Lua call to the app repository
+A Lua EnvoyExtensionPolicy that calls the app repository from the proxy (Envoy Gateway v1.10.1) is rejected while the
+controller has `extensionApis.enableLua` off, and it can only call a cluster the proxy already has, whose name
+`httproute/<namespace>/<route name>/rule/<index of the rule>` is derived from a route and changes with it. With the
+cluster in place the call returned the app repository's 401 for an unknown key, and with the route deleted the script
+failed and the request went through without the call, so a failing script fails open.
 
-`lua-app-repository.yaml` is an EnvoyExtensionPolicy whose Lua script calls the app repository from the proxy, as a
-replacement for a gateway plugin that does. What was measured with Envoy Gateway v1.10.1:
-
-- Lua is off in the controller: the policy is rejected with `Lua: Skipping Lua EnvoyExtensionPolicy as feature is
-  disabled in the Gateway`, and the controller then answers the targeted route with a 500 direct response. The
-  controller setting `extensionApis.enableLua: true` (`config.envoyGateway.extensionApis.enableLua` of the controller
-  chart) turns it on; the sandbox does not.
-- The script can only call a cluster that the proxy already has. A route whose backend is the app repository's Service
-  makes the controller create one; the manifest has that route for no other purpose. The cluster is named
-  `httproute/<namespace>/<route name>/rule/<index of the rule>`, as `envoy_cluster_name` of the proxy's metrics shows.
-  The name is derived and not declared: renaming the route or reordering its rules changes it, and nothing in the
-  policy refers to the route, so the script and the route have to be changed together.
-- With the cluster in place the backend received `x-lua-app-repository-status: 401` (the app repository's answer for an
-  unknown key).
-- When the route was deleted the policy stayed Accepted, the script failed on the missing cluster, and the request went
-  through to the backend without the header: a failing script fails open, so a check that must hold needs the script to
-  deny on its own error.
-
-### Local rate limit on the identity provider's `/auth/` paths
-
-`local-rate-limit-idp.yaml` is a BackendTrafficPolicy with a local limit of 10 requests a minute on the `/auth/` prefix
-of the identity provider's route, counted by each proxy replica on its own, so the limit a client meets is up to the
-number of replicas times that. It is an option and not a parity requirement. Measured with one proxy replica: the policy
-was Accepted, and of 40 requests in a row to `/auth/x` the first 10 reached the identity provider (404, the path does not
-exist) and the other 30 got 429. `/oauth/v2/keys` on the same route stayed at 200 throughout, so the limit applies to
-the prefix and not to the host.
+A BackendTrafficPolicy with a local limit of 10 requests a minute on the `/auth/` prefix of the identity provider's route
+let the first 10 of 40 requests through and answered 429 for the other 30, while `/oauth/v2/keys` on the same route
+stayed at 200. The limit is counted by each proxy replica on its own and is an option, not a requirement.
 
 ## CRD compatibility
 
