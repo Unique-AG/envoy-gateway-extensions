@@ -284,7 +284,9 @@ It differs from the plugins in these points:
 
 ## Development
 
-Unit tests drive `Check` over an in-memory gRPC connection against fakes of the identity provider, the app repository
+The code is split by auth mode: a shared core answers `Check`, reads the request and builds the answer, and each mode
+is a package of its own that implements the core's decider and holds its dependency client; the WebSocket tickets
+belong to the JWT mode. Unit tests drive `Check` over an in-memory gRPC connection against fakes of the identity provider, the app repository
 and the ticket store; fuzz targets cover the credential parsing, the token verification and the ticket records. The make
 targets take `GO_MODULES=services/envoy-gateway-ext-authz` for the Go checks and
 `IMAGE_MODULE=services/envoy-gateway-ext-authz` for the image build and scan; `make help` lists them.
