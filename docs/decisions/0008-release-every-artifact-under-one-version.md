@@ -35,6 +35,13 @@ it passes are the same digests copied to the public names, never rebuilt. The gi
 last. A failed run leaves nothing public under the version, and the staged artifacts are deleted whatever the outcome.
 A version that exists is never moved: promoting it again is skipped when the digest is the same and fails otherwise.
 
+Only a commit the merge queue tested is published. The queue lands on `main` exactly the commit it ran its checks on,
+so before staging the publish workflow checks that every workflow with a `merge_group` trigger passed on the pushed
+commit, waits for the queue's end-to-end run if it is still going, and stops otherwise. The queue tests the change on
+the combined commit; the staged run tests the artifacts a consumer installs. A dry run, which publishes nothing public,
+skips the check, and nothing bypasses it: a commit that reached `main` another way ships with the next one that comes
+through the queue.
+
 Every merge to `main` that is not a release publishes the same way as a snapshot, a pre-release `X.Y.Z-dev.N` of the
 next patch, for test environments; snapshots are deleted after a retention period. Publishing of both kinds is off
 until a repository variable turns it on.
@@ -45,6 +52,9 @@ until a repository variable turns it on.
   with.
 - Nothing reaches the public names without having passed the suite from the registry; the cost is a kind cluster per
   publication and a release that appears some twenty minutes after the merge.
+- Every published version comes from a commit that passed the merge queue, recorded with its tree in the run's summary.
+  As long as the queue's end-to-end run is no required check, a commit can land on `main` before or despite it; such a
+  commit then waits for or fails publishing instead of being blocked from merging.
 - A release needs a person to merge the release pull request. That pull request runs the checks only when release-please
   opens it with a GitHub App token; without one, a maintainer reopens it to start them.
 - The committed charts show the last released version, while snapshots and releases stamp version, digest and

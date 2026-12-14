@@ -44,7 +44,7 @@ The `Publish` workflow (`.github/workflows/publish.yaml`) runs on the merge comm
 
 | Job | Does | Make target |
 | --- | --- | --- |
-| Plan | a release, because the commit changed the manifest and `vX.Y.Z` does not exist yet | `make release/plan` |
+| Plan | checks that the merge queue tested this commit (see [What is tested and what is published](#what-is-tested-and-what-is-published)), then decides on a release, because the commit changed the manifest and `vX.Y.Z` does not exist yet | `make release/verify-tested`, `make release/plan` |
 | Stage | builds the multi-platform image once and pushes it to `STAGING_IMAGE_REGISTRY`; stamps the version and the image's index digest into copies of both charts, packages them and pushes them to `STAGING_CHART_REGISTRY` | `make release/stamp`, `make release/stage-charts` |
 | Gate | creates the sandbox and installs the staged umbrella chart from the registry, not from the checkout, with the Envoy Gateway module, the mock identity provider and the short suite | `make release/gate-env`, `make sandbox/start`, `make test/e2e` |
 | Promote | copies the tested image and charts by digest to `IMAGE_REGISTRY` and `CHART_REGISTRY` under `X.Y.Z`, then attaches the provenance and SBOM attestations to the image | `make release/promote` |
@@ -60,9 +60,32 @@ with `image.tag` set to the version for reading), and the published umbrella cha
 version; the charts in the repository keep their tag defaults for local use. `make release/stamp` writes both only into
 the packaged copies.
 
+### What is tested and what is published
+
+Pull requests reach `main` through the merge queue, which squashes a pull request onto the current `main` in a temporary
+branch, runs every workflow with a `merge_group` trigger on that commit and then moves `main` to exactly that commit.
+The commit the publish workflow builds is therefore the one the queue tested, and the workflow proves it before
+anything is staged: `make release/verify-tested` reads the workflows of the checkout and fails unless each one with a
+`merge_group` trigger has a successful run on that very commit. It fails at once on a commit without any merge queue
+run, such as a direct push, and on a queue run that failed, with the run's link; it waits up to `QUEUE_WAIT` (an hour)
+for runs still going. The job summary records the commit, its tree and the runs that passed.
+
+The two runs test different things. The merge queue runs the repository's checks and the sandbox suite on the
+combined commit built from the checkout. The gate of the publish workflow runs the sandbox again on what is published:
+the image and charts installed from the staging registry, with the version and digest stamped in. The gate stays the
+release gate; the queue check makes sure the gate's input comes from a tested commit.
+
+The queue's end-to-end run blocks a merge only when the ruleset requires its `Sandbox e2e` check (see
+[Repository settings](../../CONTRIBUTING.md#repository-settings)). When only `gatekeeper` is required it does not,
+because the gatekeeper ignores the end-to-end jobs: a commit can land while that run is still going, or after it
+failed. The publish check then waits for it and publishes nothing from a commit whose run failed, but the commit is on
+`main`. Making the end-to-end run block merges is a decision for the maintainers, in the ruleset or the gatekeeper's
+ignore list.
+
 ### Trying a publication without publishing
 
-Run the `Publish` workflow by hand on `main` with `dry-run` checked. It plans, stages and runs the gate for real, then
+Run the `Publish` workflow by hand on `main` with `dry-run` checked. It skips the merge queue check, then plans, stages
+and runs the gate for real, then
 promotion only reports what it would copy, no attestation and no release are created, and the staged versions are
 deleted as usual. On a commit that is not a release merge the plan is a snapshot version, so a dry run before the first
 release exercises every job except the release one.
@@ -101,6 +124,11 @@ pins a release. The same workflow deletes what an aborted publish run left in th
 - **A transient failure** (a registry or runner error): rerun all jobs of the run. The staged versions of the failed run
   are already deleted, so the run stages again; nothing was public yet, and promotion skips what an earlier attempt
   already copied with the same digest.
+- **The merge queue check fails**: the log names each workflow run that failed or is still going. A flaky queue run
+  passes once its failed jobs are rerun, and a run still going past the wait finishes on its own; then rerun the failed
+  jobs of the publish run. A commit that did not land through the queue is never published: the next change that lands
+  through the queue and touches what the publish workflow watches publishes both. There is no switch to skip the
+  check; a defect the queue found is fixed in a new pull request.
 - **The gate finds a defect in the release**: that version is burned. Nothing was published, but the version is in
   `main`. Remove the label `autorelease: pending` from the merged release pull request, so release-please opens the next
   one, and merge the fix with a `fix` title. The next release pull request proposes the next patch version, and its
