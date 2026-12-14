@@ -189,7 +189,15 @@ func newService(cfg config.Config, log *slog.Logger) (*service, error) {
 			Timeout: dep, Client: client, AllowPlaintext: cfg.JWT.AllowPlaintext,
 		}),
 		ProjectID: cfg.JWT.ProjectID,
+		Claims: authz.Claims{
+			UserID: cfg.JWT.Claims.UserID, CompanyID: cfg.JWT.Claims.CompanyID, CompanyName: cfg.JWT.Claims.CompanyName,
+			CompanyDomain: cfg.JWT.Claims.CompanyDomain, Roles: cfg.JWT.Claims.Roles,
+		},
 	}
+	// An empty roles claim means no roles header: the claim needs jwt.projectId, which is not set.
+	names := jwtOpts.Claims.Effective(jwtOpts.ProjectID)
+	log.Info("identity claims", "userId", names.UserID, "companyId", names.CompanyID, "companyName", names.CompanyName,
+		"companyDomain", names.CompanyDomain, "roles", names.Roles, "setting", "jwt.claims")
 	if cfg.TicketsEnabled() {
 		store, err := ticket.NewRedisStore(ticket.RedisConfig{
 			Addr: cfg.Ticket.RedisAddr, Password: cfg.Secrets.RedisPassword, DB: cfg.Ticket.RedisDB, Timeout: dep,

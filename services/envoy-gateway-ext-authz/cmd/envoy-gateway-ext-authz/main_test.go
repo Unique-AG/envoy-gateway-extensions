@@ -7,6 +7,7 @@ import (
 	"flag"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	authv3 "github.com/envoyproxy/go-control-plane/envoy/service/auth/v3"
+	"github.com/golang-jwt/jwt/v5"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	grpchealth "google.golang.org/grpc/health"
@@ -457,6 +459,75 @@ func TestAlgorithmsReachTheVerifier(t *testing.T) {
 			}
 			if got := resp.GetOkResponse() != nil; got != c.want {
 				t.Fatalf("allowed %t, want %t: %v", got, c.want, resp)
+			}
+		})
+	}
+}
+
+// The configured claim names reach the JWT mode, and the start logs the names in effect.
+func TestClaimsReachTheJWTMode(t *testing.T) {
+	t.Parallel()
+	idp := fakes.NewIdP(t)
+	cases := []struct {
+		name, setting string
+		logged        []string
+		claims        map[string]any
+		want          map[string]string
+	}{
+		{
+			"defaults without a project", "",
+			[]string{`"userId":"sub"`, `"roles":""`},
+			map[string]any{fakes.RolesClaim: map[string]any{"admin": true}},
+			map[string]string{"x-user-id": "user-1"},
+		},
+		{
+			"defaults with a project", "  projectId: \"" + fakes.ProjectID + "\"\n",
+			[]string{`"roles":"` + fakes.RolesClaim + `"`},
+			map[string]any{fakes.RolesClaim: map[string]any{"admin": true}},
+			map[string]string{"x-user-id": "user-1", "x-user-roles": "admin"},
+		},
+		{
+			"neutral names", "  claims:\n    userId: uid\n    companyId: tenant_id\n    roles: roles\n",
+			[]string{`"userId":"uid"`, `"companyId":"tenant_id"`, `"roles":"roles"`},
+			map[string]any{"uid": "u-2", "tenant_id": "t1", "roles": []any{"b", "a"}},
+			map[string]string{"x-user-id": "u-2", "x-company-id": "t1", "x-user-roles": "a,b"},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			cfg, err := config.Parse([]byte("jwt:\n  issuer: "+fakes.Issuer+"\n  jwksUrl: "+idp.KeySetURL()+"\n"+
+				"  jwksHostHeader: "+fakes.PublicHost+"\n  allowPlaintext: true\n"+c.setting+
+				"apiKey:\n  appRepositoryUrl: http://127.0.0.1:1\n  allowPlaintext: true\nticket:\n  redisAddr: \"\"\n"), func(string) string { return "" })
+			if err != nil {
+				t.Fatal(err)
+			}
+			var buf bytes.Buffer
+			s, err := newService(cfg, slog.New(slog.NewJSONHandler(&buf, nil)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, l := range append(c.logged, `"setting":"jwt.claims"`) {
+				if !strings.Contains(buf.String(), l) {
+					t.Errorf("start log lacks %s:\n%s", l, buf.String())
+				}
+			}
+			claims := jwt.MapClaims{"iss": fakes.Issuer, "sub": "user-1", "exp": time.Now().Add(time.Minute).Unix()}
+			maps.Copy(claims, c.claims)
+			resp, err := s.jwt.Check(t.Context(), &authv3.CheckRequest{Attributes: &authv3.AttributeContext{
+				Request: &authv3.AttributeContext_Request{Http: &authv3.AttributeContext_HttpRequest{
+					Method: http.MethodGet, Path: "/api", Headers: map[string]string{"authorization": "Bearer " + idp.Token(t, claims)},
+				}},
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := map[string]string{}
+			for _, h := range resp.GetOkResponse().GetHeaders() {
+				got[h.GetHeader().GetKey()] = h.GetHeader().GetValue()
+			}
+			if !maps.Equal(got, c.want) {
+				t.Errorf("headers set %v, want %v (%v)", got, c.want, resp)
 			}
 		})
 	}

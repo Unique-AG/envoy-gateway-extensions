@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/keyset"
 )
 
@@ -83,6 +84,46 @@ func TestParseDefaults(t *testing.T) {
 	}
 }
 
+func TestParseClaims(t *testing.T) {
+	t.Parallel()
+	c, err := Parse([]byte(jwtOnly+"  claims:\n    userId: uid\n    companyId: tenant_id\n    companyName: tenant_name\n"+
+		"    companyDomain: tenant_domain\n    roles: roles\n"+strings.TrimPrefix(minimal, jwtOnly)), env(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Claims{UserID: "uid", CompanyID: "tenant_id", CompanyName: "tenant_name", CompanyDomain: "tenant_domain", Roles: "roles"}
+	if c.JWT.Claims != want {
+		t.Errorf("jwt.claims %+v, want %+v", c.JWT.Claims, want)
+	}
+	c, err = Parse([]byte(jwtOnly+"  claims:\n    roles: \"https://idp.example.test/{projectId}/roles\"\n"+strings.TrimPrefix(minimal, jwtOnly)), env(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.JWT.Claims.Roles != "https://idp.example.test/{projectId}/roles" || c.JWT.Claims.UserID != "sub" {
+		t.Errorf("jwt.claims %+v: want the roles claim with its placeholder and the other defaults", c.JWT.Claims)
+	}
+}
+
+// The declared defaults are the names the JWT mode reads without configuration, so a file without jwt.claims keeps the
+// mapping of the Zitadel tokens.
+func TestClaimDefaultsMatchTheJWTMode(t *testing.T) {
+	t.Parallel()
+	c, err := Parse([]byte(minimal), env(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := authz.Claims{
+		UserID: c.JWT.Claims.UserID, CompanyID: c.JWT.Claims.CompanyID, CompanyName: c.JWT.Claims.CompanyName,
+		CompanyDomain: c.JWT.Claims.CompanyDomain, Roles: c.JWT.Claims.Roles,
+	}
+	if got != authz.DefaultClaims() {
+		t.Errorf("declared defaults %+v, the JWT mode's %+v", got, authz.DefaultClaims())
+	}
+	if projectIDPlaceholder != authz.ProjectIDPlaceholder {
+		t.Errorf("placeholder %q, the JWT mode replaces %q", projectIDPlaceholder, authz.ProjectIDPlaceholder)
+	}
+}
+
 func TestParseFull(t *testing.T) {
 	t.Parallel()
 	c, err := Parse([]byte(full), env(ticketSecret))
@@ -146,6 +187,14 @@ func TestParseErrors(t *testing.T) {
 		{"algorithm PSS", jwtOnly + "  algorithms: [PS256]\n" + repo + noTickets, `got "PS256"`, nil},
 		{"algorithm in lower case", jwtOnly + "  algorithms: [rs256]\n" + repo + noTickets, `got "rs256"`, nil},
 		{"algorithms not a list", jwtOnly + "  algorithms: RS256\n" + repo + noTickets, "jwt.algorithms: got string, want array", nil},
+		{"claim name empty", jwtOnly + "  claims:\n    userId: \"\"\n" + repo + noTickets, "jwt.claims.userId: minLength", nil},
+		{"claim name not a string", jwtOnly + "  claims:\n    roles: [a]\n" + repo + noTickets, "jwt.claims.roles: got array, want string", nil},
+		{"unknown claim key", jwtOnly + "  claims:\n    email: e\n" + repo + noTickets, "jwt.claims: additional properties 'email'", nil},
+		{"claim name with a blank", jwtOnly + "  claims:\n    companyName: \"tenant name\"\n" + repo + noTickets, `jwt.claims.companyName "tenant name" holds a blank`, nil},
+		{"claim name with a control character", jwtOnly + "  claims:\n    userId: \"u\\u0000\"\n" + repo + noTickets, "jwt.claims.userId", nil},
+		{"two placeholders", jwtOnly + "  claims:\n    roles: \"{projectId}:{projectId}\"\n" + repo + noTickets, "jwt.claims.roles \"{projectId}:{projectId}\": the only placeholder is {projectId}, at most once", nil},
+		{"unknown placeholder", jwtOnly + "  claims:\n    roles: \"{orgId}:roles\"\n" + repo + noTickets, "the only placeholder is {projectId}", nil},
+		{"placeholder outside the roles claim", jwtOnly + "  claims:\n    companyId: \"org:{projectId}\"\n" + repo + noTickets, "jwt.claims.companyId \"org:{projectId}\": placeholders are only replaced in jwt.claims.roles", nil},
 		{"tickets without secret", tickets, EnvTicketRecordSecret, nil},
 		{"ticket secret too short", tickets, "at least 32", map[string]string{EnvTicketRecordSecret: recordSecret[:31]}},
 		{"ticket TTL too long", tickets + "  ttl: 2m\n", "ticket.ttl", ticketSecret},

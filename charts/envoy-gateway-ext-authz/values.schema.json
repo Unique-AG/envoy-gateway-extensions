@@ -159,6 +159,59 @@
               "description": "required aud claim; unset, any token of the issuer passes and a warning is logged at start",
               "type": "string"
             },
+            "claims": {
+              "additionalProperties": false,
+              "allOf": [
+                {
+                  "properties": {
+                    "companyDomain": {
+                      "minLength": 1
+                    },
+                    "companyId": {
+                      "minLength": 1
+                    },
+                    "companyName": {
+                      "minLength": 1
+                    },
+                    "roles": {
+                      "minLength": 1
+                    },
+                    "userId": {
+                      "minLength": 1
+                    }
+                  }
+                }
+              ],
+              "description": "the token claims of the identity; the headers they fill are fixed",
+              "properties": {
+                "companyDomain": {
+                  "default": "urn:zitadel:iam:user:resourceowner:primary_domain",
+                  "description": "claim of x-company-domain",
+                  "type": "string"
+                },
+                "companyId": {
+                  "default": "urn:zitadel:iam:user:resourceowner:id",
+                  "description": "claim of x-company-id",
+                  "type": "string"
+                },
+                "companyName": {
+                  "default": "urn:zitadel:iam:user:resourceowner:name",
+                  "description": "claim of x-company-name",
+                  "type": "string"
+                },
+                "roles": {
+                  "default": "urn:zitadel:iam:org:project:{projectId}:roles",
+                  "description": "claim of x-user-roles, an object keyed by role or an array of roles, sorted and without repeats in the header; {projectId} stands for jwt.projectId",
+                  "type": "string"
+                },
+                "userId": {
+                  "default": "sub",
+                  "description": "claim of x-user-id, a string every token must carry",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
             "issuer": {
               "description": "the only accepted iss claim",
               "minLength": 1,
@@ -175,7 +228,7 @@
               "type": "string"
             },
             "projectId": {
-              "description": "project whose roles claim becomes x-user-roles; unset, no roles header",
+              "description": "replaces {projectId} in jwt.claims.roles; unset, a roles claim with the placeholder gives no roles header",
               "type": "string"
             },
             "refetchGrace": {

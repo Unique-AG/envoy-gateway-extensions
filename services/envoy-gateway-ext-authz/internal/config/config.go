@@ -10,7 +10,9 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
+	"strings"
 	"time"
+	"unicode"
 
 	"sigs.k8s.io/yaml"
 )
@@ -107,7 +109,22 @@ type JWT struct {
 	Algorithms     []string `json:"algorithms" default:"RS256" enum:"ES256 ES384 ES512 RS256 RS384 RS512" minItems:"1" doc:"accepted signature algorithms (alg) of the tokens; add one only when the identity provider signs with it"`
 	AllowedSkew    Duration `json:"allowedSkew" default:"0s" doc:"clock skew allowed for exp and nbf"`
 	RefetchGrace   Duration `json:"refetchGrace" default:"10s" doc:"minimum age of the cached key set before an unknown key ID fetches it again"`
-	ProjectID      string   `json:"projectId" doc:"project whose roles claim becomes x-user-roles; unset, no roles header"`
+	ProjectID      string   `json:"projectId" doc:"replaces {projectId} in jwt.claims.roles; unset, a roles claim with the placeholder gives no roles header"`
+	Claims         Claims   `json:"claims" doc:"the token claims of the identity; the headers they fill are fixed"`
+}
+
+// projectIDPlaceholder in jwt.claims.roles stands for jwt.projectId.
+const projectIDPlaceholder = "{projectId}"
+
+// Claims names the token claims of the identity; the defaults are Zitadel's.
+//
+//nolint:lll // One declaration per key.
+type Claims struct {
+	UserID        string `json:"userId" default:"sub" doc:"claim of x-user-id, a string every token must carry"`
+	CompanyID     string `json:"companyId" default:"urn:zitadel:iam:user:resourceowner:id" doc:"claim of x-company-id"`
+	CompanyName   string `json:"companyName" default:"urn:zitadel:iam:user:resourceowner:name" doc:"claim of x-company-name"`
+	CompanyDomain string `json:"companyDomain" default:"urn:zitadel:iam:user:resourceowner:primary_domain" doc:"claim of x-company-domain"`
+	Roles         string `json:"roles" default:"urn:zitadel:iam:org:project:{projectId}:roles" doc:"claim of x-user-roles, an object keyed by role or an array of roles, sorted and without repeats in the header; {projectId} stands for jwt.projectId"`
 }
 
 // APIKey configures the API-key mode.
@@ -149,6 +166,15 @@ type Log struct {
 
 // The rules of a section that join its keys, which the tags cannot state; the schema carries them as if/then.
 func (JWT) schemaRules() []map[string]any { return []map[string]any{httpsUnlessPlaintext("jwksUrl")} }
+
+// A claim name is never empty: unset, it takes the default.
+func (Claims) schemaRules() []map[string]any {
+	props := map[string]any{}
+	for _, k := range []string{"userId", "companyId", "companyName", "companyDomain", "roles"} {
+		props[k] = map[string]any{"minLength": 1}
+	}
+	return []map[string]any{{"properties": props}}
+}
 
 func (APIKey) schemaRules() []map[string]any {
 	return []map[string]any{httpsUnlessPlaintext("appRepositoryUrl")}
@@ -237,6 +263,32 @@ func (c *Config) validate() error {
 	}
 	if c.TicketsEnabled() {
 		errs = append(errs, c.validateTicket())
+	}
+	errs = append(errs, c.JWT.Claims.validate())
+	return errors.Join(errs...)
+}
+
+// validate checks the claim names: no blanks or control characters, and the placeholder only once in the roles claim.
+func (c Claims) validate() error {
+	var errs []error
+	for key, name := range map[string]string{
+		"userId": c.UserID, "companyId": c.CompanyID, "companyName": c.CompanyName, "companyDomain": c.CompanyDomain, "roles": c.Roles,
+	} {
+		key = "jwt.claims." + key
+		rest := name
+		if key == "jwt.claims.roles" {
+			rest = strings.Replace(name, projectIDPlaceholder, "", 1)
+		}
+		switch {
+		case name == "":
+			errs = append(errs, fmt.Errorf("%s is empty", key))
+		case strings.ContainsFunc(name, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }):
+			errs = append(errs, fmt.Errorf("%s %q holds a blank or a control character", key, name))
+		case strings.ContainsAny(rest, "{}") && key == "jwt.claims.roles":
+			errs = append(errs, fmt.Errorf("%s %q: the only placeholder is %s, at most once", key, name, projectIDPlaceholder))
+		case strings.ContainsAny(rest, "{}"):
+			errs = append(errs, fmt.Errorf("%s %q: placeholders are only replaced in jwt.claims.roles", key, name))
+		}
 	}
 	return errors.Join(errs...)
 }

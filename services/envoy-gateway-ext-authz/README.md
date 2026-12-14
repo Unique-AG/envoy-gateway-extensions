@@ -181,7 +181,12 @@ sections explain `jwt.audience` and the `allowPlaintext` keys.
 | `jwt.algorithms` | `RS256` | accepted signature algorithms (alg) of the tokens; add one only when the identity provider signs with it |
 | `jwt.allowedSkew` | `0s` | clock skew allowed for exp and nbf |
 | `jwt.refetchGrace` | `10s` | minimum age of the cached key set before an unknown key ID fetches it again |
-| `jwt.projectId` | none | project whose roles claim becomes x-user-roles; unset, no roles header |
+| `jwt.projectId` | none | replaces {projectId} in jwt.claims.roles; unset, a roles claim with the placeholder gives no roles header |
+| `jwt.claims.userId` | `sub` | claim of x-user-id, a string every token must carry |
+| `jwt.claims.companyId` | `urn:zitadel:iam:user:resourceowner:id` | claim of x-company-id |
+| `jwt.claims.companyName` | `urn:zitadel:iam:user:resourceowner:name` | claim of x-company-name |
+| `jwt.claims.companyDomain` | `urn:zitadel:iam:user:resourceowner:primary_domain` | claim of x-company-domain |
+| `jwt.claims.roles` | `urn:zitadel:iam:org:project:{projectId}:roles` | claim of x-user-roles, an object keyed by role or an array of roles, sorted and without repeats in the header; {projectId} stands for jwt.projectId |
 | `apiKey.appRepositoryUrl` | required | https base URL of the app repository (http only with apiKey.allowPlaintext) |
 | `apiKey.allowPlaintext` | `false` | allow an http app repository URL, for a trusted network only |
 | `apiKey.timeout` | the value of `timeouts.dependency` | timeout of the app repository call and of an API-key Check, at most 5s |
