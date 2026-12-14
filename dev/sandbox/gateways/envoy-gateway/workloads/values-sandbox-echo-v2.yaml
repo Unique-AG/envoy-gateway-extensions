@@ -1,0 +1,4 @@
+# The header route takes the API-key mode by the label the umbrella chart selects on.
+extraRoutes:
+  versioned-2026-03-01:
+    labels: {unique-ag.github.io/auth-mode: api-key}

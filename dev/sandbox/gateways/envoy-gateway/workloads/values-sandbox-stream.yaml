@@ -1,8 +1,8 @@
 # The chart's routes rely on gateway annotations to strip the path prefix and to attach the gateway's checks, which
 # Envoy Gateway does not read. Here the default route strips it with a filter, and the block list is a route of its
-# own, both under the names the chart gives them (their policies are listed by those names in values-extensions.yaml).
-# The scoped route is rebuilt with a filter that removes the client's x-user-id and x-company-id, which the gateway
-# keeps for the API-key mode (the chart's route has fixed filters).
+# own, both under the names the chart gives them; the block and scoped routes choose their mode with the label the
+# umbrella chart selects on. The scoped route is rebuilt with a filter that removes the client's x-user-id and
+# x-company-id, which the gateway keeps for the API-key mode (the chart's route has fixed filters).
 routes:
   paths:
     default:
@@ -30,6 +30,7 @@ extraRoutes:
             replacePrefixMatch: /
   block:
     enabled: true
+    labels: {unique-ag.github.io/auth-mode: blocked}
     hostnames:
       - "{{ .Values.routes.hostname }}"
     parentRefs:
@@ -41,6 +42,7 @@ extraRoutes:
           value: /sandbox-stream/metrics
   scoped:
     enabled: true
+    labels: {unique-ag.github.io/auth-mode: none}
     hostnames:
       - "{{ .Values.routes.hostname }}"
     parentRefs:

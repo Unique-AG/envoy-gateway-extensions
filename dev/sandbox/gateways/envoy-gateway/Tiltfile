@@ -19,6 +19,12 @@ EXTENSIONS_CHART = 'envoy-gateway-extensions'
 # With MONITORING=on: the dashboards the monitoring stage's readiness check expects by UID, the umbrella chart's and
 # those of the add-ons chart for the control plane and the proxies.
 DASHBOARDS = ['envoy-gateway-ext-authz', 'bdn8lriao7myoa', 'heHhNSFf6Na8vIZWRs8H']
+# As the secondary of the combined module, which keeps the application charts' own block and scoped routes: those take
+# no mode label, so the routes are listed by name.
+CHART_ROUTES = {
+    'noAuthRoutes': {'name': 'sandbox-chart-routes', 'namespace': 'apps', 'routes': ['sandbox-echo-scoped', 'sandbox-stream-scoped']},
+    'blockedRoutes': {'name': 'sandbox-chart-routes', 'namespace': 'apps', 'routes': ['sandbox-echo-block', 'sandbox-stream-block']},
+}
 
 def _authz_config(cfg):
     """The configuration file of the envoy-gateway-ext-authz service: the identity provider, the app repository and the
@@ -71,20 +77,32 @@ def _cors_origins(cfg):
     fixed = ['https://' + d, 'https://www.' + d, 'https://' + cfg.hosts.web] + ['https://client-%s.%s' % (c, d) for c in ['a', 'b', 'c']]
     return fixed + cfg.sandbox['browserOrigins']
 
-def _monitoring(cfg, values):
+def _monitoring(cfg):
     """The umbrella values of the sandbox's optional Prometheus: the service's ServiceMonitor, its metrics port open to
-    Prometheus, the chart's dashboard for the stage's Grafana, and Grafana's route among the routes without
-    authentication (the list of the values files plus it)."""
-    no_auth = []
-    for v in values:
-        no_auth = decode_yaml(read_file(module_path(cfg.module_dir, v))).get('extAuth', {}).get('noAuthRoutes', no_auth)
-    route = grafana_route(cfg)
+    Prometheus and the chart's dashboard for the stage's Grafana."""
     return {
         'extAuthz.serviceMonitor.enabled': True,
         'grafana.dashboard.enabled': True,
         'extAuthz.networkPolicy.metrics.fromEndpoints': [{'matchLabels': prometheus_selector(cfg)}],
-        'extAuth.noAuthRoutes': no_auth + [{'name': 'sandbox-monitoring', 'namespace': route['namespace'], 'routes': [route['name']]}],
     }
+
+def _route_lists(cfg, values):
+    """The route lists of the values files, extended by the entries the run adds: the chart routes of the combined
+    module in the secondary role, and with MONITORING=on Grafana's route among the routes without authentication. Only
+    the lists that change are returned, as --set-json values."""
+    added = {}
+    if cfg.gateway_role == 'secondary':
+        for key, entry in CHART_ROUTES.items():
+            added[key] = [entry]
+    if cfg.monitoring:
+        route = grafana_route(cfg)
+        added['noAuthRoutes'] = added.get('noAuthRoutes', []) + [{'name': 'sandbox-monitoring', 'namespace': route['namespace'], 'routes': [route['name']]}]
+    lists = {}
+    for v in values:
+        ext = decode_yaml(read_file(module_path(cfg.module_dir, v))).get('extAuth', {})
+        for key in added:
+            lists[key] = ext.get(key, lists.get(key, []))
+    return {'extAuth.' + key: lists.get(key, []) + entries for key, entries in added.items()}
 
 def _source(cfg):
     """Where the umbrella chart and the service image come from (EXTENSIONS_SOURCE): None for this checkout, which Tilt
@@ -138,7 +156,8 @@ def _extensions(cfg, namespace, replicas, values, source):
         # A budget that keeps one proxy available cannot be met by a single proxy.
         flags += ['--set=envoyProxy.podDisruptionBudget.enabled=false']
     if cfg.monitoring:
-        set_json.update(_monitoring(cfg, values))
+        set_json.update(_monitoring(cfg))
+    set_json.update(_route_lists(cfg, values))
     flags += ['--set-json=%s=%s' % (k, encode_json(v)) for k, v in set_json.items()]
     flags += ['--set-string=%s=%s' % (k, v) for k, v in set_string.items()]
 

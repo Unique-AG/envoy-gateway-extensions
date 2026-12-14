@@ -1,8 +1,9 @@
 # The chart's routes rely on gateway annotations to strip the path prefix and to attach the gateway's checks, which
 # Envoy Gateway does not read. Here the default route strips it with a filter, and the block list is a route of its
-# own, both under the names the chart gives them (their policies are listed by those names in values-extensions.yaml).
-# The routes without authentication remove the client's x-user-id and x-company-id, which the gateway keeps for the
-# API-key mode: the scoped route is rebuilt for that (the chart's has fixed filters), the extra routes get the filter.
+# own, both under the names the chart gives them. Each extra route chooses its mode with the label the umbrella chart
+# selects on (values-extensions.yaml); the default route has none and keeps the Gateway's JWT mode. The routes without
+# authentication remove the client's x-user-id and x-company-id, which the gateway keeps for the API-key mode: the
+# scoped route is rebuilt for that (the chart's has fixed filters), the extra routes get the filter.
 routes:
   paths:
     default:
@@ -30,6 +31,7 @@ extraRoutes:
             replacePrefixMatch: /
   block:
     enabled: true
+    labels: {unique-ag.github.io/auth-mode: blocked}
     hostnames:
       - "{{ .Values.routes.hostname }}"
     parentRefs:
@@ -42,6 +44,7 @@ extraRoutes:
   # The scoped route of the chart with the filter: the allow list of the workloads values, one rule per rewrite.
   scoped:
     enabled: true
+    labels: {unique-ag.github.io/auth-mode: none}
     hostnames:
       - "{{ .Values.routes.hostname }}"
     parentRefs:
@@ -65,18 +68,22 @@ extraRoutes:
         backendRefs:
           - {name: sandbox-echo, port: 80, kind: Service}
   mcp:
+    labels: {unique-ag.github.io/auth-mode: none}
     filters:
       - {type: URLRewrite, urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /echo}}}
       - {type: RequestHeaderModifier, requestHeaderModifier: {remove: [x-user-id, x-company-id]}}
   scim:
+    labels: {unique-ag.github.io/auth-mode: none}
     filters:
       - {type: URLRewrite, urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /echo/scim}}}
       - {type: RequestHeaderModifier, requestHeaderModifier: {remove: [x-user-id, x-company-id]}}
   webhook:
+    labels: {unique-ag.github.io/auth-mode: none}
     filters:
       - {type: URLRewrite, urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /echo/webhooks}}}
       - {type: RequestHeaderModifier, requestHeaderModifier: {remove: [x-user-id, x-company-id]}}
   well-known:
+    labels: {unique-ag.github.io/auth-mode: none}
     filters:
       - {type: URLRewrite, urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /echo/well-known}}}
       - {type: RequestHeaderModifier, requestHeaderModifier: {remove: [x-user-id, x-company-id]}}

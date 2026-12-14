@@ -2,7 +2,8 @@
 # chart's route, Envoy Gateway by a URLRewrite filter. Kong ranks the regular expressions of such a filter above the
 # block route's prefix, so it keeps the chart's route under a name of its own, for it alone; Envoy Gateway gets the
 # filter route under the chart's name, which its policies list. The route post-renderer reads only-gateway. The other
-# extra routes carry Kong's plugin annotations, as in the Kong module's workloads/ values.
+# extra routes carry Kong's plugin annotations, as in the Kong module's workloads/ values, and Envoy Gateway's mode
+# label, as in the Envoy Gateway module's.
 routes:
   paths:
     default:
@@ -32,11 +33,15 @@ extraRoutes:
             replacePrefixMatch: /
   mcp:
     annotations: {konghq.com/plugins: unique-route-metrics}
+    labels: {unique-ag.github.io/auth-mode: none}
   mcp-admin:
     annotations: {konghq.com/plugins: "unique-jwt-auth,unique-route-metrics"}
   scim:
     annotations: {konghq.com/plugins: unique-route-metrics}
+    labels: {unique-ag.github.io/auth-mode: none}
   webhook:
     annotations: {konghq.com/plugins: unique-route-metrics}
+    labels: {unique-ag.github.io/auth-mode: none}
   well-known:
     annotations: {konghq.com/plugins: unique-route-metrics}
+    labels: {unique-ag.github.io/auth-mode: none}

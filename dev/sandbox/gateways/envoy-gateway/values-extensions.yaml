@@ -11,29 +11,23 @@ extAuthz:
   networkPolicy:
     flavor: cilium
 
-# The Gateway enforces the JWT mode on every route no list names. The route names are those the application charts and
-# the sandbox modules render.
+# The Gateway enforces the JWT mode on every route that neither a list nor the mode label names. The sandbox's routes in
+# apps choose their mode with the label where the application charts let a route carry one (their workloads/ values);
+# the lists name the charts' own routes, which take no label, and the routes of the other namespaces.
 extAuth:
+  selectors:
+    namespaces: [apps]
   apiKeyRoutes:
     - name: sandbox
       namespace: apps
-      routes: [sandbox-echo-versioned, sandbox-echo-v2-versioned-2026-03-01]
+      routes: [sandbox-echo-versioned]
   noAuthRoutes:
     - name: sandbox
       namespace: apps
       routes:
-        - sandbox-echo-scoped
-        - sandbox-stream-scoped
-        # The MCP, SCIM, webhook and .well-known routes; sandbox-echo-mcp-admin is on the MCP host and not listed, so the
-        # Gateway's JWT mode protects it.
-        - sandbox-echo-mcp
-        - sandbox-echo-scim
-        - sandbox-echo-webhook
-        - sandbox-echo-well-known
         - sandbox-echo-probe
         - sandbox-echo-v2-probe
         - sandbox-stream-probe
-        - sandbox-web-default
         - sandbox-web-root
         - sandbox-guide
     # The identity providers' routes: the mock's in system, Zitadel's in idp (which the module creates early).
@@ -46,10 +40,6 @@ extAuth:
     - name: docs-redirect
       namespace: ops
       routes: [docs-redirect]
-  blockedRoutes:
-    - name: sandbox
-      namespace: apps
-      routes: [sandbox-echo-block, sandbox-stream-block]
 
 # The echo routes carry WebSockets that stay open without traffic for more than 15 minutes, while a 75 s call still ends at
 # the 60 s default; the stream route takes hour-long calls and silences.

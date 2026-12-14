@@ -1,7 +1,7 @@
 # The chart's web route relies on a gateway annotation to strip the Upgrade header, which Envoy Gateway does not read.
-# Here the route strips it with a filter, under the name the chart gives its route (the no-auth list of
-# values-extensions.yaml names it). The same filter removes the client's x-user-id and x-company-id, which the gateway
-# keeps for the API-key mode.
+# Here the route strips it with a filter, under the name the chart gives its route, and takes the mode without
+# authentication by the label the umbrella chart selects on. The same filter removes the client's x-user-id and
+# x-company-id, which the gateway keeps for the API-key mode.
 routes:
   paths:
     default:
@@ -10,6 +10,7 @@ routes:
 extraRoutes:
   default:
     enabled: true
+    labels: {unique-ag.github.io/auth-mode: none}
     hostnames:
       - "{{ .Values.routes.hostname }}"
     parentRefs:
