@@ -1,3 +1,4 @@
+{{- include "envoy-gateway-ext-authz.checkShutdown" . }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -8,6 +9,7 @@ spec:
   {{- if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.replicaCount }}
   {{- end }}
+  minReadySeconds: {{ .Values.minReadySeconds }}
   # A new pod starts before an old one stops, so a rollout never lowers the number of ready pods.
   strategy:
     type: RollingUpdate
@@ -53,6 +55,7 @@ spec:
             - --api-key-addr=:{{ .Values.service.apiKeyGrpcPort }}
             - --metrics-addr=:{{ .Values.service.metricsPort }}
             - --health-addr=:{{ .Values.service.healthPort }}
+            - --shutdown-delay={{ .Values.shutdownDelay }}
           ports:
             - name: grpc-jwt
               containerPort: {{ .Values.service.jwtGrpcPort }}

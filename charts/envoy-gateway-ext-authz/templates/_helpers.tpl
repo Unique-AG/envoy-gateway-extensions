@@ -67,3 +67,16 @@ see: tickets need the record secret. */}}
 {{- fail "secrets.ticketRecordSecret.name is required while config.ticket.redisAddr is set: the service refuses tickets without the record secret" }}
 {{- end }}
 {{- end }}
+
+{{/* Fails unless the grace period outlasts the shutdown: shutdownDelay, then the 10s the service gives the calls in
+flight (its stopTimeout). Otherwise the kubelet kills the pod while calls are still being answered. */}}
+{{- define "envoy-gateway-ext-authz.checkShutdown" -}}
+{{- $units := dict "h" 3600.0 "m" 60.0 "s" 1.0 "ms" 0.001 "us" 0.000001 "µs" 0.000001 "ns" 0.000000001 }}
+{{- $delay := 0.0 }}
+{{- range regexFindAll "[0-9.]+(ns|us|µs|ms|s|m|h)" (toString .Values.shutdownDelay) -1 }}
+{{- $delay = addf $delay (mulf (float64 (regexFind "[0-9.]+" .)) (get $units (regexReplaceAll "[0-9.]+" . ""))) }}
+{{- end }}
+{{- if le (float64 .Values.terminationGracePeriodSeconds) (addf $delay 10.0) }}
+{{- fail (printf "terminationGracePeriodSeconds %v must be above shutdownDelay %s plus the 10s the service gives the calls in flight" .Values.terminationGracePeriodSeconds .Values.shutdownDelay) }}
+{{- end }}
+{{- end }}

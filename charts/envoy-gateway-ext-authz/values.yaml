@@ -49,8 +49,12 @@ extraVolumeMounts: []
 podAnnotations: {}
 podLabels: {}
 priorityClassName: ""
-# Above the service's longest shutdown: 5s unready but answering, then at most 10s for the calls in flight.
+# After SIGTERM the service answers while unready for shutdownDelay, so the proxies leave it first, then gives the calls
+# in flight at most 10s. The render fails unless terminationGracePeriodSeconds is longer than both together.
+shutdownDelay: 5s
 terminationGracePeriodSeconds: 30
+# A new pod counts as available only after this long, so the proxies know its endpoint before the next old pod stops.
+minReadySeconds: 5
 nodeSelector: {}
 tolerations: []
 # Without affinity, the pods prefer different nodes.

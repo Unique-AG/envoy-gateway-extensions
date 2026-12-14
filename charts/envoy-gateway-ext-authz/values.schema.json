@@ -384,6 +384,10 @@
       },
       "type": "array"
     },
+    "minReadySeconds": {
+      "minimum": 0,
+      "type": "integer"
+    },
     "nameOverride": {
       "type": "string"
     },
@@ -733,6 +737,11 @@
         }
       },
       "type": "object"
+    },
+    "shutdownDelay": {
+      "description": "A duration the service's --shutdown-delay accepts, such as 5s or 1m30s.",
+      "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$",
+      "type": "string"
     },
     "terminationGracePeriodSeconds": {
       "minimum": 0,

@@ -20,6 +20,7 @@ tests:
             - --api-key-addr=:7002
             - --metrics-addr=:7090
             - --health-addr=:7081
+            - --shutdown-delay=5s
       - equal:
           path: spec.template.spec.containers[0].ports
           value:
@@ -106,3 +107,50 @@ tests:
     asserts:
       - notExists:
           path: spec.replicas
+  - it: passes the shutdown delay to the process
+    template: deployment.yaml
+    set:
+      shutdownDelay: 8s
+    asserts:
+      - contains: {path: "spec.template.spec.containers[0].args", content: --shutdown-delay=8s}
+      - equal: {path: spec.template.spec.terminationGracePeriodSeconds, value: 30}
+  - it: waits before counting a new pod available, so the proxies know it before the next old pod stops
+    template: deployment.yaml
+    asserts:
+      - equal: {path: spec.minReadySeconds, value: 5}
+  - it: takes another minReadySeconds
+    template: deployment.yaml
+    set:
+      minReadySeconds: 0
+    asserts:
+      - equal: {path: spec.minReadySeconds, value: 0}
+  - it: renders a grace period just above the shutdown delay plus the time for the calls in flight
+    template: deployment.yaml
+    set:
+      shutdownDelay: 1m
+      terminationGracePeriodSeconds: 71
+    asserts:
+      - equal: {path: spec.template.spec.terminationGracePeriodSeconds, value: 71}
+  - it: refuses a grace period that the shutdown delay and the calls in flight fill
+    template: deployment.yaml
+    set:
+      shutdownDelay: 5s
+      terminationGracePeriodSeconds: 15
+    asserts:
+      - failedTemplate:
+          errorMessage: terminationGracePeriodSeconds 15 must be above shutdownDelay 5s plus the 10s the service gives the calls in flight
+  - it: reads a compound shutdown delay in the grace period check
+    template: deployment.yaml
+    set:
+      shutdownDelay: 1m30s
+      terminationGracePeriodSeconds: 60
+    asserts:
+      - failedTemplate:
+          errorPattern: terminationGracePeriodSeconds 60 must be above shutdownDelay 1m30s
+  - it: refuses a shutdown delay the service cannot read
+    template: deployment.yaml
+    set:
+      shutdownDelay: 5 seconds
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/shutdownDelay': '5 seconds' does not match pattern"
