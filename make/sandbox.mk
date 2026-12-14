@@ -46,8 +46,8 @@ sandbox/modules: sandbox/lb-ip ## Check the module names, the domain and LB_IP b
 
 # A wrong LB_IP fails late, at the forwarder or the readiness check.
 sandbox/lb-ip: ## Check that LB_IP and LB_IP_ALT lie inside DOCKER_SUBNET
-	cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./lbip-check -ip $(LB_IP) -subnet $(DOCKER_SUBNET)
-	cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./lbip-check -setting LB_IP_ALT -ip $(LB_IP_ALT) -subnet $(DOCKER_SUBNET)
+	cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./ip-in-subnet -setting LB_IP -ip $(LB_IP) -subnet $(DOCKER_SUBNET)
+	cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./ip-in-subnet -setting LB_IP_ALT -ip $(LB_IP_ALT) -subnet $(DOCKER_SUBNET)
 
 # The sandbox object every local chart gets, derived once from the settings and three values files. A combined module's
 # listeners are those of its primary.
@@ -92,7 +92,7 @@ sandbox/e2e: sandbox/cluster ## Create the cluster, bring it up without UI and r
 # Paths whose change needs a sandbox end-to-end run (make sandbox/e2e-changed BASE=origin/main prints true or false).
 # An unusable BASE prints true, so the run is never skipped by mistake. The list names what the sandbox builds and runs (the server image, the e2e tests,
 # the tool installer), not every Go module, so it stays explicit.
-E2E_PATHS := dev/sandbox test/mock-services test/e2e services charts dev/tools/sandbox-tools dev/tools/sandbox-values dev/tools/lbip-check \
+E2E_PATHS := dev/sandbox test/mock-services test/e2e services charts dev/tools/sandbox-tools dev/tools/sandbox-values dev/tools/ip-in-subnet \
 	dev/tools/route-parents dev/tools/forwarder-shift dev/tools/monitoring-check \
 	dev/tools/go.mod dev/tools/go.sum Makefile make go.work \
 	.github/actions/sandbox-tools .github/actions/sandbox-diagnostics .github/workflows/sandbox-e2e.yaml
