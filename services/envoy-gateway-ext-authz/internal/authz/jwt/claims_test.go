@@ -8,9 +8,9 @@ import (
 
 	golangjwt "github.com/golang-jwt/jwt/v5"
 
+	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/jwt/wsticket"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/testutil"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/testutil/fakes"
-	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/ticket"
 )
 
 func TestEffectiveClaims(t *testing.T) {
@@ -60,11 +60,11 @@ func withRoles(c Claims, roles string) Claims {
 func TestDefaultClaimsKeepTheIdentity(t *testing.T) {
 	t.Parallel()
 	names := Claims{}.Effective(fakes.ProjectID)
-	example := ticket.Identity{UserID: "u", CompanyID: "example-company", CompanyName: "Example Company", CompanyDomain: "example.test"}
+	example := wsticket.Identity{UserID: "u", CompanyID: "example-company", CompanyName: "Example Company", CompanyDomain: "example.test"}
 	cases := []struct {
 		name   string
 		edit   func(golangjwt.MapClaims)
-		want   ticket.Identity
+		want   wsticket.Identity
 		wantOK bool
 	}{
 		{"company claims", nil, example, true},
@@ -77,11 +77,11 @@ func TestDefaultClaimsKeepTheIdentity(t *testing.T) {
 		}, example, true},
 		{"roles claim that is a string", func(c golangjwt.MapClaims) { c[fakes.RolesClaim] = "admin" }, example, true},
 		{"company claim that is a number", func(c golangjwt.MapClaims) { c[fakes.ClaimCompanyID] = 42 }, withCompanyID(example, ""), true},
-		{"subject that is a number", func(c golangjwt.MapClaims) { c["sub"] = 42 }, ticket.Identity{}, false},
-		{"no subject", func(c golangjwt.MapClaims) { delete(c, "sub") }, ticket.Identity{}, false},
-		{"empty role", func(c golangjwt.MapClaims) { c[fakes.RolesClaim] = map[string]any{"": true} }, ticket.Identity{}, false},
-		{"role with a line break", func(c golangjwt.MapClaims) { c[fakes.RolesClaim] = map[string]any{"a\nb": true} }, ticket.Identity{}, false},
-		{"company domain with a control character", func(c golangjwt.MapClaims) { c[fakes.ClaimCompanyDomain] = "a\x7fb" }, ticket.Identity{}, false},
+		{"subject that is a number", func(c golangjwt.MapClaims) { c["sub"] = 42 }, wsticket.Identity{}, false},
+		{"no subject", func(c golangjwt.MapClaims) { delete(c, "sub") }, wsticket.Identity{}, false},
+		{"empty role", func(c golangjwt.MapClaims) { c[fakes.RolesClaim] = map[string]any{"": true} }, wsticket.Identity{}, false},
+		{"role with a line break", func(c golangjwt.MapClaims) { c[fakes.RolesClaim] = map[string]any{"a\nb": true} }, wsticket.Identity{}, false},
+		{"company domain with a control character", func(c golangjwt.MapClaims) { c[fakes.ClaimCompanyDomain] = "a\x7fb" }, wsticket.Identity{}, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -98,7 +98,7 @@ func TestDefaultClaimsKeepTheIdentity(t *testing.T) {
 func TestConfiguredClaims(t *testing.T) {
 	t.Parallel()
 	neutral := Claims{UserID: "uid", CompanyID: "tenant_id", CompanyName: "tenant_name", CompanyDomain: "tenant_domain", Roles: "roles"}
-	tenant := ticket.Identity{UserID: "user-1", CompanyID: "t1", CompanyName: "Tenant One", CompanyDomain: "one.example.test"}
+	tenant := wsticket.Identity{UserID: "user-1", CompanyID: "t1", CompanyName: "Tenant One", CompanyDomain: "one.example.test"}
 	base := func() golangjwt.MapClaims {
 		return golangjwt.MapClaims{"uid": "user-1", "tenant_id": "t1", "tenant_name": "Tenant One", "tenant_domain": "one.example.test"}
 	}
@@ -107,7 +107,7 @@ func TestConfiguredClaims(t *testing.T) {
 		names  Claims
 		roles  any
 		edit   func(golangjwt.MapClaims)
-		want   ticket.Identity
+		want   wsticket.Identity
 		wantOK bool
 	}{
 		{"neutral layout", neutral, nil, nil, tenant, true},
@@ -127,12 +127,12 @@ func TestConfiguredClaims(t *testing.T) {
 		},
 		{"empty roles array", neutral, []any{}, nil, tenant, true},
 		{"roles claim of another type", neutral, 7.0, nil, tenant, true},
-		{"role with a comma in an array", neutral, []any{"a,b"}, nil, ticket.Identity{}, false},
-		{"empty role in an array", neutral, []any{"a", ""}, nil, ticket.Identity{}, false},
-		{"role with a line break in an array", neutral, []any{"a\r\nx-admin: 1"}, nil, ticket.Identity{}, false},
-		{"user ID with a line break", neutral, nil, func(c golangjwt.MapClaims) { c["uid"] = "u\nx-admin: 1" }, ticket.Identity{}, false},
-		{"tenant name with a control character", neutral, nil, func(c golangjwt.MapClaims) { c["tenant_name"] = "a\x00b" }, ticket.Identity{}, false},
-		{"the default subject is not read", neutral, nil, func(c golangjwt.MapClaims) { delete(c, "uid"); c["sub"] = "user-1" }, ticket.Identity{}, false},
+		{"role with a comma in an array", neutral, []any{"a,b"}, nil, wsticket.Identity{}, false},
+		{"empty role in an array", neutral, []any{"a", ""}, nil, wsticket.Identity{}, false},
+		{"role with a line break in an array", neutral, []any{"a\r\nx-admin: 1"}, nil, wsticket.Identity{}, false},
+		{"user ID with a line break", neutral, nil, func(c golangjwt.MapClaims) { c["uid"] = "u\nx-admin: 1" }, wsticket.Identity{}, false},
+		{"tenant name with a control character", neutral, nil, func(c golangjwt.MapClaims) { c["tenant_name"] = "a\x00b" }, wsticket.Identity{}, false},
+		{"the default subject is not read", neutral, nil, func(c golangjwt.MapClaims) { delete(c, "uid"); c["sub"] = "user-1" }, wsticket.Identity{}, false},
 		{"claims of the defaults are not read", neutral, nil, func(c golangjwt.MapClaims) {
 			delete(c, "tenant_id")
 			c[fakes.ClaimCompanyID] = "example-company"
@@ -140,7 +140,7 @@ func TestConfiguredClaims(t *testing.T) {
 		{
 			"two fields read one claim", Claims{UserID: "uid", CompanyID: "tenant_id", CompanyName: "tenant_id", CompanyDomain: "tenant_domain"}.Effective(""),
 			nil, nil,
-			ticket.Identity{UserID: "user-1", CompanyID: "t1", CompanyName: "t1", CompanyDomain: "one.example.test"},
+			wsticket.Identity{UserID: "user-1", CompanyID: "t1", CompanyName: "t1", CompanyDomain: "one.example.test"},
 			true,
 		},
 	}
@@ -159,7 +159,7 @@ func TestConfiguredClaims(t *testing.T) {
 	}
 }
 
-func expectIdentity(t *testing.T, claims golangjwt.MapClaims, names Claims, want ticket.Identity, wantOK bool) {
+func expectIdentity(t *testing.T, claims golangjwt.MapClaims, names Claims, want wsticket.Identity, wantOK bool) {
 	t.Helper()
 	got, ok := identityOf(claims, names)
 	if ok != wantOK || got.UserID != want.UserID || got.CompanyID != want.CompanyID || got.CompanyName != want.CompanyName ||
@@ -168,12 +168,12 @@ func expectIdentity(t *testing.T, claims golangjwt.MapClaims, names Claims, want
 	}
 }
 
-func withIdentityRoles(id ticket.Identity, roles ...string) ticket.Identity {
+func withIdentityRoles(id wsticket.Identity, roles ...string) wsticket.Identity {
 	id.Roles = roles
 	return id
 }
 
-func withCompanyID(id ticket.Identity, v string) ticket.Identity {
+func withCompanyID(id wsticket.Identity, v string) wsticket.Identity {
 	id.CompanyID = v
 	return id
 }

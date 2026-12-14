@@ -11,10 +11,10 @@ import (
 	golangjwt "github.com/golang-jwt/jwt/v5"
 
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz"
+	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/jwt/wsticket"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/metrics"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/testutil"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/testutil/fakes"
-	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/ticket"
 )
 
 const (
@@ -71,7 +71,7 @@ func newFakeEnv(t *testing.T, opts ...fakeEnvOption) *fakeEnv {
 	}
 	if !hc.noTickets {
 		jwtOpts.Tickets = &Tickets{
-			Service:            ticket.New(ticket.Config{Secret: recordSecret, TTL: 20 * time.Second, KeyPrefix: "ws_ticket:"}, h.store),
+			Service:            wsticket.New(wsticket.Config{Secret: recordSecret, TTL: 20 * time.Second, KeyPrefix: "ws_ticket:"}, h.store),
 			MintPathSuffix:     "/auth/ticket",
 			RedeemPaths:        []string{"/browser-bridge/ws"},
 			RedeemPathSuffixes: []string{"/graphql"},

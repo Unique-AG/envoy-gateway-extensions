@@ -12,11 +12,11 @@ import (
 	golangjwt "github.com/golang-jwt/jwt/v5"
 
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz"
+	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/jwt/wsticket"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/metrics"
-	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/ticket"
 )
 
-// Refusal reasons of this mode; the token and ticket reasons come from the verifier and ticket.
+// Refusal reasons of this mode; the token and ticket reasons come from the verifier and wsticket.
 const (
 	reasonInvalidIdentity   = "invalid_identity"
 	reasonKeySetUnavailable = "key_set_unavailable"
@@ -43,7 +43,7 @@ type Options struct {
 
 // Tickets configure the WebSocket tickets of the JWT mode; nil turns them off.
 type Tickets struct {
-	Service            *ticket.Service
+	Service            *wsticket.Service
 	MintPathSuffix     string
 	RedeemPaths        []string
 	RedeemPathSuffixes []string
@@ -80,28 +80,28 @@ func (j *Decider) Decide(ctx context.Context, r authz.Request) authz.Decision {
 }
 
 // authenticate verifies the request's only token and returns its identity, or the refusal.
-func (j *Decider) authenticate(ctx context.Context, r authz.Request) (ticket.Identity, authz.Decision, bool) {
+func (j *Decider) authenticate(ctx context.Context, r authz.Request) (wsticket.Identity, authz.Decision, bool) {
 	tokens := r.Credentials(tokenParam)
 	switch len(tokens) {
 	case 0:
-		return ticket.Identity{}, authz.Unauthorized(authz.ReasonMissingCredential), false
+		return wsticket.Identity{}, authz.Unauthorized(authz.ReasonMissingCredential), false
 	case 1:
 	default:
-		return ticket.Identity{}, authz.Unauthorized(authz.ReasonMultipleCredentials), false
+		return wsticket.Identity{}, authz.Unauthorized(authz.ReasonMultipleCredentials), false
 	}
 	claims, err := j.o.Verifier.Verify(ctx, tokens[0])
 	var rej *Rejection
 	switch {
 	case errors.As(err, &rej):
-		return ticket.Identity{}, authz.Unauthorized(rej.Reason), false
+		return wsticket.Identity{}, authz.Unauthorized(rej.Reason), false
 	case err != nil:
 		j.o.Metrics.DependencyError(metrics.DependencyKeySet)
 		j.o.Log.Warn("key set unavailable", "error", err)
-		return ticket.Identity{}, authz.Forbidden(reasonKeySetUnavailable), false
+		return wsticket.Identity{}, authz.Forbidden(reasonKeySetUnavailable), false
 	}
 	id, ok := identityOf(claims, j.claims)
 	if !ok {
-		return ticket.Identity{}, authz.Unauthorized(reasonInvalidIdentity), false
+		return wsticket.Identity{}, authz.Unauthorized(reasonInvalidIdentity), false
 	}
 	return id, authz.Decision{}, true
 }
@@ -154,12 +154,12 @@ func (c Claims) Effective(projectID string) Claims {
 
 // identityOf maps the claims of names, as Effective returns them: the user ID is required, the company claims are
 // taken when they are strings, and the roles are sorted and without repeats.
-func identityOf(claims golangjwt.MapClaims, names Claims) (ticket.Identity, bool) {
+func identityOf(claims golangjwt.MapClaims, names Claims) (wsticket.Identity, bool) {
 	sub, ok := claims[names.UserID].(string)
 	if !ok || sub == "" || !authz.HeaderSafe(sub) {
-		return ticket.Identity{}, false
+		return wsticket.Identity{}, false
 	}
-	id := ticket.Identity{UserID: sub}
+	id := wsticket.Identity{UserID: sub}
 	// A list, not a map: two fields may read the same claim.
 	for _, f := range []struct {
 		claim string
@@ -167,7 +167,7 @@ func identityOf(claims golangjwt.MapClaims, names Claims) (ticket.Identity, bool
 	}{{names.CompanyID, &id.CompanyID}, {names.CompanyName, &id.CompanyName}, {names.CompanyDomain, &id.CompanyDomain}} {
 		if v, ok := claims[f.claim].(string); ok {
 			if !authz.HeaderSafe(v) {
-				return ticket.Identity{}, false
+				return wsticket.Identity{}, false
 			}
 			*f.field = v
 		}
@@ -177,7 +177,7 @@ func identityOf(claims golangjwt.MapClaims, names Claims) (ticket.Identity, bool
 	}
 	roles, ok := rolesOf(claims[names.Roles])
 	if !ok {
-		return ticket.Identity{}, false
+		return wsticket.Identity{}, false
 	}
 	id.Roles = roles
 	return id, true
@@ -209,7 +209,7 @@ func rolesOf(v any) ([]string, bool) {
 }
 
 // identityHeaders are the vouched headers of an identity; empty values are left out, so their client copies are removed.
-func identityHeaders(id ticket.Identity) map[string]string {
+func identityHeaders(id wsticket.Identity) map[string]string {
 	set := map[string]string{}
 	for name, value := range map[string]string{
 		"x-user-id": id.UserID, "x-company-id": id.CompanyID, "x-company-name": id.CompanyName,
@@ -230,7 +230,7 @@ func (j *Decider) mint(ctx context.Context, r authz.Request) authz.Decision {
 	}
 	svc := j.o.Tickets.Service
 	t, err := svc.Mint(ctx, id)
-	var rej *ticket.Rejection
+	var rej *wsticket.Rejection
 	switch {
 	case errors.As(err, &rej):
 		return authz.Unauthorized(rej.Reason)
@@ -267,7 +267,7 @@ func (j *Decider) redeem(ctx context.Context, r authz.Request, values []string) 
 		return authz.Unauthorized(authz.ReasonMultipleCredentials)
 	}
 	id, err := t.Service.Redeem(ctx, values[0])
-	var rej *ticket.Rejection
+	var rej *wsticket.Rejection
 	switch {
 	case errors.As(err, &rej):
 		return authz.Unauthorized(rej.Reason)

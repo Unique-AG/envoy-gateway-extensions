@@ -222,7 +222,7 @@ linters:
           - tparallel
       # The ticket store's real-cluster test migrates slots and pauses a primary of one shared cluster, so its
       # steps run in order.
-      - path: internal/ticket/cluster_test\.go$
+      - path: internal/authz/jwt/wsticket/cluster_test\.go$
         linters:
           - paralleltest
           - tparallel

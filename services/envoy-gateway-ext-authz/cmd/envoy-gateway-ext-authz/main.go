@@ -28,9 +28,9 @@ import (
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/apikey"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/jwt"
+	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/jwt/wsticket"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/config"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/metrics"
-	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/ticket"
 )
 
 // stopTimeout bounds the wait for the calls in flight once the listeners are closed, for all servers together, so the
@@ -204,7 +204,7 @@ func newService(cfg config.Config, log *slog.Logger) (*service, error) {
 		} else {
 			log.Info("ticket store", "topology", "single endpoint", "setting", "ticket.redisAddr")
 		}
-		store, err := ticket.NewRedisStore(ticket.RedisConfig{
+		store, err := wsticket.NewRedisStore(wsticket.RedisConfig{
 			Addr: cfg.Ticket.RedisAddr, ClusterNodes: cfg.Ticket.RedisClusterNodes, Username: cfg.Ticket.RedisUsername,
 			Password: cfg.Secrets.RedisPassword, DB: cfg.Ticket.RedisDB, Timeout: dep,
 			CAFile: cfg.Ticket.RedisCAFile, Plaintext: cfg.Ticket.AllowPlaintext,
@@ -214,7 +214,7 @@ func newService(cfg config.Config, log *slog.Logger) (*service, error) {
 		}
 		s.closers = append(s.closers, store.Close)
 		jwtOpts.Tickets = &jwt.Tickets{
-			Service: ticket.New(ticket.Config{
+			Service: wsticket.New(wsticket.Config{
 				Secret: []byte(cfg.Secrets.TicketRecordSecret), TTL: cfg.Ticket.TTL.D(), KeyPrefix: cfg.Ticket.KeyPrefix,
 			}, store),
 			MintPathSuffix:     cfg.Ticket.MintPathSuffix,

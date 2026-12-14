@@ -91,7 +91,7 @@ REDIS_CLUSTER_TEST := .tools/redis-cluster/ticket.test
 REDIS_CLUSTER_PODS := -l $(GATEWAY_TICKET_REDIS_PODS),app.kubernetes.io/component=cluster-node
 test/redis-cluster: tools/install ## Run the ticket store's Redis Cluster test against the sandbox started with TICKET_REDIS=cluster
 	@mkdir -p $(dir $(REDIS_CLUSTER_TEST))
-	cd services/envoy-gateway-ext-authz && CGO_ENABLED=0 GOOS=linux GOWORK=off go test -c -o $(CURDIR)/$(REDIS_CLUSTER_TEST) ./internal/ticket
+	cd services/envoy-gateway-ext-authz && CGO_ENABLED=0 GOOS=linux GOWORK=off go test -c -o $(CURDIR)/$(REDIS_CLUSTER_TEST) ./internal/authz/jwt/wsticket
 	set -- $$($(KUBECTL) --context $(CONTEXT) get pods -A $(REDIS_CLUSTER_PODS) -o jsonpath='{.items[0].metadata.namespace} {.items[0].metadata.name}') && \
 		test $$# -eq 2 || { echo "no Redis Cluster pod: start the sandbox with TICKET_REDIS=cluster"; exit 1; } && \
 		$(KUBECTL) --context $(CONTEXT) cp $(REDIS_CLUSTER_TEST) "$$1/$$2:/tmp/ticket.test" && \

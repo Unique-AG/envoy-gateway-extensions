@@ -1,6 +1,6 @@
-// Package ticket mints and redeems single-use WebSocket tickets. The store key, the record layout and its MAC are a
+// Package wsticket mints and redeems single-use WebSocket tickets. The store key, the record layout and its MAC are a
 // fixed contract, so a ticket minted by another issuer on the same store and secret is redeemed here and the reverse.
-package ticket
+package wsticket
 
 import (
 	"bytes"

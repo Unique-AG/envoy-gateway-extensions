@@ -1,4 +1,4 @@
-package ticket
+package wsticket
 
 import (
 	"context"
