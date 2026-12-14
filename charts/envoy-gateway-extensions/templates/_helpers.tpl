@@ -128,6 +128,21 @@ cors:
 {{- end }}
 {{- end }}
 
+{{/* What a route policy does in a mode (dict root, mode): api-key calls the service's API-key port, none adds no
+check, blocked denies every request. Each repeats the CORS block, because a route's policy replaces the Gateway's. */}}
+{{- define "egx.modeSpec" -}}
+{{- if eq .mode "api-key" }}
+{{- include "egx.extAuth" (dict "root" .root "port" (.root.Values.extAuthz.service.apiKeyGrpcPort | default 9002)) }}
+{{- end }}
+{{- with include "egx.cors" .root | trim }}
+{{ . }}
+{{- end }}
+{{- if eq .mode "blocked" }}
+authorization:
+  defaultAction: Deny
+{{- end }}
+{{- end }}
+
 {{/* The targetRefs of a policy for the HTTPRoutes of a list entry. */}}
 {{- define "egx.routeTargets" -}}
 targetRefs:

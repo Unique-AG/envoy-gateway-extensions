@@ -131,6 +131,14 @@ extAuth:
   noAuthRoutes: []
   # Routes that answer 403 to every request.
   blockedRoutes: []
+  # The mode an application chart chooses with a label on its HTTPRoute: api-key, none or blocked, each as in the lists
+  # above. A route without the label, or with any other value, keeps the Gateway's JWT mode. Use a list or the label
+  # for a route, never both: two policies would target it (README, Choosing the auth mode of a route).
+  selectors:
+    labelKey: unique-ag.github.io/auth-mode
+    # The namespaces of the labelled routes; one policy per mode is rendered in each, since a policy lives in the
+    # namespace of its routes. Empty: no label is read.
+    namespaces: []
   # A route's policy replaces the Gateway's, so the CORS settings are written into every policy from this one block.
   # Without origins no CORS filter is added.
   cors:

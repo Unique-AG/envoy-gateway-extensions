@@ -337,6 +337,31 @@
         "blockedRoutes": {
           "$ref": "#/definitions/routeList"
         },
+        "selectors": {
+          "description": "The mode of a route chosen by a label on the HTTPRoute; one SecurityPolicy per mode in each namespace.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "labelKey",
+            "namespaces"
+          ],
+          "properties": {
+            "labelKey": {
+              "description": "A Kubernetes label key: an optional DNS subdomain prefix and a name of up to 63 characters.",
+              "type": "string",
+              "maxLength": 317,
+              "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$"
+            },
+            "namespaces": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+              }
+            }
+          }
+        },
         "cors": {
           "type": "object",
           "additionalProperties": false,

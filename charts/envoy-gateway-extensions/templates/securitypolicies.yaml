@@ -1,7 +1,6 @@
 {{- $jwtPort := .Values.extAuthz.service.jwtGrpcPort | default 9001 }}
-{{- $keyPort := .Values.extAuthz.service.apiKeyGrpcPort | default 9002 }}
 {{- include "egx.checkTimeouts" . }}
-# The Gateway enforces the JWT mode, so a route that no list names is protected.
+# The Gateway enforces the JWT mode, so a route that neither a list nor a mode label names is protected.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:
@@ -13,45 +12,43 @@ spec:
   {{- include "egx.gatewayTarget" . | nindent 2 }}
   {{- include "egx.extAuth" (dict "root" . "port" $jwtPort) | nindent 2 }}
   {{- include "egx.cors" . | nindent 2 }}
-{{- range .Values.extAuth.apiKeyRoutes }}
+{{- $selectors := .Values.extAuth.selectors }}
+{{- range list (list "api-key" "apikey" .Values.extAuth.apiKeyRoutes) (list "none" "noauth" .Values.extAuth.noAuthRoutes) (list "blocked" "blocked" .Values.extAuth.blockedRoutes) }}
+{{- $mode := index . 0 }}
+{{- $prefix := index . 1 }}
+{{- range index . 2 }}
 ---
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:
-  name: apikey-{{ .name }}
+  name: {{ $prefix }}-{{ .name }}
   namespace: {{ default $.Release.Namespace .namespace }}
   labels:
     {{- include "egx.labels" $ | nindent 4 }}
 spec:
   {{- include "egx.routeTargets" . | nindent 2 }}
-  {{- include "egx.extAuth" (dict "root" $ "port" $keyPort) | nindent 2 }}
-  {{- include "egx.cors" $ | nindent 2 }}
+  {{- with include "egx.modeSpec" (dict "root" $ "mode" $mode) | trim }}
+  {{- . | nindent 2 }}
+  {{- end }}
 {{- end }}
-{{- range .Values.extAuth.noAuthRoutes }}
+{{- /* The value must equal the mode, so a route with another value or none keeps the Gateway's JWT mode. */}}
+{{- range $selectors.namespaces }}
 ---
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:
-  name: noauth-{{ .name }}
-  namespace: {{ default $.Release.Namespace .namespace }}
+  name: {{ include "egx.fullname" $ }}-mode-{{ $mode }}
+  namespace: {{ . }}
   labels:
     {{- include "egx.labels" $ | nindent 4 }}
 spec:
-  {{- include "egx.routeTargets" . | nindent 2 }}
-  {{- include "egx.cors" $ | nindent 2 }}
+  targetSelectors:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      matchLabels:
+        {{- dict $selectors.labelKey $mode | toYaml | nindent 8 }}
+  {{- with include "egx.modeSpec" (dict "root" $ "mode" $mode) | trim }}
+  {{- . | nindent 2 }}
+  {{- end }}
 {{- end }}
-{{- range .Values.extAuth.blockedRoutes }}
----
-apiVersion: gateway.envoyproxy.io/v1alpha1
-kind: SecurityPolicy
-metadata:
-  name: blocked-{{ .name }}
-  namespace: {{ default $.Release.Namespace .namespace }}
-  labels:
-    {{- include "egx.labels" $ | nindent 4 }}
-spec:
-  {{- include "egx.routeTargets" . | nindent 2 }}
-  {{- include "egx.cors" $ | nindent 2 }}
-  authorization:
-    defaultAction: Deny
 {{- end }}
