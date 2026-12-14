@@ -16,7 +16,8 @@ import (
 
 // jwtMode decides from a token or a ticket.
 type jwtMode struct {
-	o JWTOptions
+	o      JWTOptions
+	claims Claims
 }
 
 func (j *jwtMode) decide(ctx context.Context, r request) decision {
@@ -56,50 +57,113 @@ func (j *jwtMode) authenticate(ctx context.Context, r request) (ticket.Identity,
 		j.o.Log.Warn("key set unavailable", "error", err)
 		return ticket.Identity{}, forbidden(reasonKeySetUnavailable), false
 	}
-	id, ok := identityOf(claims, j.o.ProjectID)
+	id, ok := identityOf(claims, j.claims)
 	if !ok {
 		return ticket.Identity{}, unauthorized(reasonInvalidIdentity), false
 	}
 	return id, decision{}, true
 }
 
-// Claims of the identity provider's tokens.
-const (
-	claimCompanyID     = "urn:zitadel:iam:user:resourceowner:id"
-	claimCompanyName   = "urn:zitadel:iam:user:resourceowner:name"
-	claimCompanyDomain = "urn:zitadel:iam:user:resourceowner:primary_domain"
-)
+// ProjectIDPlaceholder in the name of the roles claim stands for the project ID.
+const ProjectIDPlaceholder = "{projectId}"
 
-// identityOf maps the claims: sub is required, the company claims are taken when they are strings, and the roles are
-// the keys of the project's roles claim, sorted.
-func identityOf(claims jwt.MapClaims, projectID string) (ticket.Identity, bool) {
-	sub, err := claims.GetSubject()
-	if err != nil || sub == "" || !headerSafe(sub) {
+// Claims names the token claims an identity is read from. The vouched headers they fill are fixed, whatever the names.
+type Claims struct {
+	UserID, CompanyID, CompanyName, CompanyDomain string
+	// Roles is the full name of the roles claim, whose value is an object keyed by role or an array of roles.
+	Roles string
+}
+
+// DefaultClaims are the claims of a Zitadel token.
+func DefaultClaims() Claims {
+	return Claims{
+		UserID:        "sub",
+		CompanyID:     "urn:zitadel:iam:user:resourceowner:id",
+		CompanyName:   "urn:zitadel:iam:user:resourceowner:name",
+		CompanyDomain: "urn:zitadel:iam:user:resourceowner:primary_domain",
+		Roles:         "urn:zitadel:iam:org:project:" + ProjectIDPlaceholder + ":roles",
+	}
+}
+
+// Effective returns the names the JWT mode reads: an empty name takes that of DefaultClaims, and the placeholder of
+// the roles claim is replaced by projectID; a roles claim that needs an empty projectID is empty, so no roles header.
+func (c Claims) Effective(projectID string) Claims {
+	d := DefaultClaims()
+	for _, f := range []struct{ name, def *string }{
+		{&c.UserID, &d.UserID},
+		{&c.CompanyID, &d.CompanyID},
+		{&c.CompanyName, &d.CompanyName},
+		{&c.CompanyDomain, &d.CompanyDomain},
+		{&c.Roles, &d.Roles},
+	} {
+		if *f.name == "" {
+			*f.name = *f.def
+		}
+	}
+	switch {
+	case !strings.Contains(c.Roles, ProjectIDPlaceholder):
+	case projectID == "":
+		c.Roles = ""
+	default:
+		c.Roles = strings.ReplaceAll(c.Roles, ProjectIDPlaceholder, projectID)
+	}
+	return c
+}
+
+// identityOf maps the claims of names, as Effective returns them: the user ID is required, the company claims are
+// taken when they are strings, and the roles are sorted and without repeats.
+func identityOf(claims jwt.MapClaims, names Claims) (ticket.Identity, bool) {
+	sub, ok := claims[names.UserID].(string)
+	if !ok || sub == "" || !headerSafe(sub) {
 		return ticket.Identity{}, false
 	}
 	id := ticket.Identity{UserID: sub}
-	for claim, field := range map[string]*string{
-		claimCompanyID: &id.CompanyID, claimCompanyName: &id.CompanyName, claimCompanyDomain: &id.CompanyDomain,
-	} {
-		if v, ok := claims[claim].(string); ok {
+	// A list, not a map: two fields may read the same claim.
+	for _, f := range []struct {
+		claim string
+		field *string
+	}{{names.CompanyID, &id.CompanyID}, {names.CompanyName, &id.CompanyName}, {names.CompanyDomain, &id.CompanyDomain}} {
+		if v, ok := claims[f.claim].(string); ok {
 			if !headerSafe(v) {
 				return ticket.Identity{}, false
 			}
-			*field = v
+			*f.field = v
 		}
 	}
-	if projectID != "" {
-		if roles, ok := claims["urn:zitadel:iam:org:project:"+projectID+":roles"].(map[string]any); ok {
-			for role := range roles {
-				if role == "" || strings.Contains(role, ",") || !headerSafe(role) {
-					return ticket.Identity{}, false
-				}
-				id.Roles = append(id.Roles, role)
-			}
-			slices.Sort(id.Roles)
-		}
+	if names.Roles == "" {
+		return id, true
 	}
+	roles, ok := rolesOf(claims[names.Roles])
+	if !ok {
+		return ticket.Identity{}, false
+	}
+	id.Roles = roles
 	return id, true
+}
+
+// rolesOf reads the roles of an object (its keys) or of an array (its strings; other entries are skipped). Any other
+// value has no roles. A role that cannot be one entry of the header refuses the identity.
+func rolesOf(v any) ([]string, bool) {
+	var roles []string
+	switch v := v.(type) {
+	case map[string]any:
+		for role := range v {
+			roles = append(roles, role)
+		}
+	case []any:
+		for _, e := range v {
+			if role, ok := e.(string); ok {
+				roles = append(roles, role)
+			}
+		}
+	}
+	for _, role := range roles {
+		if role == "" || strings.Contains(role, ",") || !headerSafe(role) {
+			return nil, false
+		}
+	}
+	slices.Sort(roles)
+	return slices.Compact(roles), true
 }
 
 // identityHeaders are the vouched headers of an identity; empty values are left out, so their client copies are removed.

@@ -56,12 +56,15 @@ type fakeEnvConfig struct {
 	noRepo    bool
 	nilVerify bool
 	noProject bool
+	claims    Claims
 }
 
 func withoutTickets(c *fakeEnvConfig)       { c.noTickets = true }
 func withoutAppRepository(c *fakeEnvConfig) { c.noRepo = true }
 func withoutVerifier(c *fakeEnvConfig)      { c.nilVerify = true }
 func withoutProject(c *fakeEnvConfig)       { c.noProject = true }
+
+func withClaims(names Claims) fakeEnvOption { return func(c *fakeEnvConfig) { c.claims = names } }
 
 func newFakeEnv(t *testing.T, opts ...fakeEnvOption) *fakeEnv {
 	t.Helper()
@@ -71,7 +74,7 @@ func newFakeEnv(t *testing.T, opts ...fakeEnvOption) *fakeEnv {
 	}
 	h := &fakeEnv{idp: fakes.NewIdP(t), repo: fakes.NewAppRepo(t), store: fakes.NewStore(nil), metrics: metrics.New()}
 	common := Common{Metrics: h.metrics, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), DependencyTimeout: 300 * time.Millisecond}
-	jwtOpts := JWTOptions{Common: common, ProjectID: fakes.ProjectID}
+	jwtOpts := JWTOptions{Common: common, ProjectID: fakes.ProjectID, Claims: hc.claims}
 	if hc.noProject {
 		jwtOpts.ProjectID = ""
 	}

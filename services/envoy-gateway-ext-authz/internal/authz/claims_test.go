@@ -1,0 +1,208 @@
+package authz
+
+import (
+	"maps"
+	"net/http"
+	"slices"
+	"testing"
+
+	"github.com/golang-jwt/jwt/v5"
+
+	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/testutil/fakes"
+	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/ticket"
+)
+
+func TestEffectiveClaims(t *testing.T) {
+	t.Parallel()
+	zitadel := Claims{
+		UserID: "sub", CompanyID: fakes.ClaimCompanyID, CompanyName: fakes.ClaimCompanyName,
+		CompanyDomain: fakes.ClaimCompanyDomain, Roles: fakes.RolesClaim,
+	}
+	noRoles := zitadel
+	noRoles.Roles = ""
+	cases := []struct {
+		name      string
+		names     Claims
+		projectID string
+		want      Claims
+	}{
+		{"defaults are the claims of the fake identity provider", Claims{}, fakes.ProjectID, zitadel},
+		{"default roles claim without a project", Claims{}, "", noRoles},
+		{"explicit defaults equal the empty names", DefaultClaims(), fakes.ProjectID, zitadel},
+		{"placeholder in a custom roles claim", Claims{Roles: "roles/" + ProjectIDPlaceholder}, "p1", withRoles(zitadel, "roles/p1")},
+		{"roles claim without the placeholder needs no project", Claims{Roles: "roles"}, "", withRoles(zitadel, "roles")},
+		{"roles claim without the placeholder ignores the project", Claims{Roles: "roles"}, "p1", withRoles(zitadel, "roles")},
+		{"custom roles claim with the placeholder and no project", Claims{Roles: "roles/" + ProjectIDPlaceholder}, "", noRoles},
+		{
+			"each name overrides its default",
+			Claims{UserID: "uid", CompanyID: "tenant_id", CompanyName: "tenant_name", CompanyDomain: "tenant_domain"},
+			fakes.ProjectID,
+			Claims{UserID: "uid", CompanyID: "tenant_id", CompanyName: "tenant_name", CompanyDomain: "tenant_domain", Roles: fakes.RolesClaim},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			if got := c.names.Effective(c.projectID); got != c.want {
+				t.Errorf("Effective(%q) = %+v, want %+v", c.projectID, got, c.want)
+			}
+		})
+	}
+}
+
+func withRoles(c Claims, roles string) Claims {
+	c.Roles = roles
+	return c
+}
+
+// The identity the mapping before configurable claims produced for each token, so the defaults keep it exactly.
+func TestDefaultClaimsKeepTheIdentity(t *testing.T) {
+	t.Parallel()
+	names := Claims{}.Effective(fakes.ProjectID)
+	example := ticket.Identity{UserID: "u", CompanyID: "example-company", CompanyName: "Example Company", CompanyDomain: "example.test"}
+	cases := []struct {
+		name   string
+		edit   func(jwt.MapClaims)
+		want   ticket.Identity
+		wantOK bool
+	}{
+		{"company claims", nil, example, true},
+		{"roles object, sorted", func(c jwt.MapClaims) {
+			c[fakes.RolesClaim] = map[string]any{"viewer": map[string]any{}, "admin": map[string]any{}}
+		}, withIdentityRoles(example, "admin", "viewer"), true},
+		{"empty roles object", func(c jwt.MapClaims) { c[fakes.RolesClaim] = map[string]any{} }, example, true},
+		{"roles of another project", func(c jwt.MapClaims) {
+			c["urn:zitadel:iam:org:project:2:roles"] = map[string]any{"admin": true}
+		}, example, true},
+		{"roles claim that is a string", func(c jwt.MapClaims) { c[fakes.RolesClaim] = "admin" }, example, true},
+		{"company claim that is a number", func(c jwt.MapClaims) { c[fakes.ClaimCompanyID] = 42 }, withCompanyID(example, ""), true},
+		{"subject that is a number", func(c jwt.MapClaims) { c["sub"] = 42 }, ticket.Identity{}, false},
+		{"no subject", func(c jwt.MapClaims) { delete(c, "sub") }, ticket.Identity{}, false},
+		{"empty role", func(c jwt.MapClaims) { c[fakes.RolesClaim] = map[string]any{"": true} }, ticket.Identity{}, false},
+		{"role with a line break", func(c jwt.MapClaims) { c[fakes.RolesClaim] = map[string]any{"a\nb": true} }, ticket.Identity{}, false},
+		{"company domain with a control character", func(c jwt.MapClaims) { c[fakes.ClaimCompanyDomain] = "a\x7fb" }, ticket.Identity{}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			claims := fakes.Claims("u")
+			if c.edit != nil {
+				c.edit(claims)
+			}
+			expectIdentity(t, claims, names, c.want, c.wantOK)
+		})
+	}
+}
+
+func TestConfiguredClaims(t *testing.T) {
+	t.Parallel()
+	neutral := Claims{UserID: "uid", CompanyID: "tenant_id", CompanyName: "tenant_name", CompanyDomain: "tenant_domain", Roles: "roles"}
+	tenant := ticket.Identity{UserID: "user-1", CompanyID: "t1", CompanyName: "Tenant One", CompanyDomain: "one.example.test"}
+	base := func() jwt.MapClaims {
+		return jwt.MapClaims{"uid": "user-1", "tenant_id": "t1", "tenant_name": "Tenant One", "tenant_domain": "one.example.test"}
+	}
+	cases := []struct {
+		name   string
+		names  Claims
+		roles  any
+		edit   func(jwt.MapClaims)
+		want   ticket.Identity
+		wantOK bool
+	}{
+		{"neutral layout", neutral, nil, nil, tenant, true},
+		{"roles array", neutral, []any{"viewer", "admin"}, nil, withIdentityRoles(tenant, "admin", "viewer"), true},
+		{
+			"roles object gives the same roles as the array", neutral,
+			map[string]any{"viewer": true, "admin": true},
+			nil,
+			withIdentityRoles(tenant, "admin", "viewer"), true,
+		},
+		{"repeated roles are kept once", neutral, []any{"b", "a", "b"}, nil, withIdentityRoles(tenant, "a", "b"), true},
+		{
+			"array entries that are not strings are skipped", neutral,
+			[]any{"a", 1, nil, map[string]any{"b": true}},
+			nil,
+			withIdentityRoles(tenant, "a"), true,
+		},
+		{"empty roles array", neutral, []any{}, nil, tenant, true},
+		{"roles claim of another type", neutral, 7.0, nil, tenant, true},
+		{"role with a comma in an array", neutral, []any{"a,b"}, nil, ticket.Identity{}, false},
+		{"empty role in an array", neutral, []any{"a", ""}, nil, ticket.Identity{}, false},
+		{"role with a line break in an array", neutral, []any{"a\r\nx-admin: 1"}, nil, ticket.Identity{}, false},
+		{"user ID with a line break", neutral, nil, func(c jwt.MapClaims) { c["uid"] = "u\nx-admin: 1" }, ticket.Identity{}, false},
+		{"tenant name with a control character", neutral, nil, func(c jwt.MapClaims) { c["tenant_name"] = "a\x00b" }, ticket.Identity{}, false},
+		{"the default subject is not read", neutral, nil, func(c jwt.MapClaims) { delete(c, "uid"); c["sub"] = "user-1" }, ticket.Identity{}, false},
+		{"claims of the defaults are not read", neutral, nil, func(c jwt.MapClaims) {
+			delete(c, "tenant_id")
+			c[fakes.ClaimCompanyID] = "example-company"
+		}, withCompanyID(tenant, ""), true},
+		{
+			"two fields read one claim", Claims{UserID: "uid", CompanyID: "tenant_id", CompanyName: "tenant_id", CompanyDomain: "tenant_domain"}.Effective(""),
+			nil, nil,
+			ticket.Identity{UserID: "user-1", CompanyID: "t1", CompanyName: "t1", CompanyDomain: "one.example.test"},
+			true,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			claims := base()
+			if c.roles != nil {
+				claims["roles"] = c.roles
+			}
+			if c.edit != nil {
+				c.edit(claims)
+			}
+			expectIdentity(t, claims, c.names, c.want, c.wantOK)
+		})
+	}
+}
+
+func expectIdentity(t *testing.T, claims jwt.MapClaims, names Claims, want ticket.Identity, wantOK bool) {
+	t.Helper()
+	got, ok := identityOf(claims, names)
+	if ok != wantOK || got.UserID != want.UserID || got.CompanyID != want.CompanyID || got.CompanyName != want.CompanyName ||
+		got.CompanyDomain != want.CompanyDomain || !slices.Equal(got.Roles, want.Roles) {
+		t.Errorf("identityOf = %+v, %t; want %+v, %t", got, ok, want, wantOK)
+	}
+}
+
+func withIdentityRoles(id ticket.Identity, roles ...string) ticket.Identity {
+	id.Roles = roles
+	return id
+}
+
+func withCompanyID(id ticket.Identity, v string) ticket.Identity {
+	id.CompanyID = v
+	return id
+}
+
+// A token of another identity provider's layout passes the whole JWT mode with the claim names configured.
+func TestJWTModeWithConfiguredClaims(t *testing.T) {
+	t.Parallel()
+	h := newFakeEnv(t, withClaims(Claims{UserID: "uid", CompanyID: "tenant_id", CompanyName: "tenant_name", Roles: "roles"}))
+	claims := func(roles any) jwt.MapClaims {
+		c := fakes.Claims("ignored-subject")
+		maps.Copy(c, jwt.MapClaims{"uid": "user-1", "tenant_id": "t1", "tenant_name": "Tenant One", "roles": roles})
+		return c
+	}
+	want := map[string]string{
+		"x-user-id": "user-1", "x-company-id": "t1", "x-company-name": "Tenant One",
+		"x-company-domain": "example.test", "x-user-roles": "admin,viewer",
+	}
+	for name, roles := range map[string]any{
+		"array":  []any{"viewer", "admin", "viewer"},
+		"object": map[string]any{"viewer": map[string]any{}, "admin": map[string]any{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			tok := h.idp.Token(t, claims(roles))
+			expectAllowed(t, check(t, h.jwt, req{path: echoPath, headers: bearer(tok)}), want)
+		})
+	}
+	t.Run("role with a comma", func(t *testing.T) {
+		t.Parallel()
+		tok := h.idp.Token(t, claims([]any{"a,b"}))
+		expectRefused(t, check(t, h.jwt, req{path: echoPath, headers: bearer(tok)}), http.StatusUnauthorized, "")
+	})
+}

@@ -74,7 +74,8 @@ type Common struct {
 type JWTOptions struct {
 	Common
 	Verifier  *keyset.Verifier
-	ProjectID string // the roles claim's project; empty: no roles header
+	ProjectID string // replaces ProjectIDPlaceholder in the roles claim's name
+	Claims    Claims // the claims of the identity; empty names take those of DefaultClaims
 	Tickets   *Tickets
 }
 
@@ -95,7 +96,7 @@ type APIKeyOptions struct {
 
 // NewJWT returns the JWT mode: bearer tokens and ?token=, plus ticket mint and redeem when Tickets is set.
 func NewJWT(o JWTOptions) *Server {
-	j := &jwtMode{o: o}
+	j := &jwtMode{o: o, claims: o.Claims.Effective(o.ProjectID)}
 	return newServer(ModeJWT, o.Common, j.decide)
 }
 
