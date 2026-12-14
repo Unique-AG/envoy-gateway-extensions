@@ -1,0 +1,45 @@
+# The ReferenceGrant admits only the namespaces whose policies call the service: the Gateway's and the API-key routes'.
+suite: referencegrant
+templates:
+  - referencegrant.yaml
+values: [../ci/values-lint.yaml]
+release:
+  name: egx
+  namespace: gateway-system
+set:
+  extAuth.apiKeyRoutes:
+    - {name: public-api, namespace: apps, routes: [public-api-v1]}
+  extAuth.noAuthRoutes:
+    - {name: frontend, namespace: web, routes: [frontend]}
+  extAuth.blockedRoutes:
+    - {name: internal, namespace: admin, routes: [internal-admin]}
+tests:
+  - it: admits the SecurityPolicies of the API-key namespaces to the service
+    asserts:
+      - equal:
+          path: spec.from
+          value: [{group: gateway.envoyproxy.io, kind: SecurityPolicy, namespace: apps}]
+      - equal:
+          path: spec.to
+          value: [{group: "", kind: Service, name: egx-envoy-gateway-ext-authz}]
+      - equal: {path: metadata.namespace, value: gateway-system}
+  - it: admits the Gateway's namespace when it is not the release namespace
+    set:
+      gateway.namespace: edge
+    asserts:
+      - equal:
+          path: spec.from
+          value:
+            - {group: gateway.envoyproxy.io, kind: SecurityPolicy, namespace: apps}
+            - {group: gateway.envoyproxy.io, kind: SecurityPolicy, namespace: edge}
+  - it: renders nothing when only no-auth and blocked policies live elsewhere
+    set:
+      extAuth.apiKeyRoutes: []
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: renders nothing when every API-key policy lives in the release namespace
+    set:
+      extAuth.apiKeyRoutes:
+        - {name: public-api, routes: [public-api-v1]}
+    asserts:
+      - hasDocuments: {count: 0}

@@ -31,7 +31,7 @@ environment can follow are in the [publishing guide](../../docs/how-to/publish.m
 | SecurityPolicy per route list entry | API-key routes (`extAuth` to the API-key mode), no-auth routes (no `extAuth`) and blocked routes (every request denied) |
 | ClientTrafficPolicy (switchable) | identity headers and `x-service-id` removed before routing, client address handling, request header limit, underscore headers |
 | BackendTrafficPolicy | default timeouts on the Gateway (switchable), other timeouts per route list entry |
-| ReferenceGrant | only when a policy lives outside the release namespace: lets it refer to the service |
+| ReferenceGrant | only when the Gateway's policy or an API-key policy lives outside the release namespace: lets it refer to the service (the no-auth and blocked policies refer to nothing) |
 | Dashboard ConfigMap (optional) | a Grafana dashboard for the service and the proxy, when `grafana.dashboard.enabled` is on |
 
 ## Ownership
@@ -48,7 +48,7 @@ its switch leaves it to them.
 | BackendTrafficPolicy on the Gateway | platform or gateway team | created | `backendTraffic.enabled` |
 | SecurityPolicy on the Gateway | gateway team | created | none: it is the point of the chart |
 | Policies of the route lists | application team decides, gateway team enforces | only for listed routes | one entry per list |
-| ReferenceGrant | owner of the release namespace | only for policies in other namespaces | follows the route lists |
+| ReferenceGrant | owner of the release namespace | only for the Gateway's or API-key policies in other namespaces | follows `gateway.namespace` and `extAuth.apiKeyRoutes` |
 | Service, its Deployment and the objects around it | gateway team | created | the service chart's own values |
 
 Only one policy of a kind takes effect on a target, so a platform that already has a ClientTrafficPolicy or a
