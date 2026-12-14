@@ -70,7 +70,7 @@ a publication when the release pull request is merged and on every other change 
 published, both through the reusable `Publish`, which checks that the merge queue tested the commit, then builds,
 scans, tests in the sandbox and promotes, and `Registry cleanup` prunes old snapshots and staging packages each week;
 the [publishing guide](../how-to/publish.md) describes them. A Go module that is no service has its own
-workflow, `go-<name>.yaml` after the last segment of its path. Every Go job runs the composite action
+workflow, `go-<name>.yaml` after the last segment of its path. The Go checks of a module run the composite action
 `.github/actions/go-module`, and `make policy/repo` makes sure each module is in exactly one workflow. A workflow that
 a path filter skips reports no check, and `gatekeeper` waits only for the checks that report, so none of them is
 required on its own.
@@ -80,3 +80,16 @@ and what each run starts are described in
 [CI in dev/sandbox/README.md](../../dev/sandbox/README.md#ci). What the checks have shown about the
 gateways is in the [evidence](evidence.md). The repository settings that make a check required are listed
 in [CONTRIBUTING.md](../../CONTRIBUTING.md#repository-settings).
+
+### Caching
+
+Every job that sets up Go runs `.github/actions/go-setup`, which restores the Go module and build caches (the build
+cache also holds the binaries `go tool` runs), the golangci-lint cache and the sandbox CLIs in `.tools/bin`. The key
+of an entry names the runner, a purpose per kind of job, the Go version and a hash of the job's `go.sum` files and the
+sandbox tool pins; without an exact hit the newest entry of the same purpose is restored.
+
+Only a push to `main` saves an entry, once the job has succeeded, and every branch can read the entries of the
+default branch. Pull requests, forks and merge queue runs restore but never save, so code that is not reviewed and
+merged cannot put anything into a cache that another run reads. The publishing jobs restore nothing. Each purpose is
+saved by a workflow that runs on `main` and builds it; the end-to-end workflow runs its default scenario on `main` only
+when the cache key changes. The yamllint venv of the static checks follows the same rule; Docker layers are not cached.

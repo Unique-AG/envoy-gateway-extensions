@@ -299,9 +299,8 @@ releases. What serves one stage only lives in that stage's folder. A module that
 
 ## CI
 
-The workflows run the same make targets as a developer, with the CLIs from `make tools/install`. They cache what costs
-time to fetch, each keyed on what it was built from. Caches are restored only in jobs that read the repository and
-nothing more; the publishing jobs that hold a write token use none. The target behind every quality bar is in
+The workflows run the same make targets as a developer, with the CLIs from `make tools/install`. Only runs on `main`
+save caches ([Caching](../../docs/reference/checks.md#caching)). The target behind every quality bar is in
 [docs/reference/checks.md](../../docs/reference/checks.md).
 
 The end-to-end workflow runs one setup (Cilium announcing the LB IP, two workers), so the suite and the scenarios are
@@ -324,6 +323,7 @@ runner.
 | pull request, no label | short | mock |
 | pull request with label e2e/tests-full | full | mock |
 | merge queue | full | every scenario |
+| push to `main` that changes the Go cache key, to save it | short | mock |
 | manual run (`gh workflow run sandbox-e2e.yaml -f tests=full -f idp=both -f gateways=all`) | input `tests` (`full` or `short`) | input `idp` (`both`, `mock` or `zitadel`) for the scenarios on the default gateway, input `gateways` (`all` adds `envoy-gateway` and `combined`, `default` leaves them out) |
 
 A pull request that changes the Zitadel module, the code that provisions it, the suite's token source or the workflow

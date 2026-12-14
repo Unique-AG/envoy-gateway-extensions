@@ -124,7 +124,7 @@ The comment names the tag the SHA carries. `unique-ag/actions` tags each action 
 
 The `GitHub · Policies · Verify · Pinned Actions` workflow enforces this requirement.
 
-Set the top-level `permissions` to `contents: read` or less and grant more only to the job that needs it. Set `persist-credentials: false` on every checkout. Trigger on `pull_request` (and `merge_group` for the checks of the merge queue), never on `pull_request_target`. The end-to-end workflow must not read any secret: a merge group runs in the context of the base repository. Give every job a `timeout-minutes`. `actionlint` checks the workflows (`make static/workflows`).
+Set the top-level `permissions` to `contents: read` or less and grant more only to the job that needs it. Set `persist-credentials: false` on every checkout. Trigger on `pull_request` (and `merge_group` for the checks of the merge queue), never on `pull_request_target`. The end-to-end workflow must not read any secret: a merge group runs in the context of the base repository. Give every job a `timeout-minutes`. Set up Go through `.github/actions/go-setup`, so only runs on `main` save caches ([Caching](./docs/reference/checks.md#caching)). `actionlint` checks the workflows (`make static/workflows`).
 
 ## Repository settings
 
