@@ -70,6 +70,13 @@ reaches the controller through a reference:
   `extAuthz.config`), and the render fails unless `extAuth.timeout` is longer, so a slow dependency is refused by the
   service (403) before the proxy gives up. The chart reads these durations in every unit the service accepts (`ns`,
   `us`, `ms`, `s`, `m`, `h`, compound as in `1m30s`) and fails the render on any other value.
+- **Failures on the way to the service.** `extAuth.backendSettings` is written into every `extAuth` as Envoy Gateway's
+  `backendSettings`. By default a Check is retried once, and only when it never reached the service (connect failure,
+  refused stream, reset before the request), so a ticket redemption is never replayed; Envoy Gateway ignores
+  `retry.perRetry.timeout` on this connection, so `extAuth.timeout` bounds both attempts. An active gRPC health check on
+  the service's port takes a stopping pod out within one interval, because the service reports `NOT_SERVING` as soon as
+  it is told to stop, and outlier detection ejects a pod after two refused or reset connections. Override any key, set
+  one to `null` to drop it, or set `extAuth.backendSettings: null` for none.
 - **A route policy replaces the Gateway's.** A route named in an `extAuth` list gets its own SecurityPolicy, and for that
   route the Gateway's `extAuth` and CORS no longer apply. So the chart writes `extAuth.cors` into every policy, and the
   per-route BackendTrafficPolicy repeats the connection timeouts of the Gateway's.
@@ -96,7 +103,7 @@ reaches the controller through a reference:
 | `gatewayClass` | `create`, the class name the Gateway uses and the controller that serves it |
 | `envoyProxy` | `create`, replicas or autoscaling, the Service (name, type, annotations), the Deployment's name and update strategy, pod labels, affinity, resources, shutdown |
 | `gateway` | `create` and `listeners`, or the name and namespace of the Gateway the policies attach to |
-| `extAuth` | timeout, the three route lists and the CORS settings every policy repeats |
+| `extAuth` | timeout, the backend settings of the connection to the service, the three route lists and the CORS settings every policy repeats |
 | `clientTraffic` | `enabled`, headers to remove, trusted proxy hops, header size limit, underscore action |
 | `backendTraffic` | `enabled` for the Gateway's policy, default request, connect and upstream idle timeouts, and the route list with other timeouts |
 | `grafana.dashboard` | off by default; `labels` is what the sidecar of the Grafana installation selects on, `namespace` and `annotations` place it |

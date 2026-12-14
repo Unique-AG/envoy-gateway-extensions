@@ -100,6 +100,30 @@ extAuth:
   # Answered to the client when the service cannot be reached or does not answer: never a pass-through.
   failOpen: false
   statusOnError: 503
+  # Envoy Gateway's backendSettings of the connection to the service, written as they are. A key set to null drops it;
+  # backendSettings: null drops them all.
+  backendSettings:
+    # Only failures before a Check reached the service are retried, so a ticket redemption is never replayed. Envoy
+    # Gateway ignores perRetry.timeout on this connection; extAuth.timeout bounds the attempts together.
+    retry:
+      numRetries: 1
+      retryOn:
+        triggers: [connect-failure, refused-stream, reset-before-request]
+    healthCheck:
+      # The service answers NOT_SERVING on gRPC health as soon as it is told to stop, so a proxy leaves a stopping pod
+      # even when the endpoint update is late.
+      active:
+        type: GRPC
+        interval: 2s
+        timeout: 1s
+        unhealthyThreshold: 1
+        healthyThreshold: 1
+      # Envoy counts consecutiveLocalOriginFailures (refused or reset connections) only with the split on.
+      passive:
+        splitExternalLocalOriginErrors: true
+        consecutiveLocalOriginFailures: 2
+        baseEjectionTime: 10s
+        maxEjectionPercent: 50
   # Routes that use API keys.
   apiKeyRoutes: []
   # Routes that need no authentication: they carry no extAuth, so the Gateway's does not apply. A client's x-user-id

@@ -101,6 +101,10 @@ extAuth:
         name: {{ include "egx.authzService" .root }}
         namespace: {{ .root.Release.Namespace }}
         port: {{ .port }}
+    {{- with .root.Values.extAuth.backendSettings }}
+    backendSettings:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
 {{- end }}
 
 {{/* The cors block of a SecurityPolicy; nothing without origins. */}}

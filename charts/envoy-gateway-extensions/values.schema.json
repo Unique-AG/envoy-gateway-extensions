@@ -324,6 +324,10 @@
           "minimum": 400,
           "maximum": 599
         },
+        "backendSettings": {
+          "description": "Envoy Gateway's backendSettings of the extAuth gRPC connection, written as they are; the CRD checks the fields.",
+          "$ref": "#/definitions/openObject"
+        },
         "apiKeyRoutes": {
           "$ref": "#/definitions/routeList"
         },
