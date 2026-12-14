@@ -64,7 +64,7 @@ func expectRefused(t *testing.T, got result, status int, credential string) {
 
 func TestJWTMode(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t)
+	h := newFakeEnv(t)
 	valid := h.idp.Token(t, fakes.Claims("sandbox-user-1"))
 	roles := h.idp.Token(t, claimsWith("sandbox-user-1", func(c jwt.MapClaims) {
 		c[fakes.RolesClaim] = map[string]any{"viewer": map[string]any{}, "admin": map[string]any{}, "chat.user": map[string]any{}}
@@ -136,12 +136,12 @@ func TestJWTMode(t *testing.T) {
 
 func TestRolesWithoutProject(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t, withoutProject)
+	h := newFakeEnv(t, withoutProject)
 	tok := h.idp.Token(t, claimsWith("sandbox-user-1", func(c jwt.MapClaims) { c[fakes.RolesClaim] = map[string]any{"admin": true} }))
 	expectAllowed(t, check(t, h.jwt, req{path: echoPath, headers: bearer(tok)}), sandboxIdentity)
 }
 
-func mint(t *testing.T, h *harness, token string) string {
+func mint(t *testing.T, h *fakeEnv, token string) string {
 	t.Helper()
 	got := check(t, h.jwt, req{method: http.MethodPost, path: mintPath, headers: with(bearer(token), "origin", allowedOrigin)})
 	if got.allowed || got.status != http.StatusOK {
@@ -173,7 +173,7 @@ func upgrade(tk, origin string) req {
 
 func TestTickets(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t)
+	h := newFakeEnv(t)
 	tok := h.idp.Token(t, claimsWith("sandbox-user-2", func(c jwt.MapClaims) { c[fakes.RolesClaim] = map[string]any{"viewer": true} }))
 	want := map[string]string{
 		"x-user-id": "sandbox-user-2", "x-company-id": "sandbox-company", "x-company-name": "Sandbox Company",
@@ -249,7 +249,7 @@ func TestTickets(t *testing.T) {
 
 func TestTicketsOff(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t, withoutTickets)
+	h := newFakeEnv(t, withoutTickets)
 	tok := h.idp.Token(t, fakes.Claims("sandbox-user-1"))
 	// Without tickets the mint path and ?ticket= are ordinary requests that need a token.
 	expectAllowed(t, check(t, h.jwt, req{method: http.MethodPost, path: mintPath, headers: bearer(tok)}), sandboxIdentity)
@@ -258,7 +258,7 @@ func TestTicketsOff(t *testing.T) {
 
 func TestTicketStoreDown(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t)
+	h := newFakeEnv(t)
 	tok := h.idp.Token(t, fakes.Claims("sandbox-user-1"))
 	tk := mint(t, h, tok)
 	h.store.SetFail(true)
@@ -271,7 +271,7 @@ func TestTicketStoreDown(t *testing.T) {
 
 func TestKeySetDown(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t)
+	h := newFakeEnv(t)
 	h.idp.SetDelay(5 * time.Second)
 	tok := h.idp.Token(t, fakes.Claims("sandbox-user-1"))
 	start := time.Now()
@@ -292,7 +292,7 @@ func apiKeyRequest(key string) req {
 
 func TestAPIKeyMode(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t)
+	h := newFakeEnv(t)
 	allowed := []struct {
 		name string
 		r    req
@@ -351,16 +351,16 @@ func TestAPIKeyOutages(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name  string
-		setup func(*harness)
+		setup func(*fakeEnv)
 	}{
-		{"app repository stopped", func(h *harness) { h.repo.Close() }},
-		{"app repository black-holed", func(h *harness) { h.repo.SetDelay(5 * time.Second) }},
-		{"app repository failing", func(h *harness) { h.repo.SetStatus(http.StatusServiceUnavailable) }},
+		{"app repository stopped", func(h *fakeEnv) { h.repo.Close() }},
+		{"app repository black-holed", func(h *fakeEnv) { h.repo.SetDelay(5 * time.Second) }},
+		{"app repository failing", func(h *fakeEnv) { h.repo.SetStatus(http.StatusServiceUnavailable) }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			h := newHarness(t)
+			h := newFakeEnv(t)
 			c.setup(h)
 			start := time.Now()
 			expectRefused(t, check(t, h.apiKey, apiKeyRequest("sandbox-outage-key")), http.StatusForbidden, "sandbox-outage-key")
@@ -374,7 +374,7 @@ func TestAPIKeyOutages(t *testing.T) {
 	}
 	t.Run("app repository not configured", func(t *testing.T) {
 		t.Parallel()
-		h := newHarness(t, withoutAppRepository)
+		h := newFakeEnv(t, withoutAppRepository)
 		expectRefused(t, check(t, h.apiKey, apiKeyRequest("sandbox-valid-key")), http.StatusForbidden, "sandbox-valid-key")
 	})
 }
@@ -399,7 +399,7 @@ func TestCheckBudget(t *testing.T) {
 
 func TestPanicRefuses(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t, withoutVerifier)
+	h := newFakeEnv(t, withoutVerifier)
 	expectRefused(t, check(t, h.jwt, req{path: echoPath, headers: bearer("a.b.c")}), http.StatusForbidden, "a.b.c")
 	if got := h.counter(t, "ext_authz_denials_total", map[string]string{"mode": "jwt", "reason": "internal_error"}); got != 1 {
 		t.Errorf("internal errors %v, want 1", got)
@@ -408,7 +408,7 @@ func TestPanicRefuses(t *testing.T) {
 
 func TestMetrics(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t)
+	h := newFakeEnv(t)
 	tok := h.idp.Token(t, fakes.Claims("sandbox-user-1"))
 	check(t, h.jwt, req{path: echoPath, headers: bearer(tok)})
 	check(t, h.jwt, req{path: echoPath})

@@ -38,8 +38,9 @@ const (
 
 var recordSecret = []byte("record-secret-of-the-tests")
 
-// harness runs both modes behind one in-memory gRPC server each, with fakes for every dependency.
-type harness struct {
+// fakeEnv runs both real servers, JWT and API key, behind in-memory gRPC, with fakes for the identity provider, the
+// app repository and the ticket store.
+type fakeEnv struct {
 	idp     *fakes.IdP
 	repo    *fakes.AppRepo
 	store   *fakes.Store
@@ -48,27 +49,27 @@ type harness struct {
 	apiKey  authv3.AuthorizationClient
 }
 
-type harnessOption func(*harnessConfig)
+type fakeEnvOption func(*fakeEnvConfig)
 
-type harnessConfig struct {
+type fakeEnvConfig struct {
 	noTickets bool
 	noRepo    bool
 	nilVerify bool
 	noProject bool
 }
 
-func withoutTickets(c *harnessConfig)       { c.noTickets = true }
-func withoutAppRepository(c *harnessConfig) { c.noRepo = true }
-func withoutVerifier(c *harnessConfig)      { c.nilVerify = true }
-func withoutProject(c *harnessConfig)       { c.noProject = true }
+func withoutTickets(c *fakeEnvConfig)       { c.noTickets = true }
+func withoutAppRepository(c *fakeEnvConfig) { c.noRepo = true }
+func withoutVerifier(c *fakeEnvConfig)      { c.nilVerify = true }
+func withoutProject(c *fakeEnvConfig)       { c.noProject = true }
 
-func newHarness(t *testing.T, opts ...harnessOption) *harness {
+func newFakeEnv(t *testing.T, opts ...fakeEnvOption) *fakeEnv {
 	t.Helper()
-	var hc harnessConfig
+	var hc fakeEnvConfig
 	for _, o := range opts {
 		o(&hc)
 	}
-	h := &harness{idp: fakes.NewIdP(t), repo: fakes.NewAppRepo(t), store: fakes.NewStore(nil), metrics: metrics.New()}
+	h := &fakeEnv{idp: fakes.NewIdP(t), repo: fakes.NewAppRepo(t), store: fakes.NewStore(nil), metrics: metrics.New()}
 	common := Common{Metrics: h.metrics, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), DependencyTimeout: 300 * time.Millisecond}
 	jwtOpts := JWTOptions{Common: common, ProjectID: fakes.ProjectID}
 	if hc.noProject {
@@ -208,7 +209,7 @@ func check(t *testing.T, c authv3.AuthorizationClient, r req) result {
 }
 
 // counter reads one series of a counter from the metrics.
-func (h *harness) counter(t *testing.T, name string, labels map[string]string) float64 {
+func (h *fakeEnv) counter(t *testing.T, name string, labels map[string]string) float64 {
 	t.Helper()
 	for _, m := range testutil.Scrape(t, h.metrics.Handler())[name].GetMetric() {
 		if matches(m, labels) {
