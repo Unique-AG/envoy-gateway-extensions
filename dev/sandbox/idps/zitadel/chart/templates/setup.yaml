@@ -1,0 +1,137 @@
+{{- if has "setup" .Values.parts }}
+{{- $idp := required "sandbox.idp is required: the identity provider's Service, issuer and project" .Values.sandbox.idp }}
+{{- $ids := required "identities is required: what the setup run provisions" .Values.identities }}
+{{- $creds := required "credentials is required: the dummy credentials of this module" .Values.credentials }}
+{{- $host := include "sandbox-zitadel.host" . }}
+{{- $configMap := include "sandbox-zitadel.name" (dict "root" . "key" "outputConfigMap") }}
+{{- $secret := include "sandbox-zitadel.name" (dict "root" . "key" "outputSecret") }}
+{{- $redirects := list }}
+{{- range required "sandbox.browserOrigins is required: the origins the browser client is served on" .Values.sandbox.browserOrigins }}
+{{- $redirects = append $redirects (printf "%s%s" . $ids.client.path) }}
+{{- end }}
+{{- $config := dict
+  "apiURL" (printf "http://%s.%s:%v" $idp.name $idp.namespace $idp.port)
+  "instanceHost" $host
+  "issuer" (required "sandbox.idp.issuer is required" $idp.issuer)
+  "gatewayURL" (printf "https://%s" $host)
+  "patFile" "/pat/pat"
+  "organization" $ids.organization
+  "project" (dict "id" $idp.projectID "name" $ids.project.name "roles" $ids.project.roles)
+  "machineUsers" $ids.machineUsers
+  "humanUser" (merge (dict "password" (required "credentials.humanPassword is required" $creds.humanPassword)) $ids.humanUser)
+  "client" (dict "id" $ids.client.id "name" $ids.client.id "redirectURIs" $redirects)
+  "outputs" (dict "namespace" .Release.Namespace "configMap" $configMap "secret" $secret)
+}}
+# The outputs of the setup run, created empty here so its Role names them; the run fills them and Helm keeps its data.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $configMap }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $secret }}
+type: Opaque
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: idp-setup
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: idp-setup
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [{{ $configMap }}]
+    verbs: [get, patch]
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [{{ $secret }}]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: idp-setup
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: idp-setup
+subjects:
+  - kind: ServiceAccount
+    name: idp-setup
+    namespace: {{ .Release.Namespace }}
+---
+# The input of the setup run, the human user's dummy password included.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: idp-setup-config
+type: Opaque
+stringData:
+  config.json: {{ toJson $config | quote }}
+---
+# The idp-setup role of the mock-services image provisions the identities (README.md). A post-install and post-upgrade
+# hook, so every Tilt start runs it again after the Zitadel release and Helm waits for it. Not named zitadel-setup:
+# that is the Zitadel chart's own hook Job, which would replace this one by name.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: idp-setup
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation
+    ignore-check.kube-linter.io/job-ttl-seconds-after-finished: "Helm deletes the previous run before the next one; the last run stays for its log"
+    ignore-check.kube-linter.io/latest-tag: "Tilt replaces the untagged mock-services with the image it just built"
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 420
+  template:
+    metadata:
+      annotations:
+        # A changed input reruns nothing by itself (the hook does), but marks which input a pod ran with.
+        checksum/config: {{ toJson $config | sha256sum | trunc 16 }}
+    spec:
+      {{- include "sandbox-zitadel.pinned" . | nindent 6 }}
+      serviceAccountName: idp-setup
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: setup
+          image: {{ .Values.image.repository }}{{ with .Values.image.tag }}:{{ . }}{{ end }}
+          env:
+            - name: MOCK_ROLE
+              value: idp-setup
+            - name: MOCK_SETUP_CONFIG
+              value: /setup/config.json
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: config
+              mountPath: /setup
+              readOnly: true
+            - name: pat
+              mountPath: /pat
+              readOnly: true
+      volumes:
+        - name: config
+          secret:
+            secretName: idp-setup-config
+        # The token of the instance's first machine user, which the Zitadel chart's setup writes.
+        - name: pat
+          secret:
+            secretName: {{ include "sandbox-zitadel.name" (dict "root" . "key" "adminUser") }}-pat
+            items:
+              - key: pat
+                path: pat
+{{- end }}

@@ -1,0 +1,9 @@
+# Structural Markdown rules (make policy/markdown); line length is left to the author.
+gitignore: true
+globs:
+  - "**/*.md"
+config:
+  default: true
+  MD013: false
+  # GitHub templates and the one-line security policy start without a title.
+  MD041: false

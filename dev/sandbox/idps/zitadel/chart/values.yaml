@@ -1,0 +1,16 @@
+# Set by the function library: the sandbox domain and the sandbox object (the identity provider's Service, issuer and
+# project, the hosts, the browser origins). No default, the chart fails without them.
+domain: ""
+sandbox: {}
+
+# The parts a release renders. The Tiltfile installs the chart twice: the database part before the Zitadel release,
+# which reads its credentials, and the setup part after it, which provisions the instance Zitadel created.
+parts: [database, setup]
+
+# Set by the setup release: the mock-services image Tilt builds (its idp-setup role).
+image:
+  repository: ""
+  tag: ""
+
+# Everything else comes from the module's values.yaml: the identities, the credentials, the database and the names
+# the Zitadel release shares with this chart. No default, the chart fails without them.

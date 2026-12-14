@@ -1,0 +1,90 @@
+name: Go module checks
+description: >-
+  Runs the Go checks of one module through the make targets a developer runs (build, vet, lint, module hygiene, unit
+  tests, coverage, vulnerabilities), writes the job summary and uploads the reports. The caller checks out the
+  repository; exactly one workflow calls this action for each module (make policy/repo).
+
+inputs:
+  module:
+    description: The Go module, the path of a directory with a go.mod such as test/e2e (GO_MODULES_ALL in make/go.mk).
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: ${{ inputs.module }}/go.mod
+        # dev/tools/go.sum: the fixed module that pins the linters and test runner every module's checks use.
+        cache-dependency-path: |
+          ${{ inputs.module }}/go.sum
+          dev/tools/go.sum
+
+    # One step per make target, so a failure names its check. The module goes through env, never into a script.
+    - name: Build
+      shell: bash
+      env:
+        GO_MODULES: ${{ inputs.module }}
+      run: make go/build
+
+    - name: Vet
+      shell: bash
+      env:
+        GO_MODULES: ${{ inputs.module }}
+      run: make go/vet
+
+    - name: Lint
+      shell: bash
+      env:
+        GO_MODULES: ${{ inputs.module }}
+      run: make go/lint
+
+    - name: Module hygiene
+      shell: bash
+      env:
+        GO_MODULES: ${{ inputs.module }}
+      run: make go/tidy-check
+
+    - name: Unit tests
+      shell: bash
+      env:
+        GO_MODULES: ${{ inputs.module }}
+      run: make test/unit
+
+    - name: Coverage
+      shell: bash
+      env:
+        GO_MODULES: ${{ inputs.module }}
+      run: make test/cover
+
+    - name: Vulnerabilities
+      shell: bash
+      env:
+        GO_MODULES: ${{ inputs.module }}
+      run: make go/vuln
+
+    - name: Summary
+      if: ${{ !cancelled() }}
+      shell: bash
+      env:
+        GO_MODULES: ${{ inputs.module }}
+      run: make -s go/summary >> "$GITHUB_STEP_SUMMARY"
+
+    # An artifact name takes no slash, so the module path becomes the name: test/e2e is go-reports-test-e2e.
+    - name: Name the reports artifact
+      id: artifact
+      if: ${{ !cancelled() }}
+      shell: bash
+      env:
+        MODULE: ${{ inputs.module }}
+      run: echo "name=go-reports-${MODULE//\//-}" >> "$GITHUB_OUTPUT"
+
+    - name: Upload reports
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ steps.artifact.outputs.name }}
+        path: .tools/reports/
+        retention-days: 14
+        if-no-files-found: warn

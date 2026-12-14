@@ -1,0 +1,22 @@
+# yamllint configuration (make static/yaml).
+extends: default
+
+ignore: |
+  .tools/
+  .git/
+  # Helm templates are Go templates, not YAML.
+  dev/sandbox/**/templates/
+
+rules:
+  document-start: disable
+  truthy:
+    # GitHub Actions uses the key "on".
+    check-keys: false
+  braces:
+    # The Envoy bootstrap writes flow mappings as "{ key: value }".
+    max-spaces-inside: 1
+  comments:
+    # Action pins carry their version as "@<sha> # vX.Y.Z", with one space before the comment.
+    min-spaces-from-content: 1
+  line-length:
+    max: 140

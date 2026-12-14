@@ -1,4 +1,4 @@
-name: '[renovate] dependency updates 🔄'
+name: "Renovate"
 
 on:
   schedule:
@@ -21,12 +21,13 @@ jobs:
   renovate:
     runs-on: ubuntu-latest
     environment: renovatebot
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
       - name: Create GitHub App token
         id: app-token
-        uses: unique-ag/actions/github/app-token-create@df61dcf6fb84a7cad9c9b5f04924b40311cb016a # main
+        uses: unique-ag/actions/github/app-token-create@9524ae40b5c9e274735d1aea8435b90ed3e33ee0 # app-token-create@1.0.0
         with:
           app_id: ${{ vars.GH_APP_RENOVATEBOT_ID }}
           base64_encoded_private_key: ${{ secrets.GH_APP_RENOVATEBOT_KEY_B64 }}

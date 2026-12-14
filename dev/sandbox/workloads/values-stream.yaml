@@ -1,0 +1,15 @@
+# sandbox-stream: the default JWT route with a one-hour read timeout for long LLM calls (T-16), SSE (T-15) and the
+# node-level stream tests. Kong's controller reads the timeout from the Service: the same annotation on the HTTPRoute
+# has no effect, the 60 s default stays.
+service:
+  annotations:
+    konghq.com/read-timeout: "3600000"
+
+routes:
+  paths:
+    default:
+      enabled: true
+      blockList:
+        - /metrics
+    probe:
+      enabled: true

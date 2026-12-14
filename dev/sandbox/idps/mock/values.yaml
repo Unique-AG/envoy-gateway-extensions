@@ -1,0 +1,22 @@
+# Values of the mock-services chart (../../workloads/mock-services) for this module's release. It replaces the roles of
+# the chart: the identity provider alone. sandbox-values reads this file as well (make sandbox/values), for the
+# identity provider's endpoint and for browserSignIn.
+
+# Whether browsers sign in at this identity provider: the mock mints tokens through an API and has no login page, so the
+# issuer is the host name alone and no browser origin joins the gateway's CORS and ticket origins.
+browserSignIn: false
+
+roles:
+  # The identity provider on the Service name the JWT plugin calls. Exactly one replica: its signing key is generated at
+  # start, so a second replica or a restart would invalidate every token.
+  - name: zitadel
+    namespace: system
+    role: idp
+    port: 8080
+    replicas: 1
+    strategy: Recreate
+    pinned: true
+    routeFrom: idp
+    endpoint: idp
+    # The Zitadel project the gateway's JWT plugin is configured with.
+    projectID: "000000000000000001"

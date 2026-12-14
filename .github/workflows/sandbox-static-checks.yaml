@@ -1,0 +1,114 @@
+name: "Sandbox · Static checks"
+
+# The static checks of the charts, manifests, workflows, image pins and Renovate config, without a cluster, through
+# the make targets a developer runs.
+
+on:
+  # Also on main, so the tool and venv caches are saved for the default branch, where every pull request can read them.
+  push:
+    branches:
+      - main
+    paths:
+      - dev/sandbox/**
+      - .github/workflows/**
+      - .github/actions/**
+      # yamllint covers every YAML file of the repository.
+      - "**/*.yaml"
+      - "**/*.yml"
+      - .kube-linter.yaml
+      - dev/tools/**
+      - Makefile
+      - make/**
+      # Image pins outside the YAML files.
+      - test/mock-services/Dockerfile
+      - "test/e2e/**/*.go"
+      - .github/renovate.json5
+  pull_request:
+    branches:
+      - main
+    paths:
+      - dev/sandbox/**
+      - .github/workflows/**
+      - .github/actions/**
+      # yamllint covers every YAML file of the repository.
+      - "**/*.yaml"
+      - "**/*.yml"
+      - .kube-linter.yaml
+      - dev/tools/**
+      - Makefile
+      - make/**
+      # Image pins outside the YAML files.
+      - test/mock-services/Dockerfile
+      - "test/e2e/**/*.go"
+      - .github/renovate.json5
+  merge_group:
+    types: [checks_requested]
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  static:
+    name: Static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: dev/tools/go.mod
+          cache-dependency-path: dev/tools/go.sum
+
+      - name: Install the sandbox CLIs
+        uses: ./.github/actions/sandbox-tools
+
+      - name: Pinned images are multi-platform (images-multiarch)
+        run: make image/multiarch
+
+      - name: Helm lint and template
+        run: make static/helm
+
+      - name: Manifest schemas (kubeconform)
+        run: make static/kubeconform
+
+      - name: Manifest best practices (kube-linter)
+        run: make static/kube-linter
+
+      # The Python venv of make static/yaml (.tools/py-yamllint-<version>), keyed on the yamllint pin of make/static.mk and on
+      # the runner's Python, which the venv links to.
+      - name: Python venv key
+        id: py
+        run: |
+          echo "yamllint=$(sed -n 's/^YAMLLINT_VERSION := //p' make/static.mk)" >> "$GITHUB_OUTPUT"
+          echo "python=$(python3 -c 'import platform; print(platform.python_version())')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the Python venv
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tools/py-yamllint-${{ steps.py.outputs.yamllint }}
+          key: py-${{ runner.os }}-${{ runner.arch }}-python-${{ steps.py.outputs.python }}-yamllint-${{ steps.py.outputs.yamllint }}
+
+      - name: YAML style (yamllint)
+        run: make static/yaml
+
+      - name: Workflows (actionlint)
+        run: make static/workflows
+
+      # The large Renovate image is pulled only under this workflow's path filter.
+      - name: Renovate config (renovate-config-validator)
+        run: make policy/renovate

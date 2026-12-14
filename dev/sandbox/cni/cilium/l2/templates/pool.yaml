@@ -1,0 +1,7 @@
+apiVersion: cilium.io/v2
+kind: CiliumLoadBalancerIPPool
+metadata:
+  name: sandbox-pool
+spec:
+  blocks:
+    - cidr: {{ required "lbIP is required" .Values.lbIP }}/32

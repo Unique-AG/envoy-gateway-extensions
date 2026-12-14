@@ -1,0 +1,12 @@
+# CNI module (contract: ../../README.md#module-contract): Cilium, plus the announced LB IP.
+load('../../lib/modules.star', 'cni_module')
+load('../../lib/resources.star', 'release')
+
+def setup(cfg):
+    return cni_module(cfg, [
+        release('cilium', 'cilium/cilium', 'kube-system', repo=cfg.pin('CILIUM_CHART_REPO'),
+                version=cfg.pin('CILIUM_CHART_VERSION'), values=['values.yaml'],
+                set={'k8sServiceHost': cfg.cluster + '-control-plane'}),
+        # The announced LB IP: one pool block and one policy, only CRs, so no pods to wait for.
+        release('cilium-l2', 'l2', 'kube-system', set={'lbIP': cfg.lb_ip}, wait='none'),
+    ])

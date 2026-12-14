@@ -1,0 +1,34 @@
+# sandbox-echo-v2: the second instance behind /public/sandbox-echo, selected by the header x-api-version.
+# Only the probe route comes from the chart; the header route is an extra route that repeats the versioned
+# route of sandbox-echo (API-key plugin, /public kept by the rewrite) with a header match.
+replicaCount: 1
+
+routes:
+  paths:
+    default:
+      enabled: false
+    probe:
+      enabled: true
+
+extraRoutes:
+  versioned-2026-03-01:
+    enabled: true
+    annotations:
+      konghq.com/plugins: unique-app-repo-auth,unique-route-metrics
+    # name and namespace of the Gateway are set by the Tiltfile (index 0).
+    parentRefs:
+      - group: gateway.networking.k8s.io
+        kind: Gateway
+    matches:
+      - path:
+          type: PathPrefix
+          value: /public/sandbox-echo
+        headers:
+          - name: x-api-version
+            value: "2026-03-01"
+    filters:
+      - type: URLRewrite
+        urlRewrite:
+          path:
+            type: ReplacePrefixMatch
+            replacePrefixMatch: /public

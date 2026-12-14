@@ -1,0 +1,12 @@
+name: Sandbox diagnostics
+description: >-
+  Writes the state of a failed sandbox run to .tools/ci/: nodes, pods, events, Docker containers, and the description
+  and last log lines of every pod that is not Ready. Runs make sandbox/diagnostics, which never fails; the caller
+  uploads the folder.
+
+runs:
+  using: composite
+  steps:
+    - name: Collect cluster state
+      shell: bash
+      run: make sandbox/diagnostics

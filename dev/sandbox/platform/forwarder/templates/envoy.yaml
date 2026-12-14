@@ -1,0 +1,46 @@
+# One Envoy as a plain TCP forwarder on the sandbox Docker network.
+# The host ports reach the two listeners here, which forward to the announced LB IP, because Docker Desktop's VM
+# network is not routable from the host.
+admin:
+  address: { socket_address: { address: 127.0.0.1, port_value: 9901 } }
+static_resources:
+  listeners:
+    - name: http
+      address: { socket_address: { address: 0.0.0.0, port_value: {{ required "httpPort is required" .Values.httpPort }} } }
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.tcp_proxy
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy
+                stat_prefix: gateway_http
+                cluster: gateway_http
+    - name: https
+      address: { socket_address: { address: 0.0.0.0, port_value: {{ required "httpsPort is required" .Values.httpsPort }} } }
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.tcp_proxy
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy
+                stat_prefix: gateway_https
+                cluster: gateway_https
+  clusters:
+    - name: gateway_http
+      type: STATIC
+      connect_timeout: 1s
+      health_checks:
+        - { timeout: 1s, interval: 1s, unhealthy_threshold: 2, healthy_threshold: 1, tcp_health_check: {} }
+      load_assignment:
+        cluster_name: gateway_http
+        endpoints:
+          - lb_endpoints:
+              - endpoint: { address: { socket_address: { address: {{ required "lbIP is required" .Values.lbIP }}, port_value: 80 } } }
+    - name: gateway_https
+      type: STATIC
+      connect_timeout: 1s
+      health_checks:
+        - { timeout: 1s, interval: 1s, unhealthy_threshold: 2, healthy_threshold: 1, tcp_health_check: {} }
+      load_assignment:
+        cluster_name: gateway_https
+        endpoints:
+          - lb_endpoints:
+              - endpoint: { address: { socket_address: { address: {{ required "lbIP is required" .Values.lbIP }}, port_value: 443 } } }

@@ -1,0 +1,12 @@
+{{- if has "environment" .Values.parts }}
+{{- range $name, $data := .Values.environment }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+data:
+  {{- toYaml $data | nindent 2 }}
+{{- end }}
+{{- end }}

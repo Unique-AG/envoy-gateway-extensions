@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"variant\":\"valid\",\"sub\":\"sandbox-user\",\"companyId\":\"sandbox-company\",\"companyName\":\"Sandbox Company\",\"companyDomain\":\"sandbox.example\",\"roles\":[\"chat.admin\",\"chat.user\"]}")

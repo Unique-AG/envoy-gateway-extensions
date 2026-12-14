@@ -1,0 +1,2 @@
+# The one address Cilium hands to the gateway Service; set from LB_IP.
+lbIP: ""

@@ -1,0 +1,5 @@
+apiVersion: v2
+name: sandbox-forwarder
+description: Envoy config of the cilium-l2 forwarder, rendered by make sandbox/forwarder/config
+type: application
+version: 0.1.0

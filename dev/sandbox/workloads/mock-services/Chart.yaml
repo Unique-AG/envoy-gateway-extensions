@@ -1,0 +1,5 @@
+apiVersion: v2
+name: mock-services
+description: Mock services of the gateway sandbox, on the Service names the Kong plugin configuration calls
+type: application
+version: 0.1.0

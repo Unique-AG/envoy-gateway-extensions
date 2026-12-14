@@ -1,0 +1,34 @@
+# Values of the mock-services chart (../../workloads/mock-services) for the sign-in page release. It replaces the roles of
+# the chart: the page alone. The Tiltfile sets what comes from the module and the sandbox (route path, the ConfigMap
+# the setup run fills, the services origin).
+roles:
+  # The webclient role serves the page on the web host and reads the published identity provider settings from the
+  # mounted ConfigMap at request time. Pinned like the rest of the module, so the node-level tests never disrupt it.
+  - name: sandbox-client
+    namespace: idp
+    role: webclient
+    port: 8080
+    replicas: 1
+    pinned: true
+    routeFrom: web
+    env:
+      # Where the chart mounts the ConfigMap.
+      - name: MOCK_WEB_CONFIG_DIR
+        value: /config
+      - name: MOCK_WEB_PATH
+        value: ""
+      - name: MOCK_WEB_SERVICES_ORIGIN
+        value: ""
+  # The login UI rejects a form submission whose Origin carries the browser port while the forwarded host lacks it,
+  # and the gateway drops the port. This proxy serves the login UI path and passes the host with its port on.
+  - name: login-proxy
+    namespace: idp
+    role: hostproxy
+    port: 8080
+    replicas: 1
+    pinned: true
+    routeFrom: idp
+    routePath: /ui/v2/login
+    env:
+      - name: MOCK_PROXY_TARGET
+        value: http://zitadel-login:3000

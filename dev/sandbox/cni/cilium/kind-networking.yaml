@@ -1,0 +1,4 @@
+# Cilium replaces kube-proxy and the default CNI.
+networking:
+  disableDefaultCNI: true
+  kubeProxyMode: none

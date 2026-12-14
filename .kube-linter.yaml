@@ -1,0 +1,9 @@
+# kube-linter configuration for the sandbox manifests (make static/kube-linter): the default checks, minus the exclusions
+# below. A finding on one object is excluded on that object with an ignore-check.kube-linter.io annotation and a
+# reason, never here.
+checks:
+  exclude:
+    # The sandbox runs on a developer's kind cluster: no CPU or memory requests and limits, so a small Docker VM never
+    # leaves a mock service Pending. Real sizing belongs to the deployed charts, not here.
+    - unset-cpu-requirements
+    - unset-memory-requirements

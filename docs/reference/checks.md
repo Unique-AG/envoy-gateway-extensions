@@ -1,0 +1,72 @@
+# Checks
+
+Every quality bar of the repository and the make target that runs it. The workflows call the same targets a developer
+runs, so a green `make check` predicts a green pull request; which workflow runs a target is in the workflow files
+under `.github/workflows/`. The rules a contributor follows are in [CONTRIBUTING.md](../../CONTRIBUTING.md).
+
+## Quality bars
+
+| Quality bar | Make target |
+| --- | --- |
+| Go builds, vet, formatting and lint rules (`.golangci.yml`) | `make go/build`, `make go/vet`, `make go/lint` |
+| Unit tests with one rerun on failure, coverage floors | `make test/unit`, `make test/cover` |
+| Known vulnerabilities in Go dependencies | `make go/vuln` |
+| `go.mod` and `go.sum` are tidy and verified | `make go/tidy-check` |
+| Fuzz targets of each module (`FUZZ_TARGETS` in its `module.mk`) | `make test/fuzz` |
+| Every image pinned by digest is a multi-platform index | `make image/multiarch` |
+| Helm charts lint, and every release Tilt installs renders with the values Tilt passes (a render plan of the Tiltfile, per CNI, gateway and identity provider module; a release missing from it fails) into `.tools/static` | `make static/helm`, `make static/render` |
+| Kubernetes manifests match their schemas | `make static/kubeconform` |
+| Kubernetes manifests follow best practice | `make static/kube-linter` |
+| YAML style | `make static/yaml` |
+| Workflow syntax and the shell in `run:` steps | `make static/workflows` |
+| The Renovate configuration is valid | `make policy/renovate` |
+| The Dockerfile follows best practice | `make image/lint` |
+| No HIGH or CRITICAL image vulnerability with a fix, per platform | `make image/scan-platforms` |
+| Repository rules that no other linter covers ([below](#what-make-policyrepo-verifies)) | `make policy/repo` |
+| No secrets in the working tree | `make policy/secrets` |
+| Final newline, line endings, whitespace and indentation | `make policy/editorconfig` |
+| Markdown structure | `make policy/markdown` |
+| Actions are pinned to a commit SHA | none: the pinned-actions workflow |
+| The pull request title is a Conventional Commit with a scope | none: the `Gatekeeper` workflow |
+| Gateway behaviour in a real sandbox | `make sandbox/start`, `make test/e2e` |
+
+`make check` runs every target above that needs no cluster, image build or long run; its prerequisites in the root
+`Makefile` are the authoritative list. `make policy/pins` regenerates the [pins reference](pins.md), which
+`make policy/repo` requires to be current.
+
+Every target is named `<domain>/<action>` and lives in `make/<domain>.mk`; the root `Makefile` holds the settings,
+`make help` and `make check`. `make help` lists the targets by domain from the `##` comment on each target line.
+
+## What `make policy/repo` verifies
+
+`make policy/repo` is one Go program (`dev/tools/repo-check`) that reports each finding with its file, line and rule;
+each check function states its rule. In short:
+
+| Rule | Fails when |
+| --- | --- |
+| References | a Markdown file names a make target that does not exist, a repository path that does not exist, or a relative link or anchor that does not resolve |
+| Size budget | `CLAUDE.md` or a rule file is over its budget |
+| One entry point | `CLAUDE.md` uses an `@` import, a nested `CLAUDE.md` exists, or the files of another coding agent are tracked |
+| Claude Code files | `.claude/` holds more than the rule files and a deny-only `settings.json` |
+| Rule files | a rule has no valid front matter with a `paths:` list, or a pattern matches no tracked file |
+| Identifiers | any file holds the shape of a company domain, an Atlassian host, an issue key, a private registry host (Azure, AWS, Google) or a GitOps infrastructure path; the finding names the kind and the line, never the match. The patterns describe shapes only and are in `dev/tools/repo-check/identifiers.go`; no file is exempt |
+| Shell scripts | a tracked file is a shell script (by name or by shebang) |
+| Chart sources and platforms | a `*_CHART_VERSION` pin has no `*_CHART_REPO` that its Renovate comment names, a workflow or action spells out a platform (`linux/amd64`) instead of taking it from `make image/meta`, or the Gateway reference of `GATEWAY_REF` is spelled out outside `settings.env` |
+| Pins reference | `docs/reference/pins.md` differs from what `make policy/pins` generates |
+| Decision records | a record is misnumbered or lacks Status, Context, Decision or Consequences |
+| Workflow shape | a workflow breaks the requirements of [CONTRIBUTING.md](../../CONTRIBUTING.md#workflow-requirements) that actionlint does not check, or the `ignored` list of the gatekeeper differs from the job names of the end-to-end workflow |
+| Workflow names | a workflow file is not named after the kebab case of its `name:` |
+| Module workflows | a Go module is not checked by `.github/actions/go-module` in exactly one workflow, or a workflow hands that action a module that does not exist |
+
+## Workflows
+
+One workflow per service holds its Go checks, fuzz targets and image. A Go module that is no service has its own
+workflow, `go-<name>.yaml` after the last segment of its path. Every Go job runs the composite action
+`.github/actions/go-module`, and `make policy/repo` makes sure each module is in exactly one workflow. A workflow that
+a path filter skips reports no check, and `gatekeeper` waits only for the checks that report, so none of them is
+required on its own.
+
+The end-to-end depth, the label `e2e/tests-full`, the identity provider (mock or Zitadel) of each leg
+and what each run starts are described in
+[CI in dev/sandbox/README.md](../../dev/sandbox/README.md#ci). The repository settings that make a check required are listed
+in [CONTRIBUTING.md](../../CONTRIBUTING.md#repository-settings).

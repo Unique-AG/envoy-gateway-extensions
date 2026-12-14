@@ -1,0 +1,4 @@
+# Values of the kong-plugins chart for the sandbox Kong configuration.
+# The chart's PrometheusRule needs the Prometheus Operator CRDs, which kind does not have.
+prometheus:
+  enabled: false
