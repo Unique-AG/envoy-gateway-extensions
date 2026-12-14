@@ -1,4 +1,6 @@
-package authz
+// Package jwt is the JWT mode: a bearer token or ?token=, verified against the identity provider's published key set,
+// plus the WebSocket ticket mint and redeem when tickets are on.
+package jwt
 
 import (
 	"context"
@@ -7,20 +9,60 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	golangjwt "github.com/golang-jwt/jwt/v5"
 
-	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/keyset"
+	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/metrics"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/ticket"
 )
 
-// jwtMode decides from a token or a ticket.
-type jwtMode struct {
-	o      JWTOptions
+// Refusal reasons of this mode; the token and ticket reasons come from the verifier and ticket.
+const (
+	reasonInvalidIdentity   = "invalid_identity"
+	reasonKeySetUnavailable = "key_set_unavailable"
+	reasonTicketPath        = "ticket_unexpected_path"
+	reasonTicketNotUpgrade  = "ticket_not_upgrade"
+	reasonTicketOrigin      = "ticket_origin_rejected"
+	reasonTicketStore       = "ticket_store_unavailable"
+)
+
+// Query parameters that carry credentials.
+const (
+	tokenParam  = "token"
+	ticketParam = "ticket"
+)
+
+// Options configure the JWT mode.
+type Options struct {
+	authz.Common
+	Verifier  *Verifier
+	ProjectID string // replaces ProjectIDPlaceholder in the roles claim's name
+	Claims    Claims // the claims of the identity; empty names take those of DefaultClaims
+	Tickets   *Tickets
+}
+
+// Tickets configure the WebSocket tickets of the JWT mode; nil turns them off.
+type Tickets struct {
+	Service            *ticket.Service
+	MintPathSuffix     string
+	RedeemPaths        []string
+	RedeemPathSuffixes []string
+	AllowedOrigins     []string // empty: any Origin
+}
+
+// Decider decides from a token or a ticket.
+type Decider struct {
+	o      Options
 	claims Claims
 }
 
-func (j *jwtMode) Decide(ctx context.Context, r Request) Decision {
+// New returns the decider of the JWT mode.
+func New(o Options) *Decider {
+	return &Decider{o: o, claims: o.Claims.Effective(o.ProjectID)}
+}
+
+// Decide implements authz.Decider.
+func (j *Decider) Decide(ctx context.Context, r authz.Request) authz.Decision {
 	if t := j.o.Tickets; t != nil {
 		if r.Method() == http.MethodPost && strings.HasSuffix(r.Path(), t.MintPathSuffix) {
 			return j.mint(ctx, r)
@@ -34,34 +76,34 @@ func (j *jwtMode) Decide(ctx context.Context, r Request) Decision {
 	if !ok {
 		return d
 	}
-	return AllowWith(identityHeaders(id), outcomeAllowed)
+	return authz.AllowWith(identityHeaders(id), metrics.OutcomeAllowed)
 }
 
 // authenticate verifies the request's only token and returns its identity, or the refusal.
-func (j *jwtMode) authenticate(ctx context.Context, r Request) (ticket.Identity, Decision, bool) {
+func (j *Decider) authenticate(ctx context.Context, r authz.Request) (ticket.Identity, authz.Decision, bool) {
 	tokens := r.Credentials(tokenParam)
 	switch len(tokens) {
 	case 0:
-		return ticket.Identity{}, Unauthorized(ReasonMissingCredential), false
+		return ticket.Identity{}, authz.Unauthorized(authz.ReasonMissingCredential), false
 	case 1:
 	default:
-		return ticket.Identity{}, Unauthorized(ReasonMultipleCredentials), false
+		return ticket.Identity{}, authz.Unauthorized(authz.ReasonMultipleCredentials), false
 	}
 	claims, err := j.o.Verifier.Verify(ctx, tokens[0])
-	var rej *keyset.Rejection
+	var rej *Rejection
 	switch {
 	case errors.As(err, &rej):
-		return ticket.Identity{}, Unauthorized(rej.Reason), false
+		return ticket.Identity{}, authz.Unauthorized(rej.Reason), false
 	case err != nil:
 		j.o.Metrics.DependencyError(metrics.DependencyKeySet)
 		j.o.Log.Warn("key set unavailable", "error", err)
-		return ticket.Identity{}, Forbidden(reasonKeySetUnavailable), false
+		return ticket.Identity{}, authz.Forbidden(reasonKeySetUnavailable), false
 	}
 	id, ok := identityOf(claims, j.claims)
 	if !ok {
-		return ticket.Identity{}, Unauthorized(reasonInvalidIdentity), false
+		return ticket.Identity{}, authz.Unauthorized(reasonInvalidIdentity), false
 	}
-	return id, Decision{}, true
+	return id, authz.Decision{}, true
 }
 
 // ProjectIDPlaceholder in the name of the roles claim stands for the project ID.
@@ -112,9 +154,9 @@ func (c Claims) Effective(projectID string) Claims {
 
 // identityOf maps the claims of names, as Effective returns them: the user ID is required, the company claims are
 // taken when they are strings, and the roles are sorted and without repeats.
-func identityOf(claims jwt.MapClaims, names Claims) (ticket.Identity, bool) {
+func identityOf(claims golangjwt.MapClaims, names Claims) (ticket.Identity, bool) {
 	sub, ok := claims[names.UserID].(string)
-	if !ok || sub == "" || !HeaderSafe(sub) {
+	if !ok || sub == "" || !authz.HeaderSafe(sub) {
 		return ticket.Identity{}, false
 	}
 	id := ticket.Identity{UserID: sub}
@@ -124,7 +166,7 @@ func identityOf(claims jwt.MapClaims, names Claims) (ticket.Identity, bool) {
 		field *string
 	}{{names.CompanyID, &id.CompanyID}, {names.CompanyName, &id.CompanyName}, {names.CompanyDomain, &id.CompanyDomain}} {
 		if v, ok := claims[f.claim].(string); ok {
-			if !HeaderSafe(v) {
+			if !authz.HeaderSafe(v) {
 				return ticket.Identity{}, false
 			}
 			*f.field = v
@@ -158,7 +200,7 @@ func rolesOf(v any) ([]string, bool) {
 		}
 	}
 	for _, role := range roles {
-		if role == "" || strings.Contains(role, ",") || !HeaderSafe(role) {
+		if role == "" || strings.Contains(role, ",") || !authz.HeaderSafe(role) {
 			return nil, false
 		}
 	}
@@ -181,7 +223,7 @@ func identityHeaders(id ticket.Identity) map[string]string {
 }
 
 // mint answers a POST on the mint path: the caller's token is checked, and the ticket is the answer.
-func (j *jwtMode) mint(ctx context.Context, r Request) Decision {
+func (j *Decider) mint(ctx context.Context, r authz.Request) authz.Decision {
 	id, d, ok := j.authenticate(ctx, r)
 	if !ok {
 		return d
@@ -191,13 +233,13 @@ func (j *jwtMode) mint(ctx context.Context, r Request) Decision {
 	var rej *ticket.Rejection
 	switch {
 	case errors.As(err, &rej):
-		return Unauthorized(rej.Reason)
+		return authz.Unauthorized(rej.Reason)
 	case err != nil:
 		j.o.Metrics.DependencyError(metrics.DependencyTicketStore)
 		j.o.Log.Warn("ticket mint failed", "error", err)
-		return Unavailable(reasonTicketStore)
+		return authz.Unavailable(reasonTicketStore)
 	}
-	return Answer(struct {
+	return authz.Answer(struct {
 		Ticket    string `json:"ticket"`
 		ExpiresIn int    `json:"expires_in"`
 	}{t, int(svc.TTL().Seconds())}, metrics.OutcomeTicketMinted)
@@ -205,37 +247,37 @@ func (j *jwtMode) mint(ctx context.Context, r Request) Decision {
 
 // redeem lets a WebSocket upgrade on a ticket path through with the identity the ticket was minted for, and removes
 // the ticket from the query so the backend never sees it.
-func (j *jwtMode) redeem(ctx context.Context, r Request, values []string) Decision {
+func (j *Decider) redeem(ctx context.Context, r authz.Request, values []string) authz.Decision {
 	t := j.o.Tickets
 	if !slices.Contains(t.RedeemPaths, r.Path()) && !slices.ContainsFunc(t.RedeemPathSuffixes, func(s string) bool {
 		return strings.HasSuffix(r.Path(), s)
 	}) {
-		return Unauthorized(reasonTicketPath)
+		return authz.Unauthorized(reasonTicketPath)
 	}
 	if !r.HasToken("upgrade", "websocket") || !r.HasToken("connection", "upgrade") {
-		return Unauthorized(reasonTicketNotUpgrade)
+		return authz.Unauthorized(reasonTicketNotUpgrade)
 	}
 	if len(t.AllowedOrigins) > 0 {
 		origin, ok := r.Single("origin")
 		if !ok || !slices.Contains(t.AllowedOrigins, origin) {
-			return Unauthorized(reasonTicketOrigin)
+			return authz.Unauthorized(reasonTicketOrigin)
 		}
 	}
 	if len(values) != 1 {
-		return Unauthorized(ReasonMultipleCredentials)
+		return authz.Unauthorized(authz.ReasonMultipleCredentials)
 	}
 	id, err := t.Service.Redeem(ctx, values[0])
 	var rej *ticket.Rejection
 	switch {
 	case errors.As(err, &rej):
-		return Unauthorized(rej.Reason)
+		return authz.Unauthorized(rej.Reason)
 	case err != nil:
 		j.o.Metrics.DependencyError(metrics.DependencyTicketStore)
 		j.o.Log.Warn("ticket redeem failed", "error", err)
-		return Unavailable(reasonTicketStore)
+		return authz.Unavailable(reasonTicketStore)
 	}
-	if !HeaderSafe(id.UserID + id.CompanyID + id.CompanyName + id.CompanyDomain + strings.Join(id.Roles, ",")) {
-		return Unauthorized(reasonInvalidIdentity)
+	if !authz.HeaderSafe(id.UserID + id.CompanyID + id.CompanyName + id.CompanyDomain + strings.Join(id.Roles, ",")) {
+		return authz.Unauthorized(reasonInvalidIdentity)
 	}
-	return AllowWith(identityHeaders(id), metrics.OutcomeTicketRedeemed).RemoveQuery(ticketParam)
+	return authz.AllowWith(identityHeaders(id), metrics.OutcomeTicketRedeemed).RemoveQuery(ticketParam)
 }

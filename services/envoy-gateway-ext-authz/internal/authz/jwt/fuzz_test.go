@@ -1,4 +1,4 @@
-package keyset
+package jwt
 
 import (
 	"crypto/ecdsa"
@@ -13,11 +13,11 @@ import (
 )
 
 // FuzzVerify sends arbitrary tokens to a verifier of every supported algorithm over a mixed key set: the answer is a
-// Rejection, ErrUnavailable or a token's claims with the subject; never a panic or another error.
+// Rejection, ErrKeySetUnavailable or a token's claims with the subject; never a panic or another error.
 func FuzzVerify(f *testing.F) {
 	p := fakes.NewIdP(f)
 	es256, es384 := p.AddKey(f, "ES256"), p.AddKey(f, "ES384")
-	v := New(Config{
+	v := NewVerifier(VerifierConfig{
 		AllowPlaintext: true, Issuer: fakes.Issuer, URL: p.KeySetURL(), HostHeader: fakes.PublicHost, Algorithms: Algorithms(),
 		RefetchGrace: time.Minute, Timeout: time.Second,
 	})
@@ -36,7 +36,7 @@ func FuzzVerify(f *testing.F) {
 			if sub, _ := claims.GetSubject(); sub == "" {
 				t.Fatalf("accepted %q without a subject", token)
 			}
-		case errors.As(err, &rej), errors.Is(err, ErrUnavailable):
+		case errors.As(err, &rej), errors.Is(err, ErrKeySetUnavailable):
 		default:
 			t.Fatalf("unexpected error for %q: %v", token, err)
 		}

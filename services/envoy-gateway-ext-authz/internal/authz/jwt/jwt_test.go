@@ -1,4 +1,4 @@
-package authz
+package jwt
 
 import (
 	"encoding/json"
@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/golang-jwt/jwt/v5"
+	golangjwt "github.com/golang-jwt/jwt/v5"
 
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/testutil"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/testutil/fakes"
@@ -25,12 +25,12 @@ func TestJWTMode(t *testing.T) {
 	t.Parallel()
 	h := newFakeEnv(t)
 	valid := h.idp.Token(t, fakes.Claims("example-user-1"))
-	roles := h.idp.Token(t, claimsWith("example-user-1", func(c jwt.MapClaims) {
+	roles := h.idp.Token(t, claimsWith("example-user-1", func(c golangjwt.MapClaims) {
 		c[fakes.RolesClaim] = map[string]any{"viewer": map[string]any{}, "admin": map[string]any{}, "chat.user": map[string]any{}}
 	}))
 	withRoles := maps.Clone(exampleIdentity)
 	withRoles["x-user-roles"] = "admin,chat.user,viewer"
-	noCompany := h.idp.Token(t, claimsWith("u", func(c jwt.MapClaims) {
+	noCompany := h.idp.Token(t, claimsWith("u", func(c golangjwt.MapClaims) {
 		delete(c, fakes.ClaimCompanyName)
 		delete(c, fakes.ClaimCompanyDomain)
 		c[fakes.ClaimCompanyID] = 42
@@ -61,7 +61,7 @@ func TestJWTMode(t *testing.T) {
 		})
 	}
 
-	expired := h.idp.Token(t, claimsWith("u", func(c jwt.MapClaims) { c["exp"] = time.Now().Add(-time.Minute).Unix() }))
+	expired := h.idp.Token(t, claimsWith("u", func(c golangjwt.MapClaims) { c["exp"] = time.Now().Add(-time.Minute).Unix() }))
 	refused := []struct {
 		name, credential string
 		r                req
@@ -72,16 +72,16 @@ func TestJWTMode(t *testing.T) {
 		{"unknown signing key", "", req{Path: echoPath, Headers: testutil.Bearer(h.idp.UnpublishedToken(t, fakes.Claims("u")))}},
 		{"garbage", "not-a-jwt", req{Path: echoPath, Headers: testutil.Bearer("not-a-jwt")}},
 		{"expired", expired, req{Path: echoPath, Headers: testutil.Bearer(expired)}},
-		{"unknown issuer", "", req{Path: echoPath, Headers: testutil.Bearer(h.idp.Token(t, claimsWith("u", func(c jwt.MapClaims) { c["iss"] = "https://x.test" })))}},
+		{"unknown issuer", "", req{Path: echoPath, Headers: testutil.Bearer(h.idp.Token(t, claimsWith("u", func(c golangjwt.MapClaims) { c["iss"] = "https://x.test" })))}},
 		{"two tokens, header and query", valid, req{Path: echoPath + "?token=" + roles, Headers: testutil.Bearer(valid)}},
 		{"two ?token= values", valid, req{Path: echoPath + "?token=" + roles + "&token=" + valid}},
 		{"basic scheme", "", req{Path: echoPath, Headers: map[string]string{"authorization": "Basic dTpw"}}},
 		{"no subject", "", req{Path: echoPath, Headers: testutil.Bearer(h.idp.Token(t, claimsWith("", nil)))}},
 		{"subject with a line break", "", req{Path: echoPath, Headers: testutil.Bearer(h.idp.Token(t, claimsWith("u\nx-admin: 1", nil)))}},
-		{"company name with a control character", "", req{Path: echoPath, Headers: testutil.Bearer(h.idp.Token(t, claimsWith("u", func(c jwt.MapClaims) {
+		{"company name with a control character", "", req{Path: echoPath, Headers: testutil.Bearer(h.idp.Token(t, claimsWith("u", func(c golangjwt.MapClaims) {
 			c[fakes.ClaimCompanyName] = "a\x00b"
 		})))}},
-		{"role with a comma", "", req{Path: echoPath, Headers: testutil.Bearer(h.idp.Token(t, claimsWith("u", func(c jwt.MapClaims) {
+		{"role with a comma", "", req{Path: echoPath, Headers: testutil.Bearer(h.idp.Token(t, claimsWith("u", func(c golangjwt.MapClaims) {
 			c[fakes.RolesClaim] = map[string]any{"a,b": true}
 		})))}},
 	}
@@ -96,7 +96,7 @@ func TestJWTMode(t *testing.T) {
 func TestRolesWithoutProject(t *testing.T) {
 	t.Parallel()
 	h := newFakeEnv(t, withoutProject)
-	tok := h.idp.Token(t, claimsWith("example-user-1", func(c jwt.MapClaims) { c[fakes.RolesClaim] = map[string]any{"admin": true} }))
+	tok := h.idp.Token(t, claimsWith("example-user-1", func(c golangjwt.MapClaims) { c[fakes.RolesClaim] = map[string]any{"admin": true} }))
 	testutil.ExpectAllowed(t, testutil.Check(t, h.jwt, req{Path: echoPath, Headers: testutil.Bearer(tok)}), exampleIdentity)
 }
 
@@ -133,7 +133,7 @@ func upgrade(tk, origin string) req {
 func TestTickets(t *testing.T) {
 	t.Parallel()
 	h := newFakeEnv(t)
-	tok := h.idp.Token(t, claimsWith("example-user-2", func(c jwt.MapClaims) { c[fakes.RolesClaim] = map[string]any{"viewer": true} }))
+	tok := h.idp.Token(t, claimsWith("example-user-2", func(c golangjwt.MapClaims) { c[fakes.RolesClaim] = map[string]any{"viewer": true} }))
 	want := map[string]string{
 		"x-user-id": "example-user-2", "x-company-id": "example-company", "x-company-name": "Example Company",
 		"x-company-domain": "example.test", "x-user-roles": "viewer",
@@ -200,7 +200,7 @@ func TestTickets(t *testing.T) {
 	}
 	t.Run("mint refused for an identity without company", func(t *testing.T) {
 		t.Parallel()
-		noCompany := h.idp.Token(t, claimsWith("u", func(c jwt.MapClaims) { delete(c, fakes.ClaimCompanyID) }))
+		noCompany := h.idp.Token(t, claimsWith("u", func(c golangjwt.MapClaims) { delete(c, fakes.ClaimCompanyID) }))
 		got := testutil.Check(t, h.jwt, req{Method: http.MethodPost, Path: mintPath, Headers: testutil.Bearer(noCompany)})
 		testutil.ExpectRefused(t, got, http.StatusUnauthorized, noCompany)
 	})

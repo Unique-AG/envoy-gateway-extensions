@@ -1,4 +1,4 @@
-package keyset
+package jwt
 
 import (
 	"testing"

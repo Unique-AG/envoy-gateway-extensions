@@ -1,4 +1,4 @@
-package authz
+package jwt
 
 import (
 	"io"
@@ -8,9 +8,9 @@ import (
 	"time"
 
 	authv3 "github.com/envoyproxy/go-control-plane/envoy/service/auth/v3"
-	"github.com/golang-jwt/jwt/v5"
+	golangjwt "github.com/golang-jwt/jwt/v5"
 
-	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/keyset"
+	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/metrics"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/testutil"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/testutil/fakes"
@@ -58,13 +58,13 @@ func newFakeEnv(t *testing.T, opts ...fakeEnvOption) *fakeEnv {
 		o(&hc)
 	}
 	h := &fakeEnv{idp: fakes.NewIdP(t), store: fakes.NewStore(nil), metrics: metrics.New()}
-	common := Common{Metrics: h.metrics, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), DependencyTimeout: 300 * time.Millisecond}
-	jwtOpts := JWTOptions{Common: common, ProjectID: fakes.ProjectID, Claims: hc.claims}
+	common := authz.Common{Metrics: h.metrics, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), DependencyTimeout: 300 * time.Millisecond}
+	jwtOpts := Options{Common: common, ProjectID: fakes.ProjectID, Claims: hc.claims}
 	if hc.noProject {
 		jwtOpts.ProjectID = ""
 	}
 	if !hc.nilVerify {
-		jwtOpts.Verifier = keyset.New(keyset.Config{
+		jwtOpts.Verifier = NewVerifier(VerifierConfig{
 			AllowPlaintext: true, Issuer: fakes.Issuer, URL: h.idp.KeySetURL(), HostHeader: fakes.PublicHost,
 			RefetchGrace: 10 * time.Second, Timeout: common.DependencyTimeout, Client: &http.Client{},
 		})
@@ -78,7 +78,7 @@ func newFakeEnv(t *testing.T, opts ...fakeEnvOption) *fakeEnv {
 			AllowedOrigins:     []string{allowedOrigin},
 		}
 	}
-	h.jwt = testutil.ServeInMemory(t, NewJWT(jwtOpts))
+	h.jwt = testutil.ServeInMemory(t, authz.NewServer(authz.ModeJWT, common, New(jwtOpts)))
 	return h
 }
 
@@ -88,7 +88,7 @@ func (h *fakeEnv) counter(t *testing.T, name string, labels map[string]string) f
 	return testutil.Counter(t, h.metrics.Handler(), name, labels)
 }
 
-func claimsWith(sub string, change func(jwt.MapClaims)) jwt.MapClaims {
+func claimsWith(sub string, change func(golangjwt.MapClaims)) golangjwt.MapClaims {
 	c := fakes.Claims(sub)
 	if change != nil {
 		change(c)

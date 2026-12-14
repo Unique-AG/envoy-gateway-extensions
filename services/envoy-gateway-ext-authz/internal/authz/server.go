@@ -9,9 +9,7 @@ import (
 
 	authv3 "github.com/envoyproxy/go-control-plane/envoy/service/auth/v3"
 
-	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/keyset"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/metrics"
-	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/ticket"
 )
 
 // Auth modes, one per gRPC port, and the metrics label of each.
@@ -26,27 +24,12 @@ const (
 	ReasonMultipleCredentials = "multiple_credentials"
 )
 
-// Refusal reasons of this package; the token and ticket reasons come from keyset and ticket.
-const (
-	reasonInvalidIdentity   = "invalid_identity"
-	reasonKeySetUnavailable = "key_set_unavailable"
-	reasonTicketPath        = "ticket_unexpected_path"
-	reasonTicketNotUpgrade  = "ticket_not_upgrade"
-	reasonTicketOrigin      = "ticket_origin_rejected"
-	reasonTicketStore       = "ticket_store_unavailable"
-	reasonInternal          = "internal_error"
-)
+// reasonInternal refuses a request the server could not decide, a panic included.
+const reasonInternal = "internal_error"
 
 const (
-	outcomeAllowed     = metrics.OutcomeAllowed
 	outcomeDenied      = metrics.OutcomeDenied
 	outcomeUnavailable = metrics.OutcomeUnavailable
-)
-
-// Query parameters that carry credentials.
-const (
-	tokenParam  = "token"
-	ticketParam = "ticket"
 )
 
 // Server implements the ext_authz service for one mode.
@@ -71,30 +54,6 @@ type Common struct {
 	Log     *slog.Logger
 	// DependencyTimeout bounds one dependency call and a whole Check: a second call in a row gets what is left.
 	DependencyTimeout time.Duration
-}
-
-// JWTOptions configure the JWT mode.
-type JWTOptions struct {
-	Common
-	Verifier  *keyset.Verifier
-	ProjectID string // replaces ProjectIDPlaceholder in the roles claim's name
-	Claims    Claims // the claims of the identity; empty names take those of DefaultClaims
-	Tickets   *Tickets
-}
-
-// Tickets configure the WebSocket tickets of the JWT mode; nil turns them off.
-type Tickets struct {
-	Service            *ticket.Service
-	MintPathSuffix     string
-	RedeemPaths        []string
-	RedeemPathSuffixes []string
-	AllowedOrigins     []string // empty: any Origin
-}
-
-// NewJWT returns the JWT mode: bearer tokens and ?token=, plus ticket mint and redeem when Tickets is set.
-func NewJWT(o JWTOptions) *Server {
-	j := &jwtMode{o: o, claims: o.Claims.Effective(o.ProjectID)}
-	return NewServer(ModeJWT, o.Common, j)
 }
 
 // NewServer returns the server of mode, which labels its metrics and logs, deciding with d.

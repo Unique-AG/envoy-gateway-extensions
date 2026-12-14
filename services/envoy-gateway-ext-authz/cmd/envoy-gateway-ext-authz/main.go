@@ -27,8 +27,8 @@ import (
 
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/apikey"
+	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/jwt"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/config"
-	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/keyset"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/metrics"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/ticket"
 )
@@ -181,15 +181,15 @@ func newService(cfg config.Config, log *slog.Logger) (*service, error) {
 	}}
 	s := &service{metrics: metrics.New()}
 	common := authz.Common{Metrics: s.metrics, Log: log, DependencyTimeout: dep}
-	jwtOpts := authz.JWTOptions{
+	jwtOpts := jwt.Options{
 		Common: common,
-		Verifier: keyset.New(keyset.Config{
+		Verifier: jwt.NewVerifier(jwt.VerifierConfig{
 			Issuer: cfg.JWT.Issuer, Algorithms: cfg.JWT.Algorithms, Audience: cfg.JWT.Audience, URL: cfg.JWT.JWKSURL,
 			HostHeader: cfg.JWT.JWKSHostHeader, Leeway: cfg.JWT.AllowedSkew.D(), RefetchGrace: cfg.JWT.RefetchGrace.D(),
 			Timeout: dep, Client: client, AllowPlaintext: cfg.JWT.AllowPlaintext,
 		}),
 		ProjectID: cfg.JWT.ProjectID,
-		Claims: authz.Claims{
+		Claims: jwt.Claims{
 			UserID: cfg.JWT.Claims.UserID, CompanyID: cfg.JWT.Claims.CompanyID, CompanyName: cfg.JWT.Claims.CompanyName,
 			CompanyDomain: cfg.JWT.Claims.CompanyDomain, Roles: cfg.JWT.Claims.Roles,
 		},
@@ -213,7 +213,7 @@ func newService(cfg config.Config, log *slog.Logger) (*service, error) {
 			return nil, fmt.Errorf("set up the ticket store: %w", err)
 		}
 		s.closers = append(s.closers, store.Close)
-		jwtOpts.Tickets = &authz.Tickets{
+		jwtOpts.Tickets = &jwt.Tickets{
 			Service: ticket.New(ticket.Config{
 				Secret: []byte(cfg.Secrets.TicketRecordSecret), TTL: cfg.Ticket.TTL.D(), KeyPrefix: cfg.Ticket.KeyPrefix,
 			}, store),
@@ -223,7 +223,7 @@ func newService(cfg config.Config, log *slog.Logger) (*service, error) {
 			AllowedOrigins:     cfg.Ticket.AllowedOrigins,
 		}
 	}
-	s.jwt = authz.NewJWT(jwtOpts)
+	s.jwt = authz.NewServer(authz.ModeJWT, jwtOpts.Common, jwt.New(jwtOpts))
 	apiOpts := apikey.Options{Common: common}
 	// The app repository is the API-key mode's only dependency, so its timeout bounds the Check.
 	apiOpts.DependencyTimeout = cfg.APIKey.Timeout.D()

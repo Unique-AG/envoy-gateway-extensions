@@ -11,8 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz"
-	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/keyset"
+	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/jwt"
 )
 
 // jwtOnly is the JWT section alone; minimal adds the other keys the file must hold.
@@ -112,15 +111,15 @@ func TestClaimDefaultsMatchTheJWTMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := authz.Claims{
+	got := jwt.Claims{
 		UserID: c.JWT.Claims.UserID, CompanyID: c.JWT.Claims.CompanyID, CompanyName: c.JWT.Claims.CompanyName,
 		CompanyDomain: c.JWT.Claims.CompanyDomain, Roles: c.JWT.Claims.Roles,
 	}
-	if got != authz.DefaultClaims() {
-		t.Errorf("declared defaults %+v, the JWT mode's %+v", got, authz.DefaultClaims())
+	if got != jwt.DefaultClaims() {
+		t.Errorf("declared defaults %+v, the JWT mode's %+v", got, jwt.DefaultClaims())
 	}
-	if projectIDPlaceholder != authz.ProjectIDPlaceholder {
-		t.Errorf("placeholder %q, the JWT mode replaces %q", projectIDPlaceholder, authz.ProjectIDPlaceholder)
+	if projectIDPlaceholder != jwt.ProjectIDPlaceholder {
+		t.Errorf("placeholder %q, the JWT mode replaces %q", projectIDPlaceholder, jwt.ProjectIDPlaceholder)
 	}
 }
 
@@ -310,10 +309,10 @@ func TestAlgorithmsMatchTheVerifier(t *testing.T) {
 		t.Fatal("no Algorithms field")
 	}
 	enum := strings.Fields(f.Tag.Get("enum"))
-	if !slices.Equal(enum, keyset.Algorithms()) {
-		t.Errorf("enum %q, the verifier supports %q", enum, keyset.Algorithms())
+	if !slices.Equal(enum, jwt.Algorithms()) {
+		t.Errorf("enum %q, the verifier supports %q", enum, jwt.Algorithms())
 	}
-	if err := keyset.CheckAlgorithms(strings.Fields(f.Tag.Get("default"))); err != nil {
+	if err := jwt.CheckAlgorithms(strings.Fields(f.Tag.Get("default"))); err != nil {
 		t.Errorf("default: %v", err)
 	}
 }
@@ -365,7 +364,7 @@ func TestSchemaDefaultsMatchTheDeclarations(t *testing.T) {
 	if d, ok := algs.Default.([]any); !ok || len(d) != 1 || d[0] != "RS256" {
 		t.Errorf("jwt.algorithms default %v, want [RS256]", algs.Default)
 	}
-	if algs.MinItems != 1 || algs.Enum != nil || !slices.Equal(algs.Items.Enum, keyset.Algorithms()) {
+	if algs.MinItems != 1 || algs.Enum != nil || !slices.Equal(algs.Items.Enum, jwt.Algorithms()) {
 		t.Errorf("jwt.algorithms schema %+v: want minItems 1 and the enum on the items", algs)
 	}
 	if !slices.Equal(s.Required, []string{"jwt", "apiKey", "ticket"}) {

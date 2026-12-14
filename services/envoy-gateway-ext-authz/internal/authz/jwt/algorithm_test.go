@@ -1,4 +1,4 @@
-package keyset
+package jwt
 
 import (
 	"encoding/base64"
@@ -10,13 +10,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/golang-jwt/jwt/v5"
+	golangjwt "github.com/golang-jwt/jwt/v5"
 
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/testutil/fakes"
 )
 
 func verifierFor(p *fakes.IdP, algs ...string) *Verifier {
-	return New(Config{
+	return NewVerifier(VerifierConfig{
 		AllowPlaintext: true, Issuer: fakes.Issuer, URL: p.KeySetURL(), HostHeader: fakes.PublicHost, Algorithms: algs,
 		RefetchGrace: 10 * time.Second, Timeout: time.Second, Client: http.DefaultClient,
 	})
@@ -236,16 +236,16 @@ func TestVerifierKeepsDefaultValidMethods(t *testing.T) {
 		t.Fatalf("algorithms %q, want RS256 only", v.cfg.Algorithms)
 	}
 	// A token the parser would accept on its own, were nil valid methods to slip through.
-	tok := jwt.NewWithClaims(jwt.SigningMethodHS256, fakes.Claims("u"))
-	if _, err := v.parser.ParseWithClaims(mustSign(t, tok, []byte("k")), jwt.MapClaims{}, func(*jwt.Token) (any, error) { return []byte("k"), nil }); err == nil {
+	tok := golangjwt.NewWithClaims(golangjwt.SigningMethodHS256, fakes.Claims("u"))
+	if _, err := v.parser.ParseWithClaims(mustSign(t, tok, []byte("k")), golangjwt.MapClaims{}, func(*golangjwt.Token) (any, error) { return []byte("k"), nil }); err == nil {
 		t.Fatal("the parser accepted HS256")
 	}
-	if _, err := verifierFor(fakes.NewIdP(t), "none").parser.ParseWithClaims(mustSign(t, tok, []byte("k")), jwt.MapClaims{}, func(*jwt.Token) (any, error) { return []byte("k"), nil }); err == nil {
+	if _, err := verifierFor(fakes.NewIdP(t), "none").parser.ParseWithClaims(mustSign(t, tok, []byte("k")), golangjwt.MapClaims{}, func(*golangjwt.Token) (any, error) { return []byte("k"), nil }); err == nil {
 		t.Fatal("the parser of an empty list accepted HS256")
 	}
 }
 
-func mustSign(t *testing.T, tok *jwt.Token, key any) string {
+func mustSign(t *testing.T, tok *golangjwt.Token, key any) string {
 	t.Helper()
 	s, err := tok.SignedString(key)
 	if err != nil {

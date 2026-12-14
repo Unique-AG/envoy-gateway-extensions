@@ -1,4 +1,4 @@
-package keyset
+package jwt
 
 import (
 	"context"
@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/golang-jwt/jwt/v5"
+	golangjwt "github.com/golang-jwt/jwt/v5"
 
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/testutil/fakes"
 )
@@ -29,7 +29,7 @@ func (c *clock) Now() time.Time          { return time.Unix(0, c.now.Load()) }
 func (c *clock) Advance(d time.Duration) { c.now.Add(int64(d)) }
 
 func newVerifier(p *fakes.IdP, c *clock, audience string) *Verifier {
-	return New(Config{
+	return NewVerifier(VerifierConfig{
 		AllowPlaintext: true, Issuer: fakes.Issuer, Audience: audience, URL: p.KeySetURL(), HostHeader: fakes.PublicHost,
 		RefetchGrace: 10 * time.Second, Timeout: time.Second, Client: http.DefaultClient, now: c.Now,
 	})
@@ -40,7 +40,7 @@ func reasonOf(err error) string {
 	if errors.As(err, &rej) {
 		return rej.Reason
 	}
-	if errors.Is(err, ErrUnavailable) {
+	if errors.Is(err, ErrKeySetUnavailable) {
 		return "unavailable"
 	}
 	if err != nil {
@@ -53,7 +53,7 @@ func TestVerify(t *testing.T) {
 	t.Parallel()
 	p := fakes.NewIdP(t)
 	valid := fakes.Claims("user-1")
-	with := func(change func(jwt.MapClaims)) jwt.MapClaims {
+	with := func(change func(golangjwt.MapClaims)) golangjwt.MapClaims {
 		c := fakes.Claims("user-1")
 		change(c)
 		return c
@@ -67,29 +67,29 @@ func TestVerify(t *testing.T) {
 		{"valid token", func() string { return p.Token(t, valid) }, "", ""},
 		{"valid token without kid", func() string { return fakes.Sign(t, "RS256", p.PrivateKey(), "", valid) }, "", ""},
 		{"audience matches", func() string {
-			return p.Token(t, with(func(c jwt.MapClaims) { c["aud"] = []string{"project"} }))
+			return p.Token(t, with(func(c golangjwt.MapClaims) { c["aud"] = []string{"project"} }))
 		}, "project", ""},
 		{"audience differs", func() string {
-			return p.Token(t, with(func(c jwt.MapClaims) { c["aud"] = "other" }))
+			return p.Token(t, with(func(c golangjwt.MapClaims) { c["aud"] = "other" }))
 		}, "project", ReasonInvalidClaims},
 		{"garbage", func() string { return "not-a-jwt" }, "", ReasonMalformed},
 		{"too long", func() string { return strings.Repeat("a", maxTokenBytes+1) }, "", ReasonMalformed},
 		{"alg none", func() string { return fakes.Unsigned(t, valid) }, "", ReasonUnexpectedAlgorithm},
 		{"HS256 signed with the public key", func() string { return p.HS256WithPublicKey(t, valid) }, "", ReasonUnexpectedAlgorithm},
 		{"unknown issuer", func() string {
-			return p.Token(t, with(func(c jwt.MapClaims) { c["iss"] = "https://other.test" }))
+			return p.Token(t, with(func(c golangjwt.MapClaims) { c["iss"] = "https://other.test" }))
 		}, "", ReasonDisallowedIssuer},
-		{"no issuer", func() string { return p.Token(t, with(func(c jwt.MapClaims) { delete(c, "iss") })) }, "", ReasonDisallowedIssuer},
+		{"no issuer", func() string { return p.Token(t, with(func(c golangjwt.MapClaims) { delete(c, "iss") })) }, "", ReasonDisallowedIssuer},
 		{"expired", func() string {
-			return p.Token(t, with(func(c jwt.MapClaims) { c["exp"] = time.Now().Add(-time.Minute).Unix() }))
+			return p.Token(t, with(func(c golangjwt.MapClaims) { c["exp"] = time.Now().Add(-time.Minute).Unix() }))
 		}, "", ReasonInvalidClaims},
 		{"not yet valid", func() string {
-			return p.Token(t, with(func(c jwt.MapClaims) { c["nbf"] = time.Now().Add(time.Minute).Unix() }))
+			return p.Token(t, with(func(c golangjwt.MapClaims) { c["nbf"] = time.Now().Add(time.Minute).Unix() }))
 		}, "", ReasonInvalidClaims},
-		{"no exp", func() string { return p.Token(t, with(func(c jwt.MapClaims) { delete(c, "exp") })) }, "", ReasonInvalidClaims},
+		{"no exp", func() string { return p.Token(t, with(func(c golangjwt.MapClaims) { delete(c, "exp") })) }, "", ReasonInvalidClaims},
 		{"unknown key", func() string { return p.UnpublishedToken(t, valid) }, "", ReasonUnknownKey},
 		{"kid not a string", func() string {
-			tok := jwt.NewWithClaims(jwt.SigningMethodRS256, valid)
+			tok := golangjwt.NewWithClaims(golangjwt.SigningMethodRS256, valid)
 			tok.Header["kid"] = 7
 			s, err := tok.SignedString(p.PrivateKey())
 			if err != nil {
@@ -202,7 +202,7 @@ func TestOutages(t *testing.T) {
 		t.Parallel()
 		p := fakes.NewIdP(t)
 		p.SetDelay(5 * time.Second)
-		v := New(Config{
+		v := NewVerifier(VerifierConfig{
 			AllowPlaintext: true, Issuer: fakes.Issuer, URL: p.KeySetURL(), HostHeader: fakes.PublicHost,
 			RefetchGrace: time.Second, Timeout: 100 * time.Millisecond, now: newClock().Now,
 		})
@@ -217,7 +217,7 @@ func TestOutages(t *testing.T) {
 	t.Run("wrong host gets no key set", func(t *testing.T) {
 		t.Parallel()
 		p := fakes.NewIdP(t)
-		v := New(Config{AllowPlaintext: true, Issuer: fakes.Issuer, URL: p.KeySetURL(), Timeout: time.Second, RefetchGrace: time.Second})
+		v := NewVerifier(VerifierConfig{AllowPlaintext: true, Issuer: fakes.Issuer, URL: p.KeySetURL(), Timeout: time.Second, RefetchGrace: time.Second})
 		if got := reasonOf(verifyErr(t, v, p.Token(t, fakes.Claims("u")))); got != "unavailable" {
 			t.Fatalf("got %q, want unavailable", got)
 		}
@@ -225,7 +225,7 @@ func TestOutages(t *testing.T) {
 	t.Run("bad URL", func(t *testing.T) {
 		t.Parallel()
 		p := fakes.NewIdP(t)
-		v := New(Config{AllowPlaintext: true, Issuer: fakes.Issuer, URL: "http://[::1", Timeout: time.Second})
+		v := NewVerifier(VerifierConfig{AllowPlaintext: true, Issuer: fakes.Issuer, URL: "http://[::1", Timeout: time.Second})
 		if got := reasonOf(verifyErr(t, v, p.Token(t, fakes.Claims("u")))); got != "unavailable" {
 			t.Fatalf("got %q, want unavailable", got)
 		}
@@ -326,7 +326,7 @@ func TestOversizedKeySet(t *testing.T) {
 	t.Parallel()
 	p := fakes.NewIdP(t)
 	srv := newRawServer(t, strings.Repeat(" ", maxKeySetSize+1))
-	v := New(Config{AllowPlaintext: true, Issuer: fakes.Issuer, URL: srv, Timeout: time.Second})
+	v := NewVerifier(VerifierConfig{AllowPlaintext: true, Issuer: fakes.Issuer, URL: srv, Timeout: time.Second})
 	if got := reasonOf(verifyErr(t, v, p.Token(t, fakes.Claims("u")))); got != "unavailable" {
 		t.Fatalf("got %q, want unavailable", got)
 	}
@@ -342,7 +342,7 @@ func TestRejectionMessage(t *testing.T) {
 func TestPlaintextKeySetRefused(t *testing.T) {
 	t.Parallel()
 	p := fakes.NewIdP(t)
-	v := New(Config{Issuer: fakes.Issuer, URL: p.KeySetURL(), HostHeader: fakes.PublicHost, Timeout: time.Second, RefetchGrace: time.Second})
+	v := NewVerifier(VerifierConfig{Issuer: fakes.Issuer, URL: p.KeySetURL(), HostHeader: fakes.PublicHost, Timeout: time.Second, RefetchGrace: time.Second})
 	if got := reasonOf(verifyErr(t, v, p.Token(t, fakes.Claims("u")))); got != "unavailable" {
 		t.Fatalf("got %q, want unavailable", got)
 	}
@@ -356,7 +356,7 @@ func TestRedirectToPlaintextRefused(t *testing.T) {
 	p := fakes.NewIdP(t)
 	srv := httptest.NewTLSServer(http.RedirectHandler(p.KeySetURL(), http.StatusFound))
 	t.Cleanup(srv.Close)
-	v := New(Config{
+	v := NewVerifier(VerifierConfig{
 		AllowPlaintext: true, Issuer: fakes.Issuer, URL: srv.URL + "/keys", HostHeader: fakes.PublicHost,
 		Timeout: time.Second, RefetchGrace: time.Second, Client: srv.Client(),
 	})
