@@ -1,5 +1,5 @@
-// Package ticket mints and redeems single-use WebSocket tickets. The ticket store key and the signed record are the
-// ones the Kong JWT plugin writes, so a ticket minted on either gateway can be redeemed on the other.
+// Package ticket mints and redeems single-use WebSocket tickets. The store key, the record layout and its MAC are a
+// fixed contract, so a ticket minted by another issuer on the same store and secret is redeemed here and the reverse.
 package ticket
 
 import (
@@ -145,7 +145,7 @@ func hashTicket(t string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// record is the identity record as the Kong plugin encodes it; the optional fields are left out when empty.
+// record is the identity record of the ticket contract; the optional fields are left out when empty.
 type record struct {
 	UserID        string   `json:"user_id"`
 	CompanyID     string   `json:"company_id"`
@@ -180,8 +180,8 @@ func seal(secret []byte, hash string, rec record) (string, error) {
 }
 
 // open checks the envelope's MAC before it reads the record, then the lifetime and the identity, with the rules of
-// the Kong plugin: user and company are non-empty strings, the optional strings are non-empty when present, roles are
-// non-empty strings, and a record naming a Kong consumer is refused, as this service has no consumers.
+// the ticket contract: user and company are non-empty strings, the optional strings are non-empty when present, roles
+// are non-empty strings, and a record naming a consumer (consumer_id) is refused, as this service has no consumers.
 func open(secret []byte, hash, raw string, now time.Time) (Identity, error) {
 	var env envelope
 	if err := json.Unmarshal([]byte(raw), &env); err != nil || env.R == "" || env.M == "" {

@@ -123,9 +123,9 @@ func TestMintedRecordShape(t *testing.T) {
 	}
 }
 
-// luaEnvelope writes a record the way the Kong plugin does: cjson's key order and escaped slashes, exp as an integer,
-// and the MAC over the record text exactly as stored.
-func luaEnvelope(t *testing.T, secret []byte, tk, record string) string {
+// textEnvelope wraps record exactly as given, as another ticket issuer may write it: any key order, escaped slashes,
+// exp as an integer, and the MAC over the record text exactly as stored.
+func textEnvelope(t *testing.T, secret []byte, tk, record string) string {
 	t.Helper()
 	h := hmac.New(sha256.New, secret)
 	h.Write([]byte(sha256Hex(tk) + "." + record))
@@ -136,7 +136,7 @@ func luaEnvelope(t *testing.T, secret []byte, tk, record string) string {
 	return string(env)
 }
 
-func TestRedeemKongRecord(t *testing.T) {
+func TestRedeemRecordLayout(t *testing.T) {
 	t.Parallel()
 	c := newClock()
 	exp := strconv.FormatInt(c.Now().Add(15*time.Second).Unix(), 10)
@@ -147,7 +147,7 @@ func TestRedeemKongRecord(t *testing.T) {
 		reason string
 	}{
 		{
-			name: "full record in cjson order",
+			name: "full record in another key order with escaped slashes",
 			record: `{"company_domain":"example.test","exp":` + exp + `,"user_roles":["admin","chat.user"],` +
 				`"company_id":"example-company","user_id":"example-user-1","company_name":"Example\/Company"}`,
 			want: Identity{
@@ -167,15 +167,15 @@ func TestRedeemKongRecord(t *testing.T) {
 		{name: "roles an object", record: `{"user_id":"u","company_id":"c","user_roles":{"a":true},"exp":` + exp + `}`, reason: ReasonInvalidIdentity},
 		{name: "roles with an empty one", record: `{"user_id":"u","company_id":"c","user_roles":["a",""],"exp":` + exp + `}`, reason: ReasonInvalidIdentity},
 		{name: "roles with a number", record: `{"user_id":"u","company_id":"c","user_roles":[1],"exp":` + exp + `}`, reason: ReasonInvalidIdentity},
-		{name: "record of a Kong consumer", record: `{"user_id":"u","company_id":"c","consumer_id":"x","exp":` + exp + `}`, reason: ReasonInvalidIdentity},
+		{name: "record naming a consumer", record: `{"user_id":"u","company_id":"c","consumer_id":"x","exp":` + exp + `}`, reason: ReasonInvalidIdentity},
 		{name: "record not an object", record: `[1]`, reason: ReasonForged},
 	}
 	for i, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			store := fakes.NewStore(c.Now)
-			tk := "kong-minted-ticket-" + strconv.Itoa(i)
-			if _, err := store.Put(t.Context(), "ws_ticket:"+sha256Hex(tk), luaEnvelope(t, testSecret, tk, tc.record), time.Minute); err != nil {
+			tk := "foreign-ticket-" + strconv.Itoa(i)
+			if _, err := store.Put(t.Context(), "ws_ticket:"+sha256Hex(tk), textEnvelope(t, testSecret, tk, tc.record), time.Minute); err != nil {
 				t.Fatal(err)
 			}
 			got, err := newService(store, c).Redeem(t.Context(), tk)
@@ -200,10 +200,10 @@ func TestRedeemForged(t *testing.T) {
 		name  string
 		value func(tk string) string
 	}{
-		{"other secret", func(tk string) string { return luaEnvelope(t, []byte("other"), tk, record) }},
-		{"MAC of another ticket", func(string) string { return luaEnvelope(t, testSecret, "another", record) }},
+		{"other secret", func(tk string) string { return textEnvelope(t, []byte("other"), tk, record) }},
+		{"MAC of another ticket", func(string) string { return textEnvelope(t, testSecret, "another", record) }},
 		{"record changed after signing", func(tk string) string {
-			return strings.Replace(luaEnvelope(t, testSecret, tk, record), `\"u\"`, `\"admin\"`, 1)
+			return strings.Replace(textEnvelope(t, testSecret, tk, record), `\"u\"`, `\"admin\"`, 1)
 		}},
 		{"not JSON", func(string) string { return "nope" }},
 		{"no MAC", func(string) string { return `{"r":"{}"}` }},

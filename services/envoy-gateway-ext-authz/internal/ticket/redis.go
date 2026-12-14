@@ -13,7 +13,7 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// RedisStore keeps the records in Redis with SET NX EX and GETDEL, the commands of the Kong plugin.
+// RedisStore keeps the records in Redis: SET NX EX stores a ticket once with its lifetime, GETDEL takes it once.
 type RedisStore struct {
 	client *redis.Client
 }

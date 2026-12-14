@@ -249,7 +249,7 @@
             },
             "keyPrefix": {
               "default": "ws_ticket:",
-              "description": "prefix of the ticket store keys, the same as the Kong plugin's",
+              "description": "prefix of the ticket store keys, equal to that of every other ticket issuer on the same store",
               "type": "string"
             },
             "mintPathSuffix": {

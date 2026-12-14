@@ -32,12 +32,12 @@ func Environment() []EnvVar {
 	return []EnvVar{
 		{EnvRedisPassword, "password of the ticket store (optional)"},
 		{EnvAppRepositoryToken, "bearer token sent to the app repository (optional)"},
-		{EnvTicketRecordSecret, fmt.Sprintf("HMAC key of the ticket records, the same as the Kong plugin's; required with tickets, "+
-			"at least %d bytes", minTicketRecordSecret)},
+		{EnvTicketRecordSecret, fmt.Sprintf("HMAC key of the ticket records, equal to that of every other ticket issuer on the same store; "+
+			"required with tickets, at least %d bytes", minTicketRecordSecret)},
 	}
 }
 
-// Ticket lifetime bounds, the same as the Kong plugin accepts, so both gateways can share one setting.
+// Ticket lifetime bounds, part of the ticket contract, so every ticket issuer on the same store can share one setting.
 const (
 	minTicketTTL = 5 * time.Second
 	maxTicketTTL = 60 * time.Second
@@ -129,7 +129,7 @@ type Ticket struct {
 	MintPathSuffix     string   `json:"mintPathSuffix" format:"path" doc:"path suffix of the POST that mints a ticket (required with tickets)"`
 	RedeemPaths        []string `json:"redeemPaths" format:"path" doc:"exact paths of WebSocket upgrades that redeem a ticket"`
 	RedeemPathSuffixes []string `json:"redeemPathSuffixes" format:"path" doc:"path suffixes of WebSocket upgrades that redeem a ticket; tickets need a path or a suffix"`
-	KeyPrefix          string   `json:"keyPrefix" default:"ws_ticket:" doc:"prefix of the ticket store keys, the same as the Kong plugin's"`
+	KeyPrefix          string   `json:"keyPrefix" default:"ws_ticket:" doc:"prefix of the ticket store keys, equal to that of every other ticket issuer on the same store"`
 }
 
 // Timeouts bounds the calls to dependencies.

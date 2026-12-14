@@ -56,8 +56,8 @@ func splitPath(target string) (string, map[string][]string) {
 	return path, parseQuery(rawQuery)
 }
 
-// parseQuery decodes a query string leniently, like the Kong plugins: a malformed escape keeps the raw text instead of
-// dropping the parameter, so a credential in it is still counted.
+// parseQuery decodes a query string leniently: a malformed escape keeps the raw text instead of dropping the parameter,
+// so a credential in it is still counted.
 func parseQuery(raw string) map[string][]string {
 	out := map[string][]string{}
 	for pair := range strings.SplitSeq(raw, "&") {
@@ -78,7 +78,8 @@ func unescape(s string) string {
 	return s
 }
 
-// bearerPattern is the Kong plugins' header pattern: optional spaces, the scheme in either case, the credential.
+// bearerPattern reads the Authorization header: optional spaces, the scheme with its first letter in either case, the
+// credential.
 var bearerPattern = regexp.MustCompile(`^\s*[Bb]earer\s+(.+)$`)
 
 // credentials collects the distinct non-empty credentials of the query parameter param and the Authorization header.

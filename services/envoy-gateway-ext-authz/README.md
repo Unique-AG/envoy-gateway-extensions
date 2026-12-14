@@ -2,9 +2,9 @@
 
 The external authorization service Envoy Gateway calls over gRPC (`envoy.service.auth.v3.Authorization/Check`) for
 every protected route. It authenticates a request by a bearer token (JWT mode, with single-use WebSocket tickets) or by
-an API key the app repository vouches for (API-key mode), and hands the backend the identity as request headers. It
-reproduces the authentication of the two Kong plugins it replaces, so both gateways can run against the same identity
-provider, app repository and ticket store during a migration.
+an API key the app repository vouches for (API-key mode), and hands the backend the identity as request headers. It can
+run next to the gateway it replaces, against the same identity provider, app repository and ticket store, during a
+migration ([Compatibility with the previous gateway](#compatibility-with-the-previous-gateway)).
 
 The image is built from `Dockerfile` with this directory as the build context: a static binary cross-compiled on the
 build platform, on a distroless base without a shell, running as user 65532 and fit for a read-only root filesystem.
@@ -61,11 +61,11 @@ refuses the request.
 
 ### JWT mode
 
-The token comes from `Authorization: Bearer <token>` (the scheme case-insensitive in its first letter, as Kong reads it)
-and from the `token` query parameter. The distinct values of both must be exactly one token, else 401. The token must be
-RS256, signed by a key of the key set at `jwt.jwksUrl`, issued by `jwt.issuer`, within `exp` and `nbf` (with
+The token comes from `Authorization: Bearer <token>` (the scheme case-insensitive in its first letter) and from the
+`token` query parameter. The distinct values of both must be exactly one token, else 401. The token must be RS256,
+signed by a key of the key set at `jwt.jwksUrl`, issued by `jwt.issuer`, within `exp` and `nbf` (with
 `jwt.allowedSkew`) and, when `jwt.audience` is set, for that audience. The `token` query parameter stays in the
-request, as Kong leaves it.
+request.
 
 The key set is fetched on the first request and cached. An unknown key ID fetches it again once the cached copy is older
 than `jwt.refetchGrace`, so a key rotation needs no restart; a copy older than an hour is fetched again in any case, so
@@ -99,14 +99,14 @@ single-use ticket and puts that in the upgrade URL. Tickets are on when `ticket.
   set, its single `Origin` must be one of them. The ticket is taken from the store in one atomic step, so it works
   once. The request goes on with the identity of the minting token and without the `ticket` query parameter.
 
-The store is Redis, shared with the Kong plugin. A ticket is stored under `<ticket.keyPrefix><hex SHA-256 of the
-ticket>` with `SET ... EX <ttl> NX` and redeemed with `GETDEL`, so the store never holds a usable ticket. The
-connection is TLS, verified for the host of `ticket.redisAddr` against `ticket.redisCaFile` or the system roots,
-because it carries the store's password and the identities of the records; `ticket.allowPlaintext` turns TLS off. The value is
+The store is Redis. A ticket is stored under `<ticket.keyPrefix><hex SHA-256 of the ticket>` with
+`SET ... EX <ttl> NX` and redeemed with `GETDEL`, so the store never holds a usable ticket. The connection is TLS,
+verified for the host of `ticket.redisAddr` against `ticket.redisCaFile` or the system roots, because it carries the
+store's password and the identities of the records; `ticket.allowPlaintext` turns TLS off. The value is
 `{"r":"<record>","m":"<MAC>"}`: the record is a JSON object with `user_id`, `company_id`, optional `company_name`,
 `company_domain` and `user_roles` (array of strings) and `exp` (Unix seconds); the MAC is the hex HMAC-SHA256, keyed
 with the ticket record secret, of `<hex SHA-256 of the ticket>.<record>`. A record with a bad MAC, past its `exp`,
-with a field of the wrong type or naming a Kong consumer (`consumer_id`) is refused.
+with a field of the wrong type or naming a consumer (`consumer_id`) is refused.
 
 ### API-key mode
 
@@ -172,7 +172,7 @@ sections explain `jwt.audience` and the `allowPlaintext` keys.
 | `ticket.mintPathSuffix` | none | path suffix of the POST that mints a ticket (required with tickets) |
 | `ticket.redeemPaths` | none | exact paths of WebSocket upgrades that redeem a ticket |
 | `ticket.redeemPathSuffixes` | none | path suffixes of WebSocket upgrades that redeem a ticket; tickets need a path or a suffix |
-| `ticket.keyPrefix` | `ws_ticket:` | prefix of the ticket store keys, the same as the Kong plugin's |
+| `ticket.keyPrefix` | `ws_ticket:` | prefix of the ticket store keys, equal to that of every other ticket issuer on the same store |
 | `timeouts.dependency` | `2s` | timeout of each key-set and ticket-store call and of a JWT-mode Check, at most 5s |
 | `log.level` | `info` | the lowest level logged |
 
@@ -182,7 +182,7 @@ Secrets come from the environment only, never from the file:
 | --- | --- |
 | `ENVOY_GATEWAY_EXT_AUTHZ_REDIS_PASSWORD` | password of the ticket store (optional) |
 | `ENVOY_GATEWAY_EXT_AUTHZ_APP_REPOSITORY_TOKEN` | bearer token sent to the app repository (optional) |
-| `ENVOY_GATEWAY_EXT_AUTHZ_TICKET_RECORD_SECRET` | HMAC key of the ticket records, the same as the Kong plugin's; required with tickets, at least 32 bytes |
+| `ENVOY_GATEWAY_EXT_AUTHZ_TICKET_RECORD_SECRET` | HMAC key of the ticket records, equal to that of every other ticket issuer on the same store; required with tickets, at least 32 bytes |
 
 <!-- End of the generated part. -->
 
@@ -199,7 +199,20 @@ No metric carries a credential, user or company.
 
 The Go runtime and process metrics are exported as well.
 
-## Differences from the Kong plugins
+## Compatibility with the previous gateway
+
+The service replaces the authentication of the two Kong plugins that protected these routes before. Both gateways can
+run side by side against the same identity provider, app repository and ticket store, so the service keeps the
+plugins' contract:
+
+- The `Authorization` header is read with optional spaces and the scheme's first letter in either case, and a query
+  parameter with a malformed escape keeps its raw text, so a credential in it still counts. The `token` query
+  parameter stays in the request.
+- A ticket minted on one gateway is redeemed on the other: both use the same Redis store, the same key layout and
+  `ticket.keyPrefix`, the same commands, record layout and HMAC (see [WebSocket tickets](#websocket-tickets)), and the
+  same ticket record secret. The lifetime bounds of `ticket.ttl` are the plugin's, so both can share one setting.
+
+It differs from the plugins in these points:
 
 - A dependency outage answers 403 and an outage of the ticket store 503, as the gateway's black-box suite expects
   ([test/e2e/README.md](../../test/e2e/README.md)); the reasons stay out of the body.
