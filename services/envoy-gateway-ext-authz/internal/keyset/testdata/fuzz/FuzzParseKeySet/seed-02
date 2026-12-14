@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"keys\":[{\"crv\":\"P-521\",\"kid\":\"e521\",\"kty\":\"EC\",\"use\":\"sig\",\"x\":\"AL3xun27IUjHbCfhOv8auXRqHkDKNYKlyOFNx52oZeRWMV5izeYzJCTqmncIYk_hBm7rps3h6t5jZJyAb6jwKO1G\",\"y\":\"AczYnK5PvwEXPCzwUY33amIx0M3AQU_dSEHyWFs-hT_9-Vf5ka5v2x0ED7iHa5OxQHubk2Kwmv9o62gQIY1x0zwr\"}]}")

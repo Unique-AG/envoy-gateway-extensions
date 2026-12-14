@@ -4,6 +4,9 @@ package fakes
 
 import (
 	"context"
+	"crypto"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
@@ -35,9 +38,12 @@ const (
 )
 
 type signingKey struct {
-	kid string
-	key *rsa.PrivateKey
+	kid, alg string
+	key      crypto.Signer // *rsa.PrivateKey or *ecdsa.PrivateKey
 }
+
+// curves are the curves of the ES algorithms.
+var curves = map[string]func() elliptic.Curve{"ES256": elliptic.P256, "ES384": elliptic.P384, "ES512": elliptic.P521}
 
 // IdP publishes a key set and signs tokens; its key set answers only requests that name PublicHost in Forwarded.
 type IdP struct {
@@ -49,23 +55,38 @@ type IdP struct {
 	requests atomic.Int64
 }
 
-// NewIdP starts an identity provider with one key; it stops with the test.
+// NewIdP starts an identity provider with one RS256 key; it stops with the test.
 func NewIdP(tb testing.TB) *IdP {
 	tb.Helper()
+	return NewIdPFor(tb, "RS256")
+}
+
+// NewIdPFor starts an identity provider that signs with one key of alg, an RS or ES algorithm; it stops with the test.
+func NewIdPFor(tb testing.TB, alg string) *IdP {
+	tb.Helper()
 	p := &IdP{}
-	p.keys = []signingKey{newKey(tb, "key-1")}
+	p.keys = []signingKey{{kid: "key-1", alg: alg, key: NewSigner(tb, alg)}}
 	p.server = httptest.NewServer(http.HandlerFunc(p.serve))
 	tb.Cleanup(p.server.Close)
 	return p
 }
 
-func newKey(tb testing.TB, kid string) signingKey {
+// NewSigner generates a private key for alg: RSA of 2048 bits for an RS algorithm, the curve of an ES algorithm.
+func NewSigner(tb testing.TB, alg string) crypto.Signer {
 	tb.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		tb.Fatalf("generate a key: %v", err)
+	var (
+		key crypto.Signer
+		err error
+	)
+	if curve, ok := curves[alg]; ok {
+		key, err = ecdsa.GenerateKey(curve(), rand.Reader)
+	} else {
+		key, err = rsa.GenerateKey(rand.Reader, 2048)
 	}
-	return signingKey{kid: kid, key: key}
+	if err != nil {
+		tb.Fatalf("generate a %s key: %v", alg, err)
+	}
+	return key
 }
 
 func (p *IdP) serve(w http.ResponseWriter, r *http.Request) {
@@ -87,27 +108,30 @@ func (p *IdP) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	type jwk struct {
-		Kty string `json:"kty"`
-		Kid string `json:"kid"`
-		Use string `json:"use"`
-		Alg string `json:"alg"`
-		N   string `json:"n"`
-		E   string `json:"e"`
-	}
 	var doc struct {
-		Keys []jwk `json:"keys"`
+		Keys []map[string]string `json:"keys"`
 	}
 	for _, k := range p.keys {
-		pub := k.key.PublicKey
-		doc.Keys = append(doc.Keys, jwk{
-			Kty: "RSA", Kid: k.kid, Use: "sig", Alg: "RS256",
-			N: base64.RawURLEncoding.EncodeToString(pub.N.Bytes()),
-			E: base64.RawURLEncoding.EncodeToString(big.NewInt(int64(pub.E)).Bytes()),
-		})
+		doc.Keys = append(doc.Keys, JWK(k.kid, k.alg, k.key))
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(doc)
+}
+
+// JWK is the published form of the public half of key, naming kid and alg.
+func JWK(kid, alg string, key crypto.Signer) map[string]string {
+	b64 := base64.RawURLEncoding.EncodeToString
+	jwk := map[string]string{"kid": kid, "use": "sig", "alg": alg}
+	switch key := key.(type) {
+	case *rsa.PrivateKey:
+		jwk["kty"], jwk["n"], jwk["e"] = "RSA", b64(key.N.Bytes()), b64(big.NewInt(int64(key.E)).Bytes())
+	case *ecdsa.PrivateKey:
+		point, _ := key.PublicKey.Bytes() // uncompressed: 0x04, then x and y of equal size
+		size := (len(point) - 1) / 2
+		jwk["kty"], jwk["crv"] = "EC", key.Curve.Params().Name
+		jwk["x"], jwk["y"] = b64(point[1:1+size]), b64(point[1+size:])
+	}
+	return jwk
 }
 
 // KeySetURL is the URL of the key set.
@@ -122,17 +146,42 @@ func (p *IdP) SetStatus(status int) { p.status.Store(int64(status)) }
 // SetDelay holds every key-set request for d before it answers.
 func (p *IdP) SetDelay(d time.Duration) { p.delay.Store(int64(d)) }
 
-// Rotate signs with a new key from now on and keeps the replaced one published.
+// Rotate signs with a new key of the same algorithm from now on and keeps the replaced one published.
 func (p *IdP) Rotate(tb testing.TB) {
 	tb.Helper()
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	next := newKey(tb, "key-"+strconv.Itoa(len(p.keys)+1))
+	alg := p.keys[0].alg
+	next := signingKey{kid: "key-" + strconv.Itoa(len(p.keys)+1), alg: alg, key: NewSigner(tb, alg)}
 	p.keys = append([]signingKey{next}, p.keys...)
 }
 
+// AddKey publishes another key of alg after the signing key and returns its kid; TokenWith signs with it.
+func (p *IdP) AddKey(tb testing.TB, alg string) string {
+	tb.Helper()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	k := signingKey{kid: "key-" + strconv.Itoa(len(p.keys)+1), alg: alg, key: NewSigner(tb, alg)}
+	p.keys = append(p.keys, k)
+	return k.kid
+}
+
+// TokenWith signs claims with the published key kid in its algorithm and names it in kid.
+func (p *IdP) TokenWith(tb testing.TB, kid string, claims jwt.MapClaims) string {
+	tb.Helper()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, k := range p.keys {
+		if k.kid == kid {
+			return Sign(tb, k.alg, k.key, k.kid, claims)
+		}
+	}
+	tb.Fatalf("no published key %q", kid)
+	return ""
+}
+
 // PrivateKey returns the current signing key.
-func (p *IdP) PrivateKey() *rsa.PrivateKey {
+func (p *IdP) PrivateKey() crypto.Signer {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.keys[0].key
@@ -153,13 +202,13 @@ func (p *IdP) Token(tb testing.TB, claims jwt.MapClaims) string {
 	p.mu.Lock()
 	k := p.keys[0]
 	p.mu.Unlock()
-	return Sign(tb, k.key, k.kid, claims)
+	return Sign(tb, k.alg, k.key, k.kid, claims)
 }
 
-// Sign signs claims with RS256 and key; an empty kid leaves the header out.
-func Sign(tb testing.TB, key *rsa.PrivateKey, kid string, claims jwt.MapClaims) string {
+// Sign signs claims with alg and key; an empty kid leaves the header out.
+func Sign(tb testing.TB, alg string, key crypto.Signer, kid string, claims jwt.MapClaims) string {
 	tb.Helper()
-	tok := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
+	tok := jwt.NewWithClaims(jwt.GetSigningMethod(alg), claims)
 	if kid != "" {
 		tok.Header["kid"] = kid
 	}
@@ -170,11 +219,14 @@ func Sign(tb testing.TB, key *rsa.PrivateKey, kid string, claims jwt.MapClaims) 
 	return s
 }
 
-// UnpublishedToken signs claims with a key the key set never had, named by a kid it does not know.
+// UnpublishedToken signs claims in the signing key's algorithm with a key the key set never had, named by a kid it
+// does not know.
 func (p *IdP) UnpublishedToken(tb testing.TB, claims jwt.MapClaims) string {
 	tb.Helper()
-	k := newKey(tb, "unpublished")
-	return Sign(tb, k.key, k.kid, claims)
+	p.mu.Lock()
+	alg := p.keys[0].alg
+	p.mu.Unlock()
+	return Sign(tb, alg, NewSigner(tb, alg), "unpublished", claims)
 }
 
 // HS256WithPublicKey signs claims with HMAC keyed by the current public key's PEM, the classic confusion attack.
@@ -183,7 +235,7 @@ func (p *IdP) HS256WithPublicKey(tb testing.TB, claims jwt.MapClaims) string {
 	p.mu.Lock()
 	k := p.keys[0]
 	p.mu.Unlock()
-	der, err := x509.MarshalPKIXPublicKey(&k.key.PublicKey)
+	der, err := x509.MarshalPKIXPublicKey(k.key.Public())
 	if err != nil {
 		tb.Fatalf("marshal the public key: %v", err)
 	}

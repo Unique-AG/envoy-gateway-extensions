@@ -65,7 +65,7 @@ func TestVerify(t *testing.T) {
 		want     string
 	}{
 		{"valid token", func() string { return p.Token(t, valid) }, "", ""},
-		{"valid token without kid", func() string { return fakes.Sign(t, p.PrivateKey(), "", valid) }, "", ""},
+		{"valid token without kid", func() string { return fakes.Sign(t, "RS256", p.PrivateKey(), "", valid) }, "", ""},
 		{"audience matches", func() string {
 			return p.Token(t, with(func(c jwt.MapClaims) { c["aud"] = []string{"project"} }))
 		}, "project", ""},
@@ -308,7 +308,7 @@ func TestParseKeySet(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			keys, err := parseKeySet([]byte(c.doc))
+			keys, err := parseKeySet([]byte(c.doc), []string{defaultAlgorithm})
 			if c.want < 0 {
 				if err == nil {
 					t.Fatalf("got %d keys, want an error", len(keys))

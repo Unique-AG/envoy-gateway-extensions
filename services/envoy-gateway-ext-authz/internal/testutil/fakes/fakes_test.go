@@ -42,6 +42,19 @@ func TestIdP(t *testing.T) {
 	}
 }
 
+func TestIdPKeyTypes(t *testing.T) {
+	t.Parallel()
+	p := NewIdPFor(t, "ES384")
+	rsaKid := p.AddKey(t, "RS512")
+	p.Rotate(t)
+	if p.Token(t, Claims("u")) == "" || p.TokenWith(t, rsaKid, Claims("u")) == "" || p.UnpublishedToken(t, Claims("u")) == "" {
+		t.Error("token missing")
+	}
+	if jwk := JWK("k", "ES384", p.PrivateKey()); jwk["kty"] != "EC" || jwk["crv"] != "P-384" || len(jwk["x"]) != len(jwk["y"]) {
+		t.Errorf("EC key published as %v", jwk)
+	}
+}
+
 func TestAppRepo(t *testing.T) {
 	t.Parallel()
 	a := NewAppRepo(t)

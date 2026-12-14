@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"keys\":[{\"e\":\"AQAB\",\"kid\":\"r\",\"kty\":\"RSA\",\"n\":\"lVmo-l6dvOvv6qlsANYn6-Ce9XVCWf0Thy6ZPI6QluvMKw_83Yo7gyGmf0oa2Tq5fkvUMpbndAlJLIcfVrIGiaDJKqL3g3e62ic1rMCOllpGxdRatLSAXI_SIXPg1H9sPjAk6Yos7iI4q9tq58hFLHnpVQS6r0Fregg2lCZ6B2a5QNE2q72dunEphoHiy81vDWE6aUq2eevKzVhfeYZExAXdDTgutilJngDSbcY0KwPImMjUzIGKPx2YTjeyXDjGvaZgoOeC098K-Sr3uLWqxuVUUEJTfCEKIeJg6IF0DzZUyIgizPVNw9MYXYzs5v8RmAr_SFeQjICSIiDxOB9U-Q\",\"use\":\"sig\"}]}")
