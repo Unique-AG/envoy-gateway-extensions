@@ -7,7 +7,7 @@
   "bump-patch-for-minor-pre-major": true,
   "initial-version": "0.1.0",
   "pull-request-title-pattern": "chore(release): release ${version}",
-  "pull-request-header": "Merging this pull request releases the version below: the publish workflow builds the image and the charts once, tests them in the sandbox and only then publishes them, the tag and the GitHub release.",
+  "pull-request-header": "Merging this pull request releases the version below: the release workflow builds the image and the charts once, tests them in the sandbox and only then publishes them, the tag and the GitHub release.",
   "changelog-sections": [
     { "type": "feat", "section": "Features" },
     { "type": "fix", "section": "Bug Fixes" },

@@ -19,7 +19,7 @@ helm install envoy-gateway-extensions oci://ghcr.io/unique-ag/helm-charts/envoy-
 ```
 
 What each part of the version means is in [Versioning](../../docs/reference/versioning.md); the snapshot versions a test
-environment can follow are in the [publishing guide](../../docs/how-to/publish.md#snapshots-for-test-environments).
+environment can follow are in the [publishing guide](../../docs/how-to/publish.md#snapshots).
 
 ## What it creates
 

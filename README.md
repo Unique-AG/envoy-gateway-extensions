@@ -9,9 +9,9 @@ Extensions for [Envoy Gateway](https://gateway.envoyproxy.io/) used by the Uniqu
 Early development. The repository holds the external authorization service, the Helm charts that deploy it with Envoy
 Gateway, the gateway sandbox with its mock services, and a black-box suite of the behaviour a gateway must keep. The
 sandbox runs the current gateway, Envoy Gateway with the service, or both side by side; the
-[evidence](./docs/reference/evidence.md) says what that has shown and what a kind cluster cannot show. Publishing the
-image and the charts is off until a maintainer sets the repository variable `PUBLISH_ARTIFACTS`; the
-[publishing guide](./docs/how-to/publish.md) describes the steps.
+[evidence](./docs/reference/evidence.md) says what that has shown and what a kind cluster cannot show. Every merge to
+`main` that changes the service or the charts publishes a snapshot, and merging the release pull request publishes a
+release, each behind the approval of the `publish` environment; the [publishing guide](./docs/how-to/publish.md) describes the steps.
 
 ## Documentation
 
@@ -101,10 +101,10 @@ cross-compiled without emulation), tags it with a timestamp and the commit, and 
 SPDX SBOM as signed attestations to the digest of the multi-platform index. `make image/meta` prints the image name,
 platforms and registry the workflow uses (`IMAGE_REGISTRY`, `MOCK_SERVICES_IMAGE` and `IMAGE_PLATFORMS`).
 
-Publishing the external authorization service's image and charts is off too, until the repository variable
-`PUBLISH_ARTIFACTS` is `true`. Then every release ships the image `ghcr.io/unique-ag/envoy-gateway-ext-authz` and both
-charts under one version, built once, tested in the sandbox from a staging path and only then copied to their public
-names, with the same attestations; [Publish](./docs/how-to/publish.md) describes the flow and
+The external authorization service's image `ghcr.io/unique-ag/envoy-gateway-ext-authz` and both charts are published
+under one version: a snapshot for every merge to `main` that changes them, a release when the release pull request is
+merged. Each publication is built once, scanned and tested in the sandbox from a staging path and only then copied to
+its public names, with the same attestations, behind the approval of the `publish` environment; [Publish](./docs/how-to/publish.md) describes the flow and
 [Versioning](./docs/reference/versioning.md) what each part of the version means.
 
 - Pull request titles follow Conventional Commits with a type and scope from [CONTRIBUTING.md](./CONTRIBUTING.md#title-convention); they decide the next release.
