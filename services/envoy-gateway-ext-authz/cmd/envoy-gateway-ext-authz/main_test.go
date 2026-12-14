@@ -23,7 +23,7 @@ import (
 	healthv1 "google.golang.org/grpc/health/grpc_health_v1"
 
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/config"
-	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/fakes"
+	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/testutil/fakes"
 )
 
 // minimalConfig is the least the service starts with: no ticket store, dependencies that never answer.

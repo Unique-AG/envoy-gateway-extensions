@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/fakes"
+	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/testutil/fakes"
 )
 
 // validKey is a fixture key of the fake app repository.

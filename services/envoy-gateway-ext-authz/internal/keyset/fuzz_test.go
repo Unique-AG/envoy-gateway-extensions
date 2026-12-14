@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/fakes"
+	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/testutil/fakes"
 )
 
 // FuzzVerify sends arbitrary tokens: the answer is a Rejection, ErrUnavailable or a token's claims with the subject;
