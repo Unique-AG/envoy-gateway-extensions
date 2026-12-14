@@ -13,8 +13,8 @@ import (
 
 // jwtOnly is the JWT section alone; minimal adds the other keys the file must hold.
 const jwtOnly = "jwt:\n" +
-	"  issuer: https://idp.sandbox.test\n" +
-	"  jwksUrl: https://idp.sandbox.test/oauth/v2/keys\n"
+	"  issuer: https://idp.example.test\n" +
+	"  jwksUrl: https://idp.example.test/oauth/v2/keys\n"
 
 const minimal = jwtOnly +
 	"apiKey:\n" +
@@ -23,9 +23,9 @@ const minimal = jwtOnly +
 	"  redisAddr: \"\"\n"
 
 const full = "jwt:\n" +
-	"  issuer: https://idp.sandbox.test\n" +
+	"  issuer: https://idp.example.test\n" +
 	"  jwksUrl: http://zitadel.idp:8080/oauth/v2/keys\n" +
-	"  jwksHostHeader: idp.sandbox.test\n" +
+	"  jwksHostHeader: idp.example.test\n" +
 	"  audience: \"000000000000000001\"\n" +
 	"  allowedSkew: 30s\n" +
 	"  refetchGrace: 15s\n" +
@@ -39,7 +39,7 @@ const full = "jwt:\n" +
 	"  redisAddr: redis.cache:6379\n" +
 	"  redisDb: 7\n" +
 	"  ttl: 30s\n" +
-	"  allowedOrigins: [https://app.sandbox.test]\n" +
+	"  allowedOrigins: [https://app.example.test]\n" +
 	"  mintPathSuffix: /auth/ticket\n" +
 	"  redeemPaths: [/browser-bridge/ws, /speech/ws/]\n" +
 	"  redeemPathSuffixes: [/graphql]\n" +

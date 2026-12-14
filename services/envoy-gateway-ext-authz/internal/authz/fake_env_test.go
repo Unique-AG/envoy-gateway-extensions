@@ -29,11 +29,11 @@ import (
 )
 
 const (
-	allowedOrigin = "https://app.sandbox.test"
-	mintPath      = "/sandbox-echo/auth/ticket"
-	graphQLPath   = "/sandbox-echo/graphql"
-	echoPath      = "/sandbox-echo/echo/t"
-	versionedPath = "/public/sandbox-echo/echo/t"
+	allowedOrigin = "https://app.example.test"
+	mintPath      = "/example-api/auth/ticket"
+	graphQLPath   = "/example-api/graphql"
+	echoPath      = "/example-api/echo/t"
+	versionedPath = "/public/example-api/echo/t"
 )
 
 var recordSecret = []byte("record-secret-of-the-tests")
@@ -137,7 +137,7 @@ type req struct {
 }
 
 func (r req) proto() *authv3.CheckRequest {
-	h := &authv3.AttributeContext_HttpRequest{Method: r.method, Path: r.path, Host: "api.sandbox.test", Scheme: "https"}
+	h := &authv3.AttributeContext_HttpRequest{Method: r.method, Path: r.path, Host: "api.example.test", Scheme: "https"}
 	if h.Method == "" {
 		h.Method = http.MethodGet
 	}

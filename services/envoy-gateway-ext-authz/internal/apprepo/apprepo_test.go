@@ -13,7 +13,7 @@ import (
 )
 
 // validKey is a fixture key of the fake app repository.
-const validKey = "sandbox-valid-key"
+const validKey = "valid-key"
 
 func newClient(t *testing.T, url, token string, timeout time.Duration) *Client {
 	t.Helper()
@@ -35,20 +35,20 @@ func TestValidate(t *testing.T) {
 		wantRoles string
 		unusable  bool
 	}{
-		{"valid key with roles", "sandbox-valid-key", "sandbox-company", nil, "api.read,api.write", false},
-		{"key without roles", "sandbox-no-roles-key", "sandbox-company", nil, "", false},
-		{"key with roles of an unusable shape", "sandbox-unusable-roles-key", "sandbox-company", nil, "", true},
-		{"key with roles as a string", "sandbox-string-roles-key", "sandbox-company", nil, "api.read", false},
-		{"unknown key", "sandbox-unknown-key", "sandbox-company", ErrRejected, "", false},
-		{"revoked key", "sandbox-revoked-key", "sandbox-company", ErrRejected, "", false},
-		{"key of another company", "sandbox-other-company-key", "sandbox-company", ErrRejected, "", false},
-		{"missing company", "sandbox-valid-key", "", ErrRejected, "", false},
+		{"valid key with roles", "valid-key", "example-company", nil, "api.read,api.write", false},
+		{"key without roles", "no-roles-key", "example-company", nil, "", false},
+		{"key with roles of an unusable shape", "unusable-roles-key", "example-company", nil, "", true},
+		{"key with roles as a string", "string-roles-key", "example-company", nil, "api.read", false},
+		{"unknown key", "unknown-key", "example-company", ErrRejected, "", false},
+		{"revoked key", "revoked-key", "example-company", ErrRejected, "", false},
+		{"key of another company", "other-company-key", "example-company", ErrRejected, "", false},
+		{"missing company", "valid-key", "", ErrRejected, "", false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			got, err := newClient(t, repo.URL()+"/", "", time.Second).Validate(t.Context(),
-				Query{APIKey: c.key, CompanyID: c.company, AppID: "sandbox-app"})
+				Query{APIKey: c.key, CompanyID: c.company, AppID: "example-app"})
 			if !errors.Is(err, c.wantErr) || (c.wantErr == nil && err != nil) {
 				t.Fatalf("error %v, want %v", err, c.wantErr)
 			}
@@ -66,13 +66,13 @@ func TestValidateRequest(t *testing.T) {
 	t.Parallel()
 	repo := fakes.NewAppRepo(t)
 	_, err := newClient(t, repo.URL(), "repo-token", time.Second).Validate(t.Context(),
-		Query{APIKey: validKey, CompanyID: "sandbox-company", AppID: "sandbox-app", UserID: "user & 1"})
+		Query{APIKey: validKey, CompanyID: "example-company", AppID: "example-app", UserID: "user & 1"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	last := repo.Last()
 	q := last.URL.Query()
-	if q.Get("user-id") != "user & 1" || q.Get("app-id") != "sandbox-app" || q.Get("company-id") != "sandbox-company" {
+	if q.Get("user-id") != "user & 1" || q.Get("app-id") != "example-app" || q.Get("company-id") != "example-company" {
 		t.Errorf("query %q", last.URL.RawQuery)
 	}
 	if got := last.Header.Get("Authorization"); got != "Bearer repo-token" {
@@ -82,7 +82,7 @@ func TestValidateRequest(t *testing.T) {
 
 func TestValidateOutages(t *testing.T) {
 	t.Parallel()
-	query := Query{APIKey: validKey, CompanyID: "sandbox-company", AppID: "sandbox-app"}
+	query := Query{APIKey: validKey, CompanyID: "example-company", AppID: "example-app"}
 	cases := []struct {
 		name  string
 		setup func(*fakes.AppRepo)

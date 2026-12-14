@@ -36,8 +36,8 @@ func newService(store Store, c *clock) *Service {
 }
 
 var fullIdentity = Identity{
-	UserID: "sandbox-user-2", CompanyID: "sandbox-company", CompanyName: "Sandbox Company",
-	CompanyDomain: "sandbox.test", Roles: []string{"viewer"},
+	UserID: "example-user-2", CompanyID: "example-company", CompanyName: "Example Company",
+	CompanyDomain: "example.test", Roles: []string{"viewer"},
 }
 
 func reasonOf(err error) string {
@@ -148,11 +148,11 @@ func TestRedeemKongRecord(t *testing.T) {
 	}{
 		{
 			name: "full record in cjson order",
-			record: `{"company_domain":"sandbox.test","exp":` + exp + `,"user_roles":["admin","chat.user"],` +
-				`"company_id":"sandbox-company","user_id":"sandbox-user-1","company_name":"Sandbox\/Company"}`,
+			record: `{"company_domain":"example.test","exp":` + exp + `,"user_roles":["admin","chat.user"],` +
+				`"company_id":"example-company","user_id":"example-user-1","company_name":"Example\/Company"}`,
 			want: Identity{
-				UserID: "sandbox-user-1", CompanyID: "sandbox-company", CompanyName: "Sandbox/Company",
-				CompanyDomain: "sandbox.test", Roles: []string{"admin", "chat.user"},
+				UserID: "example-user-1", CompanyID: "example-company", CompanyName: "Example/Company",
+				CompanyDomain: "example.test", Roles: []string{"admin", "chat.user"},
 			},
 		},
 		{name: "minimal record", record: `{"user_id":"u","exp":` + exp + `,"company_id":"c"}`, want: Identity{UserID: "u", CompanyID: "c"}},

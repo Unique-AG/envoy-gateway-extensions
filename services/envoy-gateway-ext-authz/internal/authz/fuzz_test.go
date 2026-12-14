@@ -11,7 +11,7 @@ import (
 // FuzzCredentials parses arbitrary request targets and Authorization headers: never a panic, the path never holds
 // the query, and the credentials are distinct and non-empty.
 func FuzzCredentials(f *testing.F) {
-	f.Add("/sandbox-echo/echo?token=a.b.c", "Bearer a.b.c")
+	f.Add("/example-api/echo?token=a.b.c", "Bearer a.b.c")
 	f.Add("/x?token=%zz&token=&token=a", "bearer   b ")
 	f.Add("/x?apiKey=k&ticket=t#frag", "Basic dTpw")
 	f.Add("/x?;=&&=", "Bearer")

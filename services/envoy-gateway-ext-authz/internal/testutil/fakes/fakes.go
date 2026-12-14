@@ -30,8 +30,8 @@ const (
 	ClaimCompanyDomain = "urn:zitadel:iam:user:resourceowner:primary_domain"
 	ProjectID          = "000000000000000001"
 	RolesClaim         = "urn:zitadel:iam:org:project:" + ProjectID + ":roles"
-	Issuer             = "https://idp.sandbox.test"
-	PublicHost         = "idp.sandbox.test"
+	Issuer             = "https://idp.example.test"
+	PublicHost         = "idp.example.test"
 )
 
 type signingKey struct {
@@ -138,12 +138,12 @@ func (p *IdP) PrivateKey() *rsa.PrivateKey {
 	return p.keys[0].key
 }
 
-// Claims are valid claims of the sandbox user without roles, expiring in five minutes.
+// Claims are valid claims of sub, a user of the example company without roles, expiring in five minutes.
 func Claims(sub string) jwt.MapClaims {
 	now := time.Now()
 	return jwt.MapClaims{
 		"iss": Issuer, "sub": sub, "iat": now.Unix(), "exp": now.Add(5 * time.Minute).Unix(),
-		ClaimCompanyID: "sandbox-company", ClaimCompanyName: "Sandbox Company", ClaimCompanyDomain: "sandbox.test",
+		ClaimCompanyID: "example-company", ClaimCompanyName: "Example Company", ClaimCompanyDomain: "example.test",
 	}
 }
 
@@ -213,7 +213,7 @@ type AppKey struct {
 	Revoked   bool
 }
 
-// AppRepo answers GET /api-keys/validate like the sandbox's app repository.
+// AppRepo answers GET /api-keys/validate like the app repository.
 type AppRepo struct {
 	server *httptest.Server
 	keys   map[string]AppKey
@@ -223,14 +223,14 @@ type AppRepo struct {
 	last   *http.Request
 }
 
-// AppKeys are the fixture keys, as the sandbox's app repository holds them.
+// AppKeys are the keys the fake app repository knows, each named by the case it covers.
 var AppKeys = map[string]AppKey{
-	"sandbox-valid-key":          {CompanyID: "sandbox-company", Roles: json.RawMessage(`["api.read","api.write"]`)},
-	"sandbox-revoked-key":        {CompanyID: "sandbox-company", Roles: json.RawMessage(`["api.read"]`), Revoked: true},
-	"sandbox-other-company-key":  {CompanyID: "sandbox-other-company", Roles: json.RawMessage(`["api.read"]`)},
-	"sandbox-no-roles-key":       {CompanyID: "sandbox-company"},
-	"sandbox-unusable-roles-key": {CompanyID: "sandbox-company", Roles: json.RawMessage(`{"api.read":true}`)},
-	"sandbox-string-roles-key":   {CompanyID: "sandbox-company", Roles: json.RawMessage(`"api.read"`)},
+	"valid-key":          {CompanyID: "example-company", Roles: json.RawMessage(`["api.read","api.write"]`)},
+	"revoked-key":        {CompanyID: "example-company", Roles: json.RawMessage(`["api.read"]`), Revoked: true},
+	"other-company-key":  {CompanyID: "other-company", Roles: json.RawMessage(`["api.read"]`)},
+	"no-roles-key":       {CompanyID: "example-company"},
+	"unusable-roles-key": {CompanyID: "example-company", Roles: json.RawMessage(`{"api.read":true}`)},
+	"string-roles-key":   {CompanyID: "example-company", Roles: json.RawMessage(`"api.read"`)},
 }
 
 // NewAppRepo starts an app repository with AppKeys; it stops with the test.

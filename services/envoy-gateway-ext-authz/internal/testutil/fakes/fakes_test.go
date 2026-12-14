@@ -48,7 +48,7 @@ func TestAppRepo(t *testing.T) {
 	if got := get(t, a.URL()+"/other", http.Header{}); got != http.StatusNotFound {
 		t.Errorf("unknown path: %d", got)
 	}
-	if got := get(t, a.URL()+"/api-keys/validate?company-id=sandbox-company&app-id=a&api-key=sandbox-no-roles-key", http.Header{}); got != http.StatusOK {
+	if got := get(t, a.URL()+"/api-keys/validate?company-id=example-company&app-id=a&api-key=no-roles-key", http.Header{}); got != http.StatusOK {
 		t.Errorf("key without roles: %d", got)
 	}
 	a.SetDelay(time.Millisecond)

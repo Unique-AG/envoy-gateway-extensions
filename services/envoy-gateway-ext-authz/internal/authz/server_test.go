@@ -21,9 +21,9 @@ import (
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/testutil/fakes"
 )
 
-var sandboxIdentity = map[string]string{
-	"x-user-id": "sandbox-user-1", "x-company-id": "sandbox-company",
-	"x-company-name": "Sandbox Company", "x-company-domain": "sandbox.test",
+var exampleIdentity = map[string]string{
+	"x-user-id": "example-user-1", "x-company-id": "example-company",
+	"x-company-name": "Example Company", "x-company-domain": "example.test",
 }
 
 // expectAllowed checks the identity the backend gets: exactly set, and every other vouched header removed.
@@ -65,11 +65,11 @@ func expectRefused(t *testing.T, got result, status int, credential string) {
 func TestJWTMode(t *testing.T) {
 	t.Parallel()
 	h := newFakeEnv(t)
-	valid := h.idp.Token(t, fakes.Claims("sandbox-user-1"))
-	roles := h.idp.Token(t, claimsWith("sandbox-user-1", func(c jwt.MapClaims) {
+	valid := h.idp.Token(t, fakes.Claims("example-user-1"))
+	roles := h.idp.Token(t, claimsWith("example-user-1", func(c jwt.MapClaims) {
 		c[fakes.RolesClaim] = map[string]any{"viewer": map[string]any{}, "admin": map[string]any{}, "chat.user": map[string]any{}}
 	}))
-	withRoles := maps.Clone(sandboxIdentity)
+	withRoles := maps.Clone(exampleIdentity)
 	withRoles["x-user-roles"] = "admin,chat.user,viewer"
 	noCompany := h.idp.Token(t, claimsWith("u", func(c jwt.MapClaims) {
 		delete(c, fakes.ClaimCompanyName)
@@ -81,15 +81,15 @@ func TestJWTMode(t *testing.T) {
 		r    req
 		set  map[string]string
 	}{
-		{"valid token sets the identity", req{path: echoPath, headers: bearer(valid)}, sandboxIdentity},
-		{"token in ?token=", req{path: echoPath + "?a=1&token=" + valid}, sandboxIdentity},
-		{"same token in header and query counts once", req{path: echoPath + "?token=" + valid, headers: bearer(valid)}, sandboxIdentity},
-		{"lower-case scheme", req{path: echoPath, headers: map[string]string{"authorization": "bearer  " + valid + " "}}, sandboxIdentity},
-		{"raw header list", req{path: echoPath, headers: bearer(valid), raw: true}, sandboxIdentity},
-		{"client copies replaced", req{path: echoPath, headers: spoofAll(bearer(valid))}, sandboxIdentity},
+		{"valid token sets the identity", req{path: echoPath, headers: bearer(valid)}, exampleIdentity},
+		{"token in ?token=", req{path: echoPath + "?a=1&token=" + valid}, exampleIdentity},
+		{"same token in header and query counts once", req{path: echoPath + "?token=" + valid, headers: bearer(valid)}, exampleIdentity},
+		{"lower-case scheme", req{path: echoPath, headers: map[string]string{"authorization": "bearer  " + valid + " "}}, exampleIdentity},
+		{"raw header list", req{path: echoPath, headers: bearer(valid), raw: true}, exampleIdentity},
+		{"client copies replaced", req{path: echoPath, headers: spoofAll(bearer(valid))}, exampleIdentity},
 		{"roles claim becomes x-user-roles, sorted", req{path: echoPath, headers: bearer(roles)}, withRoles},
 		{"claims that are not strings are left out", req{path: echoPath, headers: bearer(noCompany)}, map[string]string{"x-user-id": "u"}},
-		{"ticket mint path without POST is a normal route", req{path: mintPath, headers: bearer(valid)}, sandboxIdentity},
+		{"ticket mint path without POST is a normal route", req{path: mintPath, headers: bearer(valid)}, exampleIdentity},
 	}
 	for _, c := range allowed {
 		t.Run(c.name, func(t *testing.T) {
@@ -137,8 +137,8 @@ func TestJWTMode(t *testing.T) {
 func TestRolesWithoutProject(t *testing.T) {
 	t.Parallel()
 	h := newFakeEnv(t, withoutProject)
-	tok := h.idp.Token(t, claimsWith("sandbox-user-1", func(c jwt.MapClaims) { c[fakes.RolesClaim] = map[string]any{"admin": true} }))
-	expectAllowed(t, check(t, h.jwt, req{path: echoPath, headers: bearer(tok)}), sandboxIdentity)
+	tok := h.idp.Token(t, claimsWith("example-user-1", func(c jwt.MapClaims) { c[fakes.RolesClaim] = map[string]any{"admin": true} }))
+	expectAllowed(t, check(t, h.jwt, req{path: echoPath, headers: bearer(tok)}), exampleIdentity)
 }
 
 func mint(t *testing.T, h *fakeEnv, token string) string {
@@ -174,10 +174,10 @@ func upgrade(tk, origin string) req {
 func TestTickets(t *testing.T) {
 	t.Parallel()
 	h := newFakeEnv(t)
-	tok := h.idp.Token(t, claimsWith("sandbox-user-2", func(c jwt.MapClaims) { c[fakes.RolesClaim] = map[string]any{"viewer": true} }))
+	tok := h.idp.Token(t, claimsWith("example-user-2", func(c jwt.MapClaims) { c[fakes.RolesClaim] = map[string]any{"viewer": true} }))
 	want := map[string]string{
-		"x-user-id": "sandbox-user-2", "x-company-id": "sandbox-company", "x-company-name": "Sandbox Company",
-		"x-company-domain": "sandbox.test", "x-user-roles": "viewer",
+		"x-user-id": "example-user-2", "x-company-id": "example-company", "x-company-name": "Example Company",
+		"x-company-domain": "example.test", "x-user-roles": "viewer",
 	}
 
 	t.Run("mint without a JWT", func(t *testing.T) {
@@ -216,7 +216,7 @@ func TestTickets(t *testing.T) {
 		}},
 		{"unexpected path", func(tk string) req {
 			r := upgrade(tk, allowedOrigin)
-			r.path = strings.Replace(r.path, graphQLPath, "/sandbox-echo/ws/echo", 1)
+			r.path = strings.Replace(r.path, graphQLPath, "/example-api/ws/echo", 1)
 			return r
 		}},
 		{"unknown ticket", func(string) req { return upgrade("not-a-ticket", allowedOrigin) }},
@@ -250,16 +250,16 @@ func TestTickets(t *testing.T) {
 func TestTicketsOff(t *testing.T) {
 	t.Parallel()
 	h := newFakeEnv(t, withoutTickets)
-	tok := h.idp.Token(t, fakes.Claims("sandbox-user-1"))
+	tok := h.idp.Token(t, fakes.Claims("example-user-1"))
 	// Without tickets the mint path and ?ticket= are ordinary requests that need a token.
-	expectAllowed(t, check(t, h.jwt, req{method: http.MethodPost, path: mintPath, headers: bearer(tok)}), sandboxIdentity)
+	expectAllowed(t, check(t, h.jwt, req{method: http.MethodPost, path: mintPath, headers: bearer(tok)}), exampleIdentity)
 	expectRefused(t, check(t, h.jwt, upgrade("anything", allowedOrigin)), http.StatusUnauthorized, "")
 }
 
 func TestTicketStoreDown(t *testing.T) {
 	t.Parallel()
 	h := newFakeEnv(t)
-	tok := h.idp.Token(t, fakes.Claims("sandbox-user-1"))
+	tok := h.idp.Token(t, fakes.Claims("example-user-1"))
 	tk := mint(t, h, tok)
 	h.store.SetFail(true)
 	expectRefused(t, check(t, h.jwt, req{method: http.MethodPost, path: mintPath, headers: bearer(tok)}), http.StatusServiceUnavailable, tok)
@@ -273,7 +273,7 @@ func TestKeySetDown(t *testing.T) {
 	t.Parallel()
 	h := newFakeEnv(t)
 	h.idp.SetDelay(5 * time.Second)
-	tok := h.idp.Token(t, fakes.Claims("sandbox-user-1"))
+	tok := h.idp.Token(t, fakes.Claims("example-user-1"))
 	start := time.Now()
 	expectRefused(t, check(t, h.jwt, req{path: echoPath, headers: bearer(tok)}), http.StatusForbidden, tok)
 	if took := time.Since(start); took > 2*time.Second {
@@ -286,7 +286,7 @@ func TestKeySetDown(t *testing.T) {
 
 func apiKeyRequest(key string) req {
 	return req{path: versionedPath, headers: map[string]string{
-		"authorization": "Bearer " + key, "x-app-id": "sandbox-app", "x-company-id": "sandbox-company",
+		"authorization": "Bearer " + key, "x-app-id": "example-app", "x-company-id": "example-company",
 	}}
 }
 
@@ -299,23 +299,23 @@ func TestAPIKeyMode(t *testing.T) {
 		set  map[string]string
 	}{
 		{
-			"valid key in the header", apiKeyRequest("sandbox-valid-key"),
-			map[string]string{"x-company-id": "sandbox-company", "x-user-roles": "api.read,api.write"},
+			"valid key in the header", apiKeyRequest("valid-key"),
+			map[string]string{"x-company-id": "example-company", "x-user-roles": "api.read,api.write"},
 		},
-		{"valid key in ?apiKey=", req{path: versionedPath + "?apiKey=sandbox-valid-key", headers: map[string]string{
-			"x-app-id": "sandbox-app", "x-company-id": "sandbox-company",
-		}}, map[string]string{"x-company-id": "sandbox-company", "x-user-roles": "api.read,api.write"}},
+		{"valid key in ?apiKey=", req{path: versionedPath + "?apiKey=valid-key", headers: map[string]string{
+			"x-app-id": "example-app", "x-company-id": "example-company",
+		}}, map[string]string{"x-company-id": "example-company", "x-user-roles": "api.read,api.write"}},
 		{
 			"user passed through",
-			req{path: versionedPath, headers: with(apiKeyRequest("sandbox-valid-key").headers, "x-user-id", "user-7")},
-			map[string]string{"x-company-id": "sandbox-company", "x-user-id": "user-7", "x-user-roles": "api.read,api.write"},
+			req{path: versionedPath, headers: with(apiKeyRequest("valid-key").headers, "x-user-id", "user-7")},
+			map[string]string{"x-company-id": "example-company", "x-user-id": "user-7", "x-user-roles": "api.read,api.write"},
 		},
-		{"spoofed headers dropped for a key without roles", req{path: versionedPath, headers: with(spoofAll(apiKeyRequest("sandbox-no-roles-key").headers),
-			"x-company-id", "sandbox-company")}, map[string]string{"x-company-id": "sandbox-company", "x-user-id": "spoofed"}},
+		{"spoofed headers dropped for a key without roles", req{path: versionedPath, headers: with(spoofAll(apiKeyRequest("no-roles-key").headers),
+			"x-company-id", "example-company")}, map[string]string{"x-company-id": "example-company", "x-user-id": "spoofed"}},
 		{
 			"spoofed roles dropped for unusable roles",
-			req{path: versionedPath, headers: with(apiKeyRequest("sandbox-unusable-roles-key").headers, "x-user-roles", "spoofed")},
-			map[string]string{"x-company-id": "sandbox-company"},
+			req{path: versionedPath, headers: with(apiKeyRequest("unusable-roles-key").headers, "x-user-roles", "spoofed")},
+			map[string]string{"x-company-id": "example-company"},
 		},
 	}
 	for _, c := range allowed {
@@ -324,20 +324,20 @@ func TestAPIKeyMode(t *testing.T) {
 			expectAllowed(t, check(t, h.apiKey, c.r), c.set)
 		})
 	}
-	noApp := apiKeyRequest("sandbox-valid-key")
+	noApp := apiKeyRequest("valid-key")
 	delete(noApp.headers, "x-app-id")
 	refused := []struct {
 		name, key string
 		r         req
 	}{
-		{"unknown key", "sandbox-unknown-key", apiKeyRequest("sandbox-unknown-key")},
-		{"revoked key", "sandbox-revoked-key", apiKeyRequest("sandbox-revoked-key")},
-		{"key of another company", "sandbox-other-company-key", apiKeyRequest("sandbox-other-company-key")},
-		{"valid key without x-app-id", "sandbox-valid-key", noApp},
+		{"unknown key", "unknown-key", apiKeyRequest("unknown-key")},
+		{"revoked key", "revoked-key", apiKeyRequest("revoked-key")},
+		{"key of another company", "other-company-key", apiKeyRequest("other-company-key")},
+		{"valid key without x-app-id", "valid-key", noApp},
 		{"no key", "", req{path: versionedPath, headers: map[string]string{"x-app-id": "a", "x-company-id": "c"}}},
-		{"two keys", "sandbox-valid-key", req{path: versionedPath + "?apiKey=other", headers: apiKeyRequest("sandbox-valid-key").headers}},
-		{"two companies", "sandbox-valid-key", req{path: versionedPath, headers: with(apiKeyRequest("sandbox-valid-key").headers, "x-company-id", "a,b")}},
-		{"empty user", "sandbox-valid-key", req{path: versionedPath, headers: with(apiKeyRequest("sandbox-valid-key").headers, "x-user-id", "")}},
+		{"two keys", "valid-key", req{path: versionedPath + "?apiKey=other", headers: apiKeyRequest("valid-key").headers}},
+		{"two companies", "valid-key", req{path: versionedPath, headers: with(apiKeyRequest("valid-key").headers, "x-company-id", "a,b")}},
+		{"empty user", "valid-key", req{path: versionedPath, headers: with(apiKeyRequest("valid-key").headers, "x-user-id", "")}},
 	}
 	for _, c := range refused {
 		t.Run(c.name, func(t *testing.T) {
@@ -363,7 +363,7 @@ func TestAPIKeyOutages(t *testing.T) {
 			h := newFakeEnv(t)
 			c.setup(h)
 			start := time.Now()
-			expectRefused(t, check(t, h.apiKey, apiKeyRequest("sandbox-outage-key")), http.StatusForbidden, "sandbox-outage-key")
+			expectRefused(t, check(t, h.apiKey, apiKeyRequest("outage-key")), http.StatusForbidden, "outage-key")
 			if took := time.Since(start); took > 2*time.Second {
 				t.Errorf("refused after %s, want the dependency timeout", took)
 			}
@@ -375,7 +375,7 @@ func TestAPIKeyOutages(t *testing.T) {
 	t.Run("app repository not configured", func(t *testing.T) {
 		t.Parallel()
 		h := newFakeEnv(t, withoutAppRepository)
-		expectRefused(t, check(t, h.apiKey, apiKeyRequest("sandbox-valid-key")), http.StatusForbidden, "sandbox-valid-key")
+		expectRefused(t, check(t, h.apiKey, apiKeyRequest("valid-key")), http.StatusForbidden, "valid-key")
 	})
 }
 
@@ -409,12 +409,12 @@ func TestPanicRefuses(t *testing.T) {
 func TestMetrics(t *testing.T) {
 	t.Parallel()
 	h := newFakeEnv(t)
-	tok := h.idp.Token(t, fakes.Claims("sandbox-user-1"))
+	tok := h.idp.Token(t, fakes.Claims("example-user-1"))
 	check(t, h.jwt, req{path: echoPath, headers: bearer(tok)})
 	check(t, h.jwt, req{path: echoPath})
 	tk := mint(t, h, tok)
 	check(t, h.jwt, upgrade(tk, allowedOrigin))
-	check(t, h.apiKey, apiKeyRequest("sandbox-valid-key"))
+	check(t, h.apiKey, apiKeyRequest("valid-key"))
 	for _, c := range []struct {
 		name   string
 		labels map[string]string
@@ -437,7 +437,7 @@ func TestMetrics(t *testing.T) {
 		}
 		for _, m := range f.GetMetric() {
 			for _, l := range m.GetLabel() {
-				if strings.Contains(l.GetValue(), "sandbox") || strings.Contains(l.GetValue(), ".") {
+				if v := l.GetValue(); strings.Contains(v, "example") || strings.Contains(v, "-key") || strings.Contains(v, ".") {
 					t.Errorf("%s has label %s=%q, which looks like a user, company or credential", f.GetName(), l.GetName(), l.GetValue())
 				}
 			}
