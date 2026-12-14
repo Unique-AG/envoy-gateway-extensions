@@ -1,4 +1,4 @@
-// Command release holds the steps of a publication that are more than a make line: deciding between a release and a
+// Command publish holds the steps of a publication that are more than a make line: deciding between a release and a
 // snapshot, stamping the version and the image digest into packaged copies of the charts, promoting staged artifacts
 // by digest, deleting staging and old snapshot versions from GHCR, and checking that the merge queue tested the commit
 // being published. Each subcommand prints its usage with -h.
@@ -23,7 +23,7 @@ type repeated []string
 func (r *repeated) String() string     { return fmt.Sprint(*r) }
 func (r *repeated) Set(v string) error { *r = append(*r, v); return nil }
 
-const usage = "usage: release <command> [flags]\n\ncommands:\n" +
+const usage = "usage: publish <command> [flags]\n\ncommands:\n" +
 	"\tplan             print kind, version and tag of this commit's publication as key=value lines\n" +
 	"\tstamp            copy the charts and write version, appVersion, dependency versions and the image digest\n" +
 	"\tdigest           print the digest a reference points to\n" +
@@ -40,7 +40,7 @@ func main() {
 		os.Exit(2)
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "release:", err)
+		fmt.Fprintln(os.Stderr, "publish:", err)
 		os.Exit(1)
 	}
 }
@@ -50,7 +50,7 @@ func run(ctx context.Context, args []string, w io.Writer) error {
 		fmt.Fprintln(os.Stderr, usage)
 		return flag.ErrHelp
 	}
-	fs := flag.NewFlagSet("release "+args[0], flag.ContinueOnError)
+	fs := flag.NewFlagSet("publish "+args[0], flag.ContinueOnError)
 	limit := 10 * time.Minute
 	if args[0] == "verify-tested" {
 		limit = time.Hour // the queue's end-to-end run may still be going when the push arrives

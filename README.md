@@ -11,7 +11,7 @@ Gateway, the gateway sandbox with its mock services, and a black-box suite of th
 sandbox runs the current gateway, Envoy Gateway with the service, or both side by side; the
 [evidence](./docs/reference/evidence.md) says what that has shown and what a kind cluster cannot show. Publishing the
 image and the charts is off until a maintainer sets the repository variable `PUBLISH_ARTIFACTS`; the
-[release guide](./docs/how-to/release.md) describes the steps.
+[publishing guide](./docs/how-to/publish.md) describes the steps.
 
 ## Documentation
 
@@ -104,7 +104,7 @@ platforms and registry the workflow uses (`IMAGE_REGISTRY`, `MOCK_SERVICES_IMAGE
 Publishing the external authorization service's image and charts is off too, until the repository variable
 `PUBLISH_ARTIFACTS` is `true`. Then every release ships the image `ghcr.io/unique-ag/envoy-gateway-ext-authz` and both
 charts under one version, built once, tested in the sandbox from a staging path and only then copied to their public
-names, with the same attestations; [Release](./docs/how-to/release.md) describes the flow and
+names, with the same attestations; [Publish](./docs/how-to/publish.md) describes the flow and
 [Versioning](./docs/reference/versioning.md) what each part of the version means.
 
 - Pull request titles follow Conventional Commits with a type and scope from [CONTRIBUTING.md](./CONTRIBUTING.md#title-convention); they decide the next release.

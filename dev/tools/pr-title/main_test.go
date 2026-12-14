@@ -23,6 +23,7 @@ func TestCheck(t *testing.T) {
 		{"chore(deps,go): update module golang.org/x/net → v0.30.0", ""},
 		{"chore(deps,actions): update github-actions", ""},
 		{"chore(release): release 0.2.0", ""},
+		{"ci(publish): scan the staged image before promotion", ""},
 		{"docs(repo): describe `make check` in the README", ""},
 		{"feat: add token validation", "not <type>(<scope>)"},
 		{"Feat(ext-authz): add token validation", "not <type>(<scope>)"},

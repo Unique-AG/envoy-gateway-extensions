@@ -2,7 +2,7 @@ name: "Registry cleanup"
 
 # Retention of the packages: deletes the snapshot versions beyond the newest SNAPSHOT_KEEP that are older than
 # SNAPSHOT_MAX_AGE, the staging versions older than STAGING_MAX_AGE that a publish run left behind, and the platform
-# manifests nothing references any more (make/release.mk). A release version is never deleted. Off unless the
+# manifests nothing references any more (make/publish.mk). A release version is never deleted. Off unless the
 # repository variable PUBLISH_ARTIFACTS is "true".
 
 on:
@@ -54,7 +54,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Delete old snapshot versions
-        run: make release/prune-snapshots
+        run: make publish/prune-snapshots
 
       - name: Delete stale staging versions
-        run: make release/prune-staging
+        run: make publish/prune-staging

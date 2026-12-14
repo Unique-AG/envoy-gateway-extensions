@@ -1,4 +1,4 @@
-# Release
+# Publish
 
 A release publishes the image `envoy-gateway-ext-authz` and the charts `envoy-gateway-ext-authz` and
 `envoy-gateway-extensions` under one version, with the git tag `vX.Y.Z` and a GitHub release. Which change raises which
@@ -44,12 +44,12 @@ The `Publish` workflow (`.github/workflows/publish.yaml`) runs on the merge comm
 
 | Job | Does | Make target |
 | --- | --- | --- |
-| Plan | checks that the merge queue tested this commit (see [What is tested and what is published](#what-is-tested-and-what-is-published)), then decides on a release, because the commit changed the manifest and `vX.Y.Z` does not exist yet | `make release/verify-tested`, `make release/plan` |
-| Stage | builds the multi-platform image once and pushes it to `STAGING_IMAGE_REGISTRY`; stamps the version and the image's index digest into copies of both charts, packages them and pushes them to `STAGING_CHART_REGISTRY` | `make release/stamp`, `make release/stage-charts` |
-| Gate | creates the sandbox and installs the staged umbrella chart from the registry, not from the checkout, with the Envoy Gateway module, the mock identity provider and the short suite | `make release/gate-env`, `make sandbox/start`, `make test/e2e` |
-| Promote | copies the tested image and charts by digest to `IMAGE_REGISTRY` and `CHART_REGISTRY` under `X.Y.Z`, then attaches the provenance and SBOM attestations to the image | `make release/promote` |
+| Plan | checks that the merge queue tested this commit (see [What is tested and what is published](#what-is-tested-and-what-is-published)), then decides on a release, because the commit changed the manifest and `vX.Y.Z` does not exist yet | `make publish/verify-tested`, `make publish/plan` |
+| Stage | builds the multi-platform image once and pushes it to `STAGING_IMAGE_REGISTRY`; stamps the version and the image's index digest into copies of both charts, packages them and pushes them to `STAGING_CHART_REGISTRY` | `make publish/stamp`, `make publish/stage` |
+| Gate | creates the sandbox and installs the staged umbrella chart from the registry, not from the checkout, with the Envoy Gateway module, the mock identity provider and the short suite | `make publish/gate-env`, `make sandbox/start`, `make test/e2e` |
+| Promote | copies the tested image and charts by digest to `IMAGE_REGISTRY` and `CHART_REGISTRY` under `X.Y.Z`, then attaches the provenance and SBOM attestations to the image | `make publish/promote` |
 | Release | creates the tag `vX.Y.Z` on the merge commit and the GitHub release with the notes of the release pull request | release-please |
-| Clean up staging | always runs: deletes the staged version of this run, every staging version older than three days, and the platform manifests no remaining version references | `make release/prune-staging` |
+| Clean up staging | always runs: deletes the staged version of this run, every staging version older than three days, and the platform manifests no remaining version references | `make publish/prune-staging` |
 
 A failed gate stops the run before promotion, so nothing is public under that version. Runs are not queued behind
 each other, so a later push never cancels a waiting release run; each run stages under its own version, and the cleanup
@@ -57,7 +57,7 @@ leaves anything another run still references. A version is published once:
 promotion skips a public tag that already points at the same digest and fails on one that points at another, so a
 rerun can never move what a consumer pinned. The published service chart references its image by digest (`image.digest`,
 with `image.tag` set to the version for reading), and the published umbrella chart holds the service chart of the same
-version; the charts in the repository keep their tag defaults for local use. `make release/stamp` writes both only into
+version; the charts in the repository keep their tag defaults for local use. `make publish/stamp` writes both only into
 the packaged copies.
 
 ### What is tested and what is published
@@ -65,7 +65,7 @@ the packaged copies.
 Pull requests reach `main` through the merge queue, which squashes a pull request onto the current `main` in a temporary
 branch, runs every workflow with a `merge_group` trigger on that commit and then moves `main` to exactly that commit.
 The commit the publish workflow builds is therefore the one the queue tested, and the workflow proves it before
-anything is staged: `make release/verify-tested` reads the workflows of the checkout and fails unless each one with a
+anything is staged: `make publish/verify-tested` reads the workflows of the checkout and fails unless each one with a
 `merge_group` trigger has a successful run on that very commit. It fails at once on a commit without any merge queue
 run, such as a direct push, and on a queue run that failed, with the run's link; it waits up to `QUEUE_WAIT` (an hour)
 for runs still going. The job summary records the commit, its tree and the runs that passed.
@@ -114,7 +114,7 @@ production pins a release.
 
 The `Registry cleanup` workflow (`.github/workflows/registry-cleanup.yaml`) runs every night and deletes snapshots that
 are older than 30 days and not among the newest ten of their package, with their platform manifests and attestations
-(`make release/prune-snapshots`, `SNAPSHOT_MAX_AGE`, `SNAPSHOT_KEEP`). It never deletes a release version, nor a
+(`make publish/prune-snapshots`, `SNAPSHOT_MAX_AGE`, `SNAPSHOT_KEEP`). It never deletes a release version, nor a
 version that also carries a release tag. A test environment that pins a snapshot either moves on within 30 days or
 pins a release. The same workflow deletes what an aborted publish run left in the staging path. A manual run with
 `dry-run` only lists what it would delete.

@@ -88,9 +88,9 @@ linters:
             - k8s.io/apimachinery
             - k8s.io/client-go
             - sigs.k8s.io/yaml
-            # Comment-preserving YAML edits: the release tool stamps versions into packaged copies of the charts.
+            # Comment-preserving YAML edits: the publish tool stamps versions into packaged copies of the charts.
             - go.yaml.in/yaml/v3
-            # Registry client of the release tool: copies staged images and charts by digest with the docker login.
+            # Registry client of the publish tool: copies staged images and charts by digest with the docker login.
             - github.com/google/go-containerregistry
           deny:
             - pkg: github.com/sirupsen/logrus

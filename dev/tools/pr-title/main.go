@@ -45,8 +45,8 @@ var types = []commitType{
 // scopes are the areas a title names, in the order of the table in CONTRIBUTING.md. A title names one or more, comma
 // separated (Renovate writes deps,go and deps,actions).
 var scopes = []string{
-	"ext-authz", "charts", "sandbox", "e2e", "mock-services", "tools", "ci", "docs", "release", "repo", "deps", "go",
-	"actions",
+	"ext-authz", "charts", "sandbox", "e2e", "mock-services", "tools", "ci", "docs", "release", "publish", "repo", "deps",
+	"go", "actions",
 }
 
 var header = regexp.MustCompile(`^([a-z]+)\(([^()]+)\)(!?): (.*)$`)

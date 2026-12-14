@@ -33,7 +33,7 @@ All submissions require review, including submissions by project members. Open a
 ### Title convention
 
 `main` merges by squash only, and the pull request title becomes the subject of the one commit on `main`. release-please
-reads those subjects to decide the next version and to write the release notes ([Release](./docs/how-to/release.md)),
+reads those subjects to decide the next version and to write the release notes ([Publish](./docs/how-to/publish.md)),
 so the title follows [Conventional Commits](https://www.conventionalcommits.org/) with a type and a scope:
 
 ```text
@@ -72,7 +72,8 @@ which the squash commit carries into the release notes.
 | `tools` | the developer tools and the repository's own programs, `dev/tools/` |
 | `ci` | the workflows and actions, `.github/` |
 | `docs` | documentation that belongs to no single area, `docs/` |
-| `release` | the release process: release-please, publishing, versions |
+| `release` | the release pull request and versions: release-please and its configuration |
+| `publish` | the publishing pipeline: staging, the gate, promotion, pruning, `make/publish.mk`, `dev/tools/publish/` |
 | `repo` | repository-wide files: the `Makefile`, `make/`, linter configuration, `README.md`, `CONTRIBUTING.md` |
 | `deps` | dependency updates |
 | `go` | Go module updates, only together with `deps` |
@@ -136,7 +137,7 @@ For maintainers with admin access. The merge queue, the required checks and the 
 - In the same ruleset, require the checks `Sandbox e2e`, `gatekeeper`, `Repository policy` and `Pull request title`, each from GitHub Actions. The job `Repository policy` is the one of the `Repository · Policy` workflow, which runs on every pull request. `gatekeeper` waits for every other check that reports, so the path-filtered checks need not be required one by one. Do not require the scenario checks (`Sandbox e2e · <scenario>`, such as `Sandbox e2e · mock`): which scenarios run changes with the paths a pull request touches.
 - Without the queue the two labels still work on pull requests, but nothing runs the full suite on every merge; a manual run (`workflow_dispatch`) is then the only full run without labels.
 - Merging: allow squash merging only (no merge commits, no rebase merging), with the pull request title as the commit subject and the pull request description as its body. The title becomes the one commit on `main` that release-please reads, and a `BREAKING CHANGE:` paragraph in the description becomes its footer.
-- Releases: the GitHub App (`RELEASE_APP_CLIENT_ID`, `RELEASE_APP_PRIVATE_KEY`), the tag ruleset for `v*`, the dry run and the variable `PUBLISH_ARTIFACTS` that turns publishing on are set up in the order of [Maintainer setup](./docs/how-to/release.md#maintainer-setup).
+- Releases: the GitHub App (`RELEASE_APP_CLIENT_ID`, `RELEASE_APP_PRIVATE_KEY`), the tag ruleset for `v*`, the dry run and the variable `PUBLISH_ARTIFACTS` that turns publishing on are set up in the order of [Maintainer setup](./docs/how-to/publish.md#maintainer-setup).
 
 ## Claude Code
 

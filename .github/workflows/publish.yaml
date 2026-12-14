@@ -17,8 +17,8 @@ on:
       - services/envoy-gateway-ext-authz/**
       - charts/**
       - .release-please-manifest.json
-      - make/release.mk
-      - dev/tools/release/**
+      - make/publish.mk
+      - dev/tools/publish/**
       - .github/workflows/publish.yaml
   workflow_dispatch:
     inputs:
@@ -76,11 +76,11 @@ jobs:
         if: ${{ !inputs.dry-run }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: make release/verify-tested
+        run: make publish/verify-tested
 
       - name: Release or snapshot, and its version
         id: plan
-        run: make -s --no-print-directory release/plan | tee -a "$GITHUB_OUTPUT"
+        run: make -s --no-print-directory publish/plan | tee -a "$GITHUB_OUTPUT"
 
   stage:
     name: Stage
@@ -145,8 +145,8 @@ jobs:
         env:
           IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
         run: |
-          make release/stamp
-          make -s --no-print-directory release/stage-charts >> "$GITHUB_OUTPUT"
+          make publish/stamp
+          make -s --no-print-directory publish/stage >> "$GITHUB_OUTPUT"
 
   gate:
     name: Gate
@@ -186,7 +186,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Point the sandbox at the staged artifacts
-        run: make -s --no-print-directory release/gate-env | tee -a "$GITHUB_ENV"
+        run: make -s --no-print-directory publish/gate-env | tee -a "$GITHUB_ENV"
 
       # kind's known issue for multi-node clusters on Linux: the default inotify limits run out ("too many open files").
       - name: Raise inotify limits
@@ -258,7 +258,7 @@ jobs:
 
       # The same digests the gate tested; a version that is already public on another digest fails the job.
       - name: Copy the image and the charts to their public names
-        run: make release/promote
+        run: make publish/promote
 
       # The digest is the one of the multi-platform index, so the SBOM and both attestations name the index. Syft reads
       # one platform of it (the runner's own); both platforms hold the same Go modules on the same distroless base.
@@ -365,4 +365,4 @@ jobs:
 
       # Also every staging version older than STAGING_MAX_AGE, which a run that died before this job left behind.
       - name: Delete the staged versions
-        run: make release/prune-staging
+        run: make publish/prune-staging
