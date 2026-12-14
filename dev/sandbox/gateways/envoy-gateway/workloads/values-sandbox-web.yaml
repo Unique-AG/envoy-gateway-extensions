@@ -1,6 +1,7 @@
-# The web route of the chart carries the Kong plugin that strips the Upgrade header. Here the route strips it with a
-# filter, under the name the chart gives its route (the no-auth list of values-extensions.yaml names it). The same
-# filter removes the client's x-user-id and x-company-id, which the gateway keeps for the API-key mode.
+# The chart's web route relies on a gateway annotation to strip the Upgrade header, which Envoy Gateway does not read.
+# Here the route strips it with a filter, under the name the chart gives its route (the no-auth list of
+# values-extensions.yaml names it). The same filter removes the client's x-user-id and x-company-id, which the gateway
+# keeps for the API-key mode.
 routes:
   paths:
     default:

@@ -4,8 +4,8 @@
 
 extAuthz:
   secrets:
-    # The same dummy Secrets the Kong configuration reads: the ticket store's password and the record secret that both
-    # gateways must share (platform/base/values.yaml).
+    # The platform stage's dummy Secrets, shared by every gateway module: the ticket store's password and the record
+    # secret every gateway that redeems tickets must share (platform/base/values.yaml).
     redisPassword: {name: redis-replication-auth, key: password}
     ticketRecordSecret: {name: ws-ticket-record-secret, key: secret}
   networkPolicy:

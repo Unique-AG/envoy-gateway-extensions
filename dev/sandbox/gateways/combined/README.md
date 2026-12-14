@@ -19,6 +19,8 @@ make sandbox/shift WEIGHTS=50/50                                # then 0/100, an
 | Kong | the [Kong module](../kong/README.md) unchanged, as the primary; ready when its docs redirect answers through the host port and a pod reaches it by a sandbox name |
 | Envoy Gateway | the [Envoy Gateway module](../envoy-gateway/README.md) in the secondary role, after Kong is ready. It has no in-cluster DNS rule, no metrics NodePort and no docs redirect of its own: Kong's redirect route carries both parents and Envoy Gateway's policy for it applies. Ready when that redirect answers on the secondary's own forwarder port |
 
+Kong reads no CRD of Envoy Gateway, so the CRDs the Envoy Gateway module installs leave the Kong module unaffected.
+
 The module is ready when both gateways answer. The Tiltfile fails when the two modules list different Gateway
 listeners, because the platform issues the listener certificates from the primary's list and both Gateways use them.
 It also fails when `e2e.env` drifts from Kong's.

@@ -78,6 +78,8 @@ new leader syncs (see BASELINE.md, Notes), and T-38 would measure that hand-over
 
 ## Known behaviour on kind
 
+- Backend labels: the proxy pods carry `app.kubernetes.io/name=gateway` in `system`, the label set by which the backends
+  admit this module ([backend labels](../../README.md#backend-labels)).
 - Network policy and NodePort: the base `kong-gateway` network policy admits `world` and `cluster` on the proxy ports
   8443 and 8543 only and the status port (`statusPort` of the chart) only from an in-cluster Prometheus pod. A request through the metrics NodePort
   (`SANDBOX_METRICS_NODE_PORT`, host port `SANDBOX_METRICS_HOST_PORT`) arrives from `world` and was dropped (`Policy denied`). The suite (T-25)

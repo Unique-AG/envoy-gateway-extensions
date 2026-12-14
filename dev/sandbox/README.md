@@ -251,7 +251,8 @@ workloads or the e2e stage. The identity provider is a plain Service behind the 
 the platform (never its own) and the listener Secrets of `platform/base/` in `system`; it serves `type: LoadBalancer`
 pinned to `cfg.lb_ip` (annotation `lbipam.cilium.io/ips`) with `externalTrafficPolicy: Local`, optionally metrics on NodePort `cfg.metrics_node_port`, and runs
 `gateway_replicas` proxy pods on workers only, one per worker. It names the Service that serves HTTPS on port 443 inside the cluster (`service` of
-`gateway_module()`); pods resolve every sandbox name to it. Every module gets `cfg`, a struct built once by
+`gateway_module()`); pods resolve every sandbox name to it. Its proxy pods carry a label set the backends admit
+([backend labels](#backend-labels)). Every module gets `cfg`, a struct built once by
 `lib/config.star`:
 
 | Attribute | Content |
@@ -276,6 +277,13 @@ The e2e tests get the environment that `make/test.mk` derives from the settings,
 (comma lists are joined, other keys: the gateway wins). It is computed once: Tilt's `e2e` resource runs `make test/e2e`, so the tests run
 identically inside and outside Tilt, the node-level package on its own after the others. The resource fails when a
 module has no `e2e.env`.
+
+### Backend labels
+
+The backends admit only the gateway: their network policy (`networkPolicy` of
+[`workloads/values-echo.yaml`](workloads/values-echo.yaml)) lists the label sets of gateway pods in `system`, one entry
+per set, and refuses any other pod (T-26). A gateway module either labels its proxy pods with a set already listed or
+adds its own set there, and its README names the set it uses.
 
 ### Adding a module
 

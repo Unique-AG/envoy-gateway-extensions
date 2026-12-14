@@ -21,8 +21,8 @@ EXTENSIONS_CHART = 'envoy-gateway-extensions'
 DASHBOARDS = ['envoy-gateway-ext-authz', 'bdn8lriao7myoa', 'heHhNSFf6Na8vIZWRs8H']
 
 def _authz_config(cfg):
-    """The configuration file of the envoy-gateway-ext-authz service: what the Kong plugins are configured with, from
-    the sandbox object."""
+    """The configuration file of the envoy-gateway-ext-authz service: the identity provider, the app repository and the
+    ticket store of the sandbox object."""
     s = cfg.sandbox
     idp, repo, redis = s['idp'], s['apprepo'], s['ticketRedis']
     # The identity provider, the app repository and Redis of the sandbox serve plaintext inside the cluster only, so

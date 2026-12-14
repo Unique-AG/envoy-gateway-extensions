@@ -64,9 +64,8 @@ extraRoutes:
     matches: [{path: {type: PathPrefix, value: /.well-known}}]
     filters: [{type: URLRewrite, urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /echo/well-known}}}]
 
-# Backends admit only the gateway: a pod without the gateway label is refused (T-26). The label contract is the
-# one every gateway module keeps: pods named app.kubernetes.io/name=gateway in system. A gateway whose controller
-# fixes the name label of its pods (Envoy Gateway) is admitted by the second entry, the labels that controller sets.
+# Backends admit only the gateway pods of system, one entry per label set a gateway module uses; any other pod is
+# refused (T-26). The contract is in the sandbox README (Backend labels).
 # No egress section, so egress stays open. The chart's default egress is a Kubernetes-flavor rule, which a Cilium
 # policy rejects: null removes it.
 networkPolicy:

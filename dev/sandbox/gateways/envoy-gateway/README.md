@@ -1,10 +1,10 @@
 # Gateway module: Envoy Gateway
 
-A sandbox Envoy Gateway configuration that replaces Kong with the controller of `ENVOY_GATEWAY_CHART_VERSION`, the
-external authorization service of
+A sandbox gateway module that runs the Envoy Gateway controller of `ENVOY_GATEWAY_CHART_VERSION`, the external
+authorization service of
 [`services/envoy-gateway-ext-authz`](../../../../services/envoy-gateway-ext-authz/README.md) and the umbrella chart
-[`charts/envoy-gateway-extensions`](../../../../charts/envoy-gateway-extensions/README.md), which turns the Kong plugin
-behaviour into Envoy Gateway policies. The suite runs against it unchanged: `GATEWAY=envoy-gateway make sandbox/e2e`.
+[`charts/envoy-gateway-extensions`](../../../../charts/envoy-gateway-extensions/README.md), which provides the
+authentication of the routes as Envoy Gateway policies. The suite runs against it unchanged: `GATEWAY=envoy-gateway make sandbox/e2e`.
 Everything runs from public images and charts; no registry login is needed, unless the module installs a private
 published chart ([A published chart](#a-published-chart)).
 
@@ -78,23 +78,23 @@ EXTENSIONS_SOURCE=registry EXTENSIONS_CHART_VERSION=0.1.0 GATEWAY=envoy-gateway 
 
 ## Workloads
 
-The application charts render their routes for Kong: the path prefix is stripped by `konghq.com/strip-path`, and the
-plugins are Kong annotations. A gateway module may therefore add values to a release of the workloads stage with
+The application charts render their routes with the annotations of another gateway for prefix stripping and checks,
+which Envoy Gateway does not read. A gateway module may add values to a release of the workloads stage with
 `workloads/values-<release>.yaml`; this module uses it for three releases:
 
 | Release | What the file changes | Why |
 | --- | --- | --- |
 | `sandbox-echo`, `sandbox-stream` | the default route and the block route become `extraRoutes` with the same names; the default route strips its prefix with a `URLRewrite` filter | Envoy Gateway applies no annotation; without the filter the backend receives `/sandbox-echo/echo/...` and answers 404 |
 | `sandbox-echo`, `sandbox-stream` | the scoped route becomes an `extraRoute` with the same name and allow list, and it and the extra routes without authentication remove `x-user-id` and `x-company-id` with a `RequestHeaderModifier` filter | the gateway keeps both headers for the API-key mode, and a route without `extAuth` has no service to replace them (T-05); the chart's scoped route has fixed filters |
-| `sandbox-web` | the default route becomes an `extraRoute` that removes the `Upgrade` header, `x-user-id` and `x-company-id` with a filter | the counterpart of the Kong plugin `unique-strip-upgrade` (see T-22 under [Known findings](#e2e-tests)), and of the filter above |
+| `sandbox-web` | the default route becomes an `extraRoute` that removes the `Upgrade` header, `x-user-id` and `x-company-id` with a filter | the chart's route relies on an annotation to strip the `Upgrade` header (see T-22 under [Known findings](#e2e-tests)), and the filter above applies too |
 
 The policies refer to the routes by the names the chart gives them, so the files keep those names. The stage sets the
 sandbox Gateway as the first parent reference of every extra route a file lists.
 
-The network policy of the backend admits pods named `app.kubernetes.io/name=gateway` in `system`, the contract of the
-Kong module. Envoy Gateway sets `app.kubernetes.io/name=envoy` on its proxy pods and the label cannot be overridden, so
-[`values-echo.yaml`](../../workloads/values-echo.yaml) of the workloads admits the labels the controller sets (`managed-by`, `component`) as a second source; the
-Kong module and its pods are untouched, and T-26 still refuses a pod without either label set.
+The backends admit this module's proxies by two labels the controller sets on them in `system`,
+`app.kubernetes.io/managed-by=envoy-gateway` and `app.kubernetes.io/component=proxy`; the controller fixes
+`app.kubernetes.io/name` of its pods, so a set built on that label cannot select them
+([backend labels](../../README.md#backend-labels)).
 
 ## Delta table (base configuration to kind)
 
@@ -102,8 +102,8 @@ Kong module and its pods are untouched, and T-26 still refuses a pod without eit
 | --- | --- | --- |
 | `values-envoy-gateway.yaml` (chart `gateway-helm`) | public images, each pinned to its upstream multi-arch index digest; no pull secret; `crds.enabled: false`; one proxy fleet per Gateway in the Gateway's namespace | `values-envoy-gateway-kind.yaml`: one controller on worker 1 (see [Placement and ingress](#placement-and-ingress)); everything else unchanged |
 | `values-extensions.yaml` (umbrella chart) | route lists per authentication kind, timeouts of the routes that need other ones, the secrets the service reads | `values-extensions-kind.yaml`: placement and update strategy of the proxies, small resource requests |
-| Secret `ws-ticket-record-secret` | read by the service | From `dummySecrets` of `dev/sandbox/platform/base/values.yaml`: namespace `system`, key `secret`, dummy value, the same Secret the Kong module reads, so the ticket records both gateways write stay valid |
-| Secret `redis-replication-auth` | read by the service | From `dummySecrets`, as for Kong |
+| Secret `ws-ticket-record-secret` | read by the service | From `dummySecrets` of `dev/sandbox/platform/base/values.yaml`: namespace `system`, key `secret`, dummy value, the platform stage's Secret shared by every gateway module, so a ticket record stays valid on any gateway |
+| Secret `redis-replication-auth` | read by the service | From `dummySecrets`, the platform stage's Secret shared by every gateway module |
 | listener Secrets `*-gateway-tls` | referenced by the Gateway listeners | `listeners` of `dev/sandbox/platform/base/values.yaml`: one Certificate per listener from the sandbox CA |
 | `gateway`, `docsRedirect` of `chart/values.yaml` | the Gateway of `GATEWAY_REF` with the sandbox listeners, the docs redirect in `ops` | none; the redirect doubles as the readiness check |
 | Gateway API CRDs | standard channel, `GATEWAY_API_VERSION` | applied by the platform stage; this module installs only the CRDs of Envoy Gateway |
@@ -117,7 +117,7 @@ Kong module and its pods are untouched, and T-26 still refuses a pod without eit
 - A change of a policy that targets the Gateway (for example the early header removal) reloads the listener and drains
   the open connections of the old one: a long-running test that overlaps a change fails with a closed connection.
 - Metrics: the proxies serve Prometheus metrics on the admin port at `/stats/prometheus`, and the module exposes them on
-  the metrics NodePort like the Kong module does; they carry the per-route status-code, latency and byte series. The
+  the metrics NodePort; they carry the per-route status-code, latency and byte series. The
   refusals are counted by the envoy-gateway-ext-authz service itself (`ext_authz_denials_total` on its metrics port),
   which the suite (T-25) reads from the service's pods through the API server's pod proxy (the keys
   `GATEWAY_SECURITY_METRIC_*` of `e2e.env`). The network policy of the service admits only the monitoring side on that
@@ -172,7 +172,7 @@ tests. The measured result per test is in `BASELINE.md`.
 | Test | Known finding of the sandbox Envoy Gateway configuration | Reason |
 | --- | --- | --- |
 | T-43 | a form of the blocked path that a valid token gets served by the JWT route: `/sandbox-echo/metrics;x=1` and `/sandbox-echo/metrics%23fragment` (the backend receives `/metrics;x=1` and `/metrics#fragment` after the prefix is stripped) | the block route is a path prefix that matches whole segments, so a form that continues the last segment does not match and falls through to the default JWT route, which a valid token opens; without a token every form is refused. A backend that reads `;x=1` as a path parameter would serve the blocked path |
-| T-22 | a websocket `Upgrade` reaches the web app over HTTP/1.1 | Envoy decides the upgrade before the route's filters run, so the filter that removes the `Upgrade` header leaves the request unanswered (as on Kong), and a route that refuses upgrades (`httpUpgrade` with another protocol) answers 403, which the test does not accept either |
+| T-22 | a websocket `Upgrade` reaches the web app over HTTP/1.1 | Envoy decides the upgrade before the route's filters run, so the filter that removes the `Upgrade` header leaves the request unanswered, and a route that refuses upgrades (`httpUpgrade` with another protocol) answers 403, which the test does not accept either |
 
 ## Experiments
 
@@ -193,8 +193,7 @@ stayed at 200. The limit is counted by each proxy replica on its own and is an o
 What the controller reports on the sandbox's install (the Gateway API CRDs of the platform stage and the CRDs of Envoy
 Gateway from this module): the Gateway is `Accepted` and `Programmed`, the routes `Accepted` and `ResolvedRefs`, the
 policies `Accepted`. The controller logs two lines about optional kinds and carries on: `ServiceImport CRD not found,
-skipping ServiceImport watch` and `Backend API disabled, skipping Backend watch`. Kong does not read any Envoy Gateway
-CRD; the Kong module is unaffected by this module's CRDs.
+skipping ServiceImport watch` and `Backend API disabled, skipping Backend watch`.
 
 Missing optional kinds: with the CRDs of the TCP, UDP and TLS routes and of the backend TLS policy deleted (none had an
 instance) and the controller restarted, it logged one `<Kind> CRD not found, skipping <Kind> watch` line per kind and

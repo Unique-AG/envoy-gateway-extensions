@@ -1,6 +1,6 @@
-# The routes of the chart carry Kong annotations: the path prefix is stripped by konghq.com/strip-path and the plugins
-# are the Kong ones. Here the default route strips it with a filter, and the block list is a route of its own, both
-# under the names the chart gives them (their policies are listed by those names in values-extensions.yaml).
+# The chart's routes rely on gateway annotations to strip the path prefix and to attach the gateway's checks, which
+# Envoy Gateway does not read. Here the default route strips it with a filter, and the block list is a route of its
+# own, both under the names the chart gives them (their policies are listed by those names in values-extensions.yaml).
 # The scoped route is rebuilt with a filter that removes the client's x-user-id and x-company-id, which the gateway
 # keeps for the API-key mode (the chart's route has fixed filters).
 routes:
