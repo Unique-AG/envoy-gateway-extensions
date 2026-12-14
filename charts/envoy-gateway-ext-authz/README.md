@@ -27,6 +27,9 @@ reference](../../services/envoy-gateway-ext-authz/README.md#configuration), and 
 - `config.jwt.algorithms` keeps its default, RS256, until the identity provider signs with another algorithm; the
   service's [algorithms](../../services/envoy-gateway-ext-authz/README.md#algorithms) section says which keys fit
   which algorithm and how to rotate to another one. An algorithm the service does not verify fails the install.
+- `config.jwt.claims` keeps Zitadel's claims unless the identity provider's tokens carry the identity under other
+  names; the service's [identity claims](../../services/envoy-gateway-ext-authz/README.md#identity-claims) section says
+  how the roles claim and its `{projectId}` placeholder are read. The identity headers stay the same.
 - A secret is never a value: `secrets.*` names an existing Secret and the key in it, and a reference without a name is
   not passed to the pod. The ticket record secret must be the same for every gateway that shares the ticket store, and
   at least 32 bytes long.

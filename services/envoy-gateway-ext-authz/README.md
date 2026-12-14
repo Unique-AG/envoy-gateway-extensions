@@ -49,15 +49,16 @@ the outcome does not depend on the order Envoy applies the two.
 
 | Header | JWT mode | API-key mode |
 | --- | --- | --- |
-| `x-user-id` | `sub` claim | the request's `x-user-id`, when present |
-| `x-company-id` | `urn:zitadel:iam:user:resourceowner:id` | the request's `x-company-id` |
-| `x-company-name` | `urn:zitadel:iam:user:resourceowner:name` | removed |
-| `x-company-domain` | `urn:zitadel:iam:user:resourceowner:primary_domain` | removed |
-| `x-user-roles` | keys of `urn:zitadel:iam:org:project:<jwt.projectId>:roles`, sorted, comma-separated | roles of the app repository's answer |
+| `x-user-id` | claim `jwt.claims.userId`, `sub` unless set | the request's `x-user-id`, when present |
+| `x-company-id` | claim `jwt.claims.companyId`, `urn:zitadel:iam:user:resourceowner:id` unless set | the request's `x-company-id` |
+| `x-company-name` | claim `jwt.claims.companyName`, `urn:zitadel:iam:user:resourceowner:name` unless set | removed |
+| `x-company-domain` | claim `jwt.claims.companyDomain`, `urn:zitadel:iam:user:resourceowner:primary_domain` unless set | removed |
+| `x-user-roles` | roles of claim `jwt.claims.roles`, `urn:zitadel:iam:org:project:<jwt.projectId>:roles` unless set, sorted, without repeats, comma-separated | roles of the app repository's answer |
 | `x-service-id` | removed | removed |
 
-A claim that is missing or not a string leaves its header unset (and removed); a value with a control character
-refuses the request.
+The header names are the contract with the backends and stay the same whatever the claims; see
+[Identity claims](#identity-claims). A claim that is missing or not a string leaves its header unset (and removed),
+except the user ID, without which the token is refused; a value with a control character refuses the request.
 
 ### JWT mode
 
@@ -97,6 +98,21 @@ list both the old and the new one for as long as tokens of the old one are still
 The list is closed, and any other value stops the start. HMAC (HS256 and its kin) is not offered because it would turn
 the published key set into a signing secret, and `none` is no signature at all. RSASSA-PSS and EdDSA are left out until
 an identity provider needs them.
+
+#### Identity claims
+
+`jwt.claims` names the token claims the identity headers are read from. Its defaults are the claims of a Zitadel
+token, so set it only for an identity provider with another layout; the service logs the names in effect at start.
+
+- `jwt.claims.roles` is the full name of the roles claim. `{projectId}` in it, at most once, stands for
+  `jwt.projectId`; while `jwt.projectId` is unset, a roles claim with the placeholder sets no `x-user-roles`. A name
+  without the placeholder needs no project.
+- The roles claim may be an object, whose keys are the roles, or an array of strings; other entries of an array are
+  skipped, and a value of any other type sets no roles. Both shapes give the same header for the same roles: sorted and
+  without repeats. An empty role, or one with a comma or a control character, refuses the token.
+- A name is never empty and holds no blank or control character, and no claim but the roles claim takes a
+  placeholder; any other value stops the start with an error that names the key.
+- A WebSocket ticket stores the identity read at the mint, so a redeem needs no claim names.
 
 #### Audience
 
