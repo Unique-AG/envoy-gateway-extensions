@@ -379,16 +379,21 @@ func TestAPIKeyOutages(t *testing.T) {
 	})
 }
 
+// deciderFunc decides with a function.
+type deciderFunc func(context.Context, Request) Decision
+
+func (f deciderFunc) Decide(ctx context.Context, r Request) Decision { return f(ctx, r) }
+
 func TestCheckBudget(t *testing.T) {
 	t.Parallel()
 	const budget = 50 * time.Millisecond
 	var left time.Duration
-	srv := newServer(ModeJWT, Common{Metrics: metrics.New(), Log: slog.New(slog.NewTextHandler(io.Discard, nil)), DependencyTimeout: budget},
-		func(ctx context.Context, _ request) decision {
+	srv := NewServer(ModeJWT, Common{Metrics: metrics.New(), Log: slog.New(slog.NewTextHandler(io.Discard, nil)), DependencyTimeout: budget},
+		deciderFunc(func(ctx context.Context, _ Request) Decision {
 			deadline, _ := ctx.Deadline()
 			left = time.Until(deadline)
-			return forbidden(reasonInternal)
-		})
+			return Forbidden(reasonInternal)
+		}))
 	if _, err := srv.Check(t.Context(), &authv3.CheckRequest{}); err != nil {
 		t.Fatal(err)
 	}

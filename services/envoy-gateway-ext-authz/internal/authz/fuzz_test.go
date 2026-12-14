@@ -24,7 +24,7 @@ func FuzzCredentials(f *testing.F) {
 			t.Fatalf("path %q of %q holds the query", r.path, target)
 		}
 		for _, param := range []string{tokenParam, apiKeyParam} {
-			creds := r.credentials(param)
+			creds := r.Credentials(param)
 			seen := map[string]bool{}
 			for _, c := range creds {
 				if c == "" || seen[c] {

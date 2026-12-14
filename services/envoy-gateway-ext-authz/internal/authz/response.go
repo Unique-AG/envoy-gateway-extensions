@@ -19,9 +19,9 @@ var (
 	alwaysRemoved = []string{"x-service-id"}
 )
 
-// decision is the outcome of a Check: either the request goes on with header and query changes, or the service
+// Decision is the outcome of a Check: either the request goes on with header and query changes, or the service
 // answers it with status and body.
-type decision struct {
+type Decision struct {
 	allow       bool
 	set         map[string]string // upstream request headers to set, replacing every client value
 	remove      []string          // upstream request headers to remove
@@ -41,32 +41,34 @@ var (
 	bodyUnavailable  = []byte(`{"message":"Service Unavailable"}`)
 )
 
-func unauthorized(reason string) decision {
-	return decision{status: http.StatusUnauthorized, body: bodyUnauthorized, outcome: outcomeDenied, reason: reason}
+// Unauthorized refuses a request whose credential is missing or was refused.
+func Unauthorized(reason string) Decision {
+	return Decision{status: http.StatusUnauthorized, body: bodyUnauthorized, outcome: outcomeDenied, reason: reason}
 }
 
-// forbidden refuses a request whose credential a dependency could not decide; 403 keeps it apart from a credential
+// Forbidden refuses a request whose credential a dependency could not decide; 403 keeps it apart from a credential
 // that was refused (401).
-func forbidden(reason string) decision {
-	return decision{status: http.StatusForbidden, body: bodyForbidden, outcome: outcomeUnavailable, reason: reason}
+func Forbidden(reason string) Decision {
+	return Decision{status: http.StatusForbidden, body: bodyForbidden, outcome: outcomeUnavailable, reason: reason}
 }
 
-func unavailable(reason string) decision {
-	return decision{status: http.StatusServiceUnavailable, body: bodyUnavailable, outcome: outcomeUnavailable, reason: reason}
+// Unavailable refuses a request a dependency it needs could not serve.
+func Unavailable(reason string) Decision {
+	return Decision{status: http.StatusServiceUnavailable, body: bodyUnavailable, outcome: outcomeUnavailable, reason: reason}
 }
 
-// answer replies directly with a JSON document, as the ticket mint does.
-func answer(doc any, outcome string) decision {
+// Answer replies directly with a JSON document, as the ticket mint does.
+func Answer(doc any, outcome string) Decision {
 	body, err := json.Marshal(doc)
 	if err != nil {
-		return unavailable(reasonInternal)
+		return Unavailable(reasonInternal)
 	}
-	return decision{status: http.StatusOK, body: body, outcome: outcome}
+	return Decision{status: http.StatusOK, body: body, outcome: outcome}
 }
 
-// allowWith lets the request through with set as its identity: every other vouched header is removed.
-func allowWith(set map[string]string, outcome string) decision {
-	d := decision{allow: true, set: set, outcome: outcome}
+// AllowWith lets the request through with set as its identity: every other vouched header is removed.
+func AllowWith(set map[string]string, outcome string) Decision {
+	d := Decision{allow: true, set: set, outcome: outcome}
 	for _, h := range slices.Concat(vouchedHeaders, alwaysRemoved) {
 		if _, ok := set[h]; !ok {
 			d.remove = append(d.remove, h)
@@ -75,9 +77,15 @@ func allowWith(set map[string]string, outcome string) decision {
 	return d
 }
 
+// RemoveQuery returns d with the query parameters params removed before the request goes on.
+func (d Decision) RemoveQuery(params ...string) Decision {
+	d.removeQuery = params
+	return d
+}
+
 // toCheckResponse turns d into Envoy's answer. A set header is never also in the remove list, so the result does not
 // depend on the order in which Envoy applies the two.
-func (d decision) toCheckResponse() *authv3.CheckResponse {
+func (d Decision) toCheckResponse() *authv3.CheckResponse {
 	if d.allow {
 		ok := &authv3.OkHttpResponse{HeadersToRemove: d.remove, QueryParametersToRemove: d.removeQuery}
 		for _, name := range sortedKeys(d.set) {

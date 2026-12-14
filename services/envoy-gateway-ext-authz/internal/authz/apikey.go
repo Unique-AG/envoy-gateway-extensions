@@ -13,34 +13,34 @@ type apiKeyMode struct {
 	o APIKeyOptions
 }
 
-func (a *apiKeyMode) decide(ctx context.Context, r request) decision {
+func (a *apiKeyMode) Decide(ctx context.Context, r Request) Decision {
 	if a.o.Client == nil {
-		return forbidden(reasonAppRepoMissing)
+		return Forbidden(reasonAppRepoMissing)
 	}
-	keys := r.credentials(apiKeyParam)
+	keys := r.Credentials(apiKeyParam)
 	switch len(keys) {
 	case 0:
-		return unauthorized(reasonMissingCredential)
+		return Unauthorized(ReasonMissingCredential)
 	case 1:
 	default:
-		return unauthorized(reasonMultipleCredentials)
+		return Unauthorized(ReasonMultipleCredentials)
 	}
-	appID, okApp := r.single("x-app-id")
-	companyID, okCompany := r.single("x-company-id")
-	userID, okUser := r.single("x-user-id")
-	if !okApp || !okCompany || (!okUser && len(r.header("x-user-id")) > 0) {
-		return unauthorized(reasonMissingHeaders)
+	appID, okApp := r.Single("x-app-id")
+	companyID, okCompany := r.Single("x-company-id")
+	userID, okUser := r.Single("x-user-id")
+	if !okApp || !okCompany || (!okUser && len(r.Header("x-user-id")) > 0) {
+		return Unauthorized(reasonMissingHeaders)
 	}
 	got, err := a.o.Client.Validate(ctx, apprepo.Query{APIKey: keys[0], CompanyID: companyID, AppID: appID, UserID: userID})
 	switch {
 	case errors.Is(err, apprepo.ErrRejected):
-		return unauthorized(reasonKeyRejected)
+		return Unauthorized(reasonKeyRejected)
 	case err != nil:
 		a.o.Metrics.DependencyError(metrics.DependencyAppRepository)
 		a.o.Log.Warn("app repository unavailable", "error", err)
-		return forbidden(reasonAppRepoUnavailable)
+		return Forbidden(reasonAppRepoUnavailable)
 	}
-	if got.RolesUnusable || !headerSafe(got.Roles) {
+	if got.RolesUnusable || !HeaderSafe(got.Roles) {
 		a.o.Log.Warn("app repository answered roles of an unusable shape; x-user-roles left unset")
 		got.Roles = ""
 	}
@@ -52,5 +52,5 @@ func (a *apiKeyMode) decide(ctx context.Context, r request) decision {
 	if got.Roles != "" {
 		set["x-user-roles"] = got.Roles
 	}
-	return allowWith(set, outcomeAllowed)
+	return AllowWith(set, outcomeAllowed)
 }

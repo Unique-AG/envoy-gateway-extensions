@@ -21,21 +21,25 @@ const (
 	ModeAPIKey = "api_key"
 )
 
+// Refusal reasons every mode uses.
+const (
+	ReasonMissingCredential   = "missing_credential"
+	ReasonMultipleCredentials = "multiple_credentials"
+)
+
 // Refusal reasons of this package; the token and ticket reasons come from keyset and ticket.
 const (
-	reasonMissingCredential   = "missing_credential"
-	reasonMultipleCredentials = "multiple_credentials"
-	reasonMissingHeaders      = "missing_required_headers"
-	reasonInvalidIdentity     = "invalid_identity"
-	reasonKeyRejected         = "api_key_rejected"
-	reasonKeySetUnavailable   = "key_set_unavailable"
-	reasonAppRepoUnavailable  = "app_repository_unavailable"
-	reasonAppRepoMissing      = "app_repository_not_configured"
-	reasonTicketPath          = "ticket_unexpected_path"
-	reasonTicketNotUpgrade    = "ticket_not_upgrade"
-	reasonTicketOrigin        = "ticket_origin_rejected"
-	reasonTicketStore         = "ticket_store_unavailable"
-	reasonInternal            = "internal_error"
+	reasonMissingHeaders     = "missing_required_headers"
+	reasonInvalidIdentity    = "invalid_identity"
+	reasonKeyRejected        = "api_key_rejected"
+	reasonKeySetUnavailable  = "key_set_unavailable"
+	reasonAppRepoUnavailable = "app_repository_unavailable"
+	reasonAppRepoMissing     = "app_repository_not_configured"
+	reasonTicketPath         = "ticket_unexpected_path"
+	reasonTicketNotUpgrade   = "ticket_not_upgrade"
+	reasonTicketOrigin       = "ticket_origin_rejected"
+	reasonTicketStore        = "ticket_store_unavailable"
+	reasonInternal           = "internal_error"
 )
 
 const (
@@ -55,11 +59,16 @@ const (
 type Server struct {
 	authv3.UnimplementedAuthorizationServer
 	mode    string
-	decide  func(context.Context, request) decision
+	decider Decider
 	metrics *metrics.Metrics
 	log     *slog.Logger
 	// timeout bounds a whole Check, so the proxy's own timeout only has to stay above one dependency timeout.
 	timeout time.Duration
+}
+
+// Decider decides the requests of one mode. A request it cannot positively authenticate is refused.
+type Decider interface {
+	Decide(ctx context.Context, r Request) Decision
 }
 
 // Common are the settings every mode needs.
@@ -97,17 +106,18 @@ type APIKeyOptions struct {
 // NewJWT returns the JWT mode: bearer tokens and ?token=, plus ticket mint and redeem when Tickets is set.
 func NewJWT(o JWTOptions) *Server {
 	j := &jwtMode{o: o, claims: o.Claims.Effective(o.ProjectID)}
-	return newServer(ModeJWT, o.Common, j.decide)
+	return NewServer(ModeJWT, o.Common, j)
 }
 
 // NewAPIKey returns the API-key mode: the key from the bearer header or ?apiKey=, checked by the app repository.
 func NewAPIKey(o APIKeyOptions) *Server {
 	a := &apiKeyMode{o: o}
-	return newServer(ModeAPIKey, o.Common, a.decide)
+	return NewServer(ModeAPIKey, o.Common, a)
 }
 
-func newServer(mode string, c Common, decide func(context.Context, request) decision) *Server {
-	return &Server{mode: mode, decide: decide, metrics: c.Metrics, log: c.Log.With("mode", mode), timeout: c.DependencyTimeout}
+// NewServer returns the server of mode, which labels its metrics and logs, deciding with d.
+func NewServer(mode string, c Common, d Decider) *Server {
+	return &Server{mode: mode, decider: d, metrics: c.Metrics, log: c.Log.With("mode", mode), timeout: c.DependencyTimeout}
 }
 
 // Check decides one request. It never returns an error: Envoy would apply its own failure policy, and the service's
@@ -116,16 +126,16 @@ func (s *Server) Check(ctx context.Context, in *authv3.CheckRequest) (resp *auth
 	start := time.Now()
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
-	d := forbidden(reasonInternal)
+	d := Forbidden(reasonInternal)
 	defer func() {
 		if p := recover(); p != nil {
 			s.log.Error("check panicked", "panic", p)
-			d = forbidden(reasonInternal)
+			d = Forbidden(reasonInternal)
 			resp = d.toCheckResponse()
 		}
 		s.metrics.Decision(s.mode, d.outcome, d.reason, time.Since(start))
 		s.log.Debug("check", "outcome", d.outcome, "reason", d.reason, "status", d.status)
 	}()
-	d = s.decide(ctx, parseRequest(in))
+	d = s.decider.Decide(ctx, parseRequest(in))
 	return d.toCheckResponse(), nil
 }

@@ -8,8 +8,8 @@ import (
 	authv3 "github.com/envoyproxy/go-control-plane/envoy/service/auth/v3"
 )
 
-// request is the part of a CheckRequest a decision reads.
-type request struct {
+// Request is the part of a CheckRequest a decision reads.
+type Request struct {
 	method  string
 	path    string // without the query, not decoded
 	query   map[string][]string
@@ -17,9 +17,9 @@ type request struct {
 }
 
 // parseRequest reads the HTTP attributes, from the merged header map or, when Envoy sends raw headers, from the list.
-func parseRequest(in *authv3.CheckRequest) request {
+func parseRequest(in *authv3.CheckRequest) Request {
 	h := in.GetAttributes().GetRequest().GetHttp()
-	r := request{method: h.GetMethod(), headers: map[string][]string{}}
+	r := Request{method: h.GetMethod(), headers: map[string][]string{}}
 	for name, value := range h.GetHeaders() {
 		r.headers[strings.ToLower(name)] = append(r.headers[strings.ToLower(name)], value)
 	}
@@ -35,12 +35,24 @@ func parseRequest(in *authv3.CheckRequest) request {
 	return r
 }
 
-// header returns every value of name.
-func (r request) header(name string) []string { return r.headers[name] }
+// Method is the HTTP method.
+func (r Request) Method() string { return r.method }
 
-// single returns the value of name when the request has exactly one non-empty value without a comma, which a joined
+// Path is the request path without the query, not decoded.
+func (r Request) Path() string { return r.path }
+
+// Query returns the decoded values of the query parameter name and whether the request has it.
+func (r Request) Query(name string) ([]string, bool) {
+	v, ok := r.query[name]
+	return v, ok
+}
+
+// Header returns every value of name, a lower-case header name.
+func (r Request) Header(name string) []string { return r.headers[name] }
+
+// Single returns the value of name when the request has exactly one non-empty value without a comma, which a joined
 // duplicate would have.
-func (r request) single(name string) (string, bool) {
+func (r Request) Single(name string) (string, bool) {
 	v := r.headers[name]
 	if len(v) != 1 || v[0] == "" || strings.Contains(v[0], ",") {
 		return "", false
@@ -82,9 +94,9 @@ func unescape(s string) string {
 // credential.
 var bearerPattern = regexp.MustCompile(`^\s*[Bb]earer\s+(.+)$`)
 
-// credentials collects the distinct non-empty credentials of the query parameter param and the Authorization header.
+// Credentials collects the distinct non-empty credentials of the query parameter param and the Authorization header.
 // The same credential sent twice counts once; two different ones make the request ambiguous.
-func (r request) credentials(param string) []string {
+func (r Request) Credentials(param string) []string {
 	seen := map[string]bool{}
 	var out []string
 	add := func(c string) {
@@ -96,7 +108,7 @@ func (r request) credentials(param string) []string {
 	for _, v := range r.query[param] {
 		add(v)
 	}
-	for _, v := range r.header("authorization") {
+	for _, v := range r.Header("authorization") {
 		if m := bearerPattern.FindStringSubmatch(v); m != nil {
 			add(strings.TrimRight(m[1], " \t"))
 		}
@@ -104,9 +116,9 @@ func (r request) credentials(param string) []string {
 	return out
 }
 
-// hasToken reports whether a comma-separated header has token, ignoring case and spaces.
-func (r request) hasToken(name, token string) bool {
-	for _, v := range r.header(name) {
+// HasToken reports whether a comma-separated header has token, ignoring case and spaces.
+func (r Request) HasToken(name, token string) bool {
+	for _, v := range r.Header(name) {
 		for part := range strings.SplitSeq(v, ",") {
 			if strings.EqualFold(strings.TrimSpace(part), token) {
 				return true
@@ -116,8 +128,8 @@ func (r request) hasToken(name, token string) bool {
 	return false
 }
 
-// headerSafe reports whether s can be sent as a header value: no control characters other than tab.
-func headerSafe(s string) bool {
+// HeaderSafe reports whether s can be sent as a header value: no control characters other than tab.
+func HeaderSafe(s string) bool {
 	for i := range len(s) {
 		if (s[i] < 0x20 && s[i] != '\t') || s[i] == 0x7f {
 			return false

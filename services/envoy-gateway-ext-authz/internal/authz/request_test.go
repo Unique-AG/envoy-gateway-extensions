@@ -45,8 +45,8 @@ func TestSplitPath(t *testing.T) {
 func TestHeaderSafe(t *testing.T) {
 	t.Parallel()
 	for s, want := range map[string]bool{"Zürich AG": true, "a\tb": true, "a\nb": false, "a\x7fb": false, "": true} {
-		if got := headerSafe(s); got != want {
-			t.Errorf("headerSafe(%q) = %t, want %t", s, got, want)
+		if got := HeaderSafe(s); got != want {
+			t.Errorf("HeaderSafe(%q) = %t, want %t", s, got, want)
 		}
 	}
 }
