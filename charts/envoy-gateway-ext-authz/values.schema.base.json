@@ -228,26 +228,9 @@
       "$ref": "#/definitions/openObject"
     },
     "topologySpreadConstraints": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "enabled": {
-          "type": "boolean"
-        },
-        "maxSkew": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "topologyKey": {
-          "type": "string",
-          "minLength": 1
-        },
-        "whenUnsatisfiable": {
-          "enum": [
-            "ScheduleAnyway",
-            "DoNotSchedule"
-          ]
-        }
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/openObject"
       }
     },
     "resources": {

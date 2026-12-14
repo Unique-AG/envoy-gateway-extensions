@@ -57,14 +57,15 @@ terminationGracePeriodSeconds: 30
 minReadySeconds: 5
 nodeSelector: {}
 tolerations: []
-# Without affinity, the pods prefer different nodes.
+# Without affinity, the pods prefer different nodes. A set affinity replaces that default, so an overlay that adds pod
+# affinity repeats the anti-affinity term.
 affinity: {}
-# Spread over nodes; ScheduleAnyway keeps a one-node cluster schedulable, DoNotSchedule makes the spread a requirement.
+# Kubernetes constraints, written as they are; one without labelSelector gets the chart's selector labels. ScheduleAnyway
+# keeps a one-node cluster schedulable, DoNotSchedule makes the spread a requirement.
 topologySpreadConstraints:
-  enabled: true
-  maxSkew: 1
-  topologyKey: kubernetes.io/hostname
-  whenUnsatisfiable: ScheduleAnyway
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: ScheduleAnyway
 
 resources:
   requests:

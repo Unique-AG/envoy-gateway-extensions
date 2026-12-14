@@ -131,12 +131,13 @@ spec:
                   matchLabels:
                     {{- include "envoy-gateway-ext-authz.selectorLabels" . | nindent 20 }}
         {{- end }}
-      {{- if .Values.topologySpreadConstraints.enabled }}
+      {{- with .Values.topologySpreadConstraints }}
       topologySpreadConstraints:
-        - maxSkew: {{ .Values.topologySpreadConstraints.maxSkew }}
-          topologyKey: {{ .Values.topologySpreadConstraints.topologyKey }}
-          whenUnsatisfiable: {{ .Values.topologySpreadConstraints.whenUnsatisfiable }}
-          labelSelector:
-            matchLabels:
-              {{- include "envoy-gateway-ext-authz.selectorLabels" . | nindent 14 }}
+        {{- range . }}
+        {{- $constraint := . }}
+        {{- if not .labelSelector }}
+        {{- $constraint = merge (dict "labelSelector" (dict "matchLabels" (include "envoy-gateway-ext-authz.selectorLabels" $ | fromYaml))) . }}
+        {{- end }}
+        {{- toYaml (list $constraint) | nindent 8 }}
+        {{- end }}
       {{- end }}

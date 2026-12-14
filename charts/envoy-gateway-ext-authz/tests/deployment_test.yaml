@@ -154,3 +154,67 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "at '/shutdownDelay': '5 seconds' does not match pattern"
+  - it: spreads over nodes softly by default, selecting its own pods
+    template: deployment.yaml
+    release:
+      name: egx
+    asserts:
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints
+          value:
+            - maxSkew: 1
+              topologyKey: kubernetes.io/hostname
+              whenUnsatisfiable: ScheduleAnyway
+              labelSelector:
+                matchLabels: {app.kubernetes.io/name: envoy-gateway-ext-authz, app.kubernetes.io/instance: egx}
+  - it: takes a list of constraints and fills only a missing labelSelector
+    template: deployment.yaml
+    release:
+      name: egx
+    set:
+      topologySpreadConstraints:
+        - {maxSkew: 1, topologyKey: topology.kubernetes.io/zone, whenUnsatisfiable: DoNotSchedule, matchLabelKeys: [pod-template-hash]}
+        - {maxSkew: 2, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: ScheduleAnyway, labelSelector: {matchLabels: {tier: authz}}}
+    asserts:
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints
+          value:
+            - maxSkew: 1
+              topologyKey: topology.kubernetes.io/zone
+              whenUnsatisfiable: DoNotSchedule
+              matchLabelKeys: [pod-template-hash]
+              labelSelector:
+                matchLabels: {app.kubernetes.io/name: envoy-gateway-ext-authz, app.kubernetes.io/instance: egx}
+            - maxSkew: 2
+              topologyKey: kubernetes.io/hostname
+              whenUnsatisfiable: ScheduleAnyway
+              labelSelector: {matchLabels: {tier: authz}}
+  - it: renders no spread for an empty list
+    template: deployment.yaml
+    set:
+      topologySpreadConstraints: []
+    asserts:
+      - notExists: {path: spec.template.spec.topologySpreadConstraints}
+  - it: refuses the former object form of the spread
+    template: deployment.yaml
+    set:
+      topologySpreadConstraints: {enabled: true}
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/topologySpreadConstraints': got object, want array"
+  - it: replaces the default pod anti-affinity with a set affinity
+    template: deployment.yaml
+    set:
+      affinity:
+        podAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 50
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: envoy-gateway-system}}
+                labelSelector: {matchLabels: {app.kubernetes.io/component: proxy}}
+    asserts:
+      - notExists: {path: spec.template.spec.affinity.podAntiAffinity}
+      - equal:
+          path: spec.template.spec.affinity.podAffinity.preferredDuringSchedulingIgnoredDuringExecution[0].podAffinityTerm.namespaceSelector
+          value: {matchLabels: {kubernetes.io/metadata.name: envoy-gateway-system}}

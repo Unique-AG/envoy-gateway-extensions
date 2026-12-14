@@ -43,12 +43,48 @@ reference](../../services/envoy-gateway-ext-authz/README.md#configuration), and 
 | `secrets` | references to existing Secrets for the Redis password, the app repository token and the ticket record secret |
 | `extraVolumes`, `extraVolumeMounts` | files the configuration points to, such as the CA of the ticket store's TLS certificate |
 | `replicaCount`, `autoscaling` | two replicas by default; with autoscaling on, the replicas follow CPU |
-| `topologySpreadConstraints`, `affinity` | spread over nodes; `ScheduleAnyway` keeps a one-node cluster schedulable |
+| `topologySpreadConstraints`, `affinity` | spread over nodes and prefer different nodes; see [Placement](#placement) |
 | `podDisruptionBudget` | on by default, at most one pod unavailable |
 | `shutdownDelay`, `terminationGracePeriodSeconds`, `minReadySeconds` | how long a stopping pod keeps answering while unready (the service's `--shutdown-delay`), so the proxies leave it first; the render fails unless the grace period is longer than the delay plus the time the service gives the calls in flight; a new pod counts as available only after `minReadySeconds`, so a rollout does not stop the next old pod before the proxies know the new one |
 | `networkPolicy` | which flavour (`kubernetes` or `cilium`), which pods may call the service, and the egress to the identity provider, the app repository and Redis |
 | `serviceMonitor` | off by default, because it needs the Prometheus Operator CRDs |
 | `image` | repository and tag (the appVersion by default) or a digest, which wins over the tag; a published chart sets the digest of the image of its release ([Versioning](../../docs/reference/versioning.md)) |
+
+## Placement
+
+`topologySpreadConstraints` is a list of Kubernetes constraints, written as they are; a constraint without
+`labelSelector` gets the chart's selector labels. The default is one soft spread over nodes (`ScheduleAnyway` keeps a
+one-node cluster schedulable), and an empty list turns the spread off. Without `affinity` the pods prefer different
+nodes; a set `affinity` replaces that default, so an overlay that adds terms repeats the anti-affinity term.
+
+An overlay can place the service next to the proxies with a soft pod affinity across namespaces, keeping the default
+anti-affinity:
+
+```yaml
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          topologyKey: kubernetes.io/hostname
+          labelSelector:
+            matchLabels: {app.kubernetes.io/name: envoy-gateway-ext-authz, app.kubernetes.io/instance: <release>}
+  podAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 50
+        podAffinityTerm:
+          topologyKey: kubernetes.io/hostname
+          namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: <namespace of the proxies>}
+          labelSelector:
+            matchLabels: {app.kubernetes.io/component: proxy, app.kubernetes.io/managed-by: envoy-gateway}
+```
+
+The current finding with Envoy Gateway v1.10 is that this buys no shorter path: the proxies route to the endpoint
+addresses of the Service (the EnvoyProxy's `routingType: Endpoint`), so Envoy picks any pod of the service itself, and
+Service features such as `internalTrafficPolicy` do not apply. The only locality Envoy Gateway offers there is zone-aware
+routing, `loadBalancer.zoneAware.preferLocal` in `extAuth.backendSettings` of the umbrella chart. A required pod affinity
+would also leave a pod pending on every node without a proxy.
 
 ## Network policy
 

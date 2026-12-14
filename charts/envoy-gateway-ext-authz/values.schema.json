@@ -754,27 +754,10 @@
       "type": "array"
     },
     "topologySpreadConstraints": {
-      "additionalProperties": false,
-      "properties": {
-        "enabled": {
-          "type": "boolean"
-        },
-        "maxSkew": {
-          "minimum": 1,
-          "type": "integer"
-        },
-        "topologyKey": {
-          "minLength": 1,
-          "type": "string"
-        },
-        "whenUnsatisfiable": {
-          "enum": [
-            "ScheduleAnyway",
-            "DoNotSchedule"
-          ]
-        }
+      "items": {
+        "$ref": "#/definitions/openObject"
       },
-      "type": "object"
+      "type": "array"
     }
   },
   "required": [
