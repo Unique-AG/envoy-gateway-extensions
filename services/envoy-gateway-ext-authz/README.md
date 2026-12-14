@@ -148,7 +148,7 @@ The tables below are generated from the declarations in `internal/config/config.
 reference and the chart its values schema. The [audience](#audience) and [transport security](#transport-security)
 sections explain `jwt.audience` and the `allowPlaintext` keys.
 
-<!-- Generated from internal/config/config.go by make charts/schema; edit the declarations there. -->
+<!-- Generated from internal/config/config.go by make generate/config; edit the declarations there. -->
 
 | Key | Default | Meaning |
 | --- | --- | --- |

@@ -1,5 +1,5 @@
 # Checks of the charts under charts/, with the pinned tools and schema catalog of the static checks.
-.PHONY: charts/check charts/deps charts/schema charts/schema-check charts/lint charts/unittest charts/render
+.PHONY: charts/check charts/deps charts/lint charts/unittest charts/render
 .PHONY: charts/kubeconform charts/kube-linter
 
 CHARTS_DIR := charts
@@ -16,15 +16,7 @@ CHARTS_NAMESPACE := gateway-system
 # The Kubernetes version of the schemas is that of the kind node image.
 CHARTS_KUBE_VERSION := $(patsubst v%,%,$(word 2,$(subst :, ,$(word 1,$(subst @, ,$(KIND_NODE_IMAGE))))))
 
-charts/check: charts/schema-check charts/lint charts/unittest charts/kubeconform charts/kube-linter ## Lint, unit-test, render, schema-check and kube-linter the charts
-
-# The service chart's values schema takes its config from the declarations of the service's configuration.
-CHARTS_SCHEMA_GEN := cd services/envoy-gateway-ext-authz && CGO_ENABLED=0 GOWORK=off go run ./cmd/config-schema -root $(CURDIR)
-charts/schema: ## Write the files generated from the service's configuration declarations
-	$(CHARTS_SCHEMA_GEN)
-
-charts/schema-check: ## Fail when a file generated from the service's configuration declarations is out of date
-	$(CHARTS_SCHEMA_GEN) -check
+charts/check: generate/config-check charts/lint charts/unittest charts/kubeconform charts/kube-linter ## Lint, unit-test, render, schema-check and kube-linter the charts
 
 # The file dependency is packed into the umbrella chart's charts/ folder; neither it nor Chart.lock is committed, because
 # a release raises the dependency's version and a committed lock would then no longer match.

@@ -34,7 +34,7 @@ func TestRunWritesThenChecks(t *testing.T) {
 	t.Parallel()
 	root := tree(t, base, doc)
 	var out bytes.Buffer
-	if err := run(root, true, &out); err == nil || !strings.Contains(err.Error(), "run make charts/schema") {
+	if err := run(root, true, &out); err == nil || !strings.Contains(err.Error(), "run make generate/config") {
 		t.Fatalf("check before writing: %v, want a stale error", err)
 	}
 	if err := run(root, false, &out); err != nil {

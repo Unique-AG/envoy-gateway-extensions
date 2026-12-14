@@ -28,12 +28,16 @@ reference](../../services/envoy-gateway-ext-authz/README.md#configuration), and 
   not passed to the pod. The ticket record secret must be the same for every gateway that shares the ticket store, and
   at least 32 bytes long.
 - The pods change when the configuration changes (a checksum annotation), because the service reads its file once.
-- `values.schema.json` is generated (`make charts/schema`): `values.schema.base.json` holds the chart's own values, and
-  `config` comes from the declarations of the service's configuration, the same schema the service checks its file
-  against at start. Every section is closed, so an unknown or kebab-case key fails the install as it would fail the
-  service, and the keys the service requires have no default. Objects written into the pod as they are (`affinity`,
+- Every section of `config` is closed, so an unknown or kebab-case key fails the install as it would fail the service,
+  and the keys the service requires have no default. Objects written into the pod as they are (`affinity`,
   `resources`, the security contexts, the Cilium rules) only have their keys' style checked. Tickets without
   `secrets.ticketRecordSecret` fail the render. `ci/values-lint.yaml` holds the least the chart renders with.
+
+### How the values schema is made
+
+`make generate/config` (`services/envoy-gateway-ext-authz/cmd/config-schema`) writes `values.schema.json` from the
+chart's own values in `values.schema.base.json` and gives `config` the schema the service checks its file against at
+start, from its configuration's declarations. Edit those, never the output: `make charts/check` fails on a stale one.
 
 ## Values that matter
 
