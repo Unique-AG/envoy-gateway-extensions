@@ -74,7 +74,7 @@ EXTENSIONS_SOURCE=registry EXTENSIONS_CHART_VERSION=0.1.0 GATEWAY=envoy-gateway 
 | the proxy Deployment and Service named by the `EnvoyProxy` (`envoyProxy.deploymentName`, `envoyProxy.service.name`) | The suite and the sandbox's in-cluster DNS rule refer to fixed names; the controller would otherwise derive them from the Gateway |
 | the address from `LB_IP` as the annotation `lbipam.cilium.io/ips` on the proxy Service | the one address the forwarder and Cilium agree on |
 | the controller: one replica, required node affinity to worker 1 | the node-level tests never disrupt worker 1; a drain that evicts the controller together with a backend pod would measure the controller's restart |
-| `envoy-gateway-ext-authz`: two replicas | the replacement for the plugins has to survive one pod |
+| `envoy-gateway-ext-authz`: two replicas | the replacement for the plugins has to survive one pod; T-47 restarts it under load |
 
 ## Workloads
 
@@ -158,7 +158,7 @@ What the sandbox has in common with a deployment of the charts and what it does 
 
 | Gap | Why | What it hides |
 | --- | --- | --- |
-| Traffic spread over the replicas, rolling restart, pod kill with the other replica's streams, node drain | skipped on the L2 ingress, as for every gateway: the lease holder's pod is the only one that serves | zero-downtime rollout and drain on this ingress |
+| Traffic spread over the replicas, rolling restart, pod kill with the other replica's streams, node drain | skipped on the L2 ingress, as for every gateway: the lease holder's pod is the only one that serves | zero-downtime rollout and drain of the proxies on this ingress; a restart of the envoy-gateway-ext-authz service does not move the lease and is covered (T-47) |
 | Real client address and the proxy trust chain | the forwarder hides the peer | severity of a spoofed `X-Forwarded-For` |
 | Cloud load balancer behaviour | none on kind | health probes, idle timeout against WebSockets |
 | Controller upgrades and CRD replacement | the sandbox always installs fresh | in-place upgrade |
@@ -167,8 +167,10 @@ What the sandbox has in common with a deployment of the charts and what it does 
 
 ## E2E tests
 
-`e2e.env` names `GATEWAY_WORKLOAD` and `GATEWAY_POD_SELECTOR` for the node-level tests (the Tiltfile fails when they
-disagree with the names it installs) and the known findings. Each finding in `E2E_KNOWN_FINDINGS` has its reason next to
+`e2e.env` names `GATEWAY_WORKLOAD` and `GATEWAY_POD_SELECTOR` for the node-level tests, `GATEWAY_AUTHZ_SERVICE` and
+`GATEWAY_AUTHZ_WORKLOAD` for the tests of the envoy-gateway-ext-authz service (T-46 probes its network policy, T-47
+restarts it under load; the Tiltfile fails when any of these disagree with the names it installs) and the known
+findings. Each finding in `E2E_KNOWN_FINDINGS` has its reason next to
 it in `e2e.env` and here; the suite keeps asserting the secure behaviour, so another gateway still has to pass these
 tests. The measured result per test is in `BASELINE.md`.
 

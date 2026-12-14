@@ -49,6 +49,8 @@ tests that depend on the lease holder's pod are skipped there, as for every gate
 | T-43 header and path tricks | **known finding** | 192 anonymous and token requests over the path forms of the protected, API-key and blocked routes and of the climbs from the open prefixes: 190 stopped, 2 reached the backend with a valid token (`/sandbox-echo/metrics;x=1` and `/sandbox-echo/metrics%23fragment`, forms of the blocked path); the identity headers a client sends in 36 forms on the JWT route and 12 on the API-key route never reach the backend as written |
 | T-44 opt-out routes | pass | MCP host, SCIM, webhook and `.well-known` answer with no credentials, a malformed token and a valid token; the protected route on the MCP host and the JWT routes stay protected |
 | T-45 Socket.IO polling start | pass | the polling start without an Upgrade is refused with 401 at the gateway; the same ticket then opens the upgrade |
+| T-46 network policy of the service | pass | a stand-in for a proxy (proxy labels in `system`) reaches both gRPC ports and not the metrics port; a pod without labels in `system` and a pod with the proxy labels in `apps` reach no port: every refused connect timed out after 5 s (dropped, not refused); each probe pod reached the API server's Service, and the metrics port answered through the API server's pod proxy. Four runs, 22 to 26 s each, the last after a full `make sandbox/e2e` in which it passed too. With an extra Cilium policy that opens port 9001 to the cluster the test failed on both unadmitted pods, as it should |
+| T-47 restart of the service under load | pass | 20 JWT and 20 API-key requests a second through the gateway: rolling restart of both replicas in 21 to 22 s, 522 to 524 requests per mode, 0 failed, longest time without a successful answer 58 to 74 ms; deleting a Ready pod, replaced in 6 to 8 s, 221 to 261 requests per mode, 0 failed, longest gap 53 to 120 ms. Four runs, 41 to 43 s each, the last after a full `make sandbox/e2e` in which it passed too. The same zero with `--shutdown-delay=0s` and `minReadySeconds: 0` (see Notes). Force-deleting both pods at once during a run gave 10 failed requests per mode (9 × 500, 1 × 503) within 550 ms, so the load does see an outage |
 
 ## Notes
 
@@ -63,5 +65,9 @@ tests that depend on the lease holder's pod are skipped there, as for every gate
   WebSocket test that overlapped such a change closed after a few minutes.
 - A Docker Desktop restart (a full host disk) closes every connection; T-10 failed once for that reason and passed on
   the run that followed.
-- The rows of T-41 to T-45 were taken by hand against a sandbox brought up with `make sandbox/start` (the proxies reached
+- The rows of T-41 to T-47 were taken by hand against a sandbox brought up with `make sandbox/start` (the proxies reached
   through the forwarder), not in a full `make sandbox/e2e` run.
+- Restart of the service. With the service's shutdown delay at 0 s and `minReadySeconds` at 0, a rolling restart (241
+  requests per mode) and a deleted pod (120 per mode) still failed no request: the retry of a Check that never reached
+  the service, the active gRPC health check and the service's graceful stop already cover a restart of one replica on
+  this sandbox, so T-47 alone does not show that the delay is needed. Which of them carries it was not isolated.

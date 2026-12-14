@@ -49,6 +49,7 @@ not recorded again since. The tests that do not depend on the ingress run unchan
 | T-43 header and path tricks | **known finding** | Cilium L2 | 300 path requests, 285 stopped, 15 served a protected or blocked resource: 3 forms of the blocked path with a valid token (`;x=1`, `#fragment`, `%23fragment`) and 12 climbs from the open SCIM, webhook and `.well-known` prefixes (`..%2f` and `..;/`, 4 from each) that Kong forwards unresolved, so a backend that resolves them serves a protected path without credentials; 48 header requests on the JWT and API-key routes, 24 of them with underscore spellings (18 on the JWT route, 6 on the API-key route) reached the backend under the client's name, the 24 others (case, duplicate) never; every other form was stopped |
 | T-44 opt-out routes | pass | Cilium L2 | MCP host, SCIM, webhook and `.well-known` answer with no credentials, a malformed token and a valid token; the protected route on the MCP host and the JWT routes stay protected |
 | T-45 Socket.IO polling start | pass | Cilium L2 | the polling start without an Upgrade is refused with 401 at the gateway; the same ticket then opens the upgrade |
+| T-46, T-47 authorization service | skipped | | the plugins run inside the gateway, so the module names no authorization service (`GATEWAY_AUTHZ_SERVICE` and `GATEWAY_AUTHZ_WORKLOAD` unset); not run, the skip follows from the settings |
 
 The node-level tests (T-34 to T-38) passed five runs in a row, each restoring the cluster and the backend spread for the next.
 

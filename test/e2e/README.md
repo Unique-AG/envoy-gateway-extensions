@@ -3,7 +3,7 @@
 Black-box Go tests that send real requests through an API gateway and check what a
 replacement gateway must keep doing: identity headers from JWTs, WebSocket
 tickets, API keys, streaming, timeouts, size limits, CORS, block lists,
-metrics, the network policy contract and behaviour across nodes during
+metrics, the network policy contracts and behaviour across nodes during
 restarts, pod kills and drains.
 
 The suite knows nothing gateway-specific. It needs only environment
@@ -23,9 +23,9 @@ no cluster) and the e2e tests themselves (`make sandbox/start` for the whole cha
 | `noauth` | T-14, T-20 to T-22, T-44 | scoped routes, web apps, CORS, block list, redirects, the opt-out routes |
 | `streaming` | T-15 to T-17 | SSE, long calls, upstream keep-alive |
 | `limits` | T-18, T-19, T-42 | upload and header size, the limits actually reached, the opt-in soak |
-| `gatewaywide` | T-23 to T-26, T-41 | probes, client IP, metrics, network policy, the latency cost of authentication |
+| `gatewaywide` | T-23 to T-26, T-41, T-46 | probes, client IP, metrics, network policy of the backends and of the authorization service, the latency cost of authentication |
 | `bypass` | T-43 | header and path tricks on every route family |
-| `nodelevel` | T-27, T-28, T-34 to T-38 | key rotation, unreachable dependencies, cross-node traffic, replica spread, restart, pod kill, drain |
+| `nodelevel` | T-27, T-28, T-34 to T-38, T-47 | key rotation, unreachable dependencies, cross-node traffic, replica spread, restart, pod kill, drain, restart of the authorization service under load |
 | `coexistence` | T-39, T-40 | two gateways side by side: the same identity on both, tickets across them, the traffic shift and its rollback |
 | `kindconfig` | | the kind config chart of the sandbox |
 | `internal/sandbox` | | environment, dial path, CA, readiness wait, known findings, backend contract |
@@ -87,14 +87,16 @@ provider and the node-level disruptions.
 | `GATEWAY_SECURITY_METRIC_PODS`, `GATEWAY_SECURITY_METRIC_PORT`, `GATEWAY_SECURITY_METRIC_PATH` | no | where the refusal counter lives when it is not on `GATEWAY_METRICS_URL`: `namespace/label-selector` of the pods, their metrics port and path (default `/metrics`); the suite reads each pod through the API server, so it needs `E2E_KUBE_CONTEXT` |
 | `E2E_SOAK_DURATION` | no | seconds the opt-in soak of T-42 holds its connections; unset skips it |
 | `E2E_KNOWN_FINDINGS` | no | test IDs of known gateway gaps (see below) |
-| `E2E_CAPABILITIES` | no | for example `cilium-network-policy`, needed by T-26 and the black-holed cases of T-28, `mock-idp`, which selects the token source (see below), and `coexistence`, two gateways that serve the same routes (T-39, T-40) |
+| `E2E_CAPABILITIES` | no | for example `cilium-network-policy`, needed by T-26, T-46 and the black-holed cases of T-28, `mock-idp`, which selects the token source (see below), and `coexistence`, two gateways that serve the same routes (T-39, T-40) |
 | `GATEWAY_IDP_ISSUER` | no | the `iss` of the identity provider's tokens, default `https://<IdP host>`; the alg-none token of T-02 carries it |
 | `GATEWAY_IDP_SERVICE`, `GATEWAY_IDP_HEALTH_PATH` | no | `namespace/name` of the identity provider's Service and a path that answers 200 on its port, for T-34 and the key-set cases of T-28 |
 | `GATEWAY_IDP_CLIENTS_SECRET` | no | kind sandbox only: `namespace/name` of the Secret whose `clients.json` key holds the machine users' client credentials. Refused unless `E2E_KUBE_CONTEXT` starts with `kind-`, as for `GATEWAY_CA_SECRET` |
 | `GATEWAY_IDP_CLIENTS_FILE` | no | the same JSON as a file, for any cluster other than the sandbox |
-| `E2E_KUBE_CONTEXT` | no | kube context for T-26, T-28, T-34 to T-38 and `GATEWAY_CA_SECRET` |
-| `GATEWAY_WORKLOAD` | no | `namespace/name` of the gateway Deployment (T-35 to T-38) |
-| `GATEWAY_POD_SELECTOR` | no | label selector of the gateway pods (T-34 to T-38) |
+| `E2E_KUBE_CONTEXT` | no | kube context for T-26, T-28, T-34 to T-38, T-46, T-47 and `GATEWAY_CA_SECRET` |
+| `GATEWAY_WORKLOAD` | no | `namespace/name` of the gateway Deployment (T-35 to T-38); T-46 places the stand-in for a proxy in its namespace |
+| `GATEWAY_POD_SELECTOR` | no | label selector of the gateway pods (T-34 to T-38); its `label=value` pairs also label the stand-in for a proxy of T-46 |
+| `GATEWAY_AUTHZ_SERVICE` | no | `namespace/name` of the Service of the external authorization service the gateway calls, if it has one (T-46) |
+| `GATEWAY_AUTHZ_WORKLOAD` | no | `namespace/name` of that service's Deployment (T-47) |
 | `E2E_READY_TIMEOUT` | no | readiness wait and reconnect limit, default 90 s |
 | `GATEWAY_PRIMARY_ADDR`, `GATEWAY_SECONDARY_ADDR` | with `coexistence` | `host:port` that reaches only the primary or only the secondary gateway (T-39, T-40) |
 | `GATEWAY_SHIFT_COMMAND` | no | command, split on spaces, that moves new connections on the default dial path; the suite appends `<primary>/<secondary>` in percent (T-40) |
@@ -226,6 +228,20 @@ and the skip message names it.
 - T-28 stops each dependency (refused at once) and, with
   `cilium-network-policy`, black-holes it with a NetworkPolicy; the gateway
   must refuse a credential only that dependency can decide within 10 s.
+- T-46 opens a TCP connection, sending nothing, to every port of `GATEWAY_AUTHZ_SERVICE` from three short-lived pods:
+  a stand-in for a proxy (the namespace of `GATEWAY_WORKLOAD`, the labels of `GATEWAY_POD_SELECTOR`), which must reach
+  every gRPC port (appProtocol `kubernetes.io/h2c` or `grpc`, else a name `grpc` or `grpc-*`); a pod without labels in
+  the same namespace; and a pod with those labels in the backends' namespace. The last two must reach no port. Every
+  probe pod must first reach the API server's Service, a metrics port must answer `/metrics` through the API server's
+  pod proxy, and both modes must answer through the gateway, so a refusal cannot be a broken probe, a pod without
+  network or a closed port. The stand-in fails the test when a Service of its namespace would select it. A port the
+  stand-in reaches beyond the gRPC ports, a scraper the policy admits on the metrics port, is logged, not checked.
+- T-47 sends 20 JWT and 20 API-key requests a second through the gateway while the authorization service restarts, once
+  by a rolling restart and once by deleting a Ready pod outside worker 1, and keeps them going until the replaced pods
+  are gone and as many pods as replicas are Ready again. Every failed request fails the test; it logs per mode the
+  requests, the failures by status and the longest time without a successful answer. It needs
+  `GATEWAY_AUTHZ_WORKLOAD` with at least 2 replicas (it skips otherwise, naming both), and no gateway replica count:
+  the proxies stay as they are.
 - T-10 sets a 2-minute token lifetime with the mock; a real identity provider sets its own, so the expiry during the
   idle phase is logged as not applicable there.
 
@@ -298,8 +314,9 @@ replicas; otherwise each skips with
 
 - Worker 1 (label `sandbox.unique.test/ingress=true`) holds the metrics host
   port mapping: it is never drained and the tests never delete a pod on it. The
-  rolling restart of T-36 replaces every gateway pod, the one on worker 1 too.
-- T-28 and T-36 to T-38 disrupt the cluster and fail at once unless it is the
+  rolling restart of T-36 replaces every gateway pod, the one on worker 1 too, and that of T-47 every pod of the
+  authorization service.
+- T-28, T-36 to T-38 and T-47 disrupt the cluster and fail at once unless it is the
   kind sandbox: `E2E_KUBE_CONTEXT` is `kind-<name>`, every node has the kind
   provider ID `kind://<provider>/<name>/<node>` and exactly one node carries
   the worker 1 label.
@@ -311,7 +328,7 @@ replicas; otherwise each skips with
   restore; the first node-level test of the next run uncordons every cordoned
   worker and waits for every Deployment first, and `make sandbox/restore` does the
   same by hand.
-- T-34 and T-26 start short-lived probe pods (`busybox`, pinned by digest in
+- T-34, T-26 and T-46 start short-lived probe pods (`busybox`, pinned by digest in
   `internal/cluster`) and delete them afterwards. T-26 sends the same request
   from a pod with the gateway label in `system` (must succeed) and from a pod
   without it (must be refused).
@@ -334,7 +351,7 @@ The LoadBalancer IP is served by the gateway pod on the L2 lease holder only
 
 Set `GATEWAY_DOMAIN` to the domain of the shared test environment, `GATEWAY_CA_FILE` only when
 the certificates are not publicly trusted, and leave `E2E_KUBE_CONTEXT`
-unset there. T-36 to T-38 refuse any cluster other than the kind sandbox, and
+unset there. T-36 to T-38 and T-47 refuse any cluster other than the kind sandbox, and
 `GATEWAY_CA_SECRET` refuses any context other than a kind one. Without `mock-idp` the token tests need the machine
 users of `MachineUsers` in that environment's identity provider and their credentials in `GATEWAY_IDP_CLIENTS_FILE`.
 The API-key tests rely on the fixture keys of the sandbox app repository.
