@@ -41,7 +41,7 @@ on:
           - short
         default: full
       idp:
-        description: "the Kong scenarios: both, only the mock or only the real Zitadel"
+        description: "identity provider scenarios on the default gateway: both, only the mock or only the real Zitadel"
         type: choice
         options:
           - both
@@ -49,11 +49,11 @@ on:
           - zitadel
         default: both
       gateways:
-        description: "all: add the Envoy Gateway and combined scenarios; kong: the Kong scenarios only"
+        description: "default: the default gateway only; all: also the Envoy Gateway and combined scenarios"
         type: choice
         options:
           - all
-          - kong
+          - default
         default: all
 
 permissions:
@@ -88,7 +88,7 @@ jobs:
         ${{ github.event_name == 'merge_group' && 'all'
         || github.event_name == 'workflow_dispatch' && inputs.gateways
         || steps.envoy.outputs.changed == 'true' && 'all'
-        || 'kong' }}
+        || 'default' }}
       run: >-
         ${{ github.event_name == 'workflow_dispatch'
         || github.event_name == 'push'
@@ -232,7 +232,7 @@ jobs:
           NOTE: >-
             ${{ needs.plan.outputs.run != 'true'
             && 'No sandbox, mock services, suite or e2e workflow file changed and no e2e label set: no cluster was started.'
-            || format('Requested: {0} suite ({1}); Kong identity providers: {2};
+            || format('Requested: {0} suite ({1}); Identity provider scenarios: {2};
             Envoy Gateway and combined scenarios: {3}. The merge queue always runs the full suite on every scenario
             before merging; the label e2e/tests-full requests the full suite here.',
             needs.plan.outputs.tests,
@@ -241,6 +241,6 @@ jobs:
             needs.plan.outputs.gateways == 'all' && 'run' || 'not run') }}
         run: |
           echo "::notice title=Sandbox e2e::$NOTE"
-          printf '### Sandbox e2e\n\n%s\n\nLegs: %s\n' "$NOTE" "$E2E_RESULT" >> "$GITHUB_STEP_SUMMARY"
+          printf '### Sandbox e2e\n\n%s\n\nScenarios: %s\n' "$NOTE" "$E2E_RESULT" >> "$GITHUB_STEP_SUMMARY"
           test "$PLAN_RESULT" = success
           test "$RUN" != true || test "$E2E_RESULT" = success

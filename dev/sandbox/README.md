@@ -324,7 +324,7 @@ runner.
 | pull request, no label | short | mock |
 | pull request with label e2e/tests-full | full | mock |
 | merge queue | full | every scenario |
-| manual run (`gh workflow run sandbox-e2e.yaml -f tests=full -f idp=both -f gateways=all`) | input `tests` (`full` or `short`) | input `idp` (`both`, `mock` or `zitadel`) for the Kong scenarios, input `gateways` (`all` adds `envoy-gateway` and `combined`, `kong` leaves them out) |
+| manual run (`gh workflow run sandbox-e2e.yaml -f tests=full -f idp=both -f gateways=all`) | input `tests` (`full` or `short`) | input `idp` (`both`, `mock` or `zitadel`) for the scenarios on the default gateway, input `gateways` (`all` adds `envoy-gateway` and `combined`, `default` leaves them out) |
 
 A pull request that changes the Zitadel module, the code that provisions it, the suite's token source or the workflow
 adds the Zitadel scenario to its mock scenario (`make sandbox/zitadel-changed BASE=origin/main` prints `true` or
