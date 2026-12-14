@@ -1,9 +1,11 @@
 name: "Publish"
 
 # Publishes the image and both charts of a push to main under one version: a release when the push is the merge of the
-# release pull request, a snapshot otherwise. Every artifact is built once and pushed to the staging path, the sandbox
-# runs the Envoy Gateway scenario against exactly those artifacts, and only then are the same digests copied to their
-# public names; a failed gate leaves nothing public under the version. The staging versions are deleted in every case.
+# release pull request, a snapshot otherwise. The commit must first have passed every merge queue workflow, so the
+# artifacts are built from the commit the queue tested. Every artifact is built once and pushed to the staging path,
+# the sandbox runs the Envoy Gateway scenario against exactly those artifacts, and only then are the same digests copied
+# to their public names; a failed gate leaves nothing public under the version. The staging versions are deleted in
+# every case.
 # Off unless the repository variable PUBLISH_ARTIFACTS is "true". A manual run with dry-run stages and tests for real
 # under a snapshot version of its own but only reports what promotion would do; it runs without the variable.
 
@@ -44,9 +46,11 @@ jobs:
     # A dry run needs no variable: it publishes nothing beyond the staging path, which it cleans up.
     if: ${{ (vars.PUBLISH_ARTIFACTS == 'true' || inputs.dry-run) && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # The merge queue check waits up to an hour for the queue's end-to-end run.
+    timeout-minutes: 75
     permissions:
       contents: read
+      actions: read # read the merge queue's runs on this commit
     outputs:
       kind: ${{ steps.plan.outputs.kind }}
       version: ${{ steps.plan.outputs.version }}
@@ -66,6 +70,13 @@ jobs:
         with:
           go-version-file: dev/tools/go.mod
           cache-dependency-path: dev/tools/go.sum
+
+      # A dry run publishes nothing public and may run on any commit of main; every other run checks.
+      - name: Verify the merge queue tested this commit
+        if: ${{ !inputs.dry-run }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: make release/verify-tested
 
       - name: Release or snapshot, and its version
         id: plan

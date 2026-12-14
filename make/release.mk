@@ -1,8 +1,8 @@
-# Publication of the service's image and the charts: stamp the charts with the version and the
-# image digest, push them to the staging path, promote what passed the end-to-end gate by digest, and delete staging and
-# old snapshot versions. The steps beyond a make line are in dev/tools/release. The registry login is that of the docker
+# Publication of the service's image and the charts: check that the merge queue tested the commit, stamp the charts
+# with the version and the image digest, push them to the staging path, promote what passed the end-to-end gate by
+# digest, and delete staging and old snapshot versions. The steps beyond a make line are in dev/tools/release. The registry login is that of the docker
 # CLI; a local registry without TLS needs REGISTRY_PLAIN_HTTP=true.
-.PHONY: release/plan release/gate-env release/stamp release/stage-charts release/promote release/prune-staging release/prune-snapshots
+.PHONY: release/verify-tested release/plan release/gate-env release/stamp release/stage-charts release/promote release/prune-staging release/prune-snapshots
 
 # An absolute path, so a chain of calls in one recipe line works.
 RELEASE_TOOL = cd $(CURDIR)/dev/tools && CGO_ENABLED=0 GOWORK=off go run ./release
@@ -32,8 +32,25 @@ PUBLIC_REPOSITORIES = $(IMAGE_REGISTRY)/$(RELEASE_IMAGE) $(addprefix $(CHART_REG
 oci_ref = $(patsubst oci://%,%,$(1))
 require_var = $(if $($(1)),,$(error $(1) is empty: $(2)))
 
+# The commit to publish, which must be checked out, and its repository; a workflow run sets both.
+RELEASE_SHA ?= $(GITHUB_SHA)
+RELEASE_REPOSITORY ?= $(GITHUB_REPOSITORY)
+# Every workflow with a merge_group trigger must have passed; these must also be among them, so dropping their trigger
+# fails the check instead of narrowing it.
+QUEUE_REQUIRED_WORKFLOWS ?= sandbox-e2e.yaml gatekeeper.yaml
+# The queue's end-to-end run is no required check, so it can still be going when the commit lands.
+QUEUE_WAIT ?= 60m
+
 # The last part of a snapshot version; a local run without a workflow run number gets 0.
 RELEASE_RUN ?= $(or $(GITHUB_RUN_NUMBER),0)
+
+# The workflows are read from the checkout, so the set is the one the queue ran on this commit.
+release/verify-tested: ## Fail unless every merge queue workflow passed on RELEASE_SHA, the checked-out commit
+	$(call require_var,RELEASE_SHA,the commit to publish)
+	$(call require_var,RELEASE_REPOSITORY,the repository as owner/name)
+	$(RELEASE_TOOL) verify-tested -repository $(RELEASE_REPOSITORY) -sha $(RELEASE_SHA) \
+		-workflows $(CURDIR)/.github/workflows $(addprefix -require ,$(QUEUE_REQUIRED_WORKFLOWS)) -timeout $(QUEUE_WAIT) \
+		$(if $(GITHUB_STEP_SUMMARY),-summary $(GITHUB_STEP_SUMMARY))
 
 # A release when this commit changed the release-please manifest and its tag does not exist yet, a snapshot otherwise;
 # a dry run always plans a snapshot. The image names follow for the jobs that push and attest it.
