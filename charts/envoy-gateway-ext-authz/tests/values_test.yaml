@@ -56,6 +56,20 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "at '/config/jwt/jwksUrl'"
+  - it: refuses a token algorithm the service does not verify
+    values: [../ci/values-lint.yaml]
+    set:
+      config.jwt.algorithms: [RS256, HS256]
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/jwt/algorithms/1'"
+  - it: refuses an empty list of token algorithms
+    values: [../ci/values-lint.yaml]
+    set:
+      config.jwt.algorithms: []
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/jwt/algorithms'"
   - it: refuses a duration the service cannot read
     values: [../ci/values-lint.yaml]
     set:

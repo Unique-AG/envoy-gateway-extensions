@@ -28,7 +28,8 @@ service:
 # The service's configuration file, written as it is. Its keys, their defaults and the required ones are generated into
 # the configuration section of the service README from the service's declarations, which values.schema.json checks
 # here too. The required keys have no default, so an install without them fails; a key left out keeps the service's
-# default. ci/values-lint.yaml shows the least the chart starts with, the chart README what to set beyond it.
+# default. ci/values-lint.yaml shows the least the chart starts with, the chart README what to set beyond it. Leave
+# jwt.algorithms at its default, RS256, until the identity provider signs with another algorithm.
 config: {}
 
 # Secrets stay out of the values: each one names an existing Secret and the key that holds the value. A secret without

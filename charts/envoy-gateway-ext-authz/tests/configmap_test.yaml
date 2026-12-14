@@ -21,3 +21,27 @@ tests:
               redisAddr: ""
             timeouts:
               dependency: 1500ms
+  - it: leaves jwt.algorithms out unless it is set, so the service keeps its default
+    asserts:
+      - notMatchRegex:
+          path: data["config.yaml"]
+          decodeBase64: false
+          pattern: algorithms
+  - it: writes jwt.algorithms as listed
+    set:
+      config.jwt.algorithms: [RS256, ES256]
+    asserts:
+      - equal:
+          path: data["config.yaml"]
+          decodeBase64: false
+          value: |
+            apiKey:
+              appRepositoryUrl: https://app-repository.apps.svc.cluster.local:8443
+            jwt:
+              algorithms:
+              - RS256
+              - ES256
+              issuer: https://idp.example.com
+              jwksUrl: https://idp.example.com/oauth/v2/keys
+            ticket:
+              redisAddr: ""

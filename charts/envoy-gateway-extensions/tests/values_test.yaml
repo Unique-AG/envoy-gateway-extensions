@@ -20,6 +20,13 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "extAuthz:\\n- at '/config/jwt': missing property 'issuer'"
+  - it: refuses a token algorithm the service does not verify
+    values: [../ci/values-lint.yaml]
+    set:
+      extAuthz.config.jwt.algorithms: [none]
+    asserts:
+      - failedTemplate:
+          errorPattern: "extAuthz:\\n- at '/config/jwt/algorithms/0'"
   - it: refuses an unknown key of the service configuration
     values: [../ci/values-lint.yaml]
     set:
