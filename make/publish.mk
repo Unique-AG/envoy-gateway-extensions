@@ -5,6 +5,10 @@
 .PHONY: publish/verify-tested publish/plan publish/gate-env publish/stamp publish/stage publish/scan publish/promote
 .PHONY: publish/prune-staging publish/prune-snapshots
 
+# Where a publication pushes the image and the charts before the end-to-end gate; what passes is copied by digest to
+# IMAGE_REGISTRY and CHART_REGISTRY. Publishing settings: the sandbox never reads them.
+STAGING_IMAGE_REGISTRY ?= ghcr.io/unique-ag/envoy-gateway-extensions-staging
+STAGING_CHART_REGISTRY ?= oci://ghcr.io/unique-ag/envoy-gateway-extensions-staging/charts
 # An absolute path, so a chain of calls in one recipe line works.
 PUBLISH_TOOL = cd $(CURDIR)/dev/tools && CGO_ENABLED=0 GOWORK=off go run ./publish
 PUBLISH_DIR := .tools/publish

@@ -6,7 +6,8 @@ name: "Registry cleanup"
 
 on:
   schedule:
-    - cron: "30 3 * * *"
+    # Weekly is enough: a snapshot lives at least SNAPSHOT_MAX_AGE, and every publish run prunes stale staging too.
+    - cron: "30 3 * * 1"
   workflow_dispatch:
     inputs:
       dry-run:
