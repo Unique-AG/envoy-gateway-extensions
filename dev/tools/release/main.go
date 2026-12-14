@@ -1,6 +1,7 @@
 // Command release holds the steps of a publication that are more than a make line: deciding between a release and a
 // snapshot, stamping the version and the image digest into packaged copies of the charts, promoting staged artifacts
-// by digest, and deleting staging and old snapshot versions from GHCR. Each subcommand prints its usage with -h.
+// by digest, deleting staging and old snapshot versions from GHCR, and checking that the merge queue tested the commit
+// being published. Each subcommand prints its usage with -h.
 package main
 
 import (
@@ -28,7 +29,8 @@ const usage = "usage: release <command> [flags]\n\ncommands:\n" +
 	"\tdigest           print the digest a reference points to\n" +
 	"\tpromote          copy a staged artifact by digest to its public tag, never moving an existing tag\n" +
 	"\tprune-staging    delete staging versions of GHCR packages\n" +
-	"\tprune-snapshots  delete old snapshot versions of GHCR packages"
+	"\tprune-snapshots  delete old snapshot versions of GHCR packages\n" +
+	"\tverify-tested    check that every merge queue workflow passed on the commit being published"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -49,7 +51,11 @@ func run(ctx context.Context, args []string, w io.Writer) error {
 		return flag.ErrHelp
 	}
 	fs := flag.NewFlagSet("release "+args[0], flag.ContinueOnError)
-	timeout := fs.Duration("timeout", 10*time.Minute, "how long the command may take")
+	limit := 10 * time.Minute
+	if args[0] == "verify-tested" {
+		limit = time.Hour // the queue's end-to-end run may still be going when the push arrives
+	}
+	timeout := fs.Duration("timeout", limit, "how long the command may take")
 	switch args[0] {
 	case "plan":
 		return runPlan(ctx, fs, timeout, args[1:], w)
@@ -75,6 +81,8 @@ func run(ctx context.Context, args []string, w io.Writer) error {
 		return promote(*from, *to, *dryRun, registryOptions(ctx), w)
 	case "prune-staging", "prune-snapshots":
 		return runPrune(ctx, fs, timeout, args, w)
+	case "verify-tested":
+		return runVerifyTested(ctx, fs, timeout, args[1:], w)
 	default:
 		fmt.Fprintln(os.Stderr, usage)
 		return fmt.Errorf("unknown command %q", args[0])
@@ -180,6 +188,29 @@ func runPrune(ctx context.Context, fs *flag.FlagSet, timeout *time.Duration, arg
 		out:    w,
 	}
 	return p.prune(ctx, repos)
+}
+
+func runVerifyTested(ctx context.Context, fs *flag.FlagSet, timeout *time.Duration, args []string, w io.Writer) error {
+	in := verifyInput{}
+	fs.StringVar(&in.repository, "repository", "", "the repository as owner/name")
+	fs.StringVar(&in.sha, "sha", "", "the full sha of the commit being published, which must be checked out")
+	fs.StringVar(&in.workflows, "workflows", workflowDir, "the checkout's workflow folder: each workflow in it with a "+
+		queueEvent+" trigger must have passed")
+	fs.Var(&in.require, "require", "a workflow file that must be among those (repeat for more)")
+	fs.DurationVar(&in.interval, "interval", time.Minute, "the pause between two looks at runs still going")
+	fs.StringVar(&in.summary, "summary", "", "a Markdown file the verdict is appended to, such as the job summary")
+	api := fs.String("api", "https://api.github.com", "the GitHub API")
+	if err := parse(fs, args, func() bool { return in.repository != "" && in.sha != "" && in.interval > 0 }); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, *timeout)
+	defer cancel()
+	// GITHUB_TOKEN needs actions: read; a public repository answers without one, at a low rate limit.
+	c := &runsClient{
+		api: *api, repository: in.repository, sha: in.sha, token: os.Getenv("GITHUB_TOKEN"),
+		http: &http.Client{Timeout: time.Minute},
+	}
+	return verifyTested(ctx, in, execGit, c.queueRuns, w)
 }
 
 // parse reads the flags and fails with the usage when an argument is left over or complete, asked after parsing,

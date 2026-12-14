@@ -26,6 +26,7 @@ func TestRunArguments(t *testing.T) {
 		{name: "stamp without digest", args: []string{"stamp", "-out", "o", "-version", "0.1.0", "-image-chart", "svc"}, wantErr: "required flag"},
 		{name: "staging prune without a selection", args: []string{"prune-staging", "-repository", "ghcr.io/x/y"}, wantErr: "required flag"},
 		{name: "plan with a bad date", args: []string{"plan", "-date", "12.12.2026"}, wantErr: "-date"},
+		{name: "verify-tested without a sha", args: []string{"verify-tested", "-repository", "example/repo"}, wantErr: "required flag"},
 		{name: "unknown owner type", args: []string{"prune-snapshots", "-repository", "ghcr.io/x/y", "-owner-type", "teams"}, wantErr: "orgs or users"},
 	}
 	for _, tt := range tests {

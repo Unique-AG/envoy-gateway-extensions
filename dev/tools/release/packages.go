@@ -82,18 +82,22 @@ func (c *packagesClient) deleteVersion(ctx context.Context, p packageRef, id int
 	return nil
 }
 
-// do sends one API request and decodes a JSON answer into out when out is not nil.
 func (c *packagesClient) do(ctx context.Context, method, target string, out any) (int, error) {
+	return githubRequest(ctx, c.http, c.token, method, target, out)
+}
+
+// githubRequest sends one GitHub API request and decodes a JSON answer into out when out is not nil.
+func githubRequest(ctx context.Context, hc *http.Client, token, method, target string, out any) (int, error) {
 	req, err := http.NewRequestWithContext(ctx, method, target, http.NoBody)
 	if err != nil {
 		return 0, fmt.Errorf("build the request: %w", err)
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-	if c.token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.token)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	resp, err := c.http.Do(req)
+	resp, err := hc.Do(req)
 	if err != nil {
 		return 0, fmt.Errorf("%s %s: %w", method, target, err)
 	}
