@@ -125,7 +125,8 @@ applications behind the gateway.
 ### WebSocket tickets
 
 A browser cannot send an `Authorization` header with a WebSocket upgrade, so it trades its token for a short-lived,
-single-use ticket and puts that in the upgrade URL. Tickets are on when `ticket.redisAddr` is set.
+single-use ticket and puts that in the upgrade URL. Tickets are on when `ticket.redisAddr` or
+`ticket.redisClusterNodes` is set.
 
 - **Mint**: a `POST` whose path ends in `ticket.mintPathSuffix` with a valid token (as above) is answered by the
   service itself, with status 200 and `{"ticket":"<ticket>","expires_in":<ticket.ttl in seconds>}`; it never reaches a
@@ -138,12 +139,27 @@ single-use ticket and puts that in the upgrade URL. Tickets are on when `ticket.
 
 The store is Redis. A ticket is stored under `<ticket.keyPrefix><hex SHA-256 of the ticket>` with
 `SET ... EX <ttl> NX` and redeemed with `GETDEL`, so the store never holds a usable ticket. The connection is TLS,
-verified for the host of `ticket.redisAddr` against `ticket.redisCaFile` or the system roots, because it carries the
+verified for the host it dials against `ticket.redisCaFile` or the system roots, because it carries the
 store's password and the identities of the records; `ticket.allowPlaintext` turns TLS off. The value is
 `{"r":"<record>","m":"<MAC>"}`: the record is a JSON object with `user_id`, `company_id`, optional `company_name`,
 `company_domain` and `user_roles` (array of strings) and `exp` (Unix seconds); the MAC is the hex HMAC-SHA256, keyed
 with the ticket record secret, of `<hex SHA-256 of the ticket>.<record>`. A record with a bad MAC, past its `exp`,
 with a field of the wrong type or naming a consumer (`consumer_id`) is refused.
+
+#### Store topologies
+
+The service logs at start which topology it uses (`ticket store`), never the password.
+
+- **One endpoint** (`ticket.redisAddr`): a single node, or the Service that always points at the primary of a
+  replication. During a failover, puts and takes fail with 503 until that address reaches the new primary.
+- **Redis Cluster** (`ticket.redisClusterNodes`): the seed nodes, of which one reachable is enough. The client learns
+  the slot map, follows `MOVED` and `ASK` redirects and sends every command to the primary of the key's slot. TLS is
+  verified per node for the name the node announces, so its certificate must carry that name; every node takes the
+  same password and user, and a cluster has database 0 only. A primary that does not answer fails the tickets of its
+  slots (503 within `timeouts.dependency`), the other slots keep working.
+
+Not supported: Sentinel (point `ticket.redisAddr` at the primary-following Service instead) and reads from replicas,
+because a ticket must be taken exactly once, from its primary.
 
 ### API-key mode
 

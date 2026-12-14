@@ -73,6 +73,7 @@ The defaults are in `config/settings.env`.
 | `UP_IDP` | the `IDP` of `make sandbox/up`, `sandbox/idp-token` and `sandbox/ca` when none is given on the command line or in the environment (`IDP=mock make sandbox/up` for the mock); `sandbox/start`, `sandbox/e2e`, `test/e2e`, CI and the static checks keep `IDP` |
 | `E2E_DEPTH` | `short` skips the long tests (those that skip under `-short`), `full` adds them, among them the disruptive node-level tests, `off` stops after the workloads; applies to `make sandbox/e2e` only, `make sandbox/up` and `make sandbox/start` never run the tests (`tilt args -- --depth=short` on the running session adds them) |
 | `GATEWAY_REPLICAS` | capped at the two workers, on the next `make sandbox/up` |
+| `TICKET_REDIS` | the [ticket store](#ticket-store)'s topology, `single` (default), `replication` or `cluster`, on the next `make sandbox/up` for both gateway modules; switching it leaves the other topology's pods until `make sandbox/down` |
 | `MONITORING` | `on` adds the [monitoring stage](#monitoring), `off` (default) leaves it out; on the next `make sandbox/up` (switching it off leaves an installed stack until `make sandbox/down`) |
 | `FORWARDER` | `on` (default) carries the host ports through the forwarder, `off` (Linux only) dials the LB IP directly, see [Ingress](#ingress) |
 | `SANDBOX_METRICS_NODE_PORT`, `SANDBOX_METRICS_HOST_PORT` | the NodePort of the gateway's metrics (status) port on worker 1 and the host port the kind config maps to it, at `make sandbox/cluster` only |
@@ -226,6 +227,24 @@ What a gateway module adds with the stage on:
 Kong is left out on purpose: the sandbox has no dashboard for it, and the Kong module's network policy already admits a
 Prometheus of this name, so a PodMonitor for its status port is the whole step once one is wanted.
 
+## Ticket store
+
+The Redis that holds the WebSocket tickets is the chart `workloads/ticket-redis`, in the topology `TICKET_REDIS` names.
+Its password is the dummy Secret every gateway reads, its traffic is plaintext, and it keeps nothing on disk, so a
+restart drops the tickets.
+
+| Topology | What runs | What the gateways get |
+| --- | --- | --- |
+| `single` | one node | the address of its Service, database 7 |
+| `replication` | a primary and a replica that follows it with `replicaof`; the replica turns ready only once its master link is up | the address of the Service that selects the primary alone, database 7 |
+| `cluster` | a StatefulSet of three primaries behind a headless Service, each announcing its pod name, joined by a hook Job of the release; no replicas | the pods' names as seed nodes, database 0 |
+
+The sandbox object publishes the topology and, for a cluster, the seed nodes. Both gateway modules build their store
+configuration from it, so a module needs no setting of its own. The suite's proofs inside the store are T-48
+(replication) and T-49 (cluster); `make test/redis-cluster` runs the service's store test inside a node of the
+`cluster` topology. All pods sit on worker 1, so the topologies prove replication, sharding and redirects, not the loss
+of a node.
+
 ## What the sandbox does not model
 
 API-key and user-impersonation checks are not modelled here: the real platform enforces them at its own gateway, so the
@@ -322,6 +341,8 @@ workflow, and is named `Sandbox e2e · <scenario>`; the suite is not part of the
 | `mock` | Kong | mock | off |
 | `zitadel` | Kong | the real Zitadel | off |
 | `envoy-gateway` | Envoy Gateway with the service | mock | off |
+| `envoy-gateway-replication` | the same, with the `replication` [ticket store](#ticket-store) | mock | off |
+| `envoy-gateway-cluster` | the same, with the `cluster` ticket store | mock | off |
 | `combined` | both side by side ([Combined gateways](#combined-gateways)) | mock | on |
 
 The combined scenario needs the forwarder, because the traffic shift is the forwarder's. It runs as a container on the
@@ -333,13 +354,13 @@ runner.
 | pull request with label e2e/tests-full | full | mock |
 | merge queue | full | every scenario |
 | push to `main` that changes the Go cache key, to save it | short | mock |
-| manual run (`gh workflow run sandbox-e2e.yaml -f tests=full -f idp=both -f gateways=all`) | input `tests` (`full` or `short`) | input `idp` (`both`, `mock` or `zitadel`) for the scenarios on the default gateway, input `gateways` (`all` adds `envoy-gateway` and `combined`, `default` leaves them out) |
+| manual run (`gh workflow run sandbox-e2e.yaml -f tests=full -f idp=both -f gateways=all`) | input `tests` (`full` or `short`) | input `idp` (`both`, `mock` or `zitadel`) for the scenarios on the default gateway, input `gateways` (`all` adds the three `envoy-gateway` scenarios and `combined`, `default` leaves them out) |
 
 A pull request that changes the Zitadel module, the code that provisions it, the suite's token source or the workflow
 adds the Zitadel scenario to its mock scenario (`make sandbox/zitadel-changed BASE=origin/main` prints `true` or
 `false`), so the module is tested before the merge queue. A pull request that changes anything the `envoy-gateway` and
-`combined` scenarios build or run, which is every path the sandbox depends on except the Zitadel module, adds those two
-scenarios (`make sandbox/envoy-changed BASE=origin/main`).
+`combined` scenarios build or run, which is every path the sandbox depends on except the Zitadel module, adds those
+four scenarios (`make sandbox/envoy-changed BASE=origin/main`).
 
 A pull request or merge group starts clusters only when a path the sandbox depends on changed (`E2E_PATHS` in
 `make/sandbox.mk`; `make sandbox/e2e-changed BASE=origin/main` prints `true` or `false`) or, on a pull request, when the

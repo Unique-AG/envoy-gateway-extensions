@@ -130,7 +130,7 @@ the suite therefore cannot show:
 | Names | `*.nip.io` hosts, the Gateway named by `GATEWAY_REF` | no public DNS |
 | Config reload | checksum annotation on the pod template | no Reloader on kind |
 | Secrets | dummy Secrets | no secret operator on kind |
-| Redis | one pod | no replication operator |
+| Redis | one node, a primary with a replica, or a cluster of three primaries (`TICKET_REDIS`, [Ticket store](../../README.md#ticket-store)), all on worker 1 | no replication operator, no automatic failover |
 | Identity provider | the mock, or one Zitadel with machine users | federation, e-mail and MFA are not modelled |
 | Backends | mock services and about six routes | no real services |
 | Metrics | read through a NodePort, no ServiceMonitor, alerts or dashboards | no Prometheus Operator |
@@ -148,7 +148,7 @@ the suite therefore cannot show:
 | Upgrades | the sandbox always installs fresh | in-place upgrade, CRD replacement, webhook certificate rotation |
 | Certificate issuance and renewal | local CA | ACME failures, renewal, wildcard and exact listener precedence |
 | TLS versions and ciphers | no test | clients on older TLS, compliance |
-| Redis failover and `redis_timeout` | one Redis | ticket flows during a master change |
+| Redis failover and `redis_timeout` | no Sentinel or operator promotes a replica | ticket flows during a master change |
 | Reload and secret rotation | no Reloader, no secret operator | configuration changes without a restart |
 | Real services | mocks | route count and sync time, backend keep-alive, streaming headers, request sizes, API keys against the real app repository |
 | Observability pipeline | not installed | alert and dashboard correctness |

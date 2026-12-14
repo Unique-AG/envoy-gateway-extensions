@@ -145,6 +145,7 @@ networkPolicy:
       ports: [{port: 8443, protocol: TCP}]
       to: []
       cilium: {}
+    # With ticket.redisClusterNodes, every node of the cluster.
     redis:
       ports: [{port: 6379, protocol: TCP}]
       to: []

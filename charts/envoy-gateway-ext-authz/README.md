@@ -30,6 +30,10 @@ reference](../../services/envoy-gateway-ext-authz/README.md#configuration), and 
 - `config.jwt.claims` keeps Zitadel's claims unless the identity provider's tokens carry the identity under other
   names; the service's [identity claims](../../services/envoy-gateway-ext-authz/README.md#identity-claims) section says
   how the roles claim and its `{projectId}` placeholder are read. The identity headers stay the same.
+- A Redis Cluster takes `config.ticket.redisClusterNodes` with `config.ticket.redisAddr` empty and database 0; the
+  [store topologies](../../services/envoy-gateway-ext-authz/README.md#store-topologies) say what the service expects of
+  it. The Redis egress of `networkPolicy` must then reach every node of the cluster on its client port, because the
+  service talks to the primary of each key's slot.
 - A secret is never a value: `secrets.*` names an existing Secret and the key in it, and a reference without a name is
   not passed to the pod. The ticket record secret must be the same for every gateway that shares the ticket store, and
   at least 32 bytes long.

@@ -149,7 +149,7 @@ What the sandbox has in common with a deployment of the charts and what it does 
 | Controller | one replica on worker 1 | keeps the node-level tests away from it |
 | Names | `*.nip.io` hosts | no public DNS |
 | Secrets | dummy Secrets | no secret operator on kind |
-| Redis | one pod | no replication operator |
+| Redis | one node, a primary with a replica, or a cluster of three primaries (`TICKET_REDIS`, [Ticket store](../../README.md#ticket-store)), all on worker 1 | no replication operator, no automatic failover |
 | Identity provider | the mock, or one Zitadel with machine users | federation, e-mail and MFA are not modelled |
 | Backends | mock services and about six routes | no real services |
 | CRD install | rendered and applied server-side | [CRD install](#crd-install) |
@@ -162,7 +162,7 @@ What the sandbox has in common with a deployment of the charts and what it does 
 | Real client address and the proxy trust chain | the forwarder hides the peer | severity of a spoofed `X-Forwarded-For` |
 | Cloud load balancer behaviour | none on kind | health probes, idle timeout against WebSockets |
 | Controller upgrades and CRD replacement | the sandbox always installs fresh | in-place upgrade |
-| Redis failover | one Redis | ticket flows during a master change |
+| Redis failover | no Sentinel or operator promotes a replica | ticket flows during a master change; the loss of a cluster primary is covered by the service's store test only (`make test/redis-cluster`) |
 | Real services and the real app repository | mocks | route count, backend keep-alive, request sizes |
 
 ## E2E tests

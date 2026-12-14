@@ -102,6 +102,11 @@ rules are in [Known findings](../../test/e2e/README.md#known-findings).
 charts are installed next to them. Every route attaches to the Gateway named by `GATEWAY_REF`, so the apps never depend on the
 gateway module. See [test/mock-services/README.md](../../test/mock-services/README.md) for the roles and endpoints.
 
+The ticket store is a Redis of its own chart next to them, in the topology `TICKET_REDIS` selects: one node, a replication
+or a Redis Cluster. Both gateway modules read the store's endpoint from the sandbox object, so one setting moves both;
+the suite proves the replication and the sharding inside the store (T-48, T-49). See
+[Ticket store](../../dev/sandbox/README.md#ticket-store).
+
 ## What an Envoy Gateway module provides
 
 A gateway module has the same obligations whatever it installs. The Kong module and the Envoy Gateway module are the
