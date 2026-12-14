@@ -107,8 +107,8 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: >-
-            secrets.ticketRecordSecret.name is required while config.ticket.redisAddr is set: the service refuses
-            tickets without the record secret
+            secrets.ticketRecordSecret.name is required while config.ticket.redisAddr or config.ticket.redisClusterNodes
+            is set: the service refuses tickets without the record secret
   - it: renders tickets with the record secret
     values: [../ci/values-lint.yaml]
     set:
@@ -118,6 +118,61 @@ tests:
       secrets.ticketRecordSecret.name: ticket-record
     asserts:
       - hasDocuments: {count: 1}
+  - it: refuses a Redis Cluster without the record secret
+    values: [../ci/values-lint.yaml]
+    set:
+      config.ticket.redisClusterNodes: [redis-0.redis:6379]
+      config.ticket.mintPathSuffix: /auth/ticket
+      config.ticket.redeemPaths: [/ws]
+    asserts:
+      - failedTemplate:
+          errorPattern: "secrets.ticketRecordSecret.name is required while config.ticket.redisAddr or config.ticket.redisClusterNodes"
+  - it: renders a Redis Cluster with the record secret
+    values: [../ci/values-lint.yaml]
+    set:
+      config.ticket.redisClusterNodes: [redis-0.redis:6379, redis-1.redis:6379, redis-2.redis:6379]
+      config.ticket.redisUsername: tickets
+      config.ticket.mintPathSuffix: /auth/ticket
+      config.ticket.redeemPaths: [/ws]
+      secrets.ticketRecordSecret.name: ticket-record
+    asserts:
+      - hasDocuments: {count: 1}
+  - it: refuses a Redis Cluster next to the single address
+    values: [../ci/values-lint.yaml]
+    set:
+      config.ticket.redisAddr: redis:6379
+      config.ticket.redisClusterNodes: [redis-0.redis:6379]
+      config.ticket.mintPathSuffix: /auth/ticket
+      config.ticket.redeemPaths: [/ws]
+      secrets.ticketRecordSecret.name: ticket-record
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/ticket/redisAddr': value must be ''"
+  - it: refuses a database other than 0 with a Redis Cluster
+    values: [../ci/values-lint.yaml]
+    set:
+      config.ticket.redisClusterNodes: [redis-0.redis:6379]
+      config.ticket.redisDb: 7
+      config.ticket.mintPathSuffix: /auth/ticket
+      config.ticket.redeemPaths: [/ws]
+      secrets.ticketRecordSecret.name: ticket-record
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/ticket/redisDb': value must be 0"
+  - it: refuses a cluster node without a port
+    values: [../ci/values-lint.yaml]
+    set:
+      config.ticket.redisClusterNodes: [redis-0.redis]
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/ticket/redisClusterNodes/0'"
+  - it: refuses a cluster node listed twice
+    values: [../ci/values-lint.yaml]
+    set:
+      config.ticket.redisClusterNodes: [redis-0.redis:6379, redis-0.redis:6379]
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/ticket/redisClusterNodes': items at 0 and 1 are equal"
   - it: refuses a network policy flavour other than kubernetes or cilium
     values: [../ci/values-lint.yaml]
     set:

@@ -79,3 +79,29 @@ tests:
               projectId: "000000000000000001"
             ticket:
               redisAddr: ""
+  - it: writes a Redis Cluster as given
+    set:
+      config.ticket.redisClusterNodes: [redis-0.redis:6379, redis-1.redis:6379]
+      config.ticket.redisUsername: tickets
+      config.ticket.mintPathSuffix: /auth/ticket
+      config.ticket.redeemPaths: [/ws]
+      secrets.ticketRecordSecret.name: ticket-record
+    asserts:
+      - equal:
+          path: data["config.yaml"]
+          decodeBase64: false
+          value: |
+            apiKey:
+              appRepositoryUrl: https://app-repository.apps.svc.cluster.local:8443
+            jwt:
+              issuer: https://idp.example.com
+              jwksUrl: https://idp.example.com/oauth/v2/keys
+            ticket:
+              mintPathSuffix: /auth/ticket
+              redeemPaths:
+              - /ws
+              redisAddr: ""
+              redisClusterNodes:
+              - redis-0.redis:6379
+              - redis-1.redis:6379
+              redisUsername: tickets

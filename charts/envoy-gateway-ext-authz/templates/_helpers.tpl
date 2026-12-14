@@ -63,8 +63,9 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{/* What joins the configuration to the chart's own values, which the generated schema of the configuration cannot
 see: tickets need the record secret. */}}
 {{- define "envoy-gateway-ext-authz.checkConfig" -}}
-{{- if and (dig "ticket" "redisAddr" "" .Values.config) (not .Values.secrets.ticketRecordSecret.name) }}
-{{- fail "secrets.ticketRecordSecret.name is required while config.ticket.redisAddr is set: the service refuses tickets without the record secret" }}
+{{- $tickets := or (dig "ticket" "redisAddr" "" .Values.config) (dig "ticket" "redisClusterNodes" list .Values.config) }}
+{{- if and $tickets (not .Values.secrets.ticketRecordSecret.name) }}
+{{- fail "secrets.ticketRecordSecret.name is required while config.ticket.redisAddr or config.ticket.redisClusterNodes is set: the service refuses tickets without the record secret" }}
 {{- end }}
 {{- end }}
 

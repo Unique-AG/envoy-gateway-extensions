@@ -69,3 +69,10 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "additional properties 'dashboard' not allowed"
+  - it: refuses a Redis Cluster next to the single address of the service configuration
+    values: [../ci/values-lint.yaml]
+    set:
+      extAuthz.config.ticket.redisClusterNodes: [redis-0.redis:6379]
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/ticket/redisAddr': value must be ''"

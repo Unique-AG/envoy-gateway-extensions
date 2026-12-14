@@ -1,7 +1,16 @@
 # The switches values-lint.yaml leaves at their defaults: the Cilium flavour of the network policy, autoscaling,
 # monitoring, a ClusterIP proxy Service, a GatewayClass the chart does not own, so the Gateway refers to the
-# EnvoyProxy, and the policies of label-selected routes.
+# EnvoyProxy, the policies of label-selected routes, and a Redis Cluster as the ticket store.
 extAuthz:
+  config:
+    ticket:
+      redisAddr: ""
+      redisDb: 0
+      redisUsername: tickets
+      redisClusterNodes:
+        - redis-cluster-0.redis-cluster-headless.cache.svc.cluster.local:6380
+        - redis-cluster-1.redis-cluster-headless.cache.svc.cluster.local:6380
+        - redis-cluster-2.redis-cluster-headless.cache.svc.cluster.local:6380
   autoscaling:
     enabled: true
   serviceMonitor:
