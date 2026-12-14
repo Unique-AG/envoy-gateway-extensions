@@ -24,6 +24,9 @@ reference](../../services/envoy-gateway-ext-authz/README.md#configuration), and 
 - `config.jwt.audience` is optional so that a deployment that never checked the audience keeps working, but without it
   any token the issuer signs passes, also one issued for another client of the same identity provider. Set it to the
   audience of the applications behind the gateway; the service logs a warning at start while it is not set.
+- `config.jwt.algorithms` keeps its default, RS256, until the identity provider signs with another algorithm; the
+  service's [algorithms](../../services/envoy-gateway-ext-authz/README.md#algorithms) section says which keys fit
+  which algorithm and how to rotate to another one. An algorithm the service does not verify fails the install.
 - A secret is never a value: `secrets.*` names an existing Secret and the key in it, and a reference without a name is
   not passed to the pod. The ticket record secret must be the same for every gateway that shares the ticket store, and
   at least 32 bytes long.

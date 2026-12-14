@@ -62,20 +62,41 @@ refuses the request.
 ### JWT mode
 
 The token comes from `Authorization: Bearer <token>` (the scheme case-insensitive in its first letter) and from the
-`token` query parameter. The distinct values of both must be exactly one token, else 401. The token must be RS256,
-signed by a key of the key set at `jwt.jwksUrl`, issued by `jwt.issuer`, within `exp` and `nbf` (with
+`token` query parameter. The distinct values of both must be exactly one token, else 401. The token's `alg` must be
+one of `jwt.algorithms` (RS256 unless set, see [Algorithms](#algorithms)), and the token must be signed by a key of the
+key set at `jwt.jwksUrl` that fits that algorithm, issued by `jwt.issuer`, within `exp` and `nbf` (with
 `jwt.allowedSkew`) and, when `jwt.audience` is set, for that audience. The `token` query parameter stays in the
 request.
 
 The key set is fetched on the first request and cached. An unknown key ID fetches it again once the cached copy is older
 than `jwt.refetchGrace`, so a key rotation needs no restart; a copy older than an hour is fetched again in any case, so
 a withdrawn key stops passing. A failed fetch keeps the cached keys. A fetch runs to `timeouts.dependency` even when the
-request that started it is cancelled, so a dropped request never counts as a failed fetch. Only RSA signing keys of at
-least 2048 bits are used. When `jwt.jwksHostHeader` is set, the fetch sends `Forwarded: host=<value>`, for an identity
+request that started it is cancelled, so a dropped request never counts as a failed fetch. Only signing keys (`use`
+empty or `sig`) that fit an accepted algorithm are used: RSA keys of at least 2048 bits, and EC keys whose point lies
+on their curve. When `jwt.jwksHostHeader` is set, the fetch sends `Forwarded: host=<value>`, for an identity
 provider that serves its keys by host name behind an in-cluster address. The key set is the trust anchor of every token,
 so it must come over https: anyone who could change a plaintext answer could sign tokens of their own. A redirect is
 followed only to the same host and never from https to http. `jwt.allowPlaintext` permits an `http` URL, for a network
 nobody else can read or write.
+
+#### Algorithms
+
+`jwt.algorithms` lists the signature algorithms a token may use; the default is RS256 alone, and the service logs the
+list in effect at start. Each key verifies only the algorithms that fit its type and curve:
+
+| Key in the key set | Algorithms |
+| --- | --- |
+| RSA, at least 2048 bits | RS256, RS384, RS512 |
+| EC on P-256, P-384, P-521 | ES256, ES384, ES512 in that order, one per curve |
+
+A key that names its own `alg` verifies only that one, and only when it is listed. A token whose `alg` does not fit
+the key it names, such as an ES256 token naming an RSA key, is refused as `unexpected_algorithm`, so a key never
+verifies a token of another algorithm. To move the identity provider to another algorithm without locking anyone out,
+list both the old and the new one for as long as tokens of the old one are still valid, then remove the old one.
+
+The list is closed, and any other value stops the start. HMAC (HS256 and its kin) is not offered because it would turn
+the published key set into a signing secret, and `none` is no signature at all. RSASSA-PSS and EdDSA are left out until
+an identity provider needs them.
 
 #### Audience
 
@@ -209,6 +230,7 @@ plugins' contract:
 - The `Authorization` header is read with optional spaces and the scheme's first letter in either case, and a query
   parameter with a malformed escape keeps its raw text, so a credential in it still counts. The `token` query
   parameter stays in the request.
+- With the default `jwt.algorithms`, a token must be RS256 and signed by an RSA key, as the plugins required.
 - A ticket minted on one gateway is redeemed on the other: both use the same Redis store, the same key layout and
   `ticket.keyPrefix`, the same commands, record layout and HMAC (see [WebSocket tickets](#websocket-tickets)), and the
   same ticket record secret. The lifetime bounds of `ticket.ttl` are the plugin's, so both can share one setting.
