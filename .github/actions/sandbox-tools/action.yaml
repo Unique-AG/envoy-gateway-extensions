@@ -1,8 +1,7 @@
 name: Sandbox tools
 description: >-
-  Installs the sandbox CLIs at the versions pinned in dev/sandbox/config/tools.env into .tools/bin through make
-  tools (each checked against the checksum its project publishes); every make target finds them there. Needs Go
-  (.github/actions/go-setup, which restores .tools/bin).
+  Installs the sandbox CLIs pinned in dev/sandbox/config/tools.env into .tools/bin through make tools/install. Needs Go
+  set up first.
 
 runs:
   using: composite

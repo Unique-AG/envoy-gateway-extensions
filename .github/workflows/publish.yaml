@@ -1,12 +1,9 @@
 name: "Publish"
 
 # The pipeline the release and the snapshot workflows share: it publishes the image and both charts of one commit of
-# main under one version. The commit must first have passed every merge queue workflow, so the artifacts are built from
-# the commit the queue tested. Every artifact is built once and pushed to the staging path, the sandbox runs the Envoy
-# Gateway scenario against exactly those artifacts, and only then are the same digests copied to their public names; a
-# failed gate leaves nothing public under the version. The jobs that write public state run in the environment publish,
-# where a maintainer can require an approval. A manual run is a dry run: it skips the merge queue check, stages and
-# tests a snapshot of its own for real and promotes nothing, so it needs no approval.
+# main under one version. Every artifact is built once from the commit the merge queue tested and made public only
+# after the sandbox has tested exactly those digests, so a failed gate leaves nothing public under the version. A
+# manual run is a dry run that promotes nothing, so it needs no approval.
 
 on:
   workflow_call:
@@ -44,7 +41,7 @@ jobs:
     name: Plan
     if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
-    # The merge queue check waits up to an hour for the queue's end-to-end run.
+    # Room for the merge queue check, which waits for the queue's end-to-end run.
     timeout-minutes: 75
     permissions:
       contents: read
@@ -94,7 +91,7 @@ jobs:
     env:
       VERSION: ${{ needs.plan.outputs.version }}
     # No cache is restored in this job: it holds a write token, so it builds from the checkout and the pinned base
-    # images only and never from a cache that another run could have written. make installs helm itself.
+    # images only and never from a cache that another run could have written.
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -138,7 +135,6 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.version=${{ needs.plan.outputs.version }}
 
-      # The charts carry the version and the digest of the index just pushed, under the image's public name.
       - name: Stamp, package and push the charts to the staging path
         id: charts
         env:
@@ -287,7 +283,6 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # The same digests the gate tested; a version that is already public on another digest fails the job.
       - name: Copy the image and the charts to their public names
         run: make publish/promote
 
@@ -353,6 +348,5 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Also every staging version older than STAGING_MAX_AGE, which a run that died before this job left behind.
       - name: Delete the staged versions
         run: make publish/prune-staging

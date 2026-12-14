@@ -1,26 +1,13 @@
 name: "Sandbox · E2E"
 
-# Fresh kind sandbox on a Linux runner: the whole Tilt chain, then the suite. The sandbox has one shape (Cilium announcing
-# the LB IP, two workers), so two things pick what runs:
-#   suite:     short (default on pull requests) skips the long tests; full adds them, among them the disruptive
-#              node-level tests (label e2e/tests-full)
-#   scenarios: written out below on purpose (a policy change is a reviewed edit). mock is Kong with the mock identity
-#              provider and runs always; zitadel is Kong with the real Zitadel; envoy-gateway is Envoy Gateway with
-#              the external authorization service; combined runs both gateways side by side behind the forwarder,
-#              which the coexistence tests move traffic through. A merge group runs every scenario. A pull request
-#              adds zitadel when it changes the Zitadel module, the suite's token source or this file, and adds
-#              envoy-gateway and combined when it changes the service, the charts or those modules, so a module is
-#              tested before the queue.
-# Pull requests and merge groups start clusters only when a path the sandbox depends on changed (a pull request also
-# with the label); a merge group then runs the full suite on every scenario. A manual run takes the suite and the
-# scenarios as inputs.
-# The host reaches LB_IP on the sandbox network directly (FORWARDER=off), which only Linux can do; the combined scenario
-# needs the forwarder for the shift, which runs as a container on the runner.
+# Fresh kind sandbox on a Linux runner: the whole Tilt chain, then the suite, in the scenarios the plan job picks. The
+# scenarios are written out below on purpose, so a policy change is a reviewed edit. The host reaches LB_IP on the
+# sandbox network directly, which only Linux can do; the combined scenario still needs the forwarder for its shift.
 #
-# Pull requests and merge groups have no path filter: a required workflow that a path filter skips leaves its check pending and blocks
-# the merge. The plan job decides instead, and the aggregate job "Sandbox e2e" always reports; it is the only e2e
-# check that a ruleset needs to require. This workflow must never read secrets: merge groups run in the context of
-# the base repository.
+# Pull requests and merge groups have no path filter: a required workflow that a path filter skips leaves its check
+# pending and blocks the merge. The plan job decides instead, and the aggregate job "Sandbox e2e" always reports; it is
+# the only e2e check that a ruleset needs to require. This workflow must never read secrets: merge groups run in the
+# context of the base repository.
 
 on:
   pull_request:
@@ -82,7 +69,7 @@ defaults:
   run:
     shell: bash
 
-# Where the diagnostics and logs of a run go; make sandbox/diagnostics writes to the same directory.
+# The diagnostics write here too, so one upload holds every log of a run.
 env:
   CI_DIR: .tools/ci
 
@@ -91,8 +78,6 @@ jobs:
     name: Sandbox e2e plan
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # Merge queue: the full suite on every scenario. Dispatch: the inputs. Pull requests: the label for the suite, the
-    # Zitadel paths for the Zitadel scenario, the Envoy Gateway paths for the Envoy Gateway and combined scenarios.
     outputs:
       idps: >-
         ${{ github.event_name == 'merge_group' && 'both'
@@ -141,8 +126,7 @@ jobs:
         if: ${{ github.event_name == 'pull_request' }}
         run: echo "changed=$(make -s --no-print-directory sandbox/envoy-changed BASE=HEAD^1)" >> "$GITHUB_OUTPUT"
 
-  # The idps and gateways outputs pick the scenarios, the tests output the suite of every scenario. Each combination is
-  # written out; every one holds the same four scenarios, so a scenario has one definition. Scenario names leave out the
+  # Every combination holds the same four scenarios, so a scenario has one definition. Scenario names leave out the
   # suite, so a label change keeps the same check names, and contain no commas (the ignored input of gatekeeper is a
   # comma list).
   # GO_TEST_FLAGS goes through env, never into a script.
@@ -209,8 +193,6 @@ jobs:
           mkdir -p "$CI_DIR"
           make sandbox/start TILT_CI_FLAGS="--output-snapshot-on-exit $CI_DIR/tilt-snapshot.json" 2>&1 | tee "$CI_DIR/tilt.log"
 
-      # Short skips the long tests (those that skip under -short). Full adds them, among them the disruptive
-      # node-level tests. The node-level package always runs on its own and last.
       - name: Suite
         run: make test/e2e 2>&1 | tee "$CI_DIR/e2e.log"
 

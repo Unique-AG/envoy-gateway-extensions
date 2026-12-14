@@ -1,12 +1,10 @@
 name: "Registry cleanup"
 
-# Retention of the packages: deletes the snapshot versions beyond the newest SNAPSHOT_KEEP that are older than
-# SNAPSHOT_MAX_AGE, the staging versions older than STAGING_MAX_AGE that a publish run left behind, and the platform
-# manifests nothing references any more (make/publish.mk). A release version is never deleted.
+# Retention of the snapshot and staging packages; a release version is never deleted.
 
 on:
   schedule:
-    # Weekly is enough: a snapshot lives at least SNAPSHOT_MAX_AGE, and every publish run prunes stale staging too.
+    # Weekly is enough: snapshots expire slowly, and every publish run also prunes stale staging.
     - cron: "30 3 * * 1"
   workflow_dispatch:
     inputs:

@@ -1,10 +1,8 @@
 name: "Release please"
 
-# Keeps the release pull request up to date: release-please reads the conventional commits on main since the last
-# release, proposes the next version and writes it, with the changelog, into one pull request. Merging that pull request
-# is the release; the release workflow then tests and publishes it and creates the tag and the GitHub release, so this
-# workflow never does. It fails until the release App is configured, so a missing App shows at once instead of as a
-# release pull request whose checks never report.
+# Keeps the release pull request up to date; merging it is the release, which a workflow of its own publishes and
+# tags. It fails until the release App is configured, so a missing App shows at once instead of as a release pull
+# request whose checks never report.
 
 on:
   push:

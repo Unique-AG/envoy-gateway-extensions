@@ -1,7 +1,6 @@
 name: "Sandbox · Static checks"
 
-# The static checks of the charts, manifests, workflows, image pins and Renovate config, without a cluster, through
-# the make targets a developer runs.
+# The static checks of the charts, manifests, workflows, image pins and Renovate config, which need no cluster.
 
 on:
   # Also on main, so the tool and venv caches are saved for the default branch, where every pull request can read them.
@@ -91,8 +90,7 @@ jobs:
       - name: Manifest best practices (kube-linter)
         run: make static/kube-linter
 
-      # The Python venv of make static/yaml (.tools/py-yamllint-<version>), keyed on the yamllint pin of make/static.mk and on
-      # the runner's Python, which the venv links to.
+      # Also keyed on the runner's Python, which the venv links to.
       - name: Python venv key
         id: py
         run: |

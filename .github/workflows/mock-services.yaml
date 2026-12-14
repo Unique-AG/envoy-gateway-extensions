@@ -1,12 +1,7 @@
 name: "Mock services"
 
-# Everything about the mock services the sandbox runs: the Go checks of the mock-services module
-# (steps in .github/actions/go-module) and its fuzz targets, then the image. Pull requests build the image for every
-# platform without pushing, lint the Dockerfile and fail on HIGH or CRITICAL findings that have a fix in any
-# platform. Push to main: the same checks, then publish one multi-platform index to GHCR with build provenance
-# and an SBOM attestation on the index digest (the publish job is disabled, see there). The
-# Go binary is cross-compiled on the runner's platform, so no step runs emulated. dev/tools/** is in the paths because
-# dev/tools/go.mod pins the linters the Go checks run.
+# Everything about the mock services the sandbox runs: their Go checks, fuzz targets and image. dev/tools/** is in the
+# paths because it pins the linters the Go checks run.
 
 on:
   pull_request:
@@ -121,7 +116,7 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # The same multi-platform build as the publish job; the result stays in the build cache.
+      # No push: the scan reads each platform from the build cache.
       - name: Build the image for every platform (no push)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -130,7 +125,6 @@ jobs:
           platforms: ${{ steps.image.outputs.platforms }}
           push: false
 
-      # Loads each platform from the build cache as mock-services:ci-<arch> and scans it.
       - name: Scan every platform for HIGH and CRITICAL vulnerabilities
         run: make image/scan-platforms
 

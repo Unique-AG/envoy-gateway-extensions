@@ -1,8 +1,7 @@
 name: "Go · tools"
 
-# The Go checks of the dev/tools module, through the make targets a developer runs (steps in
-# .github/actions/go-module). go.work is in the paths although dev/tools/ stays
-# outside the workspace: the make targets of this module must keep working while it exists.
+# The Go checks of the dev/tools module. go.work is in the paths although dev/tools/ stays outside the workspace: the
+# make targets of this module must keep working while it exists.
 
 on:
   pull_request:
