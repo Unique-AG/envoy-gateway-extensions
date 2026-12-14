@@ -28,8 +28,9 @@ guide: {}
 #                        the two
 #   routePath            the path prefix the route of route or routeFrom matches (default /)
 #   configMap            a ConfigMap of the Deployment's namespace, mounted read-only at /config
-#   endpoint             the key (idp, apprepo, ticketRedis) under which the sandbox object publishes name, namespace,
-#                        port and route of the entry to the gateway configuration; every key is set once
+#   endpoint             the key (idp, apprepo) under which the sandbox object publishes name, namespace, port and route
+#                        of the entry to the gateway configuration; every key is set once, ticketRedis by the
+#                        ticket-redis chart
 #   projectID            role idp: the identity provider project the role claim is minted under (published too)
 #   env                  extra container env; the values are templates, so they can name {{ .Values.domain }}
 #   annotations          on the Deployment and the Service (kube-linter ignores with their reason)
@@ -52,26 +53,3 @@ roles:
     replicas: 2
     spread: true
     podDisruptionBudget: true
-  # Redis 8 of the WebSocket tickets, pinned so a restart never drops tickets; the password comes from the dummy Secret
-  # that the gateway also reads.
-  - name: redis-replication-master
-    namespace: cache
-    role: none
-    port: 6379
-    endpoint: ticketRedis
-    replicas: 1
-    strategy: Recreate
-    pinned: true
-    upstream:
-      name: redis
-      image: redis:8.0-alpine@sha256:5f61955be8ab2ccee9372b84ae4d4da2e2b156f87281e3f218544055e7ee04d4
-      command: ["sh", "-c", 'exec redis-server --save "" --appendonly no --requirepass "$REDIS_PASSWORD"']
-    env:
-      - name: REDIS_PASSWORD
-        valueFrom:
-          secretKeyRef:
-            name: redis-replication-auth
-            key: password
-    annotations:
-      ignore-check.kube-linter.io/run-as-non-root: "Ticket store mock service with the upstream image defaults; sandbox only"
-      ignore-check.kube-linter.io/no-read-only-root-fs: "Ticket store mock service with the upstream image defaults; sandbox only"

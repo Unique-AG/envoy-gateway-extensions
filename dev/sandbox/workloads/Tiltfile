@@ -1,7 +1,7 @@
 # Workloads stage: setup(cfg, deps) returns the name of the resource whose readiness means the apps answer through
 # the sandbox Gateway (cfg.sandbox). Everything attaches to that Gateway, so the stage never depends on the gateway
 # choice, and it never depends on the identity provider module either. It installs the mock services (the image is
-# built by the Tiltfile) and the real application charts, then checks every route the suite depends on.
+# built by the Tiltfile), the ticket store and the real application charts, then checks every route the suite depends on.
 load('../lib/config.star', 'read_env')
 load('../lib/resources.star', 'ready_http', 'release')
 load('../lib/stage.star', 'stage')
@@ -109,6 +109,9 @@ def setup(cfg, deps):
     echo_v2_parent = 'extraRoutes.versioned-2026-03-01.parentRefs[0].'
     return stage(cfg, 'apps', [
         release('mock-services', 'mock-services', 'apps', image=image, extra=['--set-json=guide=' + encode_json(_guide(cfg))]),
+        # The ticket store in the topology of TICKET_REDIS; the gateways connect on first use, so nothing waits for it
+        # but the readiness check.
+        release('ticket-redis', 'ticket-redis', cfg.sandbox['ticketRedis']['namespace']),
         backend_service(cfg, 'sandbox-echo', ['values-backend.yaml', 'values-echo.yaml'], services, backend, mocks, image, gateway,
                         set=_echo_routes(cfg, gateway)),
         backend_service(cfg, 'sandbox-echo-v2', ['values-backend.yaml', 'values-echo-v2.yaml'], services, backend, mocks, image, gateway,
@@ -122,6 +125,6 @@ def setup(cfg, deps):
             'https://%s:%d/sandbox-stream/probe' % (services, port),
             'https://%s:%d/sandbox-web/healthz' % (web, port),
             'https://%s:%d%s' % (web, port, GUIDE_PATH),
-        ], after=['sandbox-echo', 'sandbox-echo-v2', 'sandbox-stream', 'sandbox-web'],
+        ], after=['ticket-redis', 'sandbox-echo', 'sandbox-echo-v2', 'sandbox-stream', 'sandbox-web'],
             links=[(cfg.url(web, GUIDE_PATH), 'Sandbox guide'), (cfg.url(services, '/sandbox-echo/probe'), 'Gateway echo probe')]),
     ], deps)

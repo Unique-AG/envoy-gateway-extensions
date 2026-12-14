@@ -31,6 +31,18 @@ def _authz_config(cfg):
     ticket store of the sandbox object."""
     s = cfg.sandbox
     idp, repo, redis = s['idp'], s['apprepo'], s['ticketRedis']
+    ticket = {
+        'allowPlaintext': True,
+        'allowedOrigins': ['https://' + cfg.hosts.web] + s['browserOrigins'],
+        'mintPathSuffix': '/auth/ticket',
+        'redeemPaths': ['/browser-bridge/ws', '/speech/ws/'],
+        'redeemPathSuffixes': ['/graphql'],
+    }
+    # A cluster has database 0 only; a single node and a replication's primary-following Service share the address.
+    if redis['topology'] == 'cluster':
+        ticket.update({'redisAddr': '', 'redisClusterNodes': redis['nodes']})
+    else:
+        ticket.update({'redisAddr': '%s.%s.svc.cluster.local:%d' % (redis['name'], redis['namespace'], redis['port']), 'redisDb': 7})
     # The identity provider, the app repository and Redis of the sandbox serve plaintext inside the cluster only, so
     # each section opts out of the TLS the service requires by default.
     return {
@@ -45,15 +57,7 @@ def _authz_config(cfg):
             'appRepositoryUrl': 'http://%s.%s.svc:%d' % (repo['name'], repo['namespace'], repo['port']),
             'allowPlaintext': True,
         },
-        'ticket': {
-            'redisAddr': '%s.%s.svc.cluster.local:%d' % (redis['name'], redis['namespace'], redis['port']),
-            'redisDb': 7,
-            'allowPlaintext': True,
-            'allowedOrigins': ['https://' + cfg.hosts.web] + s['browserOrigins'],
-            'mintPathSuffix': '/auth/ticket',
-            'redeemPaths': ['/browser-bridge/ws', '/speech/ws/'],
-            'redeemPathSuffixes': ['/graphql'],
-        },
+        'ticket': ticket,
     }
 
 def _authz_egress(cfg):

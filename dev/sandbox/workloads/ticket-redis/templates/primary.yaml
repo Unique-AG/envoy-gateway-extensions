@@ -1,0 +1,57 @@
+{{- $store := include "ticket-redis.store" . | fromJson }}
+{{- if ne $store.topology "cluster" }}
+{{- $primary := dict "root" . "store" $store "component" "primary" "args" (list) }}
+# The single node, or the primary of a replication; the Service selects it alone, as a primary-following address does.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $store.name }}
+  namespace: {{ $store.namespace }}
+  labels:
+    {{- include "ticket-redis.labels" $primary | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "ticket-redis.labels" $primary | nindent 6 }}
+  template:
+    {{- include "ticket-redis.pod" $primary | nindent 4 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $store.name }}
+  namespace: {{ $store.namespace }}
+  labels:
+    {{- include "ticket-redis.labels" $primary | nindent 4 }}
+spec:
+  selector:
+    {{- include "ticket-redis.labels" $primary | nindent 4 }}
+  ports:
+    - name: redis
+      port: {{ $store.port }}
+      targetPort: redis
+{{- end }}
+{{- if eq $store.topology "replication" }}
+{{- $replica := dict "root" . "store" $store "component" "replica" "args" (list "--replicaof" (printf "%s.%s.svc.cluster.local" $store.name $store.namespace) (toString $store.port) "--masterauth" "$(REDIS_PASSWORD)" "--replica-read-only" "yes") }}
+---
+# A replica that follows the primary through its Service; nothing sends it a write.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ trimSuffix "-master" $store.name }}-replicas
+  namespace: {{ $store.namespace }}
+  labels:
+    {{- include "ticket-redis.labels" $replica | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "ticket-redis.labels" $replica | nindent 6 }}
+  template:
+    {{- include "ticket-redis.pod" $replica | nindent 4 }}
+{{- end }}

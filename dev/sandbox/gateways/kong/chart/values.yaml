@@ -38,6 +38,8 @@ environment:
     KONG_NGINX_PROXY_PROXY_BUFFERS: "4 32k"
     KONG_NGINX_PROXY_PROXY_BUFFER_SIZE: 32k
     KONG_NGINX_PROXY_PROXY_BUSY_BUFFERS_SIZE: 32k
+    # The plugin's Redis Cluster client locks its slot map refresh in this dict; nginx creates only declared dicts.
+    KONG_NGINX_HTTP_LUA_SHARED_DICT: redis_cluster_slot_locks 1m
   kong-controller-environment:
     CONTROLLER_ANONYMOUS_REPORTS: "false"
     CONTROLLER_LOG_LEVEL: info
@@ -95,6 +97,8 @@ clusterPlugins:
   # The JWT plugin with signed WebSocket ticket records (kong-plugins 2.8.0).
   unique-jwt-auth:
     plugin: unique-jwt-auth
+    # The Redis endpoint follows the topology of sandbox.ticketRedis (sandbox-kong.ticketStore).
+    ticketStore: true
     config:
       algorithm: RS256
       allowed_iss:
@@ -119,9 +123,6 @@ clusterPlugins:
         - /speech/ws/
       ticket_upgrade_path_suffixes:
         - /graphql
-      redis_host: "{{ .Values.sandbox.ticketRedis.name }}.{{ .Values.sandbox.ticketRedis.namespace }}.svc.cluster.local"
-      redis_port: "{{ .Values.sandbox.ticketRedis.port }}"
-      redis_database: 7
       redis_password: "{vault://env/ws-ticket-redis-password}"
   unique-global-drop-headers:
     plugin: request-transformer

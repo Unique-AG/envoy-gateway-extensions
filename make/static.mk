@@ -42,6 +42,10 @@ SANDBOX_SET = --set-json 'sandbox=$(SANDBOX_JSON)'
 RENDER_CNIS := $(subst $(space),$(comma),$(notdir $(patsubst %/,%,$(dir $(wildcard dev/sandbox/cni/*/Tiltfile)))))
 RENDER_GATEWAYS := $(subst $(space),$(comma),$(notdir $(patsubst %/,%,$(dir $(wildcard dev/sandbox/gateways/*/Tiltfile)))))
 RENDER_IDPS := $(subst $(space),$(comma),$(notdir $(patsubst %/,%,$(dir $(wildcard dev/sandbox/idps/*/Tiltfile)))))
+# The ticket store's other topologies, each rendered into a folder of its own: they change only the sandbox's own charts
+# (the Redis chart and the gateways' store configuration), so the mock identity provider suffices and the upstream renders
+# there go unchecked.
+RENDER_TICKET_REDIS := replication cluster
 # The application charts render routes and Cilium network policies only when the cluster serves those APIs, which the
 # sandbox installs before them (the Gateway API CRDs, Cilium).
 APP_API_VERSIONS := gateway.networking.k8s.io/v1,gateway.networking.k8s.io/v1/HTTPRoute,cilium.io/v2,cilium.io/v2/CiliumNetworkPolicy
@@ -104,16 +108,19 @@ static/render: tools/install ## Render the charts and manifests the Tiltfiles ap
 	$(foreach f,$(KIND_NETWORKING_FILES),$(HELM) template sandbox-kind $(KIND_CHART) $(KIND_VALUES) --set cni=$(notdir $(patsubst %/,%,$(dir $(f)))) -f $(f) > $(STATIC)/kind-config-$(notdir $(patsubst %/,%,$(dir $(f)))).yaml &&) true
 	cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./render-plan -tilt $(TILT) -helm $(HELM) -tiltfile $(CURDIR)/$(TILTFILE) \
 		-out $(CURDIR)/$(STATIC) -cni '$(RENDER_CNIS)' -gateway '$(RENDER_GATEWAYS)' -idp '$(RENDER_IDPS)' -api-versions '$(APP_API_VERSIONS)'
+	$(foreach m,$(RENDER_TICKET_REDIS),(cd dev/tools && TICKET_REDIS=$(m) CGO_ENABLED=0 GOWORK=off go run ./render-plan -tilt $(TILT) -helm $(HELM) \
+		-tiltfile $(CURDIR)/$(TILTFILE) -out $(CURDIR)/$(STATIC)/ticket-redis-$(m) -cni '$(RENDER_CNIS)' -gateway '$(RENDER_GATEWAYS)' -idp mock \
+		-api-versions '$(APP_API_VERSIONS)') &&) true
 
 # The Kubernetes schemas are those of the kind node image's version.
 static/kubeconform: static/render ## Schema check of the rendered and plain manifests
 	$(TOOLS_RUN) kubeconform -strict -summary -kubernetes-version $(patsubst v%,%,$(word 2,$(subst :, ,$(word 1,$(subst @, ,$(KIND_NODE_IMAGE)))))) \
 		-schema-location default -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/$(CRDS_CATALOG_REF)/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
-		-skip $(KUBECONFORM_SKIP) $(abspath $(filter-out $(addprefix $(STATIC)/,$(KUBECONFORM_SKIP_RENDERS)),$(wildcard $(STATIC)/*.yaml)) $(MANIFESTS))
+		-skip $(KUBECONFORM_SKIP) $(abspath $(filter-out $(addprefix $(STATIC)/,$(KUBECONFORM_SKIP_RENDERS)),$(wildcard $(STATIC)/*.yaml)) $(wildcard $(STATIC)/*/local-*.yaml) $(MANIFESTS))
 
 # The sandbox's own manifests (local-*.yaml); the upstream charts (upstream-*.yaml) are schema-checked by kubeconform only.
 static/kube-linter: static/render ## kube-linter of the sandbox's own manifests
-	$(TOOLS_RUN) kube-linter lint --config $(CURDIR)/.kube-linter.yaml $(abspath $(wildcard $(STATIC)/local-*.yaml) $(MANIFESTS))
+	$(TOOLS_RUN) kube-linter lint --config $(CURDIR)/.kube-linter.yaml $(abspath $(wildcard $(STATIC)/local-*.yaml $(STATIC)/*/local-*.yaml) $(MANIFESTS))
 
 $(PY_TOOLS):
 	python3 -m venv $(PY) && $(PY)/bin/pip install --quiet --disable-pip-version-check yamllint==$(YAMLLINT_VERSION) && touch $@

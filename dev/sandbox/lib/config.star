@@ -31,7 +31,8 @@ def _sandbox_values(settings, repo):
     IdP's issuer and the browser origins, listeners). One program derives it, make static/render uses the same; the files it reads are watched, so a change
     to one reloads the Tiltfile."""
     args = ['make', '--no-print-directory', '-s']
-    names = ['GATEWAY=' + settings['GATEWAY'], 'IDP=' + settings['IDP'], 'GATEWAY_REF=' + settings['GATEWAY_REF'], 'SANDBOX_CA_SECRET=' + settings['SANDBOX_CA_SECRET']]
+    names = ['GATEWAY=' + settings['GATEWAY'], 'IDP=' + settings['IDP'], 'GATEWAY_REF=' + settings['GATEWAY_REF'], 'SANDBOX_CA_SECRET=' + settings['SANDBOX_CA_SECRET'],
+             'TICKET_REDIS=' + settings['TICKET_REDIS']]
     # The host labels reach the program as the SANDBOX_HOST_* variables make exports.
     names += ['%s=%s' % (key, value) for key, value in settings.items() if key.startswith('SANDBOX_HOST_')]
     for path in str(local(args + ['sandbox/values-files'] + names, dir=repo, quiet=True, echo_off=True)).split():

@@ -49,13 +49,13 @@ sandbox/lb-ip: ## Check that LB_IP and LB_IP_ALT lie inside DOCKER_SUBNET
 	cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./ip-in-subnet -setting LB_IP -ip $(LB_IP) -subnet $(DOCKER_SUBNET)
 	cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./ip-in-subnet -setting LB_IP_ALT -ip $(LB_IP_ALT) -subnet $(DOCKER_SUBNET)
 
-# The sandbox object every local chart gets, derived once from the settings and three values files. A combined module's
+# The sandbox object every local chart gets, derived once from the settings and the values files below. A combined module's
 # listeners are those of its primary.
-SANDBOX_ROLES := dev/sandbox/workloads/mock-services/values.yaml
+SANDBOX_ROLES := dev/sandbox/workloads/mock-services/values.yaml dev/sandbox/workloads/ticket-redis/values.yaml
 SANDBOX_IDP := dev/sandbox/idps/$(IDP)/values.yaml
 SANDBOX_LISTENERS := dev/sandbox/gateways/$(or $(GATEWAY_PRIMARY),$(GATEWAY))/chart/values.yaml
 # A recipe line, which sees the host labels and the domain make exports.
-SANDBOX_VALUES = cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./sandbox-values -gateway-ref $(GATEWAY_REF) -ca-secret $(SANDBOX_CA_SECRET) -roles $(CURDIR)/$(SANDBOX_ROLES) -idp $(CURDIR)/$(SANDBOX_IDP) -listeners $(CURDIR)/$(SANDBOX_LISTENERS) -browser-port $(BROWSER_PORT)
+SANDBOX_VALUES = cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./sandbox-values -gateway-ref $(GATEWAY_REF) -ca-secret $(SANDBOX_CA_SECRET) $(addprefix -roles $(CURDIR)/,$(SANDBOX_ROLES)) -idp $(CURDIR)/$(SANDBOX_IDP) -listeners $(CURDIR)/$(SANDBOX_LISTENERS) -browser-port $(BROWSER_PORT)
 sandbox/values: ## Print the sandbox object of the local charts as JSON
 	@$(SANDBOX_VALUES)
 

@@ -2,10 +2,10 @@
 // CA Secret, the mock endpoints the gateway configuration calls, the identity provider's issuer and the origins browsers
 // call from, the listeners the platform issues certificates for). Tilt passes it to every local chart
 // (--set-json sandbox=...) and make static/render passes the same, so there is one derivation. The names come from the
-// settings, the endpoints from the roles of the mock-services chart and of the selected identity provider module, and
+// settings, the endpoints from the roles of the mock-services and ticket-redis charts and of the selected identity provider module, and
 // the listeners from the gateway module's chart values.
-// The four test host labels, the domain and the two announced addresses come from the environment (SANDBOX_HOST_*,
-// SANDBOX_DOMAIN, LB_IP, LB_IP_ALT), where make exports every setting; the port browsers dial is derived once by make
+// The four test host labels, the domain, the two announced addresses and the ticket store's topology come from the
+// environment (SANDBOX_HOST_*, SANDBOX_DOMAIN, LB_IP, LB_IP_ALT, TICKET_REDIS), where make exports every setting; the port browsers dial is derived once by make
 // and passed as -browser-port.
 // Usage: go run ./sandbox-values -gateway-ref <namespace/name> -ca-secret <namespace/name> -roles <values file>
 // [-roles <values file>] -idp <values file> -listeners <values file> -browser-port <port> [-issuer]
@@ -84,13 +84,43 @@ func readHosts(getenv func(string) string) (hosts, map[string]string, error) {
 }
 
 // endpoint is a mock service as the gateway configuration names it; ProjectID and Issuer belong to the identity
-// provider only.
+// provider only, Topology, ClusterName and Nodes to the ticket store only (Nodes: the seed nodes of a cluster).
 type endpoint struct {
-	Name      string `json:"name"`
-	Namespace string `json:"namespace"`
-	Port      int    `json:"port"`
-	ProjectID string `json:"projectID,omitempty"`
-	Issuer    string `json:"issuer,omitempty"`
+	Name        string   `json:"name"`
+	Namespace   string   `json:"namespace"`
+	Port        int      `json:"port"`
+	ProjectID   string   `json:"projectID,omitempty"`
+	Issuer      string   `json:"issuer,omitempty"`
+	Topology    string   `json:"topology,omitempty"`
+	ClusterName string   `json:"clusterName,omitempty"`
+	Nodes       []string `json:"nodes,omitempty"`
+}
+
+// The ticket store's topologies, set by TICKET_REDIS.
+const (
+	topologySingle      = "single"
+	topologyReplication = "replication"
+	topologyCluster     = "cluster"
+)
+
+// ticketStore adds the topology of TICKET_REDIS to the ticket store's endpoint and, for a cluster, the in-cluster names
+// of its nodes as the StatefulSet's pods behind its headless Service announce them.
+func ticketStore(e endpoint, r roleEntry, getenv func(string) string) (endpoint, error) {
+	e.Topology = strings.TrimSpace(getenv("TICKET_REDIS"))
+	switch e.Topology {
+	case topologySingle, topologyReplication:
+	case topologyCluster:
+		if r.ClusterName == "" || r.ClusterSize < 1 {
+			return endpoint{}, fmt.Errorf("roles %s: endpoint %s needs clusterName and clusterSize for TICKET_REDIS=cluster", r.Name, endpointTicketRedis)
+		}
+		for i := range r.ClusterSize {
+			e.Nodes = append(e.Nodes, fmt.Sprintf("%s-%d.%s-headless.%s.svc.cluster.local:%d", r.ClusterName, i, r.ClusterName, e.Namespace, e.Port))
+		}
+	default:
+		return endpoint{}, fmt.Errorf("TICKET_REDIS %q is none of %s, %s, %s", e.Topology, topologySingle, topologyReplication, topologyCluster)
+	}
+	e.ClusterName = r.ClusterName
+	return e, nil
 }
 
 // listener is one Gateway listener: a host relative to the domain (empty is the domain itself) and its Secret.
@@ -121,18 +151,21 @@ func namespacedName(setting, ref string) (namespace, name string, err error) {
 	return namespace, name, nil
 }
 
-// roleEntry is the part of a roles entry of the mock-services chart this program reads.
+// roleEntry is the part of a roles entry of the mock-services chart this program reads; the ticket store's entry also
+// names its cluster.
 type roleEntry struct {
-	Name      string `json:"name"`
-	Namespace string `json:"namespace"`
-	Port      int    `json:"port"`
-	Endpoint  string `json:"endpoint"`
-	ProjectID string `json:"projectID"`
+	Name        string `json:"name"`
+	Namespace   string `json:"namespace"`
+	Port        int    `json:"port"`
+	Endpoint    string `json:"endpoint"`
+	ProjectID   string `json:"projectID"`
+	ClusterName string `json:"clusterName"`
+	ClusterSize int    `json:"clusterSize"`
 }
 
 // endpoints returns the roles of every values file that carry an endpoint field, by that key; each of the three keys
-// must appear once across the files.
-func endpoints(rolesYAML ...[]byte) (map[string]endpoint, error) {
+// must appear once across the files. The ticket store's entry gets the topology of getenv's TICKET_REDIS.
+func endpoints(getenv func(string) string, rolesYAML ...[]byte) (map[string]endpoint, error) {
 	var roles []roleEntry
 	for _, file := range rolesYAML {
 		var doc struct {
@@ -163,8 +196,14 @@ func endpoints(rolesYAML ...[]byte) (map[string]endpoint, error) {
 			return nil, fmt.Errorf("roles %s: endpoint %s needs projectID", r.Name, r.Endpoint)
 		}
 		e := endpoint{Name: r.Name, Namespace: r.Namespace, Port: r.Port}
-		if r.Endpoint == endpointIdP {
+		switch r.Endpoint {
+		case endpointIdP:
 			e.ProjectID = r.ProjectID
+		case endpointTicketRedis:
+			var err error
+			if e, err = ticketStore(e, r, getenv); err != nil {
+				return nil, err
+			}
 		}
 		found[r.Endpoint] = e
 	}
@@ -287,7 +326,7 @@ func build(gatewayRef, caRef string, getenv func(string) string, in files, brows
 	if err = yaml.Unmarshal(in.idp, &idp); err != nil {
 		return values{}, fmt.Errorf("parse idp: %w", err)
 	}
-	eps, err := endpoints(append([][]byte{in.idp}, in.roles...)...)
+	eps, err := endpoints(getenv, append([][]byte{in.idp}, in.roles...)...)
 	if err != nil {
 		return values{}, err
 	}

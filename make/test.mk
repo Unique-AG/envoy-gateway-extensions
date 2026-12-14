@@ -86,7 +86,7 @@ test/e2e: tools/install sandbox/modules $(if $(L2_FORWARDER),sandbox/forwarder/u
 # node; it reads the password redis-cli reads there. REDIS_CLUSTER_COUNT repeats the test, to catch a flaky run.
 REDIS_CLUSTER_COUNT ?= 1
 REDIS_CLUSTER_TEST := .tools/redis-cluster/ticket.test
-REDIS_CLUSTER_PODS := -l app.kubernetes.io/name=ticket-redis,app.kubernetes.io/component=cluster-node
+REDIS_CLUSTER_PODS := -l app.kubernetes.io/part-of=ticket-redis,app.kubernetes.io/component=cluster-node
 test/redis-cluster: tools/install ## Run the ticket store's Redis Cluster test against the sandbox started with TICKET_REDIS=cluster
 	@mkdir -p $(dir $(REDIS_CLUSTER_TEST))
 	cd services/envoy-gateway-ext-authz && CGO_ENABLED=0 GOOS=linux GOWORK=off go test -c -o $(CURDIR)/$(REDIS_CLUSTER_TEST) ./internal/ticket

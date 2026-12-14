@@ -1,0 +1,5 @@
+apiVersion: v2
+name: ticket-redis
+description: Redis of the gateway sandbox's WebSocket tickets, as a single node, a replication or a Redis Cluster
+type: application
+version: 0.1.0
