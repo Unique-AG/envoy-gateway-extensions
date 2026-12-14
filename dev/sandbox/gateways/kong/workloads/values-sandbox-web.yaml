@@ -1,0 +1,6 @@
+# Kong strips the Upgrade header of the web route with a plugin, attached by annotation.
+routes:
+  paths:
+    default:
+      extraAnnotations:
+        konghq.com/plugins: unique-route-metrics,unique-strip-upgrade

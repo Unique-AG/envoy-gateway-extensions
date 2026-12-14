@@ -19,6 +19,7 @@ configuration is in `chart/values.yaml`, where the block `kind` holds the sandbo
 | `values-kong.yaml` | values of the Kong release: images, replicas, Service, environment, plugins |
 | `values-kong-kind.yaml` | the kind changes of the Kong release |
 | `chart/` | local chart: environment ConfigMaps, GatewayClass, the Gateway named by `GATEWAY_REF`, the docs redirect, the plugin configuration, network policies and, in `kind`, the metrics NodePort and two additive policies |
+| `workloads/` | values the workloads stage adds to a release for this gateway: the plugin annotations of the extra routes and the web route, the read timeout of the stream Service ([values of a gateway module](../../workloads/README.md#values-of-a-gateway-module)) |
 | `BASELINE.md` | the measured result of every e2e test |
 
 The files carry no install order: the `Tiltfile` sets it, in the order of the table below. The chart is installed

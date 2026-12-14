@@ -1,3 +1,8 @@
+# Kong reads the one-hour read timeout from the Service, as in the Kong module's workloads/ values.
+service:
+  annotations:
+    konghq.com/read-timeout: "3600000"
+
 # The default route strips its prefix, which each gateway writes its own way: Kong by the strip-path annotation of the
 # chart's route, Envoy Gateway by a URLRewrite filter. Kong ranks the regular expressions of such a filter above the
 # block route's prefix, so it keeps the chart's route under a name of its own, for it alone; Envoy Gateway gets the

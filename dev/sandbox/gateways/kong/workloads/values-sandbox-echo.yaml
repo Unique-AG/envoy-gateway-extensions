@@ -1,0 +1,13 @@
+# Kong attaches its plugins to a route by annotation: the metrics plugin on every extra route, and the JWT plugin also on
+# mcp-admin, the one that stays protected.
+extraRoutes:
+  mcp:
+    annotations: {konghq.com/plugins: unique-route-metrics}
+  mcp-admin:
+    annotations: {konghq.com/plugins: "unique-jwt-auth,unique-route-metrics"}
+  scim:
+    annotations: {konghq.com/plugins: unique-route-metrics}
+  webhook:
+    annotations: {konghq.com/plugins: unique-route-metrics}
+  well-known:
+    annotations: {konghq.com/plugins: unique-route-metrics}

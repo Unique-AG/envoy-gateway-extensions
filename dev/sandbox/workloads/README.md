@@ -17,13 +17,15 @@ real application charts from the Unique GHCR chart registry (values in `values-*
 | `sandbox-echo` | `backend-service`: default JWT route with block list, versioned (API key), scoped and probe routes, the opt-out routes (SCIM, webhook and `.well-known` on the services host, `/mcp` on the short host), `/mcp-admin` on the short host as the route of that host that stays protected, Cilium network policy that admits only the gateway pods | the `SANDBOX_HOST_SERVICES` host, path `/sandbox-echo`, 2 replicas |
 | `sandbox-echo-v2` | `backend-service`: probe route and an extra route on `/public/sandbox-echo` selected by `x-api-version: 2026-03-01` | 1 replica |
 | `sandbox-stream` | `backend-service`: default JWT route with a one-hour read timeout, probe route, a route without authentication for one upload path whose backend accepts 4 GiB (the upload test of the limits) | 2 replicas |
-| `sandbox-web` | `web-app` on `app.<SANDBOX_DOMAIN>`: no auth, `unique-strip-upgrade`, root redirect to `/sandbox-web` | 2 replicas |
+| `sandbox-web` | `web-app` on `app.<SANDBOX_DOMAIN>`: no auth, the `Upgrade` header stripped by the gateway module, root redirect to `/sandbox-web` | 2 replicas |
 | `apps-ready` | curl with retries to the probe routes, the web app and the guide, through the host port | |
 
 ## Values of a gateway module
 
-The application charts render their routes for Kong. A gateway module that expresses the same differently adds values
-to a release of this stage with `gateways/<module>/workloads/values-<release>.yaml`, applied after the stage's own files. The
+The values of this stage add no annotation of a particular gateway; only the charts' own routes carry one gateway's
+annotations. A gateway module adds what its gateway needs (annotations that attach its checks, or routes rebuilt with
+filters) to a release of this stage with `gateways/<module>/workloads/values-<release>.yaml`, applied after the stage's
+own files. The
 stage gives every `extraRoutes` entry of such a file the sandbox Gateway as its first parent reference. A module
 without the folder changes nothing.
 

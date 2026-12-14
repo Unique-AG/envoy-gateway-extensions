@@ -36,9 +36,9 @@ def _spread(release_name):
 
 def _gateway_values(cfg, release_name, gateway):
     """The values file of the gateway module for a release, gateways/<module>/workloads/values-<release>.yaml, and the --set
-    values that give its extraRoutes the sandbox Gateway as first parent reference. The chart's own routes carry Kong
-    annotations (path stripping, plugins); a gateway that expresses the same through route filters replaces them there.
-    Nothing is added for a module without such a file."""
+    values that give its extraRoutes the sandbox Gateway as first parent reference. The module adds there what its
+    gateway needs on top of the shared values: annotations, or routes rebuilt with filters. Nothing is added for a
+    module without such a file."""
     path = 'gateways/%s/workloads/values-%s.yaml' % (cfg.settings['GATEWAY'], release_name)
     if not os.path.exists(path):
         return [], {}
