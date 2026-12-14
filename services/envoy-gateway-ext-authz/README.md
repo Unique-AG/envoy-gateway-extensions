@@ -133,7 +133,7 @@ store over TLS. Each has an opt-out, `jwt.allowPlaintext`, `apiKey.allowPlaintex
 A connection without TLS sends credentials and records unencrypted: the API keys and the app repository token, the
 ticket store's password and the identities in the ticket records, and a key set that anyone on the path could replace
 with keys of their own. Use an opt-out only on a trusted, access-controlled network, such as a cluster whose pod traffic
-is otherwise protected or isolated by network policy, or the local sandbox; everywhere else TLS or an encrypted tunnel
+is otherwise protected or isolated by network policy, or a local development cluster; everywhere else TLS or an encrypted tunnel
 is required. At start the service logs a warning for each connection that runs without TLS, naming the connection and
 the key that allows it, never its address.
 
