@@ -1,6 +1,7 @@
 {{- /* A policy outside the release namespace refers to the Service in it, which a ReferenceGrant must admit. Only the
-Gateway's and the API-key policies refer to it: the no-auth and blocked policies carry no extAuth. */}}
-{{- $namespaces := list (include "egx.gatewayNamespace" .) }}
+Gateway's and the API-key policies refer to it: the no-auth and blocked policies carry no extAuth. Every selector
+namespace has an API-key policy. */}}
+{{- $namespaces := concat (list (include "egx.gatewayNamespace" .)) .Values.extAuth.selectors.namespaces }}
 {{- range .Values.extAuth.apiKeyRoutes }}
 {{- $namespaces = append $namespaces (default $.Release.Namespace .namespace) }}
 {{- end }}

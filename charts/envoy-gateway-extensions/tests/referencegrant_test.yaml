@@ -1,4 +1,5 @@
-# The ReferenceGrant admits only the namespaces whose policies call the service: the Gateway's and the API-key routes'.
+# The ReferenceGrant admits only the namespaces whose policies call the service: the Gateway's, the API-key routes' and
+# those of the label-selected policies.
 suite: referencegrant
 templates:
   - referencegrant.yaml
@@ -41,5 +42,20 @@ tests:
     set:
       extAuth.apiKeyRoutes:
         - {name: public-api, routes: [public-api-v1]}
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: admits the namespaces of the label-selected policies, whose API-key policy calls the service
+    set:
+      extAuth.selectors.namespaces: [web, apps, gateway-system]
+    asserts:
+      - equal:
+          path: spec.from
+          value:
+            - {group: gateway.envoyproxy.io, kind: SecurityPolicy, namespace: apps}
+            - {group: gateway.envoyproxy.io, kind: SecurityPolicy, namespace: web}
+  - it: renders nothing when the label-selected policies live in the release namespace
+    set:
+      extAuth.apiKeyRoutes: []
+      extAuth.selectors.namespaces: [gateway-system]
     asserts:
       - hasDocuments: {count: 0}

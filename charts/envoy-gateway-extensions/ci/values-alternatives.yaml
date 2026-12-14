@@ -1,6 +1,6 @@
 # The switches values-lint.yaml leaves at their defaults: the Cilium flavour of the network policy, autoscaling,
-# monitoring, a ClusterIP proxy Service, and a GatewayClass the chart does not own, so the Gateway refers to the
-# EnvoyProxy.
+# monitoring, a ClusterIP proxy Service, a GatewayClass the chart does not own, so the Gateway refers to the
+# EnvoyProxy, and the policies of label-selected routes.
 extAuthz:
   autoscaling:
     enabled: true
@@ -30,3 +30,7 @@ envoyProxy:
     enabled: false
   service:
     type: ClusterIP
+
+extAuth:
+  selectors:
+    namespaces: [apps, web]
