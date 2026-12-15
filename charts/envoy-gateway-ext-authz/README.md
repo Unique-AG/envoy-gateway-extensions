@@ -31,6 +31,11 @@ the way.
 - `config.jwt.claims` keeps Zitadel's claims unless the identity provider's tokens carry the identity under other
   names; the service's [identity claims](../../services/envoy-gateway-ext-authz/README.md#identity-claims) section says
   how the roles claim and its `{projectId}` placeholder are read. The identity headers stay the same.
+- `config.apiKey.stripQueryKey` is on unless set to `false`: the service removes the `apiKey` query parameter from an
+  allowed API-key request, so the backend does not see the key in its URL or logs. Kong forwards it; a backend that
+  reads the key from the query needs `false`. The chart writes the key only when it is set, so the service's default
+  applies; the service's [API key](../../services/envoy-gateway-ext-authz/README.md#api-key-mode) section says what
+  the removal touches.
 - `config.routes.allowedModes` grants namespaces the modes besides `jwt` that their HTTPRoutes may choose with the
   annotation `gateway.envoyproxy.io/unique-auth`, for example `{apps: [api-key, public]}`. Empty, every route is
   checked as JWT and a route that asks for another mode is refused; the service's

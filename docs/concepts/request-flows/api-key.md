@@ -29,8 +29,8 @@ configuration keys named below are in the service's
    other shapes are logged as a warning.
 7. The service answers OK: it sets `x-company-id` and, when the client sent one, `x-user-id` to the values the
    validator accepted, sets `x-user-roles` from the answer, and removes `x-company-name`, `x-company-domain`,
-   `x-service-id` and every identity header it does not set. With `apiKey.stripQueryKey` on and an `apiKey` parameter
-   in the query, it also sets the request target (`:path`) without every such parameter.
+   `x-service-id` and every identity header it does not set. With `apiKey.stripQueryKey` on (the default) and an `apiKey`
+   parameter in the query, it also sets the request target (`:path`) without every such parameter.
 8. The proxy forwards the request, with the target the service set.
 9. The backend answers.
 10. The proxy passes the answer back to the client.
@@ -41,18 +41,19 @@ configuration keys named below are in the service's
 
 **What the backend receives besides the identity.** The credential itself is forwarded unchanged: the service never
 removes the `Authorization` header, and `x-app-id` reaches the backend as the client sent it. The `apiKey` query
-parameter stays too, so the backend sees the key in its URL and logs, unless `apiKey.stripQueryKey` is on (off by
-default). Then an allowed request goes on without every `apiKey` parameter: the service sets the `:path` header of
-its answer, which Envoy applies to the request it forwards, and the path and the other parameters keep the bytes the
+parameter does not reach the backend by default: `apiKey.stripQueryKey` is on, so an allowed request goes on without
+every `apiKey` parameter and the key stays out of the backend's URL and logs. This is a behaviour difference from Kong,
+which forwards the key; a team whose backend reads the key from the query sets `apiKey.stripQueryKey: false` to get
+Kong's behaviour back. The service sets the `:path` header of its answer, which Envoy applies to the request it forwards, and the path and the other parameters keep the bytes the
 client sent; a key in the header leaves the target untouched. Envoy's own removal of a query parameter by name is not
 used for this, because it does not match a name sent percent-encoded (`api%4Bey`), which the backend decodes to
 `apiKey`. The only query parameter the service removes that way is `ticket`, after a WebSocket ticket redeem in the
-JWT mode. The suite logs whether the backend saw the key (T-11, T-12) and, in a sandbox that sets the switch, checks
-the backend's URL (T-53); the Envoy-in-the-loop test asserts the target with the switch on and off.
+JWT mode. The suite logs whether the backend saw the key (T-11, T-12) and checks the backend's URL (T-53) with the
+switch the sandbox was started with; the Envoy-in-the-loop test asserts the target with the switch unset, on and off.
 
 | Outcome | Status and body | Headers at the backend | Backend reached |
 | --- | --- | --- | --- |
-| Validator answers 200 with roles | the backend's answer | `x-company-id`, `x-user-id` when sent, `x-user-roles`; `Authorization` and `x-app-id` unchanged, `?apiKey=` too unless `apiKey.stripQueryKey` removes it | yes |
+| Validator answers 200 with roles | the backend's answer | `x-company-id`, `x-user-id` when sent, `x-user-roles`; `Authorization` and `x-app-id` unchanged, `?apiKey=` removed unless `apiKey.stripQueryKey` is `false` | yes |
 | Validator answers 200 without roles, or roles of another shape | the backend's answer | as above, without `x-user-roles`; a client copy of it is removed | yes |
 | No key | 401 `{"message":"Unauthorized"}`, reason `missing_credential` | | no |
 | Two different keys | 401, `multiple_credentials` | | no |
@@ -80,8 +81,8 @@ each one also counts in `ext_authz_dependency_errors_total{dependency="api_key_v
 - Unit tests: `TestAPIKeyMode`, `TestStripQueryKey` and `TestAPIKeyOutages` in
   [`apikey_test.go`](../../../services/envoy-gateway-ext-authz/internal/authz/apikey/apikey_test.go); `TestValidateOutages`
   and `TestFormatRoles` in [`client_test.go`](../../../services/envoy-gateway-ext-authz/internal/authz/apikey/client_test.go).
-- Through a real Envoy: the key from the header and the query, `?apiKey=` at the backend with and without
-  `apiKey.stripQueryKey`, spoofed headers, two keys and a validator answering 503 in [`envoy_test.go`](../../../services/envoy-gateway-ext-authz/test/envoy/envoy_test.go).
+- Through a real Envoy: the key from the header and the query, `?apiKey=` at the backend with
+  `apiKey.stripQueryKey` unset, `true` and `false`, spoofed headers, two keys and a validator answering 503 in [`envoy_test.go`](../../../services/envoy-gateway-ext-authz/test/envoy/envoy_test.go).
 - Through the sandbox: T-11 to T-13 in [`apikey_test.go`](../../../test/e2e/apikey/apikey_test.go), the spoofed headers of
   T-04 and T-05 in [`jwt_test.go`](../../../test/e2e/jwt/jwt_test.go), the validator outages of T-28 in
   [`dependencies_test.go`](../../../test/e2e/nodelevel/dependencies_test.go).

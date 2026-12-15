@@ -103,7 +103,7 @@ provider and the node-level disruptions.
 | `E2E_READY_TIMEOUT` | no | readiness wait and reconnect limit, default 90 s |
 | `GATEWAY_PRIMARY_ADDR`, `GATEWAY_SECONDARY_ADDR` | with `coexistence` | `host:port` that reaches only the primary or only the secondary gateway (T-39, T-40) |
 | `GATEWAY_ROUTE_MODE_ANNOTATION` | no | the annotation key a route chooses its auth mode with (`jwt`, `api-key`, `public`, `blocked`); unset skips T-50 to T-52, for a gateway that reads no such annotation |
-| `GATEWAY_API_KEY_QUERY_STRIPPED` | no | `true` when the gateway removes the `apiKey` query parameter before the backend, `false` when it forwards it; unset skips T-53; `make` sets it for the Envoy Gateway module from `API_KEY_STRIP_QUERY` |
+| `GATEWAY_API_KEY_QUERY_STRIPPED` | no | `true` when the gateway removes the `apiKey` query parameter before the backend, `false` when it forwards it; unset skips T-53, for a gateway that cannot remove it; `make` sets it from `API_KEY_STRIP_QUERY` (default `true`) for the Envoy Gateway module and for the combined module, where T-53 dials the secondary gateway |
 | `GATEWAY_ROUTE_PARENT` | no | `namespace/name` of the Gateway the routes of T-50 to T-52 attach to; `make` sets it to the sandbox Gateway |
 | `GATEWAY_SHIFT_COMMAND` | no | command, split on spaces, that moves new connections on the default dial path; the suite appends `<primary>/<secondary>` in percent (T-40) |
 
@@ -262,7 +262,10 @@ and the skip message names it.
   every 403 shows that value.
 - T-53 sends the key in the query, in the query and the header, and in the header only, with other parameters in
   odd encodings, and requires the backend's query to hold the `apiKey` parameter exactly when
-  `GATEWAY_API_KEY_QUERY_STRIPPED` is `false`, and every other parameter byte for byte as sent either way.
+  `GATEWAY_API_KEY_QUERY_STRIPPED` is `false`, and every other parameter byte for byte as sent either way. The sandbox
+  starts with the key removed, so that variant runs by default and the forwarding variant only after
+  `API_KEY_STRIP_QUERY=false`; the other one is logged as not run. Kong forwards the key and the variable is unset
+  there, so T-53 skips.
 - T-10 sets a 2-minute token lifetime with the mock; a real identity provider sets its own, so the expiry during the
   idle phase is logged as not applicable there.
 

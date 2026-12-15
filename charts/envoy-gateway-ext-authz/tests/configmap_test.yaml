@@ -21,7 +21,7 @@ tests:
               redisAddr: ""
             timeouts:
               dependency: 1500ms
-  - it: writes apiKey.stripQueryKey as given and leaves it out otherwise, so the service keeps its default
+  - it: writes apiKey.stripQueryKey true as given
     set:
       config.apiKey.stripQueryKey: true
     asserts:
@@ -37,7 +37,23 @@ tests:
               jwksUrl: https://idp.example.com/oauth/v2/keys
             ticket:
               redisAddr: ""
-  - it: leaves apiKey.stripQueryKey out unless it is set
+  - it: writes apiKey.stripQueryKey false as given, which keeps the key in the query as Kong does
+    set:
+      config.apiKey.stripQueryKey: false
+    asserts:
+      - equal:
+          path: data["config.yaml"]
+          decodeBase64: false
+          value: |
+            apiKey:
+              stripQueryKey: false
+              validatorUrl: https://api-key-validator.apps.svc.cluster.local:8443
+            jwt:
+              issuer: https://idp.example.com
+              jwksUrl: https://idp.example.com/oauth/v2/keys
+            ticket:
+              redisAddr: ""
+  - it: leaves apiKey.stripQueryKey out unless it is set, so the service removes the key from the query
     asserts:
       - notMatchRegex:
           path: data["config.yaml"]

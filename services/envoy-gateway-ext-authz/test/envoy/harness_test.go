@@ -35,6 +35,7 @@ import (
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/authmode"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/jwt"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/jwt/wsticket"
+	serviceconfig "github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/config"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/metrics"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/testutil/fakes"
 )
@@ -62,6 +63,23 @@ type gateway struct {
 	upstream  *upstream
 	checks    *checkLog
 	client    *http.Client
+}
+
+// stripQueryKeyOf is the apiKey.stripQueryKey the service reads from a configuration that sets it to setting, or leaves
+// it unset when setting is empty, so a test runs with the default the binary would have.
+func stripQueryKeyOf(t *testing.T, setting string) bool {
+	t.Helper()
+	data := "jwt:\n  issuer: https://idp.example.test\n  jwksUrl: https://idp.example.test/oauth/v2/keys\n" +
+		"apiKey:\n  validatorUrl: https://api-key-validator.apps.svc\n"
+	if setting != "" {
+		data += "  stripQueryKey: " + setting + "\n"
+	}
+	data += "ticket:\n  redisAddr: \"\"\n"
+	c, err := serviceconfig.Parse([]byte(data), func(string) string { return "" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c.APIKey.StripQueryKey
 }
 
 // startGateway starts the gateway, or skips without ENVOY_IMAGE; with it set, a missing Docker fails the test.

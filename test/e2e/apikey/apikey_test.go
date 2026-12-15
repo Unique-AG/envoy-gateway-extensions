@@ -116,14 +116,30 @@ func TestT13VersionedRoutes(t *testing.T) {
 }
 
 // T-53: the backend gets the apiKey query parameter exactly when the gateway is not set to remove it, and every other
-// parameter as the client wrote it; a key in the header leaves the query alone.
+// parameter as the client wrote it; a key in the header leaves the query alone. The sandbox starts with the key
+// removed, so the removing variant runs by default and the forwarding one only when the sandbox was started with
+// API_KEY_STRIP_QUERY=false.
 func TestT53APIKeyQueryAtBackend(t *testing.T) {
 	env := sandbox.Get(t)
 	env.Run(t, "T-53", func(r *sandbox.Recorder) {
 		if env.Cfg.APIKeyQueryStripped == "" {
-			r.Skipf("GATEWAY_API_KEY_QUERY_STRIPPED is not set: the gateway's handling of the key in the query is not known")
+			r.Skipf("GATEWAY_API_KEY_QUERY_STRIPPED is not set: this gateway cannot remove the key from the query and forwards it")
 		}
 		stripped := env.Cfg.APIKeyQueryStripped == "true"
+		if stripped {
+			r.Logf("the variant without the removal is not run: the gateway is set to remove the key (API_KEY_STRIP_QUERY=true)")
+		} else {
+			r.Logf("the variant with the removal is not run: the gateway is set to forward the key (API_KEY_STRIP_QUERY=false)")
+		}
+		// A combined module's default path reaches the primary, which cannot remove the key; the secondary is the
+		// Envoy Gateway side that reads the setting.
+		gw := env
+		if env.Cfg.HasCapability(sandbox.CapabilityCoexistence) {
+			if env.Cfg.Coexistence.SecondaryAddr == "" {
+				r.Fatalf("E2E_CAPABILITIES %s needs GATEWAY_SECONDARY_ADDR", sandbox.CapabilityCoexistence)
+			}
+			gw = env.Direct(env.Cfg.Coexistence.SecondaryAddr)
+		}
 		others := "q=a%20b+c&r=%2B%zz&s="
 		inQuery := "q=a%20b+c&apiKey=" + url.QueryEscape(sandbox.APIKeyValid) + "&r=%2B%zz&apiKey=" + url.QueryEscape(sandbox.APIKeyValid) + "&s="
 		cases := []struct {
@@ -136,7 +152,7 @@ func TestT53APIKeyQueryAtBackend(t *testing.T) {
 			{"key in the header", others, sandbox.APIKeyHeader(sandbox.APIKeyValid), others},
 		}
 		for i, c := range cases {
-			echo := env.MustEcho(r, sandbox.Request{
+			echo := gw.MustEcho(r, sandbox.Request{
 				Host: env.Cfg.Hosts.Services, Path: sandbox.VersionedEchoPath + "/t53-" + strconv.Itoa(i) + "?" + c.query, Header: c.header,
 			})
 			want := c.query

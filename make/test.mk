@@ -68,8 +68,9 @@ endif
 export E2E_KUBE_CONTEXT := $(CONTEXT)
 export GATEWAY_CA_SECRET := $(SANDBOX_CA_SECRET)
 export GATEWAY_TICKET_REDIS_TOPOLOGY := $(TICKET_REDIS)
-# Only the Envoy Gateway module's service can remove the key from the query, and only it reads the setting.
-ifeq ($(GATEWAY),envoy-gateway)
+# Only the Envoy Gateway module's service can remove the key from the query, and only it reads the setting, alone or as
+# the secondary of a combined module.
+ifneq ($(filter envoy-gateway,$(GATEWAY) $(GATEWAY_PRIMARY) $(GATEWAY_SECONDARY)),)
 export GATEWAY_API_KEY_QUERY_STRIPPED := $(API_KEY_STRIP_QUERY)
 endif
 export GATEWAY_TICKET_REDIS_PODS := app.kubernetes.io/part-of=ticket-redis

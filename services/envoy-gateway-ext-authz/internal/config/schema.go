@@ -182,8 +182,9 @@ func typedDefault(t reflect.Type, def string) any {
 }
 
 // applyDefaults sets every zero key that declares a default: the literal ones first, then those that take another
-// key's value.
-func applyDefaults(c *Config) error {
+// key's value. A bool is the one kind whose zero value is a setting of its own, so a bool the file sets (in set) to
+// false stays false when its default is true.
+func applyDefaults(c *Config, set map[string]bool) error {
 	v := reflect.ValueOf(c).Elem()
 	all := fields(reflect.TypeFor[Config](), "", nil)
 	byPath := map[string]field{}
@@ -194,7 +195,7 @@ func applyDefaults(c *Config) error {
 		for _, f := range all {
 			def, ok := f.tag.Lookup("default")
 			fv := v.FieldByIndex(f.index)
-			if !ok || strings.HasPrefix(def, "=") != references || !fv.IsZero() {
+			if !ok || strings.HasPrefix(def, "=") != references || !fv.IsZero() || (fv.Kind() == reflect.Bool && set[f.path]) {
 				continue
 			}
 			if references {
@@ -211,6 +212,26 @@ func applyDefaults(c *Config) error {
 		}
 	}
 	return nil
+}
+
+// keysSet returns the dotted path of every key the document sets, sections included.
+func keysSet(data []byte) (map[string]bool, error) {
+	var doc map[string]any
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return nil, fmt.Errorf("parse the YAML: %w", err)
+	}
+	set := map[string]bool{}
+	var walk func(prefix string, section map[string]any)
+	walk = func(prefix string, section map[string]any) {
+		for key, value := range section {
+			set[prefix+key] = true
+			if child, ok := value.(map[string]any); ok {
+				walk(prefix+key+".", child)
+			}
+		}
+	}
+	walk("", doc)
+	return set, nil
 }
 
 // setLiteral parses a literal default into a field.

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -85,6 +86,26 @@ func TestParseDefaults(t *testing.T) {
 	}
 	if !slices.Equal(c.JWT.Algorithms, []string{"RS256"}) {
 		t.Errorf("jwt.algorithms default %q, want RS256", c.JWT.Algorithms)
+	}
+	if !c.APIKey.StripQueryKey {
+		t.Error("apiKey.stripQueryKey default is false, want true")
+	}
+}
+
+func TestParseStripQueryKey(t *testing.T) {
+	t.Parallel()
+	for _, want := range []bool{true, false} {
+		t.Run(strconv.FormatBool(want), func(t *testing.T) {
+			t.Parallel()
+			data := strings.Replace(minimal, "apiKey:\n", "apiKey:\n  stripQueryKey: "+strconv.FormatBool(want)+"\n", 1)
+			c, err := Parse([]byte(data), env(nil))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.APIKey.StripQueryKey != want {
+				t.Errorf("apiKey.stripQueryKey %t, want %t", c.APIKey.StripQueryKey, want)
+			}
+		})
 	}
 }
 
@@ -312,7 +333,7 @@ func TestDeclarationsAreComplete(t *testing.T) {
 	}
 	// Every literal default must parse, so a typo in a tag fails here and not at a start.
 	var c Config
-	if err := applyDefaults(&c); err != nil {
+	if err := applyDefaults(&c, nil); err != nil {
 		t.Fatal(err)
 	}
 }

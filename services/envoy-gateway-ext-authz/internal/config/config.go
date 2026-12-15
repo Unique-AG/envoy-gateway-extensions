@@ -139,7 +139,7 @@ type APIKey struct {
 	ValidatorURL   string   `json:"validatorUrl" required:"true" format:"url" doc:"https base URL of the API key validator (http only with apiKey.allowPlaintext)"`
 	AllowPlaintext bool     `json:"allowPlaintext" default:"false" doc:"allow an http API key validator URL, for a trusted network only"`
 	Timeout        Duration `json:"timeout" default:"=timeouts.dependency" doc:"timeout of the API key validator call and of an API-key Check, at most 5s"`
-	StripQueryKey  bool     `json:"stripQueryKey" default:"false" doc:"remove the apiKey query parameter from an allowed request before it goes to the backend; off, the backend sees the key in its URL"`
+	StripQueryKey  bool     `json:"stripQueryKey" default:"true" doc:"remove the apiKey query parameter from an allowed request before it goes to the backend; false forwards it, as Kong does, so the backend sees the key in its URL"`
 }
 
 // Ticket configures WebSocket tickets, part of the JWT mode.
@@ -267,7 +267,11 @@ func Parse(data []byte, getenv func(string) string) (Config, error) {
 		APIKeyValidatorToken: getenv(EnvAPIKeyValidatorToken),
 		TicketRecordSecret:   getenv(EnvTicketRecordSecret),
 	}
-	if err := applyDefaults(&c); err != nil {
+	set, err := keysSet(data)
+	if err != nil {
+		return Config{}, fmt.Errorf("apply the defaults: %w", err)
+	}
+	if err := applyDefaults(&c, set); err != nil {
 		return Config{}, fmt.Errorf("apply the defaults: %w", err)
 	}
 	if err := c.validate(); err != nil {

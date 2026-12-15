@@ -26,7 +26,9 @@ listeners, because the platform issues the listener certificates from the primar
 It also fails when `e2e.env` drifts from Kong's.
 
 The suite's default paths reach Kong, so `e2e.env` carries Kong's known findings, pods and metrics. The capability
-`coexistence` runs T-39 and T-40 ([coexistence tests](../../../../test/e2e/README.md#coexistence-tests)).
+`coexistence` runs T-39 and T-40 ([coexistence tests](../../../../test/e2e/README.md#coexistence-tests)). T-53 (the `apiKey`
+query parameter at the backend) dials the secondary, because only the Envoy Gateway side can remove it, and follows
+`API_KEY_STRIP_QUERY` like the Envoy Gateway module.
 
 ## Routes on both gateways
 

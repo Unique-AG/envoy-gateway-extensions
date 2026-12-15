@@ -4,10 +4,10 @@
 package envoy
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -42,7 +42,7 @@ var jwtIdentity = map[string]string{
 //
 //nolint:paralleltest // One Envoy container and shared fakes; the cases run in order.
 func TestEnvoy(t *testing.T) {
-	g := startGateway(t, false)
+	g := startGateway(t, stripQueryKeyOf(t, ""))
 	token := g.idp.Token(t, claims(nil))
 
 	t.Run("JWT token allowed, the backend sees exactly the identity", func(t *testing.T) {
@@ -79,10 +79,10 @@ func TestEnvoy(t *testing.T) {
 		t.Run("header", func(t *testing.T) {
 			expectBackend(t, g, g.do(t, http.MethodGet, "/api-key/echo", apiKeyHeaders("authorization", "Bearer valid-key")), apiKeyIdentity)
 		})
-		// With apiKey.stripQueryKey off, which is its default, the key goes on to the backend.
+		// With apiKey.stripQueryKey on, which is its default, the key does not go on to the backend.
 		t.Run("query", func(t *testing.T) {
 			expectBackend(t, g, g.do(t, http.MethodGet, "/api-key/echo?apiKey=valid-key", apiKeyHeaders()), apiKeyIdentity)
-			if seen, _ := g.upstream.request(t.Name()); seen.target != "/api-key/echo?apiKey=valid-key" {
+			if seen, _ := g.upstream.request(t.Name()); seen.target != "/api-key/echo" {
 				t.Errorf("the backend got %s", seen.target)
 			}
 		})
@@ -314,14 +314,18 @@ func expectNotForwarded(t *testing.T, g *gateway) {
 	}
 }
 
-// TestEnvoyStripQueryKey runs the same requests against a gateway whose service keeps the key in the query (the default)
-// and one that removes it, and checks the request target the backend gets: Envoy must apply the :path the service sets
+// TestEnvoyStripQueryKey runs the same requests against a gateway whose service has apiKey.stripQueryKey unset (so on),
+// set to true and set to false, and checks the request target the backend gets: Envoy must apply the :path the service sets
 // and the service must leave every other byte of the target as sent.
 //
 //nolint:paralleltest // One Envoy container each and shared fakes; the cases run in order.
 func TestEnvoyStripQueryKey(t *testing.T) {
-	for _, strip := range []bool{false, true} {
-		t.Run("strip "+strconv.FormatBool(strip), func(t *testing.T) {
+	for _, setting := range []string{"", "true", "false"} {
+		t.Run("stripQueryKey "+cmp.Or(setting, "unset"), func(t *testing.T) {
+			strip := stripQueryKeyOf(t, setting)
+			if want := setting != "false"; strip != want {
+				t.Fatalf("the service reads apiKey.stripQueryKey %t from %q, want %t", strip, setting, want)
+			}
 			g := startGateway(t, strip)
 			token := g.idp.Token(t, claims(nil))
 			apiKeyIdentity := map[string]string{"x-company-id": "example-company", "x-user-roles": "api.read,api.write"}

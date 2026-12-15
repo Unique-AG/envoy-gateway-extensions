@@ -18,6 +18,7 @@ route is in the JWT mode unless its HTTPRoute is annotated otherwise.
 | No authentication | no annotation | annotation `public`, in a namespace granted it: the service allows the request and removes the identity headers |
 | Blocked | annotation `unique-block-route`: a request termination with 403 and the message "This route is blocked." | annotation `blocked`, in a namespace granted it: 403 `{"message":"Forbidden"}` from the service |
 | WebSocket tickets | inside `unique-jwt-auth`, with the same redeem paths and mint suffix as the sandbox's service | the service in the JWT mode ([WebSocket tickets](websocket-ticket.md)) |
+| The `apiKey` query parameter | forwarded to the backend with the rest of the query | removed by default (`apiKey.stripQueryKey`), so the key stays out of the backend's URL and logs; this is a behaviour difference, and a backend that reads the key from the query needs `apiKey.stripQueryKey: false`, set in `extAuthz.config.apiKey` of the umbrella chart, to get Kong's behaviour back |
 | Where the decision runs | Lua plugins inside each gateway pod | a separate service, one gRPC `Check` per request ([overview](README.md)) |
 
 A forgotten annotation on Kong leaves a route open; on Envoy Gateway a forgotten annotation leaves the route in the JWT

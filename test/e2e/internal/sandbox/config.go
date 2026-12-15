@@ -61,7 +61,8 @@ type Config struct {
 	TicketStore   TicketStore
 	RouteModes    RouteModes
 	// APIKeyQueryStripped is GATEWAY_API_KEY_QUERY_STRIPPED, true or false: whether the gateway removes the apiKey query
-	// parameter before the request reaches the backend; empty when unset, and then T-53 skips.
+	// parameter before the request reaches the backend; empty when unset (a gateway that cannot remove it), and then
+	// T-53 skips.
 	APIKeyQueryStripped string
 }
 

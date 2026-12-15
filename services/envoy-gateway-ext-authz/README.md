@@ -222,11 +222,12 @@ redirect is an outage (403). The `roles` field of a 200 answer becomes `x-user-r
 non-empty strings without commas joined with commas; missing, `null` or empty sets no header, and any other shape is
 logged and sets no header either.
 
-The service accepts the key from the query but, by default, leaves it there, so the backend sees it in its URL and
-its logs. With `apiKey.stripQueryKey` an allowed request goes on without every `apiKey` parameter: the service sets the
-request target (`:path`) it sends on, leaving the path and the other parameters as the client wrote them, and drops a
-`?` that would end up empty. A key in the header leaves the target alone, and the switch touches no other mode and no
-refused request.
+The service accepts the key from the query and, by default, removes it there (`apiKey.stripQueryKey`), so the backend
+does not see it in its URL and its logs. An allowed request goes on without every `apiKey` parameter: the service sets
+the request target (`:path`) it sends on, leaving the path and the other parameters as the client wrote them, and
+drops a `?` that would end up empty. A key in the header leaves the target alone, and the switch touches no other mode
+and no refused request. This differs from Kong, which forwards the key: a backend that reads the key from its own
+query needs `apiKey.stripQueryKey: false`.
 
 ### Transport security
 
@@ -271,7 +272,7 @@ sections explain `jwt.audience` and the `allowPlaintext` keys.
 | `apiKey.validatorUrl` | required | https base URL of the API key validator (http only with apiKey.allowPlaintext) |
 | `apiKey.allowPlaintext` | `false` | allow an http API key validator URL, for a trusted network only |
 | `apiKey.timeout` | the value of `timeouts.dependency` | timeout of the API key validator call and of an API-key Check, at most 5s |
-| `apiKey.stripQueryKey` | `false` | remove the apiKey query parameter from an allowed request before it goes to the backend; off, the backend sees the key in its URL |
+| `apiKey.stripQueryKey` | `true` | remove the apiKey query parameter from an allowed request before it goes to the backend; false forwards it, as Kong does, so the backend sees the key in its URL |
 | `ticket.redisAddr` | required, may be empty | host:port of a single Redis endpoint, such as the primary-following Service of a replication; empty, with no ticket.redisClusterNodes, turns WebSocket tickets off |
 | `ticket.redisClusterNodes` | none | host:port seed nodes of a Redis Cluster, used instead of ticket.redisAddr, which stays empty; a cluster has database 0 only |
 | `ticket.redisUsername` | none | ACL user of the ticket store; unset, the default user |
