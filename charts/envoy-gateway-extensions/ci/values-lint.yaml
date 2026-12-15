@@ -8,7 +8,7 @@ extAuthz:
       audience: example-audience
       projectId: "100000000000000001"
     apiKey:
-      appRepositoryUrl: https://app-repository.apps.svc.cluster.local:8443
+      validatorUrl: https://api-key-validator.apps.svc.cluster.local:8443
     ticket:
       redisAddr: redis.cache.svc.cluster.local:6380
       redisDb: 7
@@ -19,7 +19,7 @@ extAuthz:
       redeemPathSuffixes: [/graphql]
   secrets:
     redisPassword: {name: envoy-gateway-ext-authz-redis, key: password}
-    appRepositoryToken: {name: envoy-gateway-ext-authz-app-repository, key: token}
+    apiKeyValidatorToken: {name: envoy-gateway-ext-authz-api-key-validator, key: token}
     ticketRecordSecret: {name: envoy-gateway-ext-authz-ticket-record, key: secret}
   extraVolumes:
     - name: redis-ca

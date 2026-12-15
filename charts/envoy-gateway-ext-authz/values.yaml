@@ -39,8 +39,8 @@ config: {}
 secrets:
   # Optional; the password of the ticket store, ticket.redisAddr or every node of ticket.redisClusterNodes.
   redisPassword: {name: "", key: password}
-  # Optional; the token the app repository call carries.
-  appRepositoryToken: {name: "", key: token}
+  # Optional; the token the API key validator call carries.
+  apiKeyValidatorToken: {name: "", key: token}
   # Required while tickets are on, at least 32 bytes of a random value: the record is HMAC-signed, so every gateway that
   # shares the Redis needs the same value.
   ticketRecordSecret: {name: "", key: secret}
@@ -141,7 +141,7 @@ networkPolicy:
       ports: [{port: 443, protocol: TCP}]
       to: []
       cilium: {}
-    appRepository:
+    apiKeyValidator:
       ports: [{port: 8443, protocol: TCP}]
       to: []
       cilium: {}

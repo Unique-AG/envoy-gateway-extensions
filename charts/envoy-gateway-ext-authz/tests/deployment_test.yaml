@@ -78,13 +78,13 @@ tests:
   - it: passes only the secrets that name a Secret
     template: deployment.yaml
     set:
-      secrets.appRepositoryToken.name: app-repository
+      secrets.apiKeyValidatorToken.name: api-key-validator
     asserts:
       - equal:
           path: spec.template.spec.containers[0].env
           value:
-            - name: ENVOY_GATEWAY_EXT_AUTHZ_APP_REPOSITORY_TOKEN
-              valueFrom: {secretKeyRef: {name: app-repository, key: token}}
+            - name: ENVOY_GATEWAY_EXT_AUTHZ_API_KEY_VALIDATOR_TOKEN
+              valueFrom: {secretKeyRef: {name: api-key-validator, key: token}}
   - it: sets no environment without secrets
     template: deployment.yaml
     asserts:

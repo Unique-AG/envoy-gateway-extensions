@@ -4,6 +4,6 @@ config:
     issuer: https://idp.example.com
     jwksUrl: https://idp.example.com/oauth/v2/keys
   apiKey:
-    appRepositoryUrl: https://app-repository.apps.svc.cluster.local:8443
+    validatorUrl: https://api-key-validator.apps.svc.cluster.local:8443
   ticket:
     redisAddr: ""

@@ -233,7 +233,7 @@
       "id": 5,
       "type": "timeseries",
       "title": "Dependency errors",
-      "description": "Failed calls per second to the key set, the app repository and the ticket store. Any sustained rate means a dependency is down or slow.",
+      "description": "Failed calls per second to the key set, the API key validator and the ticket store. Any sustained rate means a dependency is down or slow.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"

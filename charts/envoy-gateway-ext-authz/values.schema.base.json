@@ -145,7 +145,7 @@
             }
           }
         },
-        "appRepositoryToken": {
+        "apiKeyValidatorToken": {
           "type": "object",
           "additionalProperties": false,
           "required": [
@@ -403,7 +403,7 @@
                 }
               }
             },
-            "appRepository": {
+            "apiKeyValidator": {
               "type": "object",
               "additionalProperties": false,
               "properties": {

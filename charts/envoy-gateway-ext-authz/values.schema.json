@@ -66,7 +66,7 @@
               },
               "then": {
                 "properties": {
-                  "appRepositoryUrl": {
+                  "validatorUrl": {
                     "pattern": "^https://"
                   }
                 }
@@ -77,23 +77,23 @@
           "properties": {
             "allowPlaintext": {
               "default": false,
-              "description": "allow an http app repository URL, for a trusted network only",
+              "description": "allow an http API key validator URL, for a trusted network only",
               "type": "boolean"
             },
-            "appRepositoryUrl": {
-              "description": "https base URL of the app repository (http only with apiKey.allowPlaintext)",
-              "minLength": 1,
-              "pattern": "^https?://[^/?#\\s]+",
+            "timeout": {
+              "description": "timeout of the API key validator call and of an API-key Check, at most 5s",
+              "pattern": "^\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)$",
               "type": "string"
             },
-            "timeout": {
-              "description": "timeout of the app repository call and of an API-key Check, at most 5s",
-              "pattern": "^\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)$",
+            "validatorUrl": {
+              "description": "https base URL of the API key validator (http only with apiKey.allowPlaintext)",
+              "minLength": 1,
+              "pattern": "^https?://[^/?#\\s]+",
               "type": "string"
             }
           },
           "required": [
-            "appRepositoryUrl"
+            "validatorUrl"
           ],
           "type": "object"
         },
@@ -536,7 +536,7 @@
         "egress": {
           "additionalProperties": false,
           "properties": {
-            "appRepository": {
+            "apiKeyValidator": {
               "additionalProperties": false,
               "properties": {
                 "cilium": {
@@ -740,7 +740,7 @@
     "secrets": {
       "additionalProperties": false,
       "properties": {
-        "appRepositoryToken": {
+        "apiKeyValidatorToken": {
           "additionalProperties": false,
           "properties": {
             "key": {

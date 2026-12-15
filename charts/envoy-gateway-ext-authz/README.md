@@ -54,13 +54,13 @@ start, from its configuration's declarations. Edit those, never the output: `mak
 | Value | Purpose |
 | --- | --- |
 | `config` | the service's configuration; the keys the service requires have no default, so an install must set them (`ci/values-lint.yaml` shows them) |
-| `secrets` | references to existing Secrets for the Redis password, the app repository token and the ticket record secret |
+| `secrets` | references to existing Secrets for the Redis password, the API key validator token and the ticket record secret |
 | `extraVolumes`, `extraVolumeMounts` | files the configuration points to, such as the CA of the ticket store's TLS certificate |
 | `replicaCount`, `autoscaling` | two replicas by default; with autoscaling on, the replicas follow CPU |
 | `topologySpreadConstraints`, `affinity` | spread over nodes and prefer different nodes; see [Placement](#placement) |
 | `podDisruptionBudget` | on by default, at most one pod unavailable |
 | `shutdownDelay`, `terminationGracePeriodSeconds`, `minReadySeconds` | how long a stopping pod keeps answering while unready (the service's `--shutdown-delay`), so the proxies leave it first; the render fails unless the grace period is longer than the delay plus the time the service gives the calls in flight; a new pod counts as available only after `minReadySeconds`, so a rollout does not stop the next old pod before the proxies know the new one |
-| `networkPolicy` | which flavour (`kubernetes` or `cilium`), which pods may call the service, and the egress to the identity provider, the app repository and Redis |
+| `networkPolicy` | which flavour (`kubernetes` or `cilium`), which pods may call the service, and the egress to the identity provider, the API key validator and Redis |
 | `serviceMonitor` | off by default, because it needs the Prometheus Operator CRDs |
 | `image` | repository and tag (the appVersion by default) or a digest, which wins over the tag; a published chart sets the digest of the image of its release ([Versioning](../../docs/reference/versioning.md)) |
 

@@ -15,7 +15,7 @@ tests:
   - it: refuses a service configuration without a required key
     set:
       extAuthz.config.jwt.jwksUrl: https://idp.example.com/oauth/v2/keys
-      extAuthz.config.apiKey.appRepositoryUrl: https://app-repository.example.com
+      extAuthz.config.apiKey.validatorUrl: https://api-key-validator.example.com
       extAuthz.config.ticket.redisAddr: ""
     asserts:
       - failedTemplate:

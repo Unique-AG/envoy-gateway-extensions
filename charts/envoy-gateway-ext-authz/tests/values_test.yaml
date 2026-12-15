@@ -15,7 +15,7 @@ tests:
   - it: refuses a configuration without a required key
     set:
       config.jwt.jwksUrl: https://idp.example.com/oauth/v2/keys
-      config.apiKey.appRepositoryUrl: https://app-repository.example.com
+      config.apiKey.validatorUrl: https://api-key-validator.example.com
       config.ticket.redisAddr: ""
     asserts:
       - failedTemplate:
@@ -24,7 +24,7 @@ tests:
     set:
       config.jwt.issuer: https://idp.example.com
       config.jwt.jwksUrl: https://idp.example.com/oauth/v2/keys
-      config.apiKey.appRepositoryUrl: https://app-repository.example.com
+      config.apiKey.validatorUrl: https://api-key-validator.example.com
     asserts:
       - failedTemplate:
           errorPattern: "missing property 'ticket'"
