@@ -33,6 +33,8 @@ def monitoring(cfg, deps):
     gateway = cfg.sandbox['gateway']
     grafana = {
         'grafana.route.main.hostnames': [cfg.hosts.web],
+        # Grafana has its own login: the auth mode Envoy Gateway's service reads, which other gateways ignore.
+        'grafana.route.main.annotations': {'gateway.envoyproxy.io/unique-auth': 'public'},
         'grafana.route.main.parentRefs': [{'name': gateway['name'], 'namespace': gateway['namespace']}],
         'grafana.grafana\\.ini.server.root_url': grafana_url(cfg),
     }

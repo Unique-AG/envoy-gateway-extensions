@@ -238,6 +238,46 @@ func TestLoadConfigSoakDuration(t *testing.T) {
 	}
 }
 
+func TestLoadConfigRouteModes(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		env     map[string]string
+		want    RouteModes
+		wantErr string
+	}{
+		{name: "unset", env: map[string]string{}},
+		{
+			name: "annotation and parent",
+			env:  map[string]string{"GATEWAY_ROUTE_MODE_ANNOTATION": " example.com/auth ", "GATEWAY_ROUTE_PARENT": "system/gateway"},
+			want: RouteModes{Annotation: "example.com/auth", Parent: "system/gateway"},
+		},
+		{name: "parent without namespace", env: map[string]string{"GATEWAY_ROUTE_PARENT": "gateway"}, wantErr: "GATEWAY_ROUTE_PARENT"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			values := map[string]string{"GATEWAY_DOMAIN": "example.test"}
+			for k, v := range c.env {
+				values[k] = v
+			}
+			cfg, err := LoadConfig(env(values))
+			if c.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+					t.Fatalf("err %v, want %q", err, c.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.RouteModes != c.want {
+				t.Fatalf("got %+v, want %+v", cfg.RouteModes, c.want)
+			}
+		})
+	}
+}
+
 func TestLoadConfigAuthz(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

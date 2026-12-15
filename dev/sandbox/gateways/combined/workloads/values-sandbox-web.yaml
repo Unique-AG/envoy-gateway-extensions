@@ -1,6 +1,7 @@
 # The chart writes the plugin annotation of its web route twice, which the route post-renderer's strict YAML parser
 # refuses; here the route carries it once. Kong strips the Upgrade header by that plugin; Envoy Gateway serves the route
-# as is (the README of this module says why), without authentication by the mode label.
+# as is (the README of this module says why), without authentication by the annotation its service reads. The root
+# redirect is the chart's, whose mode the post-renderer sets (gateways.env).
 routes:
   paths:
     default:
@@ -11,7 +12,7 @@ extraRoutes:
     enabled: true
     annotations:
       konghq.com/plugins: unique-route-metrics,unique-strip-upgrade
-    labels: {unique-ag.github.io/auth-mode: none}
+      gateway.envoyproxy.io/unique-auth: public
     hostnames:
       - "{{ .Values.routes.hostname }}"
     parentRefs:

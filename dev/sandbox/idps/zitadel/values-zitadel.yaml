@@ -30,6 +30,10 @@ resources:
 gateway:
   httpRoute:
     enabled: true
+    # The identity provider answers without credentials: the auth mode Envoy Gateway's service reads, which other
+    # gateways ignore.
+    annotations:
+      gateway.envoyproxy.io/unique-auth: public
 
 login:
   image:

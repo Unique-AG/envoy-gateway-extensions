@@ -34,6 +34,7 @@ import (
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/apikey"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/jwt"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/jwt/wsticket"
+	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/routemode"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/metrics"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/testutil/fakes"
 )
@@ -77,11 +78,11 @@ func startGateway(t *testing.T) *gateway {
 		idp: fakes.NewIdP(t), validator: fakes.NewAPIKeyValidator(t), upstream: &upstream{seen: map[string]seenRequest{}},
 		checks: &checkLog{ids: map[string][]string{}},
 	}
-	jwtPort, apiKeyPort := g.serveService(t)
+	servicePort := g.serveService(t)
 	host := hostNetwork()
 	values := bootstrapValues{
 		ListenAddr: "0.0.0.0", ListenPort: 10080, AdminPort: 9901, ServiceHost: "host.docker.internal",
-		JWTPort: jwtPort, APIKeyPort: apiKeyPort, StoppedPort: closedPort(t), UpstreamPort: g.upstream.serve(t),
+		ServicePort: servicePort, StoppedPort: closedPort(t), UpstreamPort: g.upstream.serve(t),
 	}
 	if host {
 		values.ListenAddr, values.ServiceHost = "127.0.0.1", "127.0.0.1"
@@ -137,8 +138,8 @@ func hostNetwork() bool {
 	return runtime.GOOS == "linux"
 }
 
-// serveService runs the service's two gRPC ports, wired as the binary wires them, and returns their ports.
-func (g *gateway) serveService(t *testing.T) (jwtPort, apiKeyPort int) {
+// serveService runs the service's gRPC port, wired as the binary wires it with the bootstrap's grants, and returns it.
+func (g *gateway) serveService(t *testing.T) int {
 	t.Helper()
 	transport := &http.Transport{}
 	t.Cleanup(transport.CloseIdleConnections)
@@ -167,8 +168,16 @@ func (g *gateway) serveService(t *testing.T) (jwtPort, apiKeyPort int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	apiKeyMode := apikey.New(apikey.Options{Common: common, Client: validator})
-	return g.serveGRPC(t, authz.NewServer(authz.ModeJWT, common, jwtMode)), g.serveGRPC(t, authz.NewServer(authz.ModeAPIKey, common, apiKeyMode))
+	router, err := routemode.New(routemode.Options{
+		JWT:    routemode.Mode{Decider: jwtMode, Timeout: dependencyTimeout},
+		APIKey: routemode.Mode{Decider: apikey.New(apikey.Options{Common: common, Client: validator}), Timeout: dependencyTimeout},
+		// The bootstrap's routes in default are granted nothing.
+		Grants: map[string][]string{"apps": routemode.Grantable()},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g.serveGRPC(t, authz.NewRouterServer(common, router))
 }
 
 // serveGRPC serves srv and the gRPC health service, which the bootstrap's health checks call, on a loopback port.
@@ -303,10 +312,10 @@ func (u *upstream) request(id string) (seenRequest, bool) {
 
 // bootstrapValues fill in testdata/bootstrap.yaml.
 type bootstrapValues struct {
-	ListenAddr                                     string
-	ListenPort, AdminPort                          int
-	ServiceHost                                    string
-	JWTPort, APIKeyPort, StoppedPort, UpstreamPort int
+	ListenAddr                             string
+	ListenPort, AdminPort                  int
+	ServiceHost                            string
+	ServicePort, StoppedPort, UpstreamPort int
 }
 
 // startEnvoy runs the container with the rendered bootstrap and returns the host addresses of its listener and admin

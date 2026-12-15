@@ -1,6 +1,7 @@
 # Static bootstrap of the Envoy-in-the-loop tests: the listener, filters, routes and clusters in the shape Envoy Gateway
-# v1.10 renders from the umbrella chart's policies, with its default values. The test fills in the addresses and ports;
-# the comments name the source of each setting.
+# v1.10 renders from the umbrella chart's SecurityPolicy and the routes' metadata, with its default values. The test fills
+# in the addresses and ports; the comments name the source of each setting. The ext_authz filter and the route metadata
+# were compared with the config dump of the sandbox's Envoy Gateway proxies.
 admin:
   address:
     socket_address: { address: "{{.ListenAddr}}", port_value: "{{.AdminPort}}" }
@@ -42,47 +43,35 @@ static_resources:
                         - remove: x-forwarded-for
                         - remove: x-real-ip
                 # One ext_authz filter per SecurityPolicy, disabled here and enabled by the routes of that policy, as
-                # Envoy Gateway renders them; the values are the chart's extAuth defaults.
+                # Envoy Gateway renders them; the values are the chart's extAuth defaults, and includeRouteMetadata adds
+                # route_metadata_context_namespaces.
                 http_filters:
-                  - name: envoy.filters.http.ext_authz/securitypolicy/jwt
+                  - name: envoy.filters.http.ext_authz/securitypolicy/system/envoy-gateway-extensions-gateway
                     disabled: true
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz
                       transport_api_version: V3
                       failure_mode_allow: false
                       status_on_error: { code: ServiceUnavailable }
+                      route_metadata_context_namespaces: [envoy-gateway]
                       grpc_service:
-                        envoy_grpc: { cluster_name: ext-authz-jwt, authority: "envoy-gateway-ext-authz:9001" }
+                        envoy_grpc: { cluster_name: ext-authz, authority: "envoy-gateway-ext-authz:9001" }
                         # Above the service's dependency timeout, so the service answers an outage itself.
                         timeout: 3s
                         retry_policy: { num_retries: 1, retry_on: "connect-failure,refused-stream,reset-before-request" }
-                  - name: envoy.filters.http.ext_authz/securitypolicy/api-key
+                  # The same policy again, pointed at a port where nothing listens: the service stopped.
+                  - name: envoy.filters.http.ext_authz/securitypolicy/system/stopped
                     disabled: true
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz
                       transport_api_version: V3
                       failure_mode_allow: false
                       status_on_error: { code: ServiceUnavailable }
-                      grpc_service:
-                        envoy_grpc: { cluster_name: ext-authz-api-key, authority: "envoy-gateway-ext-authz:9002" }
-                        timeout: 3s
-                        retry_policy: { num_retries: 1, retry_on: "connect-failure,refused-stream,reset-before-request" }
-                  # The JWT policy again, pointed at a port where nothing listens: the service stopped.
-                  - name: envoy.filters.http.ext_authz/securitypolicy/stopped
-                    disabled: true
-                    typed_config:
-                      "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz
-                      transport_api_version: V3
-                      failure_mode_allow: false
-                      status_on_error: { code: ServiceUnavailable }
+                      route_metadata_context_namespaces: [envoy-gateway]
                       grpc_service:
                         envoy_grpc: { cluster_name: ext-authz-stopped, authority: "envoy-gateway-ext-authz:9001" }
                         timeout: 3s
                         retry_policy: { num_retries: 1, retry_on: "connect-failure,refused-stream,reset-before-request" }
-                  # authorization.defaultAction Deny of a blocked route's SecurityPolicy.
-                  - name: envoy.filters.http.rbac
-                    typed_config:
-                      "@type": type.googleapis.com/envoy.extensions.filters.http.rbac.v3.RBAC
                   - name: envoy.filters.http.router
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
@@ -93,6 +82,8 @@ static_resources:
                   virtual_hosts:
                     - name: gateway
                       domains: ["*"]
+                      # Each route carries Envoy Gateway's metadata of the HTTPRoute it was rendered from and of the
+                      # policies on it; only the annotations under gateway.envoyproxy.io/ are forwarded, without that prefix.
                       routes:
                         - match: { path_separated_prefix: /jwt }
                           route: &upstream
@@ -100,41 +91,86 @@ static_resources:
                             # backendTraffic.requestTimeout of the chart.
                             timeout: 60s
                             upgrade_configs: [{ upgrade_type: websocket }]
+                          metadata:
+                            filter_metadata:
+                              envoy-gateway:
+                                resources: [{ kind: HTTPRoute, namespace: apps, name: jwt }]
+                                policies: [{ kind: BackendTrafficPolicy, namespace: system, name: envoy-gateway-extensions }]
                           typed_per_filter_config:
-                            envoy.filters.http.ext_authz/securitypolicy/jwt:
+                            envoy.filters.http.ext_authz/securitypolicy/system/envoy-gateway-extensions-gateway:
                               "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
                               check_settings: {}
                         - match: { path_separated_prefix: /api-key }
                           route: *upstream
+                          metadata:
+                            filter_metadata:
+                              envoy-gateway:
+                                resources: [{ kind: HTTPRoute, namespace: apps, name: api-key, annotations: { unique-auth: api-key } }]
+                                policies: [{ kind: BackendTrafficPolicy, namespace: system, name: envoy-gateway-extensions }]
                           typed_per_filter_config:
-                            envoy.filters.http.ext_authz/securitypolicy/api-key:
+                            envoy.filters.http.ext_authz/securitypolicy/system/envoy-gateway-extensions-gateway:
                               "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
                               check_settings: {}
-                        - match: { path_separated_prefix: /stopped }
+                        - match: { path_separated_prefix: /public }
                           route: *upstream
+                          metadata:
+                            filter_metadata:
+                              envoy-gateway:
+                                resources: [{ kind: HTTPRoute, namespace: apps, name: public, annotations: { unique-auth: public } }]
+                                policies: [{ kind: BackendTrafficPolicy, namespace: system, name: envoy-gateway-extensions }]
                           typed_per_filter_config:
-                            envoy.filters.http.ext_authz/securitypolicy/stopped:
+                            envoy.filters.http.ext_authz/securitypolicy/system/envoy-gateway-extensions-gateway:
                               "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
                               check_settings: {}
                         - match: { path_separated_prefix: /blocked }
                           route: *upstream
+                          metadata:
+                            filter_metadata:
+                              envoy-gateway:
+                                resources: [{ kind: HTTPRoute, namespace: apps, name: blocked, annotations: { unique-auth: blocked } }]
+                                policies: [{ kind: BackendTrafficPolicy, namespace: system, name: envoy-gateway-extensions }]
                           typed_per_filter_config:
-                            envoy.filters.http.rbac:
-                              "@type": type.googleapis.com/envoy.extensions.filters.http.rbac.v3.RBACPerRoute
-                              rbac:
-                                matcher:
-                                  on_no_match:
-                                    action:
-                                      name: default
-                                      typed_config:
-                                        "@type": type.googleapis.com/envoy.config.rbac.v3.Action
-                                        name: DENY
-                                        action: DENY
+                            envoy.filters.http.ext_authz/securitypolicy/system/envoy-gateway-extensions-gateway:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+                              check_settings: {}
+                        - match: { path_separated_prefix: /misspelt }
+                          route: *upstream
+                          metadata:
+                            filter_metadata:
+                              envoy-gateway:
+                                resources: [{ kind: HTTPRoute, namespace: apps, name: misspelt, annotations: { unique-auth: Public } }]
+                                policies: [{ kind: BackendTrafficPolicy, namespace: system, name: envoy-gateway-extensions }]
+                          typed_per_filter_config:
+                            envoy.filters.http.ext_authz/securitypolicy/system/envoy-gateway-extensions-gateway:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+                              check_settings: {}
+                        - match: { path_separated_prefix: /ungranted }
+                          route: *upstream
+                          metadata:
+                            filter_metadata:
+                              envoy-gateway:
+                                resources: [{ kind: HTTPRoute, namespace: default, name: ungranted, annotations: { unique-auth: public } }]
+                                policies: [{ kind: BackendTrafficPolicy, namespace: system, name: envoy-gateway-extensions }]
+                          typed_per_filter_config:
+                            envoy.filters.http.ext_authz/securitypolicy/system/envoy-gateway-extensions-gateway:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+                              check_settings: {}
+                        - match: { path_separated_prefix: /stopped }
+                          route: *upstream
+                          metadata:
+                            filter_metadata:
+                              envoy-gateway:
+                                resources: [{ kind: HTTPRoute, namespace: apps, name: stopped }]
+                                policies: [{ kind: BackendTrafficPolicy, namespace: system, name: envoy-gateway-extensions }]
+                          typed_per_filter_config:
+                            envoy.filters.http.ext_authz/securitypolicy/system/stopped:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+                              check_settings: {}
 
   clusters:
     # The service's clusters as Envoy Gateway renders a gRPC backend with the chart's extAuth.backendSettings; its
     # V4_PREFERRED also keeps Docker Desktop's host.docker.internal on the address that reaches the host.
-    - name: ext-authz-jwt
+    - name: ext-authz
       type: STRICT_DNS
       dns_lookup_family: V4_PREFERRED
       connect_timeout: 10s
@@ -157,23 +193,10 @@ static_resources:
         interval: 10s
         max_ejection_percent: 50
       load_assignment:
-        cluster_name: ext-authz-jwt
+        cluster_name: ext-authz
         endpoints:
           - lb_endpoints:
-              - endpoint: { address: { socket_address: { address: "{{.ServiceHost}}", port_value: "{{.JWTPort}}" } } }
-    - name: ext-authz-api-key
-      type: STRICT_DNS
-      dns_lookup_family: V4_PREFERRED
-      connect_timeout: 10s
-      per_connection_buffer_limit_bytes: 32768
-      typed_extension_protocol_options: *http2
-      health_checks: *health
-      outlier_detection: *outlier
-      load_assignment:
-        cluster_name: ext-authz-api-key
-        endpoints:
-          - lb_endpoints:
-              - endpoint: { address: { socket_address: { address: "{{.ServiceHost}}", port_value: "{{.APIKeyPort}}" } } }
+              - endpoint: { address: { socket_address: { address: "{{.ServiceHost}}", port_value: "{{.ServicePort}}" } } }
     - name: ext-authz-stopped
       type: STRICT_DNS
       dns_lookup_family: V4_PREFERRED

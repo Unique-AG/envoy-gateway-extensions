@@ -19,16 +19,9 @@ EXTENSIONS_CHART = 'envoy-gateway-extensions'
 # With MONITORING=on: the dashboards the monitoring stage's readiness check expects by UID, the umbrella chart's and
 # those of the add-ons chart for the control plane and the proxies.
 DASHBOARDS = ['envoy-gateway-ext-authz', 'bdn8lriao7myoa', 'heHhNSFf6Na8vIZWRs8H']
-# As the secondary of the combined module, which keeps the application charts' own block and scoped routes: those take
-# no mode label, so the routes are listed by name.
-CHART_ROUTES = {
-    'noAuthRoutes': {'name': 'sandbox-chart-routes', 'namespace': 'apps', 'routes': ['sandbox-echo-scoped', 'sandbox-stream-scoped']},
-    'blockedRoutes': {'name': 'sandbox-chart-routes', 'namespace': 'apps', 'routes': ['sandbox-echo-block', 'sandbox-stream-block']},
-}
-
-def _authz_config(cfg):
+def _authz_config(cfg, grants):
     """The configuration file of the envoy-gateway-ext-authz service: the identity provider, the API key validator and the
-    ticket store of the sandbox object."""
+    ticket store of the sandbox object, and the route mode grants."""
     s = cfg.sandbox
     idp, validator, redis = s['idp'], s['apiKeyValidator'], s['ticketRedis']
     ticket = {
@@ -58,6 +51,7 @@ def _authz_config(cfg):
             'allowPlaintext': True,
         },
         'ticket': ticket,
+        'routes': {'allowedModes': grants},
     }
 
 def _authz_egress(cfg):
@@ -90,23 +84,18 @@ def _monitoring(cfg):
         'extAuthz.networkPolicy.metrics.fromEndpoints': [{'matchLabels': prometheus_selector(cfg)}],
     }
 
-def _route_lists(cfg, values):
-    """The route lists of the values files, extended by the entries the run adds: the chart routes of the combined
-    module in the secondary role, and with MONITORING=on Grafana's route among the routes without authentication. Only
-    the lists that change are returned, as --set-json values."""
-    added = {}
-    if cfg.gateway_role == 'secondary':
-        for key, entry in CHART_ROUTES.items():
-            added[key] = [entry]
-    if cfg.monitoring:
-        route = grafana_route(cfg)
-        added['noAuthRoutes'] = added.get('noAuthRoutes', []) + [{'name': 'sandbox-monitoring', 'namespace': route['namespace'], 'routes': [route['name']]}]
-    lists = {}
+def _grants(cfg, values):
+    """The route mode grants of the values files, with Grafana's namespace granted public with MONITORING=on. The
+    Tiltfile writes the configuration file whole, so the grants of the values files are read here."""
+    grants = {}
     for v in values:
-        ext = decode_yaml(read_file(module_path(cfg.module_dir, v))).get('extAuth', {})
-        for key in added:
-            lists[key] = ext.get(key, lists.get(key, []))
-    return {'extAuth.' + key: lists.get(key, []) + entries for key, entries in added.items()}
+        config = (decode_yaml(read_file(module_path(cfg.module_dir, v))).get('extAuthz') or {}).get('config') or {}
+        grants.update((config.get('routes') or {}).get('allowedModes') or {})
+    if cfg.monitoring:
+        namespace = grafana_route(cfg)['namespace']
+        if 'public' not in grants.get(namespace, []):
+            grants[namespace] = grants.get(namespace, []) + ['public']
+    return grants
 
 def _source(cfg):
     """Where the umbrella chart and the service image come from (EXTENSIONS_SOURCE): None for this checkout, which Tilt
@@ -136,7 +125,7 @@ def _extensions(cfg, namespace, replicas, values, source):
     gateway = cfg.sandbox['gateway']
     image = cfg.pin('ENVOY_GATEWAY_EXT_AUTHZ_IMAGE')
     set_json = {
-        'extAuthz.config': _authz_config(cfg),
+        'extAuthz.config': _authz_config(cfg, _grants(cfg, values)),
         'extAuthz.networkPolicy.egress': _authz_egress(cfg),
         'extAuth.cors.allowOrigins': _cors_origins(cfg),
     }
@@ -161,7 +150,6 @@ def _extensions(cfg, namespace, replicas, values, source):
         flags += ['--set=envoyProxy.podDisruptionBudget.enabled=false']
     if cfg.monitoring:
         set_json.update(_monitoring(cfg))
-    set_json.update(_route_lists(cfg, values))
     flags += ['--set-json=%s=%s' % (k, encode_json(v)) for k, v in set_json.items()]
     flags += ['--set-string=%s=%s' % (k, v) for k, v in set_string.items()]
 
@@ -242,8 +230,6 @@ def setup(cfg, deps):
         release(CONTROLLER_RELEASE, cfg.pin('ENVOY_GATEWAY_CHART_REPO'), CONTROLLER_NAMESPACE,
                 version=cfg.pin('ENVOY_GATEWAY_CHART_VERSION'),
                 values=['values-envoy-gateway.yaml', 'values-envoy-gateway-kind.yaml']),
-        # The policies of the identity provider's routes live in the namespace of those routes, which must exist first.
-        release('envoy-gateway-namespaces', 'chart', namespace, wait='none', set={'parts': '{namespaces}'}),
         _extensions(cfg, namespace, replicas, ['values-extensions.yaml', 'values-extensions-kind.yaml'], source),
         # Gateway, docs redirect and the metrics NodePort; with monitoring the scrapes of the controller and the proxies.
         release('envoy-gateway-config', 'chart', namespace, wait='none', set=config_set),

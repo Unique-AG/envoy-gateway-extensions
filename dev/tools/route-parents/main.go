@@ -2,9 +2,11 @@
 // the same parent reference to a second Gateway (the secondary), so the routes of every release are served by both
 // gateways of a combined gateway module while they stay in the releases that own them. A route that only one gateway
 // understands says so with the annotation onlyAnnotation: primary keeps it as it is, secondary moves its parent
-// references to the secondary. Every other document passes through unchanged. Helm runs it as the postrenderer plugin of
-// plugin.yaml in this folder (make sandbox/route-parents installs it under .tools/).
-// Usage: route-parents -gateway <namespace/name> -add <namespace/name> -namespace <release namespace> < manifests
+// references to the secondary. -annotate sets an annotation on one route whose chart offers no way to set it, such as
+// the auth mode one gateway reads and the other ignores. Every other document passes through unchanged. Helm runs it as
+// the postrenderer plugin of plugin.yaml in this folder (make sandbox/route-parents installs it under .tools/).
+// Usage: route-parents -gateway <namespace/name> -add <namespace/name> -namespace <release namespace>
+// [-annotate <namespace>/<name>:<key>=<value> ...] < manifests
 package main
 
 import (
@@ -29,6 +31,33 @@ const (
 // ref is a Gateway as namespace and name.
 type ref struct {
 	namespace, name string
+}
+
+// annotations are the annotations -annotate sets, by route.
+type annotations map[ref]map[string]string
+
+// String implements flag.Value.
+func (a annotations) String() string { return fmt.Sprint(map[ref]map[string]string(a)) }
+
+// Set implements flag.Value for one <namespace>/<name>:<key>=<value>.
+func (a annotations) Set(value string) error {
+	route, annotation, ok := strings.Cut(value, ":")
+	key, val, hasValue := strings.Cut(annotation, "=")
+	if !ok || !hasValue || key == "" {
+		return fmt.Errorf("-annotate %q must be <namespace>/<name>:<key>=<value>", value)
+	}
+	r, err := parseRef("annotate", route)
+	if err != nil {
+		return err
+	}
+	if a[r] == nil {
+		a[r] = map[string]string{}
+	}
+	if old, set := a[r][key]; set && old != val {
+		return fmt.Errorf("-annotate sets %s on %s/%s twice: %q and %q", key, r.namespace, r.name, old, val)
+	}
+	a[r][key] = val
+	return nil
 }
 
 func parseRef(flagName, value string) (ref, error) {
@@ -121,9 +150,34 @@ func addParents(parents []any, from, add ref, routeNamespace string, move bool) 
 	return out, changed, nil
 }
 
-// rewrite returns the document with the second parent added, or the document unchanged when it is no HTTPRoute that
-// names from.
-func rewrite(doc []byte, from, add ref, releaseNamespace string) ([]byte, error) {
+// annotate sets the annotations of set on the metadata meta; changed is false when every one was there already. A route
+// that carries one of them with another value is an error, so the chart and the flag never disagree unnoticed.
+func annotate(meta map[string]any, set map[string]string) (changed bool, err error) {
+	if len(set) == 0 {
+		return false, nil
+	}
+	current, _ := meta["annotations"].(map[string]any)
+	if current == nil {
+		current = map[string]any{}
+		meta["annotations"] = current
+	}
+	for key, value := range set {
+		old, present := current[key]
+		if !present {
+			current[key] = value
+			changed = true
+			continue
+		}
+		if old != value {
+			return false, fmt.Errorf("carries %s=%v, -annotate sets %q", key, old, value)
+		}
+	}
+	return changed, nil
+}
+
+// rewrite returns the document with the second parent and the annotations of extra added, or the document unchanged
+// when it is no HTTPRoute that names from and extra has nothing for it.
+func rewrite(doc []byte, from, add ref, releaseNamespace string, extra annotations) ([]byte, error) {
 	var obj map[string]any
 	if err := yaml.Unmarshal(doc, &obj); err != nil {
 		return nil, fmt.Errorf("parse document: %w", err)
@@ -137,26 +191,34 @@ func rewrite(doc []byte, from, add ref, releaseNamespace string) ([]byte, error)
 	if namespace == "" {
 		namespace = releaseNamespace
 	}
-	annotations, _ := meta["annotations"].(map[string]any)
-	only, _ := annotations[onlyAnnotation].(string)
+	current, _ := meta["annotations"].(map[string]any)
+	only, _ := current[onlyAnnotation].(string)
 	switch only {
-	case "":
-	case "primary":
-		return doc, nil
-	case "secondary":
+	case "", "primary", "secondary":
 	default:
 		return nil, fmt.Errorf("HTTPRoute %s/%s: %s is %q, want primary or secondary", namespace, meta["name"], onlyAnnotation, only)
 	}
-	spec, _ := obj["spec"].(map[string]any)
-	parents, _ := spec["parentRefs"].([]any)
-	updated, changed, err := addParents(parents, from, add, namespace, only == "secondary")
+	name, _ := meta["name"].(string)
+	annotated, err := annotate(meta, extra[ref{namespace, name}])
 	if err != nil {
-		return nil, fmt.Errorf("HTTPRoute %s/%s: %w", namespace, meta["name"], err)
+		return nil, fmt.Errorf("HTTPRoute %s/%s: %w", namespace, name, err)
 	}
-	if !changed {
+	moved := false
+	if only != "primary" {
+		spec, _ := obj["spec"].(map[string]any)
+		parents, _ := spec["parentRefs"].([]any)
+		updated, changed, err := addParents(parents, from, add, namespace, only == "secondary")
+		if err != nil {
+			return nil, fmt.Errorf("HTTPRoute %s/%s: %w", namespace, name, err)
+		}
+		if changed {
+			spec["parentRefs"] = updated
+			moved = true
+		}
+	}
+	if !annotated && !moved {
 		return doc, nil
 	}
-	spec["parentRefs"] = updated
 	out, err := yaml.Marshal(obj)
 	if err != nil {
 		return nil, fmt.Errorf("encode HTTPRoute %s/%s: %w", namespace, meta["name"], err)
@@ -165,14 +227,14 @@ func rewrite(doc []byte, from, add ref, releaseNamespace string) ([]byte, error)
 }
 
 // run post-renders the manifests of in to out.
-func run(in io.Reader, out io.Writer, from, add ref, releaseNamespace string) error {
+func run(in io.Reader, out io.Writer, from, add ref, releaseNamespace string, extra annotations) error {
 	stream, err := io.ReadAll(in)
 	if err != nil {
 		return fmt.Errorf("read the manifests: %w", err)
 	}
 	docs := splitDocuments(stream)
 	for i, doc := range docs {
-		if docs[i], err = rewrite(doc, from, add, releaseNamespace); err != nil {
+		if docs[i], err = rewrite(doc, from, add, releaseNamespace, extra); err != nil {
 			return fmt.Errorf("document %d: %w", i+1, err)
 		}
 	}
@@ -196,6 +258,8 @@ func main() {
 	gateway := flag.String("gateway", "", "the Gateway whose routes get the second parent, <namespace>/<name>")
 	add := flag.String("add", "", "the second Gateway, <namespace>/<name>")
 	namespace := flag.String("namespace", "", "the release namespace, for a route without one")
+	extra := annotations{}
+	flag.Var(extra, "annotate", "an annotation for one HTTPRoute, <namespace>/<name>:<key>=<value>; repeatable")
 	flag.Parse()
 	from, errFrom := parseRef("gateway", *gateway)
 	to, errTo := parseRef("add", *add)
@@ -203,7 +267,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "route-parents:", err)
 		os.Exit(2)
 	}
-	if err := run(os.Stdin, os.Stdout, from, to, *namespace); err != nil {
+	if err := run(os.Stdin, os.Stdout, from, to, *namespace, extra); err != nil {
 		fmt.Fprintln(os.Stderr, "route-parents:", err)
 		os.Exit(1)
 	}

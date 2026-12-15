@@ -1,14 +1,15 @@
 # The chart's routes rely on gateway annotations to strip the path prefix and to attach the gateway's checks, which
 # Envoy Gateway does not read. Here the default route strips it with a filter, and the block list is a route of its
-# own, both under the names the chart gives them; the block and scoped routes choose their mode with the label the
-# umbrella chart selects on. The scoped route is rebuilt with a filter that removes the client's x-user-id and
-# x-company-id, which the gateway keeps for the API-key mode (the chart's route has fixed filters).
+# own, both under the names the chart gives them; the block, scoped and probe routes choose their mode with the
+# annotation the service reads.
 routes:
   paths:
     default:
       enabled: false
     scoped:
-      enabled: false
+      extraAnnotations: {gateway.envoyproxy.io/unique-auth: public}
+    probe:
+      extraAnnotations: {gateway.envoyproxy.io/unique-auth: public}
 
 extraRoutes:
   default:
@@ -30,7 +31,7 @@ extraRoutes:
             replacePrefixMatch: /
   block:
     enabled: true
-    labels: {unique-ag.github.io/auth-mode: blocked}
+    annotations: {gateway.envoyproxy.io/unique-auth: blocked}
     hostnames:
       - "{{ .Values.routes.hostname }}"
     parentRefs:
@@ -40,17 +41,3 @@ extraRoutes:
       - path:
           type: PathPrefix
           value: /sandbox-stream/metrics
-  scoped:
-    enabled: true
-    labels: {unique-ag.github.io/auth-mode: none}
-    hostnames:
-      - "{{ .Values.routes.hostname }}"
-    parentRefs:
-      - group: gateway.networking.k8s.io
-        kind: Gateway
-    matches:
-      - {path: {type: Exact, value: /scoped/sandbox-stream/upload}, method: PUT}
-      - {path: {type: Exact, value: /scoped/sandbox-stream/upload}, method: OPTIONS}
-    filters:
-      - {type: URLRewrite, urlRewrite: {path: {type: ReplaceFullPath, replaceFullPath: /scoped/upload}}}
-      - {type: RequestHeaderModifier, requestHeaderModifier: {remove: [x-user-id, x-company-id]}}

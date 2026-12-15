@@ -1,6 +1,7 @@
-# Values of the umbrella chart (charts/envoy-gateway-extensions) for the sandbox: the secrets the service reads, which
-# route has which authentication, and the timeouts of the routes that need other ones. What the sandbox object decides
-# (endpoints, hosts, origins, the Gateway) the Tiltfile adds, and values-extensions-kind.yaml holds the kind changes.
+# Values of the umbrella chart (charts/envoy-gateway-extensions) for the sandbox: the secrets the service reads, the
+# namespaces whose routes may leave the JWT mode, and the timeouts of the routes that need other ones. What the sandbox
+# object decides (endpoints, hosts, origins, the Gateway) the Tiltfile adds, and values-extensions-kind.yaml holds the
+# kind changes.
 
 extAuthz:
   secrets:
@@ -10,36 +11,17 @@ extAuthz:
     ticketRecordSecret: {name: ws-ticket-record-secret, key: secret}
   networkPolicy:
     flavor: cilium
-
-# The Gateway enforces the JWT mode on every route that neither a list nor the mode label names. The sandbox's routes in
-# apps choose their mode with the label where the application charts let a route carry one (their workloads/ values);
-# the lists name the charts' own routes, which take no label, and the routes of the other namespaces.
-extAuth:
-  selectors:
-    namespaces: [apps]
-  apiKeyRoutes:
-    - name: sandbox
-      namespace: apps
-      routes: [sandbox-echo-versioned]
-  noAuthRoutes:
-    - name: sandbox
-      namespace: apps
-      routes:
-        - sandbox-echo-probe
-        - sandbox-echo-v2-probe
-        - sandbox-stream-probe
-        - sandbox-web-root
-        - sandbox-guide
-    # The identity providers' routes: the mock's in system, Zitadel's in idp (which the module creates early).
-    - name: sandbox-idp
-      namespace: system
-      routes: [zitadel]
-    - name: sandbox-idp
-      namespace: idp
-      routes: [zitadel, sandbox-client, login-proxy]
-    - name: docs-redirect
-      namespace: ops
-      routes: [docs-redirect]
+  # Every route chooses its mode with the annotation gateway.envoyproxy.io/unique-auth; a route without it stays JWT.
+  # The applications in apps use every mode; the identity providers (the mock's route in system, Zitadel's in idp) and
+  # the docs redirect in ops answer without credentials. The namespace default is granted nothing, so the suite can
+  # show a refused mode there. The Tiltfile adds Grafana's namespace with MONITORING=on.
+  config:
+    routes:
+      allowedModes:
+        apps: [api-key, public, blocked]
+        system: [public]
+        idp: [public]
+        ops: [public]
 
 # The echo routes carry WebSockets that stay open without traffic for more than 15 minutes, while a 75 s call still ends at
 # the 60 s default; the stream route takes hour-long calls and silences.

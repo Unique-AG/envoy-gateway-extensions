@@ -117,7 +117,7 @@ func TestEnvoy(t *testing.T) {
 		g.validator.SetStatus(http.StatusServiceUnavailable)
 		t.Cleanup(func() { g.validator.SetStatus(0) })
 		got := g.do(t, http.MethodGet, "/api-key/echo", apiKeyHeaders("authorization", "Bearer valid-key"))
-		expectRefused(t, g, got, http.StatusForbidden, `{"message":"Forbidden"}`)
+		expectRefused(t, g, got, http.StatusForbidden, forbidden)
 	})
 
 	t.Run("service stopped gives the proxy's fail-closed answer", func(t *testing.T) {
@@ -169,13 +169,26 @@ func TestEnvoy(t *testing.T) {
 		})
 	})
 
-	t.Run("blocked route answers without calling the service", func(t *testing.T) {
-		if got := g.do(t, http.MethodGet, "/blocked/echo", testutil.Bearer(token)); got.status != http.StatusForbidden {
-			t.Errorf("status %d, want 403", got.status)
+	t.Run("public route forwards without any identity", func(t *testing.T) {
+		expectBackend(t, g, g.do(t, http.MethodGet, "/public/echo", testutil.SpoofAll(testutil.Bearer(token))), nil)
+		if paths := g.checks.paths(t.Name()); !slices.Equal(paths, []string{"/public/echo"}) {
+			t.Errorf("the service saw Checks for %v, want one for /public/echo", paths)
 		}
-		expectNoCheck(t, g)
-		expectNotForwarded(t, g)
 	})
+
+	// The service reads the mode from the route metadata the ext_authz filter sends, so each of these is its answer.
+	for _, c := range []struct{ name, path string }{
+		{"blocked route", "/blocked/echo"},
+		{"misspelt mode", "/misspelt/echo"},
+		{"mode the namespace is not granted", "/ungranted/echo"},
+	} {
+		t.Run(c.name+" is refused by the service", func(t *testing.T) {
+			expectRefused(t, g, g.do(t, http.MethodGet, c.path, apiKeyHeaders("authorization", "Bearer "+token)), http.StatusForbidden, forbidden)
+			if paths := g.checks.paths(t.Name()); !slices.Equal(paths, []string{c.path}) {
+				t.Errorf("the service saw Checks for %v, want one for %s", paths, c.path)
+			}
+		})
+	}
 
 	// max_request_headers_kb counts every header, so the filler below the limit leaves room for the token and the rest.
 	t.Run("headers up to the proxy limit reach the backend, larger ones are refused", func(t *testing.T) {
@@ -231,7 +244,10 @@ func TestEnvoy(t *testing.T) {
 	})
 }
 
-const unauthorized = `{"message":"Unauthorized"}`
+const (
+	unauthorized = `{"message":"Unauthorized"}`
+	forbidden    = `{"message":"Forbidden"}`
+)
 
 // apiKeyHeaders are the headers of an API-key request for the example company, with the name and value pairs of kv.
 func apiKeyHeaders(kv ...string) map[string]string {

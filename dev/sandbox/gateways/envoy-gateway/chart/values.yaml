@@ -6,17 +6,12 @@ domain: ""
 # the workloads attach to. No default, the chart fails without it.
 sandbox: {}
 
-# The parts a release renders. The Tiltfile installs the chart twice: the namespaces before the policies that live in
-# them, the config once the controller and the proxy fleet exist, with monitoring when the sandbox runs Prometheus.
-parts: [namespaces, config]
+# The parts a release renders: the config once the controller and the proxy fleet exist, with monitoring when the
+# sandbox runs Prometheus.
+parts: [config]
 
 # The GatewayClass of the Gateway, which the umbrella release creates; the Tiltfile passes the same name to both.
 gatewayClass: envoy-gateway
-
-# Namespaces the policies of the umbrella release live in before the identity provider module that owns them has run:
-# a policy is created in the namespace of its route, which must exist.
-namespaces:
-  - idp
 
 # The Gateway (named by sandbox.gateway): one HTTPS listener per host, each with its own listener Secret, issued by the
 # sandbox CA. host is relative to domain; an empty host is the domain itself; hostFrom names a test host of the sandbox

@@ -77,6 +77,22 @@ const (
 	StreamUploadLimit = 4 << 30
 )
 
+// Auth modes a route chooses with the annotation GATEWAY_ROUTE_MODE_ANNOTATION names, and the namespaces the sandbox
+// grants them: apps every mode, default none. The route mode tests create their routes there, on hosts of the wildcard
+// listener, with the echo app's Service as backend.
+const (
+	RouteModeJWT       = "jwt"
+	RouteModeAPIKey    = "api-key"
+	RouteModePublic    = "public"
+	RouteModeBlocked   = "blocked"
+	GrantedNamespace   = "apps"
+	UngrantedNamespace = "default"
+	EchoServicePort    = 80
+)
+
+// WildcardHost is a host of the Gateway's wildcard listener, *.wild.<domain>.
+func WildcardHost(domain, label string) string { return label + ".wild." + domain }
+
 // Probe routes of the other backend apps (the web app has none).
 const (
 	EchoV2ProbePath = "/sandbox-echo-v2/probe"

@@ -1,16 +1,18 @@
 # The chart's web route relies on a gateway annotation to strip the Upgrade header, which Envoy Gateway does not read.
-# Here the route strips it with a filter, under the name the chart gives its route, and takes the mode without
-# authentication by the label the umbrella chart selects on. The same filter removes the client's x-user-id and
-# x-company-id, which the gateway keeps for the API-key mode.
+# Here the route strips it with a filter, under the name the chart gives its route, and answers without credentials by
+# the annotation the service reads. The chart's root redirect takes no annotation, so it moves into this route as a
+# rule of its own: a rule that redirects cannot have backends, which every rule of an extra route has.
 routes:
   paths:
     default:
+      enabled: false
+    root:
       enabled: false
 
 extraRoutes:
   default:
     enabled: true
-    labels: {unique-ag.github.io/auth-mode: none}
+    annotations: {gateway.envoyproxy.io/unique-auth: public}
     hostnames:
       - "{{ .Values.routes.hostname }}"
     parentRefs:
@@ -25,5 +27,14 @@ extraRoutes:
         requestHeaderModifier:
           remove:
             - Upgrade
-            - x-user-id
-            - x-company-id
+    additionalRules:
+      - matches:
+          - path: {type: Exact, value: /}
+        filters:
+          - type: RequestRedirect
+            requestRedirect:
+              scheme: https
+              hostname: "{{ .Values.routes.hostname }}"
+              path: {type: ReplaceFullPath, replaceFullPath: /sandbox-web}
+              statusCode: 302
+              port: 443

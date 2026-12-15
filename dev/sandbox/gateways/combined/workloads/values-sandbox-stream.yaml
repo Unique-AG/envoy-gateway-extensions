@@ -6,13 +6,18 @@ service:
 # The default route strips its prefix, which each gateway writes its own way: Kong by the strip-path annotation of the
 # chart's route, Envoy Gateway by a URLRewrite filter. Kong ranks the regular expressions of such a filter above the
 # block route's prefix, so it keeps the chart's route under a name of its own, for it alone; Envoy Gateway gets the
-# filter route under the chart's name, which its policies list. The route post-renderer reads only-gateway.
+# filter route under the chart's name. The route post-renderer reads only-gateway, and sets the mode of the chart's
+# block route (gateways.env); the scoped and probe routes carry the mode Envoy Gateway's service reads.
 routes:
   paths:
     default:
       nameSuffix: kong
       extraAnnotations:
         sandbox.unique.test/only-gateway: primary
+    scoped:
+      extraAnnotations: {gateway.envoyproxy.io/unique-auth: public}
+    probe:
+      extraAnnotations: {gateway.envoyproxy.io/unique-auth: public}
 
 extraRoutes:
   default:

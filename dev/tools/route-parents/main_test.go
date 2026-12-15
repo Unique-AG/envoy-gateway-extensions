@@ -153,7 +153,7 @@ func TestRun(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			var out bytes.Buffer
-			if err := run(strings.NewReader(tt.in), &out, primary, secondary, tt.namespace); err != nil {
+			if err := run(strings.NewReader(tt.in), &out, primary, secondary, tt.namespace, nil); err != nil {
 				t.Fatalf("run: %v", err)
 			}
 			got := parents(t, out.String())
@@ -178,7 +178,7 @@ func TestRunKeepsTheAddedReferenceFields(t *testing.T) {
 	t.Parallel()
 	in := strings.Replace(routeWithPrimary, "      namespace: system\n", "      namespace: system\n      sectionName: https-services\n", 1)
 	var out bytes.Buffer
-	if err := run(strings.NewReader(in), &out, primary, secondary, ""); err != nil {
+	if err := run(strings.NewReader(in), &out, primary, secondary, "", nil); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	if got := strings.Count(out.String(), "sectionName: https-services"); got != 2 {
@@ -205,7 +205,7 @@ func TestRunRejectsBadInput(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			err := run(strings.NewReader(tt.in), &bytes.Buffer{}, primary, secondary, "apps")
+			err := run(strings.NewReader(tt.in), &bytes.Buffer{}, primary, secondary, "apps", nil)
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("run = %v, want an error containing %q", err, tt.want)
 			}
@@ -229,6 +229,108 @@ func TestParseRef(t *testing.T) {
 			t.Parallel()
 			if _, err := parseRef("gateway", tt.value); (err == nil) != tt.ok {
 				t.Fatalf("parseRef(%q) = %v, want ok %v", tt.value, err, tt.ok)
+			}
+		})
+	}
+}
+
+func TestRunAnnotates(t *testing.T) {
+	t.Parallel()
+	mode := "gateway.envoyproxy.io/unique-auth"
+	tests := []struct {
+		name, in, want string
+		extra          annotations
+		wantVerbatim   bool
+	}{
+		{
+			name:  "sets the annotation of the named route next to its own",
+			in:    routeWithPrimary,
+			extra: annotations{{"apps", "echo"}: {mode: "blocked"}},
+			want:  mode + ": blocked",
+		},
+		{
+			name:  "annotates a route for the primary only, whose parents stay",
+			in:    strings.Replace(routeWithPrimary, "  annotations:\n", "  annotations:\n    sandbox.unique.test/only-gateway: primary\n", 1),
+			extra: annotations{{"apps", "echo"}: {mode: "public"}},
+			want:  mode + ": public",
+		},
+		{
+			name:  "annotates a route without annotations",
+			in:    strings.Replace(routeWithPrimary, "  annotations:\n    postrenderer.helm.sh/postrender-filename: 'chart/templates/routes.yaml'\n", "", 1),
+			extra: annotations{{"apps", "echo"}: {mode: "public"}},
+			want:  mode + ": public",
+		},
+		{
+			name:         "leaves a route of another name alone",
+			in:           strings.ReplaceAll(routeWithPrimary, "name: old-gateway", "name: other"),
+			extra:        annotations{{"apps", "other"}: {mode: "public"}},
+			wantVerbatim: true,
+		},
+		{
+			name:         "leaves a route that carries the value already as it is",
+			in:           strings.Replace(strings.ReplaceAll(routeWithPrimary, "name: old-gateway", "name: other"), "  annotations:\n", "  annotations:\n    "+mode+": public\n", 1),
+			extra:        annotations{{"apps", "echo"}: {mode: "public"}},
+			wantVerbatim: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var out bytes.Buffer
+			if err := run(strings.NewReader(tt.in), &out, primary, secondary, "", tt.extra); err != nil {
+				t.Fatalf("run: %v", err)
+			}
+			if tt.wantVerbatim {
+				if out.String() != tt.in {
+					t.Errorf("output changed:\n%s", out.String())
+				}
+				return
+			}
+			if !strings.Contains(out.String(), tt.want) || !strings.Contains(out.String(), "postrenderer.helm.sh/postrender-filename") && strings.Contains(tt.in, "postrender-filename") {
+				t.Errorf("output lacks %q or the route's own annotation:\n%s", tt.want, out.String())
+			}
+		})
+	}
+}
+
+func TestRunRefusesAConflictingAnnotation(t *testing.T) {
+	t.Parallel()
+	mode := "gateway.envoyproxy.io/unique-auth"
+	in := strings.Replace(routeWithPrimary, "  annotations:\n", "  annotations:\n    "+mode+": public\n", 1)
+	err := run(strings.NewReader(in), &bytes.Buffer{}, primary, secondary, "", annotations{{"apps", "echo"}: {mode: "blocked"}})
+	if err == nil || !strings.Contains(err.Error(), "HTTPRoute apps/echo: carries "+mode+"=public") {
+		t.Fatalf("run = %v, want the conflict named", err)
+	}
+}
+
+func TestAnnotationsSet(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		values []string
+		ok     bool
+	}{
+		{name: "one", values: []string{"apps/echo:gateway.envoyproxy.io/unique-auth=public"}, ok: true},
+		{name: "empty value", values: []string{"apps/echo:example.com/key="}, ok: true},
+		{name: "same twice", values: []string{"apps/echo:k=v", "apps/echo:k=v"}, ok: true},
+		{name: "two values for one key", values: []string{"apps/echo:k=v", "apps/echo:k=w"}},
+		{name: "no route", values: []string{"k=v"}},
+		{name: "no namespace", values: []string{"echo:k=v"}},
+		{name: "no value", values: []string{"apps/echo:k"}},
+		{name: "no key", values: []string{"apps/echo:=v"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			a := annotations{}
+			var err error
+			for _, v := range tt.values {
+				if err = a.Set(v); err != nil {
+					break
+				}
+			}
+			if (err == nil) != tt.ok {
+				t.Fatalf("Set(%v) = %v, want ok %v", tt.values, err, tt.ok)
 			}
 		})
 	}

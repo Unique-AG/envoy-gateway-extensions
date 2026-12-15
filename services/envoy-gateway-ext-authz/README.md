@@ -329,20 +329,22 @@ It differs from the plugins in these points:
 
 ## Development
 
-The code is split by auth mode: a shared core answers `Check`, reads the request and builds the answer, a router
-package picks the mode from the route metadata, and each credential-checking mode is a package of its own that
-implements the core's decider and holds its dependency client; the WebSocket tickets belong to the JWT mode. Unit tests drive `Check` over an in-memory gRPC connection against fakes of the identity provider, the API key validator
-and the ticket store; fuzz targets cover the credential parsing, the route metadata, the token verification and the ticket records. The make
+The code is split by auth mode: a shared core answers `Check`, reads the request and builds the answer, a router package
+picks the mode from the route metadata, and each credential-checking mode is a package of its own that implements the
+core's decider and holds its dependency client; the WebSocket tickets belong to the JWT mode. Unit tests drive `Check`
+over an in-memory gRPC connection against fakes of the identity provider, the API key validator and the ticket store;
+fuzz targets cover the credential parsing, the route metadata, the token verification and the ticket records. The make
 targets take `GO_MODULES=services/envoy-gateway-ext-authz` for the Go checks and
 `IMAGE_MODULE=services/envoy-gateway-ext-authz` for the image build and scan; `make help` lists them.
 
 ### Envoy in the loop
 
 `make test/envoy` runs the service in the test process behind one Envoy container, the proxy version the Envoy Gateway
-module runs, to prove what Envoy does with the service's answers: which headers reach the upstream, the fixed refusals,
-fail-closed when the service is down or slow, the WebSocket upgrade after a ticket redeem, and the requests Envoy
-refuses before a `Check`. The static bootstrap in `test/envoy/testdata/` copies what Envoy Gateway renders from the
-umbrella chart's policies; its comments name the source of each setting, so a change to those policies changes it too.
+module runs, to prove what Envoy does with the service's answers: which headers reach the upstream, the mode each
+route's metadata selects, the fixed refusals, fail-closed when the service is down or slow, the WebSocket upgrade after
+a ticket redeem, and the requests Envoy refuses before a `Check`. The static bootstrap in `test/envoy/testdata/` copies
+what Envoy Gateway renders from the umbrella chart's SecurityPolicy and from the routes' annotations; its comments name
+the source of each setting, so a change to that policy changes it too.
 The identity provider, the API key validator and the upstream run in the test process as well.
 
 Without `ENVOY_IMAGE` (which the make target sets) the tests skip, so `go test ./...` passes without Docker; with it
@@ -354,8 +356,8 @@ leave them to CI.
 ### Benchmarks
 
 Benchmarks sit next to the code they measure: `Check` of each mode over the in-memory gRPC connection, allowed and
-refused; the routing by the route metadata; the token verification with a cached key and with a key ID that fetches the key set again; the cached key
-lookup of many parallel Checks while a refresh runs; the ticket mint and redeem against miniredis and the in-memory
+refused; the routing by the route metadata; the token verification with a cached key and with a key ID that fetches
+the key set again; the cached key lookup of many parallel Checks while a refresh runs; the ticket mint and redeem against miniredis and the in-memory
 store; and the reading of a request and its credentials, typical and near the proxy's header limit. The identity
 provider and the API key validator answer in the calling goroutine, so the numbers hold the service's own work.
 

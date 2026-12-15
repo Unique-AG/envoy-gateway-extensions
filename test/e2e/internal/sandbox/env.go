@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 )
@@ -109,6 +110,18 @@ func (e *Env) Kube(r *Recorder) kubernetes.Interface {
 		r.Fatalf("kube client: %v", err)
 	}
 	return cs
+}
+
+// Dynamic returns a client for any resource of E2E_KUBE_CONTEXT, such as the routes a test creates, or skips the test
+// naming the context.
+func (e *Env) Dynamic(r *Recorder) dynamic.Interface {
+	r.Helper()
+	e.Kube(r)
+	client, err := dynamic.NewForConfig(e.kubeREST)
+	if err != nil {
+		r.Fatalf("dynamic kube client: %v", err)
+	}
+	return client
 }
 
 func (e *Env) kubeClient() (kubernetes.Interface, error) {

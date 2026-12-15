@@ -59,6 +59,13 @@ type Config struct {
 	Authz         AuthzConfig
 	Coexistence   Coexistence
 	TicketStore   TicketStore
+	RouteModes    RouteModes
+}
+
+// RouteModes says how a route chooses its auth mode with an annotation of its own, for the tests that create routes.
+type RouteModes struct {
+	Annotation string // GATEWAY_ROUTE_MODE_ANNOTATION: the annotation key; empty: the gateway reads no such annotation
+	Parent     string // GATEWAY_ROUTE_PARENT: namespace/name of the Gateway the created routes attach to
 }
 
 // Topologies of the ticket store that GATEWAY_TICKET_REDIS_TOPOLOGY names.
@@ -196,8 +203,10 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		Service:  strings.TrimSpace(getenv("GATEWAY_AUTHZ_SERVICE")),
 		Workload: strings.TrimSpace(getenv("GATEWAY_AUTHZ_WORKLOAD")),
 	}
+	cfg.RouteModes = loadRouteModes(getenv)
 	for name, value := range map[string]string{
 		"GATEWAY_WORKLOAD": cfg.Workload, "GATEWAY_AUTHZ_SERVICE": cfg.Authz.Service, "GATEWAY_AUTHZ_WORKLOAD": cfg.Authz.Workload,
+		"GATEWAY_ROUTE_PARENT": cfg.RouteModes.Parent,
 	} {
 		if value == "" {
 			continue
@@ -235,6 +244,13 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		return Config{}, errors.Join(errs...)
 	}
 	return cfg, nil
+}
+
+func loadRouteModes(getenv func(string) string) RouteModes {
+	return RouteModes{
+		Annotation: strings.TrimSpace(getenv("GATEWAY_ROUTE_MODE_ANNOTATION")),
+		Parent:     strings.TrimSpace(getenv("GATEWAY_ROUTE_PARENT")),
+	}
 }
 
 // ParseKnownFindings reads E2E_KNOWN_FINDINGS and rejects IDs outside AllowedKnownFindings.

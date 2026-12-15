@@ -26,6 +26,7 @@ no cluster) and the e2e tests themselves (`make sandbox/start` for the whole cha
 | `gatewaywide` | T-23 to T-26, T-41, T-46 | probes, client IP, metrics, network policy of the backends and of the authorization service, the latency cost of authentication |
 | `bypass` | T-43 | header and path tricks on every route family |
 | `nodelevel` | T-27, T-28, T-34 to T-38, T-47 | key rotation, unreachable dependencies, cross-node traffic, replica spread, restart, pod kill, drain, restart of the authorization service under load |
+| `routemode` | T-50 to T-52 | the auth mode a route chooses with an annotation of its own: the mode follows the annotation, an unknown value and a mode the namespace is not granted are refused |
 | `coexistence` | T-39, T-40 | two gateways side by side: the same identity on both, tickets across them, the traffic shift and its rollback |
 | `kindconfig` | | the kind config chart of the sandbox |
 | `internal/sandbox` | | environment, dial path, CA, readiness wait, known findings, backend contract |
@@ -92,7 +93,7 @@ provider and the node-level disruptions.
 | `GATEWAY_IDP_SERVICE`, `GATEWAY_IDP_HEALTH_PATH` | no | `namespace/name` of the identity provider's Service and a path that answers 200 on its port, for T-34 and the key-set cases of T-28 |
 | `GATEWAY_IDP_CLIENTS_SECRET` | no | kind sandbox only: `namespace/name` of the Secret whose `clients.json` key holds the machine users' client credentials. Refused unless `E2E_KUBE_CONTEXT` starts with `kind-`, as for `GATEWAY_CA_SECRET` |
 | `GATEWAY_IDP_CLIENTS_FILE` | no | the same JSON as a file, for any cluster other than the sandbox |
-| `E2E_KUBE_CONTEXT` | no | kube context for T-26, T-28, T-34 to T-38, T-46 to T-49 and `GATEWAY_CA_SECRET` |
+| `E2E_KUBE_CONTEXT` | no | kube context for T-26, T-28, T-34 to T-38, T-46 to T-52 and `GATEWAY_CA_SECRET` |
 | `GATEWAY_WORKLOAD` | no | `namespace/name` of the gateway Deployment (T-35 to T-38); T-46 places the stand-in for a proxy in its namespace |
 | `GATEWAY_POD_SELECTOR` | no | label selector of the gateway pods (T-34 to T-38); its `label=value` pairs also label the stand-in for a proxy of T-46 |
 | `GATEWAY_AUTHZ_SERVICE` | no | `namespace/name` of the Service of the external authorization service the gateway calls, if it has one (T-46) |
@@ -101,6 +102,8 @@ provider and the node-level disruptions.
 | `GATEWAY_TICKET_REDIS_PODS` | with the topology | label selector of the store's pods, listed in every namespace; the suite runs `redis-cli` in them through the API server, which must authenticate on its own (`REDISCLI_AUTH`) |
 | `E2E_READY_TIMEOUT` | no | readiness wait and reconnect limit, default 90 s |
 | `GATEWAY_PRIMARY_ADDR`, `GATEWAY_SECONDARY_ADDR` | with `coexistence` | `host:port` that reaches only the primary or only the secondary gateway (T-39, T-40) |
+| `GATEWAY_ROUTE_MODE_ANNOTATION` | no | the annotation key a route chooses its auth mode with (`jwt`, `api-key`, `public`, `blocked`); unset skips T-50 to T-52, for a gateway that reads no such annotation |
+| `GATEWAY_ROUTE_PARENT` | no | `namespace/name` of the Gateway the routes of T-50 to T-52 attach to; `make` sets it to the sandbox Gateway |
 | `GATEWAY_SHIFT_COMMAND` | no | command, split on spaces, that moves new connections on the default dial path; the suite appends `<primary>/<secondary>` in percent (T-40) |
 
 Without `GATEWAY_CA_SECRET` or `GATEWAY_CA_FILE` the system roots verify the
@@ -249,6 +252,13 @@ and the skip message names it.
   ticket among the keys the primary gained and waits up to 10 s for every replica to hold it. T-49 requires
   `cluster_state:ok` on every primary, mints 12 tickets with one token, requires their records on at least two
   primaries and then redeems each ticket once and refuses its replay.
+- T-50 to T-52 create an HTTPRoute each on a host of the wildcard listener, change its mode annotation while it lives
+  and delete it at the end; after each change they wait for the answer that shows the new mode (`E2E_READY_TIMEOUT`).
+  T-50 and T-51 route to the echo app in the namespace granted every mode; T-52 redirects in a namespace granted none,
+  where only the JWT mode lets a request through. T-50 requires the backend of a public route to get no client copy of
+  an identity header or `x-service-id`, and the gateway to answer the CORS preflight in every mode, blocked included.
+  T-51 tries another case, an old name, a typo, `api_key` and the empty value, each after the route was public, so
+  every 403 shows that value.
 - T-10 sets a 2-minute token lifetime with the mock; a real identity provider sets its own, so the expiry during the
   idle phase is logged as not applicable there.
 

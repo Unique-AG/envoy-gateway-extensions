@@ -1,4 +1,10 @@
-# The header route takes the API-key mode by the label the umbrella chart selects on.
+# The header route takes the API-key mode and the probe route answers without credentials, each by the annotation the
+# service reads.
+routes:
+  paths:
+    probe:
+      extraAnnotations: {gateway.envoyproxy.io/unique-auth: public}
+
 extraRoutes:
   versioned-2026-03-01:
-    labels: {unique-ag.github.io/auth-mode: api-key}
+    annotations: {gateway.envoyproxy.io/unique-auth: api-key}

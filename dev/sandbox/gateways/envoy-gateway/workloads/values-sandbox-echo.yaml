@@ -1,15 +1,17 @@
 # The chart's routes rely on gateway annotations to strip the path prefix and to attach the gateway's checks, which
 # Envoy Gateway does not read. Here the default route strips it with a filter, and the block list is a route of its
-# own, both under the names the chart gives them. Each extra route chooses its mode with the label the umbrella chart
-# selects on (values-extensions.yaml); the default route has none and keeps the Gateway's JWT mode. The routes without
-# authentication remove the client's x-user-id and x-company-id, which the gateway keeps for the API-key mode: the
-# scoped route is rebuilt for that (the chart's has fixed filters), the extra routes get the filter.
+# own, both under the names the chart gives them. Every route outside the JWT mode chooses its mode with the annotation
+# the service reads (values-extensions.yaml grants the modes to apps); the default route has none and stays JWT.
 routes:
   paths:
     default:
       enabled: false
+    versioned:
+      extraAnnotations: {gateway.envoyproxy.io/unique-auth: api-key}
     scoped:
-      enabled: false
+      extraAnnotations: {gateway.envoyproxy.io/unique-auth: public}
+    probe:
+      extraAnnotations: {gateway.envoyproxy.io/unique-auth: public}
 
 extraRoutes:
   default:
@@ -31,7 +33,7 @@ extraRoutes:
             replacePrefixMatch: /
   block:
     enabled: true
-    labels: {unique-ag.github.io/auth-mode: blocked}
+    annotations: {gateway.envoyproxy.io/unique-auth: blocked}
     hostnames:
       - "{{ .Values.routes.hostname }}"
     parentRefs:
@@ -41,49 +43,11 @@ extraRoutes:
       - path:
           type: PathPrefix
           value: /sandbox-echo/metrics
-  # The scoped route of the chart with the filter: the allow list of the workloads values, one rule per rewrite.
-  scoped:
-    enabled: true
-    labels: {unique-ag.github.io/auth-mode: none}
-    hostnames:
-      - "{{ .Values.routes.hostname }}"
-    parentRefs:
-      - group: gateway.networking.k8s.io
-        kind: Gateway
-    matches:
-      - {path: {type: Exact, value: /scoped/sandbox-echo/upload}, method: PUT}
-      - {path: {type: Exact, value: /scoped/sandbox-echo/upload}, method: OPTIONS}
-    filters:
-      - {type: URLRewrite, urlRewrite: {path: {type: ReplaceFullPath, replaceFullPath: /scoped/upload}}}
-      - {type: RequestHeaderModifier, requestHeaderModifier: {remove: [x-user-id, x-company-id]}}
-    # An additional rule names its backend itself: the Service of this release.
-    additionalRules:
-      - matches:
-          - {path: {type: Exact, value: /scoped/sandbox-echo/echo}, method: GET}
-          - {path: {type: Exact, value: /scoped/sandbox-echo/echo}, method: POST}
-          - {path: {type: Exact, value: /scoped/sandbox-echo/echo}, method: OPTIONS}
-        filters:
-          - {type: URLRewrite, urlRewrite: {path: {type: ReplaceFullPath, replaceFullPath: /scoped/echo}}}
-          - {type: RequestHeaderModifier, requestHeaderModifier: {remove: [x-user-id, x-company-id]}}
-        backendRefs:
-          - {name: sandbox-echo, port: 80, kind: Service}
   mcp:
-    labels: {unique-ag.github.io/auth-mode: none}
-    filters:
-      - {type: URLRewrite, urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /echo}}}
-      - {type: RequestHeaderModifier, requestHeaderModifier: {remove: [x-user-id, x-company-id]}}
+    annotations: {gateway.envoyproxy.io/unique-auth: public}
   scim:
-    labels: {unique-ag.github.io/auth-mode: none}
-    filters:
-      - {type: URLRewrite, urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /echo/scim}}}
-      - {type: RequestHeaderModifier, requestHeaderModifier: {remove: [x-user-id, x-company-id]}}
+    annotations: {gateway.envoyproxy.io/unique-auth: public}
   webhook:
-    labels: {unique-ag.github.io/auth-mode: none}
-    filters:
-      - {type: URLRewrite, urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /echo/webhooks}}}
-      - {type: RequestHeaderModifier, requestHeaderModifier: {remove: [x-user-id, x-company-id]}}
+    annotations: {gateway.envoyproxy.io/unique-auth: public}
   well-known:
-    labels: {unique-ag.github.io/auth-mode: none}
-    filters:
-      - {type: URLRewrite, urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /echo/well-known}}}
-      - {type: RequestHeaderModifier, requestHeaderModifier: {remove: [x-user-id, x-company-id]}}
+    annotations: {gateway.envoyproxy.io/unique-auth: public}

@@ -96,6 +96,7 @@ def new_config(settings, repo, forwarder):
     if pair:
         route_parents = ['--post-renderer=sandbox-route-parents', '--post-renderer-args=-gateway=' + settings['GATEWAY_REF'],
                          '--post-renderer-args=-add=' + settings['GATEWAY_REF_ALT']]
+        route_parents += ['--post-renderer-args=-annotate=' + a for a in pair.get('ROUTE_ANNOTATIONS', '').split(',') if a]
 
     return struct(
         settings=settings,
