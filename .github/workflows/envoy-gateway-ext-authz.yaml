@@ -77,6 +77,33 @@ jobs:
         with:
           module: services/envoy-gateway-ext-authz
 
+      # Shared runners are too noisy for a threshold; one iteration each proves the benchmarks still compile and run.
+      - name: Benchmarks (one iteration each)
+        env:
+          GO_MODULES: services/envoy-gateway-ext-authz
+        run: make test/bench BENCH_TIME=1x
+
+  envoy:
+    name: Envoy in the loop (envoy-gateway-ext-authz)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: ./.github/actions/go-setup
+        with:
+          go-version-file: services/envoy-gateway-ext-authz/go.mod
+          purpose: envoy-envoy-gateway-ext-authz
+          cache-dependency-path: services/envoy-gateway-ext-authz/go.sum
+
+      # The unit tests leave these out because they need Docker, which the runner has.
+      - name: Run the service behind the pinned Envoy
+        run: make test/envoy
+
   fuzz:
     name: Fuzz (envoy-gateway-ext-authz)
     runs-on: ubuntu-latest

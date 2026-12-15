@@ -306,7 +306,8 @@ The identity provider, the API key validator and the upstream run in the test pr
 Without `ENVOY_IMAGE` (which the make target sets) the tests skip, so `go test ./...` passes without Docker; with it
 set and no Docker, they fail. On Linux Envoy shares the host network; elsewhere it runs on the bridge network and
 reaches the test process through `host.docker.internal`. `ENVOY_NETWORK=host` or `bridge` overrides the choice, and
-`ENVOY_TEST_COUNT` repeats the run.
+`ENVOY_TEST_COUNT` repeats the run. The service's workflow runs them on every change, so a laptop without Docker can
+leave them to CI.
 
 ### Benchmarks
 
