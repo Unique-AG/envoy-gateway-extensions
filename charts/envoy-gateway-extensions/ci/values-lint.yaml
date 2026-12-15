@@ -17,6 +17,10 @@ extAuthz:
       mintPathSuffix: /auth/ticket
       redeemPaths: [/browser-bridge/ws]
       redeemPathSuffixes: [/graphql]
+    routes:
+      allowedModes:
+        apps: [api-key, public, blocked]
+        web: [public]
   secrets:
     redisPassword: {name: envoy-gateway-ext-authz-redis, key: password}
     apiKeyValidatorToken: {name: envoy-gateway-ext-authz-api-key-validator, key: token}
@@ -75,13 +79,6 @@ extAuth:
   cors:
     allowOrigins: [https://app.example.com, "https://*.apps.example.com"]
     exposeHeaders: [X-Request-Id]
-  apiKeyRoutes:
-    - {name: public-api, namespace: apps, routes: [public-api-v1, public-api-v2]}
-  noAuthRoutes:
-    - {name: frontend, namespace: apps, routes: [frontend]}
-    - {name: scoped, routes: [scoped]}
-  blockedRoutes:
-    - {name: internal, namespace: apps, routes: [internal-admin]}
 
 clientTraffic:
   trustedHops: 1

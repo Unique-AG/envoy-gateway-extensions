@@ -9,14 +9,10 @@ spec:
   selector:
     {{- include "envoy-gateway-ext-authz.selectorLabels" . | nindent 4 }}
   ports:
-    # appProtocol makes a proxy speak HTTP/2 without TLS to the gRPC ports.
-    - name: grpc-jwt
-      port: {{ .Values.service.jwtGrpcPort }}
-      targetPort: grpc-jwt
-      appProtocol: kubernetes.io/h2c
-    - name: grpc-api-key
-      port: {{ .Values.service.apiKeyGrpcPort }}
-      targetPort: grpc-api-key
+    # appProtocol makes a proxy speak HTTP/2 without TLS to the gRPC port.
+    - name: grpc
+      port: {{ .Values.service.grpcPort }}
+      targetPort: grpc
       appProtocol: kubernetes.io/h2c
     - name: metrics
       port: {{ .Values.service.metricsPort }}

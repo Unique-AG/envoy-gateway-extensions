@@ -1,6 +1,6 @@
-{{- $jwtPort := .Values.extAuthz.service.jwtGrpcPort | default 9001 }}
 {{- include "egx.checkTimeouts" . }}
-# The Gateway enforces the JWT mode, so a route that neither a list nor a mode label names is protected.
+{{- /* Every route of the Gateway calls the service, which reads the mode from the route's annotation; a route that
+carries its own SecurityPolicy replaces this one and is not checked by the service. */}}
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:
@@ -10,45 +10,36 @@ metadata:
     {{- include "egx.labels" . | nindent 4 }}
 spec:
   {{- include "egx.gatewayTarget" . | nindent 2 }}
-  {{- include "egx.extAuth" (dict "root" . "port" $jwtPort) | nindent 2 }}
-  {{- include "egx.cors" . | nindent 2 }}
-{{- $selectors := .Values.extAuth.selectors }}
-{{- range list (list "api-key" "apikey" .Values.extAuth.apiKeyRoutes) (list "none" "noauth" .Values.extAuth.noAuthRoutes) (list "blocked" "blocked" .Values.extAuth.blockedRoutes) }}
-{{- $mode := index . 0 }}
-{{- $prefix := index . 1 }}
-{{- range index . 2 }}
----
-apiVersion: gateway.envoyproxy.io/v1alpha1
-kind: SecurityPolicy
-metadata:
-  name: {{ $prefix }}-{{ .name }}
-  namespace: {{ default $.Release.Namespace .namespace }}
-  labels:
-    {{- include "egx.labels" $ | nindent 4 }}
-spec:
-  {{- include "egx.routeTargets" . | nindent 2 }}
-  {{- with include "egx.modeSpec" (dict "root" $ "mode" $mode) | trim }}
-  {{- . | nindent 2 }}
+  extAuth:
+    failOpen: {{ .Values.extAuth.failOpen }}
+    statusOnError: {{ .Values.extAuth.statusOnError }}
+    timeout: {{ .Values.extAuth.timeout }}
+    includeRouteMetadata: true
+    grpc:
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ include "egx.authzService" . }}
+          namespace: {{ .Release.Namespace }}
+          port: {{ .Values.extAuthz.service.grpcPort | default 9001 }}
+      {{- with .Values.extAuth.backendSettings }}
+      backendSettings:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  {{- with .Values.extAuth.cors }}
+  {{- if .allowOrigins }}
+  cors:
+    allowOrigins:
+      {{- toYaml .allowOrigins | nindent 6 }}
+    allowMethods:
+      {{- toYaml .allowMethods | nindent 6 }}
+    allowHeaders:
+      {{- toYaml .allowHeaders | nindent 6 }}
+    {{- with .exposeHeaders }}
+    exposeHeaders:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    allowCredentials: {{ .allowCredentials }}
+    maxAge: {{ .maxAge }}
   {{- end }}
-{{- end }}
-{{- /* The value must equal the mode, so a route with another value or none keeps the Gateway's JWT mode. */}}
-{{- range $selectors.namespaces }}
----
-apiVersion: gateway.envoyproxy.io/v1alpha1
-kind: SecurityPolicy
-metadata:
-  name: {{ include "egx.fullname" $ }}-mode-{{ $mode }}
-  namespace: {{ . }}
-  labels:
-    {{- include "egx.labels" $ | nindent 4 }}
-spec:
-  targetSelectors:
-    - group: gateway.networking.k8s.io
-      kind: HTTPRoute
-      matchLabels:
-        {{- dict $selectors.labelKey $mode | toYaml | nindent 8 }}
-  {{- with include "egx.modeSpec" (dict "root" $ "mode" $mode) | trim }}
-  {{- . | nindent 2 }}
   {{- end }}
-{{- end }}
-{{- end }}

@@ -51,16 +51,13 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args:
             - --config=/etc/envoy-gateway-ext-authz/config.yaml
-            - --jwt-addr=:{{ .Values.service.jwtGrpcPort }}
-            - --api-key-addr=:{{ .Values.service.apiKeyGrpcPort }}
+            - --grpc-addr=:{{ .Values.service.grpcPort }}
             - --metrics-addr=:{{ .Values.service.metricsPort }}
             - --health-addr=:{{ .Values.service.healthPort }}
             - --shutdown-delay={{ .Values.shutdownDelay }}
           ports:
-            - name: grpc-jwt
-              containerPort: {{ .Values.service.jwtGrpcPort }}
-            - name: grpc-api-key
-              containerPort: {{ .Values.service.apiKeyGrpcPort }}
+            - name: grpc
+              containerPort: {{ .Values.service.grpcPort }}
             - name: metrics
               containerPort: {{ .Values.service.metricsPort }}
             - name: health

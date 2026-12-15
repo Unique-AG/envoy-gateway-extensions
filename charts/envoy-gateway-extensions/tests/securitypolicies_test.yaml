@@ -1,5 +1,5 @@
-# One SecurityPolicy for the Gateway (JWT mode) and one per route list entry, each calling the service's Service on the
-# port of its mode.
+# One SecurityPolicy on the Gateway sends every Check with its route's metadata to the service's one gRPC port; the
+# service reads the mode from the route's annotation.
 suite: securitypolicies
 templates:
   - securitypolicies.yaml
@@ -7,78 +7,61 @@ values: [../ci/values-lint.yaml]
 release:
   name: egx
   namespace: gateway-system
-set:
-  extAuth.apiKeyRoutes:
-    - {name: public-api, namespace: apps, routes: [public-api-v1, public-api-v2]}
-  extAuth.noAuthRoutes:
-    - {name: frontend, routes: [frontend]}
-  extAuth.blockedRoutes:
-    - {name: internal, namespace: apps, routes: [internal-admin]}
 tests:
-  - it: protects the Gateway with the JWT mode
-    documentSelector: {path: metadata.name, value: egx-envoy-gateway-extensions-gateway}
+  - it: renders one policy, on the Gateway
     asserts:
+      - hasDocuments: {count: 1}
+      - equal: {path: metadata.name, value: egx-envoy-gateway-extensions-gateway}
+      - equal: {path: metadata.namespace, value: gateway-system}
       - equal:
           path: spec.targetRefs
           value: [{group: gateway.networking.k8s.io, kind: Gateway, name: edge}]
+  - it: sends the route metadata to the service's gRPC port and never fails open
+    asserts:
+      - equal: {path: spec.extAuth.includeRouteMetadata, value: true}
       - equal:
           path: spec.extAuth.grpc.backendRefs
           value: [{group: "", kind: Service, name: egx-envoy-gateway-ext-authz, namespace: gateway-system, port: 9001}]
       - equal: {path: spec.extAuth.failOpen, value: false}
       - equal: {path: spec.extAuth.statusOnError, value: 503}
-  - it: calls the API-key port for the API-key routes, in the entry's namespace
-    documentSelector: {path: metadata.name, value: apikey-public-api}
-    asserts:
-      - equal: {path: metadata.namespace, value: apps}
-      - equal:
-          path: spec.targetRefs
-          value:
-            - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: public-api-v1}
-            - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: public-api-v2}
-      - equal:
-          path: spec.extAuth.grpc.backendRefs[0]
-          value: {group: "", kind: Service, name: egx-envoy-gateway-ext-authz, namespace: gateway-system, port: 9002}
-  - it: follows the service ports and names of the service chart
+  - it: renders the same policy whatever namespaces are granted other modes, since the service enforces the grants
     set:
-      extAuthz.service.jwtGrpcPort: 7001
-      extAuthz.service.apiKeyGrpcPort: 7002
+      extAuthz.config.routes.allowedModes: {}
+    asserts:
+      - hasDocuments: {count: 1}
+      - equal: {path: spec.extAuth.includeRouteMetadata, value: true}
+  - it: follows the service port and name of the service chart
+    set:
+      extAuthz.service.grpcPort: 7001
       extAuthz.fullnameOverride: authz
     asserts:
       - equal:
-          path: spec.extAuth.grpc.backendRefs[0].port
-          value: 7001
-        documentSelector: {path: metadata.name, value: egx-envoy-gateway-extensions-gateway}
-      - equal:
-          path: spec.extAuth.grpc.backendRefs[0].name
-          value: authz
-        documentSelector: {path: metadata.name, value: egx-envoy-gateway-extensions-gateway}
-      - equal:
-          path: spec.extAuth.grpc.backendRefs[0].port
-          value: 7002
-        documentSelector: {path: metadata.name, value: apikey-public-api}
-  - it: retries only failures before a Check reached the service, and health-checks the service, on every extAuth
+          path: spec.extAuth.grpc.backendRefs[0]
+          value: {group: "", kind: Service, name: authz, namespace: gateway-system, port: 7001}
+  - it: creates the policy in the Gateway's namespace, pointing at the Service in the release namespace
+    set:
+      gateway.namespace: edge
+    asserts:
+      - equal: {path: metadata.namespace, value: edge}
+      - equal: {path: "spec.extAuth.grpc.backendRefs[0].namespace", value: gateway-system}
+  - it: retries only failures before a Check reached the service, and health-checks the service
     asserts:
       - equal:
           path: spec.extAuth.grpc.backendSettings.retry
           value:
             numRetries: 1
             retryOn: {triggers: [connect-failure, refused-stream, reset-before-request]}
-        documentSelector: {path: metadata.name, value: egx-envoy-gateway-extensions-gateway}
       - equal:
           path: spec.extAuth.grpc.backendSettings.healthCheck
           value:
             active: {type: GRPC, interval: 2s, timeout: 1s, unhealthyThreshold: 1, healthyThreshold: 1}
             passive:
               {splitExternalLocalOriginErrors: true, consecutiveLocalOriginFailures: 2, baseEjectionTime: 10s, maxEjectionPercent: 50}
-        documentSelector: {path: metadata.name, value: egx-envoy-gateway-extensions-gateway}
-      - exists: {path: spec.extAuth.grpc.backendSettings.retry}
-        documentSelector: {path: metadata.name, value: apikey-public-api}
   - it: merges an override into the backend settings and drops a key set to null
     set:
       extAuth.backendSettings.retry: null
       extAuth.backendSettings.healthCheck.active.interval: 5s
       extAuth.backendSettings.loadBalancer: {zoneAware: {preferLocal: {minEndpointsThreshold: 2}}}
-    documentSelector: {path: metadata.name, value: apikey-public-api}
     asserts:
       - notExists: {path: spec.extAuth.grpc.backendSettings.retry}
       - equal: {path: spec.extAuth.grpc.backendSettings.healthCheck.active.interval, value: 5s}
@@ -89,7 +72,6 @@ tests:
   - it: renders no backend settings when switched off
     set:
       extAuth.backendSettings: null
-    documentSelector: {path: metadata.name, value: egx-envoy-gateway-extensions-gateway}
     asserts:
       - notExists: {path: spec.extAuth.grpc.backendSettings}
       - exists: {path: spec.extAuth.grpc.backendRefs}
@@ -99,32 +81,43 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "'health_check' does not match pattern"
-  - it: gives the no-auth routes no extAuth, so the service never sets identity headers on them
-    documentSelector: {path: metadata.name, value: noauth-frontend}
+  - it: writes one CORS block, which the proxy answers for routes of every mode
     asserts:
-      - equal: {path: metadata.namespace, value: gateway-system}
       - equal:
-          path: spec.targetRefs
-          value: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: frontend}]
-      - notExists: {path: spec.extAuth}
-  - it: denies every request of the blocked routes
-    documentSelector: {path: metadata.name, value: blocked-internal}
-    asserts:
-      - equal: {path: spec.authorization, value: {defaultAction: Deny}}
-      - notExists: {path: spec.extAuth}
-  - it: writes the CORS block into every policy, since a route's policy replaces the Gateway's
-    set:
-      extAuth.cors.allowOrigins: [https://app.example.com]
-    asserts:
-      - equal: {path: spec.cors.allowOrigins, value: [https://app.example.com]}
+          path: spec.cors
+          value:
+            allowOrigins: [https://app.example.com, "https://*.apps.example.com"]
+            allowMethods: [GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS]
+            allowHeaders: [Authorization, Content-Type, Accept, X-API-Key]
+            exposeHeaders: [X-Request-Id]
+            allowCredentials: false
+            maxAge: 1h
   - it: adds no CORS block without origins
     set:
       extAuth.cors.allowOrigins: []
     asserts:
       - notExists: {path: spec.cors}
-  - it: refuses a route list entry without routes
+  - it: refuses the removed list of API-key routes
     set:
-      extAuth.noAuthRoutes: [{name: frontend}]
+      extAuth.apiKeyRoutes: [{name: public-api, routes: [public-api-v1]}]
     asserts:
       - failedTemplate:
-          errorPattern: "at '/extAuth/noAuthRoutes/0': missing property 'routes'"
+          errorPattern: "at '/extAuth': additional properties 'apiKeyRoutes' not allowed"
+  - it: refuses the removed list of routes without authentication
+    set:
+      extAuth.noAuthRoutes: []
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/extAuth': additional properties 'noAuthRoutes' not allowed"
+  - it: refuses the removed list of blocked routes
+    set:
+      extAuth.blockedRoutes: []
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/extAuth': additional properties 'blockedRoutes' not allowed"
+  - it: refuses the removed label selectors
+    set:
+      extAuth.selectors.namespaces: [apps]
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/extAuth': additional properties 'selectors' not allowed"

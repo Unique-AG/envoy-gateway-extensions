@@ -23,8 +23,7 @@ spec:
             matchLabels:
               {{- toYaml $np.proxy.podLabels | nindent 14 }}
       ports:
-        - {port: {{ .Values.service.jwtGrpcPort }}, protocol: TCP}
-        - {port: {{ .Values.service.apiKeyGrpcPort }}, protocol: TCP}
+        - {port: {{ .Values.service.grpcPort }}, protocol: TCP}
     {{- with $np.metrics.from }}
     - from:
         {{- toYaml . | nindent 8 }}
@@ -72,8 +71,7 @@ spec:
             {{- end }}
       toPorts:
         - ports:
-            - {port: {{ .Values.service.jwtGrpcPort | quote }}, protocol: TCP}
-            - {port: {{ .Values.service.apiKeyGrpcPort | quote }}, protocol: TCP}
+            - {port: {{ .Values.service.grpcPort | quote }}, protocol: TCP}
     {{- with $np.metrics.fromEndpoints }}
     - fromEndpoints:
         {{- toYaml . | nindent 8 }}

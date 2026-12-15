@@ -28,14 +28,13 @@ tests:
       - equal:
           path: spec.ingress[0].from[0].namespaceSelector.matchLabels
           value: {kubernetes.io/metadata.name: authz}
-  - it: opens the gRPC ports of the service values to the proxies
+  - it: opens the gRPC port of the service values to the proxies
     set:
-      service.jwtGrpcPort: 7001
-      service.apiKeyGrpcPort: 7002
+      service.grpcPort: 7001
     asserts:
       - equal:
           path: spec.ingress[0].ports
-          value: [{port: 7001, protocol: TCP}, {port: 7002, protocol: TCP}]
+          value: [{port: 7001, protocol: TCP}]
   - it: selects the release namespace in the cilium flavour when the namespace is empty
     set:
       networkPolicy.flavor: cilium

@@ -7,8 +7,7 @@ tests:
   - it: passes the service ports to the process and names them on the container
     template: deployment.yaml
     set:
-      service.jwtGrpcPort: 7001
-      service.apiKeyGrpcPort: 7002
+      service.grpcPort: 7001
       service.metricsPort: 7090
       service.healthPort: 7081
     asserts:
@@ -16,16 +15,14 @@ tests:
           path: spec.template.spec.containers[0].args
           value:
             - --config=/etc/envoy-gateway-ext-authz/config.yaml
-            - --jwt-addr=:7001
-            - --api-key-addr=:7002
+            - --grpc-addr=:7001
             - --metrics-addr=:7090
             - --health-addr=:7081
             - --shutdown-delay=5s
       - equal:
           path: spec.template.spec.containers[0].ports
           value:
-            - {name: grpc-jwt, containerPort: 7001}
-            - {name: grpc-api-key, containerPort: 7002}
+            - {name: grpc, containerPort: 7001}
             - {name: metrics, containerPort: 7090}
             - {name: health, containerPort: 7081}
   - it: mounts the configuration where the process reads it

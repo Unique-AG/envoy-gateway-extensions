@@ -20,8 +20,7 @@ serviceAccount:
 # The ports of the Service, the container and the listeners of the process alike.
 service:
   type: ClusterIP
-  jwtGrpcPort: 9001
-  apiKeyGrpcPort: 9002
+  grpcPort: 9001
   metricsPort: 9090
   healthPort: 8081
 

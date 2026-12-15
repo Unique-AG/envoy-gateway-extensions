@@ -11,7 +11,7 @@ which also writes the policies that point the proxies at it. It works alone as w
 
 ## Contract with the service
 
-The chart exposes what the service fixes: one gRPC port per mode (JWT and API key), a metrics port, a health port, one
+The chart exposes what the service fixes: one gRPC port for every auth mode, a metrics port, a health port, one
 configuration file and secrets in environment variables. `values.yaml` shows the ports; the keys of the configuration
 file are those of the service's [configuration
 reference](../../services/envoy-gateway-ext-authz/README.md#configuration), and nothing is renamed on the way.
@@ -30,6 +30,11 @@ reference](../../services/envoy-gateway-ext-authz/README.md#configuration), and 
 - `config.jwt.claims` keeps Zitadel's claims unless the identity provider's tokens carry the identity under other
   names; the service's [identity claims](../../services/envoy-gateway-ext-authz/README.md#identity-claims) section says
   how the roles claim and its `{projectId}` placeholder are read. The identity headers stay the same.
+- `config.routes.allowedModes` grants namespaces the modes besides `jwt` that their HTTPRoutes may choose with the
+  annotation `gateway.envoyproxy.io/unique-auth`, for example `{apps: [api-key, public]}`. Empty, every route is
+  checked as JWT and a route that asks for another mode is refused; the service's [route
+  modes](../../services/envoy-gateway-ext-authz/README.md#route-modes) say what each mode does. An unknown mode or a
+  namespace name Kubernetes would refuse fails the install.
 - A Redis Cluster takes `config.ticket.redisClusterNodes` with `config.ticket.redisAddr` empty and database 0; the
   [store topologies](../../services/envoy-gateway-ext-authz/README.md#store-topologies) say what the service expects of
   it. The Redis egress of `networkPolicy` must then reach every node of the cluster on its client port, because the

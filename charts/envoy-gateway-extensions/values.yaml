@@ -88,9 +88,10 @@ gateway:
   annotations: {}
   listeners: []
 
-# The authorization decision. The Gateway enforces the JWT mode, so a route nobody listed is protected; the lists
-# below give the other routes their own policy. An entry is {name, namespace, routes}: a SecurityPolicy named after
-# the kind of list and `name`, in `namespace` (default: the release namespace), attached to the HTTPRoutes `routes`.
+# The authorization decision: one SecurityPolicy on the Gateway sends every request with its route's metadata to the
+# service, which reads the auth mode from the annotation gateway.envoyproxy.io/unique-auth of the HTTPRoute (README,
+# Annotate your HTTPRoute). The namespaces that may choose a mode besides jwt are granted in
+# extAuthz.config.routes.allowedModes.
 extAuth:
   # Time the service has to decide; a proxy that cannot get an answer in time denies the request with statusOnError.
   # A Check takes at most the service's longest dependency timeout (extAuthz.config timeouts.dependency, 2s by
@@ -124,23 +125,8 @@ extAuth:
         consecutiveLocalOriginFailures: 2
         baseEjectionTime: 10s
         maxEjectionPercent: 50
-  # Routes that use API keys.
-  apiKeyRoutes: []
-  # Routes that need no authentication: they carry no extAuth, so the Gateway's does not apply. A client's x-user-id
-  # and x-company-id reach their backends unless each route removes them with a RequestHeaderModifier filter.
-  noAuthRoutes: []
-  # Routes that answer 403 to every request.
-  blockedRoutes: []
-  # The mode an application chart chooses with a label on its HTTPRoute: api-key, none or blocked, each as in the lists
-  # above. A route without the label, or with any other value, keeps the Gateway's JWT mode. Use a list or the label
-  # for a route, never both: two policies would target it (README, Choosing the auth mode of a route).
-  selectors:
-    labelKey: unique-ag.github.io/auth-mode
-    # The namespaces of the labelled routes; one policy per mode is rendered in each, since a policy lives in the
-    # namespace of its routes. Empty: no label is read.
-    namespaces: []
-  # A route's policy replaces the Gateway's, so the CORS settings are written into every policy from this one block.
-  # Without origins no CORS filter is added.
+  # The proxy answers a preflight itself, before the service is asked, so it works on routes of every mode. Without
+  # origins no CORS filter is added.
   cors:
     allowOrigins: []
     allowMethods: [GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS]
@@ -157,7 +143,7 @@ clientTraffic:
   # Removed from every request before routing, so a client cannot spoof them: the identity headers the service sets
   # (its README), minus x-user-id and x-company-id, which the API-key mode reads from the client, plus x-service-id, the
   # header of internal callers. x-company-name and x-company-domain are set for parity with the Kong plugins and as log
-  # labels; no backend known to us authorizes on them. No-auth routes: see noAuthRoutes.
+  # labels; no backend known to us authorizes on them. On public routes the service removes x-user-id and x-company-id.
   removeRequestHeaders:
     - x-company-name
     - x-company-domain

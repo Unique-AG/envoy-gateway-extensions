@@ -102,12 +102,7 @@
             "LoadBalancer"
           ]
         },
-        "jwtGrpcPort": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 65535
-        },
-        "apiKeyGrpcPort": {
+        "grpcPort": {
           "type": "integer",
           "minimum": 1,
           "maximum": 65535

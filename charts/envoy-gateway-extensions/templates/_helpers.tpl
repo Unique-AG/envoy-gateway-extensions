@@ -87,62 +87,6 @@ service's default as it does: 2s for the dependencies, the dependency timeout fo
 {{- end }}
 {{- end }}
 
-{{/* The extAuth block of a SecurityPolicy that calls the service on a port (dict root, port). The backend carries its
-namespace, which a ReferenceGrant admits when the policy lives elsewhere. */}}
-{{- define "egx.extAuth" -}}
-extAuth:
-  failOpen: {{ .root.Values.extAuth.failOpen }}
-  statusOnError: {{ .root.Values.extAuth.statusOnError }}
-  timeout: {{ .root.Values.extAuth.timeout }}
-  grpc:
-    backendRefs:
-      - group: ""
-        kind: Service
-        name: {{ include "egx.authzService" .root }}
-        namespace: {{ .root.Release.Namespace }}
-        port: {{ .port }}
-    {{- with .root.Values.extAuth.backendSettings }}
-    backendSettings:
-      {{- toYaml . | nindent 6 }}
-    {{- end }}
-{{- end }}
-
-{{/* The cors block of a SecurityPolicy; nothing without origins. */}}
-{{- define "egx.cors" -}}
-{{- with .Values.extAuth.cors }}
-{{- if .allowOrigins }}
-cors:
-  allowOrigins:
-    {{- toYaml .allowOrigins | nindent 4 }}
-  allowMethods:
-    {{- toYaml .allowMethods | nindent 4 }}
-  allowHeaders:
-    {{- toYaml .allowHeaders | nindent 4 }}
-  {{- with .exposeHeaders }}
-  exposeHeaders:
-    {{- toYaml . | nindent 4 }}
-  {{- end }}
-  allowCredentials: {{ .allowCredentials }}
-  maxAge: {{ .maxAge }}
-{{- end }}
-{{- end }}
-{{- end }}
-
-{{/* What a route policy does in a mode (dict root, mode): api-key calls the service's API-key port, none adds no
-check, blocked denies every request. Each repeats the CORS block, because a route's policy replaces the Gateway's. */}}
-{{- define "egx.modeSpec" -}}
-{{- if eq .mode "api-key" }}
-{{- include "egx.extAuth" (dict "root" .root "port" (.root.Values.extAuthz.service.apiKeyGrpcPort | default 9002)) }}
-{{- end }}
-{{- with include "egx.cors" .root | trim }}
-{{ . }}
-{{- end }}
-{{- if eq .mode "blocked" }}
-authorization:
-  defaultAction: Deny
-{{- end }}
-{{- end }}
-
 {{/* The targetRefs of a policy for the HTTPRoutes of a list entry. */}}
 {{- define "egx.routeTargets" -}}
 targetRefs:

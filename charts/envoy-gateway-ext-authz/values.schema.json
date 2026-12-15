@@ -827,17 +827,12 @@
     "service": {
       "additionalProperties": false,
       "properties": {
-        "apiKeyGrpcPort": {
+        "grpcPort": {
           "maximum": 65535,
           "minimum": 1,
           "type": "integer"
         },
         "healthPort": {
-          "maximum": 65535,
-          "minimum": 1,
-          "type": "integer"
-        },
-        "jwtGrpcPort": {
           "maximum": 65535,
           "minimum": 1,
           "type": "integer"
