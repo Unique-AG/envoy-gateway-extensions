@@ -1,12 +1,18 @@
 # Unit tests of the Go modules and the e2e tests against a running sandbox.
-.PHONY: test/unit test/cover test/fuzz test/e2e test/e2e-env test/redis-cluster
+.PHONY: test/unit test/cover test/fuzz test/bench test/bench-compare test/e2e test/e2e-env test/redis-cluster
 
 UNIT_FLAGS := -race -shuffle=on -count=1 -timeout=5m
 FUZZTIME ?= 30s
+BENCH_COUNT ?= 1
+BENCH_TIME ?= 1s
 
 test/unit: $(addprefix test/unit/,$(GO_MODULES)) ## Unit tests of every module, one rerun on failure (test/unit/<module> for one)
 test/cover: $(addprefix test/cover/,$(GO_MODULES)) ## Coverage of every module against its floor
 test/fuzz: $(addprefix test/fuzz/,$(foreach m,$(GO_MODULES),$(if $(FUZZ_TARGETS_$(m)),$(m)))) ## Run the fuzz targets for FUZZTIME each
+test/bench: $(addprefix test/bench/,$(GO_MODULES)) ## Run the benchmarks BENCH_COUNT times for BENCH_TIME each into .tools/reports/<module>-bench.txt
+test/bench-compare: ## Compare two outputs of test/bench with benchstat: OLD=<file> NEW=<file>
+	$(if $(and $(OLD),$(NEW)),,$(error set OLD and NEW to two outputs of make test/bench))
+	$(GO_TOOL) benchstat $(OLD) $(NEW)
 
 # The kind config tests of test/e2e render with the pinned Helm of .tools/bin and fail without it.
 test/unit/test/e2e test/cover/test/e2e: tools/install
@@ -27,6 +33,13 @@ test/cover/%:
 # Runs each of the module's FUZZ_TARGETS for FUZZTIME; make test/fuzz skips the modules without any.
 test/fuzz/%:
 	cd $* && $(foreach t,$(FUZZ_TARGETS_$*),go test -run '^$$' -fuzz '^$(lastword $(subst :, ,$(t)))$$' -fuzztime $(FUZZTIME) ./$(firstword $(subst :, ,$(t)))/ &&) true
+
+# Without -race, which would measure the detector. No result fails the run: shared runners are too noisy for a
+# threshold, so CI runs BENCH_TIME=1x only to prove that every benchmark still runs.
+test/bench/%:
+	@mkdir -p $(REPORTS)
+	cd $* && go test -run '^$$' -bench . -benchmem -count $(BENCH_COUNT) -benchtime $(BENCH_TIME) ./... >$(module_report)-bench.txt; \
+		status=$$?; cat $(module_report)-bench.txt; exit $$status
 
 # Environment of the e2e tests; the Tiltfile's e2e resource runs make test/e2e, so this is the only definition.
 # Module e2e.env files add to it; comma lists are joined, other keys: the gateway module wins.

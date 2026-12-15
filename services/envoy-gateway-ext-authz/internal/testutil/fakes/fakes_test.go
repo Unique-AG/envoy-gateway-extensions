@@ -94,3 +94,35 @@ func TestStore(t *testing.T) {
 		t.Error("failing take")
 	}
 }
+
+func TestInProcessClients(t *testing.T) {
+	t.Parallel()
+	p, a := NewIdP(t), NewAPIKeyValidator(t)
+	cases := []struct {
+		name   string
+		client *http.Client
+		url    string
+		header http.Header
+	}{
+		{"key set", p.InProcessClient(), p.KeySetURL(), http.Header{"Forwarded": {"host=" + PublicHost}}},
+		{"API key validator", a.InProcessClient(), a.URL() + "/api-keys/validate?company-id=example-company&app-id=a&api-key=valid-key", http.Header{}},
+	}
+	for _, c := range cases {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, c.url, http.NoBody)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header = c.header
+		resp, err := c.client.Do(req)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Errorf("%s: status %d, want 200", c.name, resp.StatusCode)
+		}
+	}
+	if p.Requests() != 1 {
+		t.Errorf("the identity provider counted %d requests, want 1", p.Requests())
+	}
+}

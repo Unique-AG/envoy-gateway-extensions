@@ -41,7 +41,7 @@ go/summary: $(addprefix go/summary/,$(GO_MODULES)) ## Markdown summary of the un
 go/tidy-check: $(addprefix go/tidy-check/,$(sort $(GO_MODULES) dev/tools)) ## Check that go.mod and go.sum are tidy and verified
 
 # Every per-module target runs without the workspace, like the standalone Docker build of the module.
-$(foreach t,go/build go/vet test/cover test/fuzz,$(addprefix $(t)/,$(GO_MODULES_ALL))): export GOWORK := off
+$(foreach t,go/build go/vet test/cover test/fuzz test/bench,$(addprefix $(t)/,$(GO_MODULES_ALL))): export GOWORK := off
 
 # Compiles the test binaries too, so the black-box packages are checked without a cluster.
 go/build/%:

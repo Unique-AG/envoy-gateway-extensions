@@ -137,6 +137,23 @@ func JWK(kid, alg string, key crypto.Signer) map[string]string {
 // KeySetURL is the URL of the key set.
 func (p *IdP) KeySetURL() string { return p.server.URL + "/oauth/v2/keys" }
 
+// InProcessClient answers the key-set requests in the calling goroutine, without the loopback network.
+func (p *IdP) InProcessClient() *http.Client { return inProcessClient(http.HandlerFunc(p.serve)) }
+
+// inProcessClient sends every request to h, whatever its host, so a benchmark measures the service and not the
+// loopback network.
+func inProcessClient(h http.Handler) *http.Client {
+	return &http.Client{Transport: handlerTransport{h}}
+}
+
+type handlerTransport struct{ h http.Handler }
+
+func (t handlerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	rec := httptest.NewRecorder()
+	t.h.ServeHTTP(rec, r)
+	return rec.Result(), nil
+}
+
 // Requests counts the key-set requests so far.
 func (p *IdP) Requests() int { return int(p.requests.Load()) }
 
@@ -333,6 +350,11 @@ func (a *APIKeyValidator) serve(w http.ResponseWriter, r *http.Request) {
 
 // URL is the API key validator's base URL.
 func (a *APIKeyValidator) URL() string { return a.server.URL }
+
+// InProcessClient answers the API key validator requests in the calling goroutine, without the loopback network.
+func (a *APIKeyValidator) InProcessClient() *http.Client {
+	return inProcessClient(http.HandlerFunc(a.serve))
+}
 
 // SetStatus makes every request answer status; 0 restores the keys.
 func (a *APIKeyValidator) SetStatus(status int) { a.status.Store(int64(status)) }

@@ -13,6 +13,7 @@ under `.github/workflows/`. The rules a contributor follows are in [CONTRIBUTING
 | Known vulnerabilities in Go dependencies | `make go/vuln` |
 | `go.mod` and `go.sum` are tidy and verified | `make go/tidy-check` |
 | Fuzz targets of each module (`FUZZ_TARGETS` in its `module.mk`) | `make test/fuzz` |
+| Benchmarks of each module run, without a threshold; benchstat compares two runs | `make test/bench`, `make test/bench-compare` |
 | Every image pinned by digest is a multi-platform index | `make image/multiarch` |
 | The charts under `charts/` lint strictly, render with each values file and match the Kubernetes and Envoy Gateway schemas | `make charts/check` |
 | The charts' helm-unittest suites pass: refused values, rendered objects, the timeout budget | `make charts/unittest` (in `make charts/check`) |

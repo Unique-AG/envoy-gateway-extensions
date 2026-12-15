@@ -293,3 +293,21 @@ belong to the JWT mode. Unit tests drive `Check` over an in-memory gRPC connecti
 and the ticket store; fuzz targets cover the credential parsing, the token verification and the ticket records. The make
 targets take `GO_MODULES=services/envoy-gateway-ext-authz` for the Go checks and
 `IMAGE_MODULE=services/envoy-gateway-ext-authz` for the image build and scan; `make help` lists them.
+
+### Benchmarks
+
+Benchmarks sit next to the code they measure: `Check` of each mode over the in-memory gRPC connection, allowed and
+refused; the token verification with a cached key and with a key ID that fetches the key set again; the cached key
+lookup of many parallel Checks while a refresh runs; the ticket mint and redeem against miniredis and the in-memory
+store; and the reading of a request and its credentials, typical and near the proxy's header limit. The identity
+provider and the API key validator answer in the calling goroutine, so the numbers hold the service's own work.
+
+```sh
+make test/bench GO_MODULES=services/envoy-gateway-ext-authz BENCH_COUNT=6
+cp .tools/reports/services-envoy-gateway-ext-authz-bench.txt .tools/reports/old-bench.txt   # change the code, run again
+make test/bench-compare OLD=.tools/reports/old-bench.txt NEW=.tools/reports/services-envoy-gateway-ext-authz-bench.txt
+```
+
+`BENCH_TIME` sets the time per benchmark (`1s` unless set); a comparison needs `BENCH_COUNT` of about 6 or more on
+each side before benchstat reports a difference as significant. Numbers from a laptop or a shared runner give the order
+of magnitude only, and CI runs every benchmark once (`BENCH_TIME=1x`) to prove they still run, without a threshold.
