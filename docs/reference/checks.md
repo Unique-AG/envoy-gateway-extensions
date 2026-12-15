@@ -63,6 +63,7 @@ each check function states its rule. In short:
 | Workflow shape | a workflow breaks the requirements of [CONTRIBUTING.md](../../CONTRIBUTING.md#workflow-requirements) that actionlint does not check, or the `ignored` list of the gatekeeper differs from the job names of the end-to-end workflow |
 | Workflow names | a workflow file is not named after the kebab case of its `name:` |
 | Module workflows | a Go module is not checked by `.github/actions/go-module` in exactly one workflow, or a workflow hands that action a module that does not exist |
+| Diagrams | an SVG file is not well-formed XML, has no viewBox, no title or no description, or holds a script, an event handler or a reference to anything outside the file |
 
 ## Workflows
 

@@ -3,7 +3,10 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"encoding/xml"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path"
 	"regexp"
@@ -479,3 +482,91 @@ func checkChartSources(r *repo) ([]finding, error) {
 }
 
 const ociScheme = "oci://"
+
+// checkDiagrams is R16: an SVG is well-formed, scales by its viewBox, names itself in a title and a desc for screen
+// readers, and holds no script, event handler or reference outside the file, which GitHub would refuse or block.
+func checkDiagrams(r *repo) ([]finding, error) {
+	var found []finding
+	for _, name := range r.files {
+		if path.Ext(name) != ".svg" {
+			continue
+		}
+		data, err := r.read(name)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range svgProblems(data) {
+			found = append(found, finding{name, p.line, "R16", p.text})
+		}
+	}
+	return found, nil
+}
+
+var externalURL = regexp.MustCompile(`url\(\s*['"]?[^'"#\s)]|@import`)
+
+// svgProblems returns what an SVG breaks of R16, each with the line it was found on.
+func svgProblems(data []byte) []span {
+	dec := xml.NewDecoder(bytes.NewReader(data))
+	var problems []span
+	add := func(text string) {
+		line, _ := dec.InputPos()
+		problems = append(problems, span{line, text})
+	}
+	depth := 0
+	named := map[string]bool{}
+	for {
+		tok, err := dec.Token()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return append(problems, span{0, "not well-formed XML: " + err.Error()})
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			depth++
+			el := t.Name.Local
+			switch {
+			case depth == 1 && el != "svg":
+				add("the root element is <" + el + ">, want <svg>")
+			case depth == 1 && attr(t, "viewBox") == "":
+				add("<svg> has no viewBox, so it cannot scale")
+			case depth == 2 && (el == "title" || el == "desc"):
+				named[el] = true
+			case el == "script" || el == "foreignObject":
+				add("<" + el + "> is not allowed in a diagram")
+			}
+			for _, a := range t.Attr {
+				switch {
+				case strings.HasPrefix(strings.ToLower(a.Name.Local), "on"):
+					add("event handler " + a.Name.Local + " is not allowed")
+				case a.Name.Local == "href" && !strings.HasPrefix(a.Value, "#"):
+					add("href " + a.Value + " points outside the file")
+				case externalURL.MatchString(a.Value):
+					add("attribute " + a.Name.Local + " refers to a resource outside the file")
+				}
+			}
+		case xml.EndElement:
+			depth--
+		case xml.CharData:
+			if externalURL.Match(t) {
+				add("a style refers to a resource outside the file")
+			}
+		}
+	}
+	for _, el := range []string{"title", "desc"} {
+		if !named[el] {
+			problems = append(problems, span{0, "no <" + el + "> under <svg>: name the diagram for screen readers"})
+		}
+	}
+	return problems
+}
+
+func attr(el xml.StartElement, name string) string {
+	for _, a := range el.Attr {
+		if a.Name.Local == name {
+			return a.Value
+		}
+	}
+	return ""
+}

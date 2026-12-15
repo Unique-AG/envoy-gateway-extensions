@@ -133,6 +133,7 @@ var checks = []check{
 	checkChartSources,    // R13
 	checkPlatformLiteral, // R14
 	checkIdentifiers,     // R15
+	checkDiagrams,        // R16
 }
 
 func runChecks(r *repo) ([]finding, error) {

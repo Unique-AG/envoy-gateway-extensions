@@ -110,9 +110,14 @@ func validRepo() map[string]string {
 		".github/workflows/gatekeeper.yaml":  gatekeeperYAML,
 		".github/actions/setup/action.yaml": "runs:\n  using: composite\n  steps:\n" +
 			"    - uses: actions/checkout@0000000000000000000000000000000000000000\n      with:\n        persist-credentials: \"false\"\n",
-		"dev/tools/run": "#!/usr/bin/env python3\n",
+		"dev/tools/run":     "#!/usr/bin/env python3\n",
+		"docs/img/flow.svg": validSVG,
 	}
 }
+
+// validSVG passes R16: a viewBox, a title and a desc, and references inside the file only.
+const validSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><title>Flow</title><desc>A box.</desc>` +
+	`<style>rect { fill: #fff; }</style><defs><marker id="a"/></defs><rect width="10" height="10" marker-end="url(#a)"/></svg>` + "\n"
 
 // chartSettings pins one chart of each source kind, every Renovate comment naming the source of its key.
 const chartSettings = "# renovate: datasource=docker depName=kindest/node\nKIND_NODE_IMAGE=kindest/node:v1.37.0\n" +
@@ -468,6 +473,46 @@ func TestEveryRuleFails(t *testing.T) {
 			"company domain in a document",
 			map[string]string{"docs/README.md": "# Index\n\nSee [pins](reference/pins.md) and [record](decisions/0001-record-decisions.md).\n\nhost: x." + "unique" + ".ai\n"},
 			"docs/README.md", "R15", "company domain",
+		},
+		{
+			"diagram that is not well-formed",
+			map[string]string{"docs/img/flow.svg": "<svg viewBox=\"0 0 1 1\"><title>t</title>\n"},
+			"docs/img/flow.svg", "R16", "not well-formed XML",
+		},
+		{
+			"diagram without a viewBox",
+			map[string]string{"docs/img/flow.svg": strings.Replace(validSVG, ` viewBox="0 0 10 10"`, "", 1)},
+			"docs/img/flow.svg", "R16", "no viewBox",
+		},
+		{
+			"diagram without a desc",
+			map[string]string{"docs/img/flow.svg": strings.Replace(validSVG, "<desc>A box.</desc>", "", 1)},
+			"docs/img/flow.svg", "R16", "no <desc> under <svg>",
+		},
+		{
+			"diagram with a script",
+			map[string]string{"docs/img/flow.svg": strings.Replace(validSVG, "</svg>", "<script>alert(1)</script></svg>", 1)},
+			"docs/img/flow.svg", "R16", "<script> is not allowed",
+		},
+		{
+			"diagram with an event handler",
+			map[string]string{"docs/img/flow.svg": strings.Replace(validSVG, "<rect ", `<rect onclick="x()" `, 1)},
+			"docs/img/flow.svg", "R16", "event handler onclick",
+		},
+		{
+			"diagram with an external link",
+			map[string]string{"docs/img/flow.svg": strings.Replace(validSVG, "</svg>", `<a href="https://example.test/">x</a></svg>`, 1)},
+			"docs/img/flow.svg", "R16", "points outside the file",
+		},
+		{
+			"diagram with an external font",
+			map[string]string{"docs/img/flow.svg": strings.Replace(validSVG, "rect { fill: #fff; }", "@import url(https://fonts.example.test/a.css);", 1)},
+			"docs/img/flow.svg", "R16", "a style refers to a resource outside the file",
+		},
+		{
+			"diagram with an external fill",
+			map[string]string{"docs/img/flow.svg": strings.Replace(validSVG, `marker-end="url(#a)"`, `fill="url('https://example.test/p.svg#g')"`, 1)},
+			"docs/img/flow.svg", "R16", "attribute fill refers to a resource outside the file",
 		},
 		{
 			"workflow of a module that does not exist",
