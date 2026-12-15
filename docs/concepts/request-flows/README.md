@@ -19,7 +19,7 @@ The numbers match the stages inside the proxy in the diagram.
    `clientTraffic.trustedHops: 0`, a client's `X-Forwarded-For` and `X-Real-IP`. The same policy refuses request headers
    above `clientTraffic.maxRequestHeaderLimit` (128 KiB, answered with 431 before any Check) and drops header names with
    an underscore. `x-user-id` and `x-company-id` stay, because the API-key mode reads them from the client;
-   the header trust page (see [Pages](#pages)) follows each header through every hop.
+   [header trust](header-trust.md) follows each header through every hop.
 2. **CORS.** Every SecurityPolicy repeats `extAuth.cors`, because a route's policy replaces the Gateway's. A preflight is
    answered by the proxy and never reaches the service or the backend (T-20). Without `extAuth.cors.allowOrigins` no
    CORS filter is rendered.
@@ -47,10 +47,10 @@ within one interval (`extAuth.backendSettings.healthCheck`).
 | ClientTrafficPolicy | the Gateway | early header removal, client address handling, header size limit, underscore headers |
 | BackendTrafficPolicy | the Gateway, and HTTPRoutes of `backendTraffic.routes` | request, connect and upstream idle timeouts |
 
-A route takes its mode from the label or from a list, never both; which policy wins when both target it, and the order
-in which a route's mode is found, are on the no-auth and blocked page (see [Pages](#pages)). The service answers every `Check` with gRPC
-status OK at the transport level, so the proxy always applies the service's answer; it applies its own `statusOnError`
-only when no answer arrives.
+A route takes its mode from the label or from a list, never both; how a route's mode is found, and why there is no
+order between the two when both target it, is on [no authentication and blocked](no-auth-and-blocked.md). The service
+answers every `Check` with gRPC status OK at the transport level, so the proxy always applies the service's
+answer; it applies its own `statusOnError` only when no answer arrives (see [failure paths](failure-paths.md)).
 
 ## Pages
 
@@ -60,6 +60,9 @@ only when no answer arrives.
 | [JWT mode](jwt.md) | the default: a bearer token checked against the identity provider key set, refusals, key rotation |
 | [API-key mode](api-key.md) | a key the API key validator vouches for, the roles it answers, what reaches the backend |
 | [WebSocket tickets](websocket-ticket.md) | mint a single-use ticket with a token, redeem it on the upgrade |
+| [No authentication and blocked](no-auth-and-blocked.md) | routes that never call the service, how a route's mode is found |
+| [Failure paths](failure-paths.md) | what a client gets when the service, a dependency or the ticket store is down, and the signal |
+| [Header trust](header-trust.md) | which headers the proxy removes, which the service sets, what each backend receives |
 
 ## Where this lives in the code
 

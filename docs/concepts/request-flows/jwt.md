@@ -67,7 +67,7 @@ What a client sees around a rotation:
 - **Tokens of a key still in the set** keep passing; a key withdrawn from the set stops passing at the next successful
   fetch, which an unknown key ID or the hourly refresh starts; while the key set cannot be fetched, the cached keys stay.
 - **Key set unreachable**: a token whose key is cached keeps passing, also when the hourly fetch fails; only a key that
-  is not cached is refused with 403 (the failure paths page has the timing).
+  is not cached is refused with 403 ([failure paths](failure-paths.md) has the timing).
 
 | Outcome | Status and body | Reason label | Backend reached |
 | --- | --- | --- | --- |
@@ -107,4 +107,4 @@ service answers 401 for all of them (T-02 in the
   [`envoy_test.go`](../../../services/envoy-gateway-ext-authz/test/envoy/envoy_test.go).
 - Through the sandbox: T-01 to T-06 in [`jwt_test.go`](../../../test/e2e/jwt/jwt_test.go), the rotation T-27 and the
   outages T-28 in [`dependencies_test.go`](../../../test/e2e/nodelevel/dependencies_test.go). Failures of the key set
-  and of the service itself are on the failure paths page.
+  and of the service itself are on [failure paths](failure-paths.md).

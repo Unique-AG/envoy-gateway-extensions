@@ -56,7 +56,7 @@ asserts that the backend gets `?apiKey=` as sent.
 Every refusal carries `content-type: application/json` and `cache-control: no-store` and never names the reason or
 echoes the key. An outage answers 403 rather than 503, so that a client cannot tell it from a refusal and retry into it;
 each one also counts in `ext_authz_dependency_errors_total{dependency="api_key_validator"}` and logs a warning
-(the failure paths page has the timing).
+([failure paths](failure-paths.md) has the timing).
 
 ## Where this lives in the code
 

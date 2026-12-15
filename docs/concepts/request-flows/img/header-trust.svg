@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 470" width="1000" height="470" role="img">
+  <title>Header trust: where client headers are removed and identity headers set</title>
+  <desc>A client may send any header. Left of the trust boundary nothing is trusted. On every route the proxy first removes x-company-name, x-company-domain, x-user-roles and x-service-id, and with trustedHops 0 X-Forwarded-For and X-Real-IP (1). On a JWT, API-key or ticket route the service then sets the identity headers it vouches for and removes the rest (2), and the backend trusts them. A route labelled none skips the decision, so a client's x-user-id and x-company-id reach the backend (3); a blocked route is answered 403 by the proxy (4).</desc>
+  <style>
+    text { font-family: system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; fill: #1f2937; font-size: 13px; }
+    .bg { fill: #ffffff; stroke: #d0d7de; }
+    .client { fill: #dbeafe; stroke: #1d4ed8; }
+    .proxy { fill: #ede9fe; stroke: #6d28d9; }
+    .service { fill: #d1fae5; stroke: #047857; }
+    .store { fill: #fef3c7; stroke: #b45309; }
+    .upstream { fill: #e5e7eb; stroke: #374151; }
+    .plane { fill: #f6f8fa; stroke: #6b7280; stroke-dasharray: 5 4; }
+    .zone { fill: none; stroke: #6b7280; stroke-width: 1.4; stroke-dasharray: 9 5; }
+    .box { stroke-width: 1.6; }
+    .req { stroke: #1f2937; stroke-width: 1.6; fill: none; }
+    .resp { stroke: #1f2937; stroke-width: 1.6; fill: none; stroke-dasharray: 6 4; }
+    .deny { stroke: #c62828; stroke-width: 1.8; fill: none; stroke-dasharray: 6 4; }
+    .life { stroke: #9ca3af; stroke-width: 1.2; stroke-dasharray: 3 4; }
+    .frame { fill: none; stroke: #9ca3af; stroke-width: 1; }
+    .num { fill: #1f2937; }
+    .numt { fill: #ffffff; font-size: 11px; font-weight: 600; }
+    .dnum { fill: #c62828; }
+    .h { font-weight: 600; }
+    .s { font-size: 11.5px; fill: #374151; }
+    .x { font-size: 12px; fill: #4b5563; font-style: italic; }
+    .red { fill: #c62828; }
+    .l { paint-order: stroke; stroke: #ffffff; stroke-width: 4px; stroke-linejoin: round; }
+    .mono { font-family: ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size: 11.5px; }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#1f2937"/>
+    </marker>
+    <marker id="d" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="10" markerHeight="10" orient="auto-start-reverse">
+      <path d="M1 1 L11 11 M11 1 L1 11" stroke="#c62828" stroke-width="2.4"/>
+    </marker>
+  </defs>
+  <rect class="bg" x="0.5" y="0.5" width="999" height="469" rx="8"/>
+  <line class="zone" x1="196" y1="40" x2="196" y2="440"/>
+  <text x="204" y="56" class="h s">trust boundary</text>
+  <rect class="client box" x="14" y="150" width="168" height="150" rx="6"/>
+  <text x="98" y="174" class="h" text-anchor="middle">Client</text>
+  <text x="26" y="196" class="s">may send any header:</text>
+  <text x="26" y="215" class="s">x-user-id, x-company-id,</text>
+  <text x="26" y="234" class="s">x-user-roles, x-service-id,</text>
+  <text x="26" y="253" class="s">X-Forwarded-For, X-Real-IP,</text>
+  <text x="26" y="272" class="s">Authorization, ?apiKey=</text>
+  <rect class="proxy box" x="226" y="74" width="230" height="172" rx="6"/>
+  <text x="341" y="98" class="h" text-anchor="middle">Proxy: early removal</text>
+  <text x="341" y="116" class="s" text-anchor="middle">every route, before routing</text>
+  <text x="240" y="140" class="s">removes x-company-name,</text>
+  <text x="240" y="159" class="s">x-company-domain, x-user-roles,</text>
+  <text x="240" y="178" class="s">x-service-id; X-Forwarded-For</text>
+  <text x="240" y="197" class="s">and X-Real-IP (trustedHops 0);</text>
+  <text x="240" y="216" class="s">drops names with underscores</text>
+  <rect class="service box" x="500" y="74" width="230" height="172" rx="6"/>
+  <text x="615" y="98" class="h" text-anchor="middle">Service decision</text>
+  <text x="615" y="116" class="s" text-anchor="middle">JWT, API key, ticket redeem</text>
+  <text x="514" y="140" class="s">sets the identity headers it</text>
+  <text x="514" y="159" class="s">vouches for, removes the rest</text>
+  <text x="514" y="178" class="s">of x-user-id, x-company-id,</text>
+  <text x="514" y="197" class="s">x-company-name, x-company-domain,</text>
+  <text x="514" y="216" class="s">x-user-roles; removes x-service-id</text>
+  <rect class="upstream box" x="776" y="74" width="208" height="172" rx="6"/>
+  <text x="880" y="98" class="h" text-anchor="middle">Backend</text>
+  <text x="790" y="124" class="s">trusts the identity headers;</text>
+  <text x="790" y="143" class="s">Authorization, ?token=,</text>
+  <text x="790" y="162" class="s">?apiKey= and x-app-id</text>
+  <text x="790" y="181" class="s">arrive unchanged</text>
+  <line class="req" x1="182" y1="190" x2="222" y2="190" marker-end="url(#a)"/>
+  <line class="req" x1="456" y1="160" x2="496" y2="160" marker-end="url(#a)"/>
+  <line class="req" x1="730" y1="160" x2="772" y2="160" marker-end="url(#a)"/>
+  <circle class="num" cx="476" cy="140" r="9"/><text class="numt" x="476" y="144" text-anchor="middle">1</text>
+  <circle class="num" cx="751" cy="140" r="9"/><text class="numt" x="751" y="144" text-anchor="middle">2</text>
+  <path class="deny" d="M341 246 V350 H880 V250" marker-end="url(#a)"/>
+  <circle class="dnum" cx="341" cy="300" r="9"/><text class="numt" x="341" y="304" text-anchor="middle">3</text>
+  <text x="360" y="340" class="red l">route labelled none: no decision, so a client's x-user-id and x-company-id</text>
+  <text x="360" y="372" class="red l">reach the backend unless the HTTPRoute removes them</text>
+  <path class="deny" d="M300 246 V410 H200" marker-end="url(#d)"/>
+  <circle class="dnum" cx="300" cy="410" r="9"/><text class="numt" x="300" y="414" text-anchor="middle">4</text>
+  <text x="320" y="414" class="red l">route labelled blocked: 403 from the proxy, nothing reaches the backend</text>
+  <text x="14" y="456" class="x">Solid: the header path of an authenticated route. Red dashed: routes without a decision.</text>
+</svg>
