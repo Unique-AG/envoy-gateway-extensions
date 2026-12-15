@@ -17,6 +17,7 @@ The options were native JWT validation in the gateway plus a service for API key
 and a Wasm or Lua extension inside the proxy. A native JWT filter cannot refuse a request the way the plugins do (status,
 body, no reason given), cannot set the identity headers the backends expect, and leaves the ticket flow to a second
 component. An in-proxy extension ties the logic to the proxy's release and cannot be tested without it.
+[Decision 0009](0009-keep-the-key-set-handling-in-the-service.md) compares the native JWT validation in detail.
 
 ## Decision
 

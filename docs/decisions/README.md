@@ -14,6 +14,7 @@ an accident.
 | [0006](0006-ship-a-service-module-a-service-chart-and-an-umbrella-chart.md) | Ship the service as a module and a chart, wrapped by an umbrella chart, with the controller installed separately | Accepted |
 | [0007](0007-keep-the-services-metric-names-and-read-each-gateways-names-from-its-module.md) | Keep the service's own metric names; the suite reads each gateway's names from its module | Accepted |
 | [0008](0008-release-every-artifact-under-one-version.md) | Release every artifact under one version, staged and tested before it is public | Accepted |
+| [0009](0009-keep-the-key-set-handling-in-the-service.md) | Keep the key-set handling in the service, without a JWKS library or the gateway's JWT validation | Accepted |
 
 ## Convention
 

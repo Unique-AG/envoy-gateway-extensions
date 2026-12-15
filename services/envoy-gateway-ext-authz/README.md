@@ -80,6 +80,9 @@ so it must come over https: anyone who could change a plaintext answer could sig
 followed only to the same host and never from https to http. `jwt.allowPlaintext` permits an `http` URL, for a network
 nobody else can read or write.
 
+Why the key set is handled here, and not by a JWKS library or by Envoy Gateway's own JWT validation, is in
+[decision 0009](../../docs/decisions/0009-keep-the-key-set-handling-in-the-service.md).
+
 #### Algorithms
 
 `jwt.algorithms` lists the signature algorithms a token may use; the default is RS256 alone, and the service logs the
