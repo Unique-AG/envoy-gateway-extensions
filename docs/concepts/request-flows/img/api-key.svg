@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 764" width="1060" height="764" role="img">
   <title>API-key mode: allowed and refused requests</title>
-  <desc>Sequence of an API-key request: the proxy asks the service on port 9002; the service checks that exactly one key and the required headers are present, asks the API key validator, and on a 200 answers OK with x-company-id, x-user-id and the roles; the key itself reaches the backend unchanged. A refused key answers 401, a validator outage 403.</desc>
+  <desc>Sequence of an API-key request: the proxy asks the service on port 9001 with the metadata of a route annotated api-key; the service checks that exactly one key and the required headers are present, asks the API key validator, and on a 200 answers OK with x-company-id, x-user-id and the roles; the key itself reaches the backend unchanged. A refused key answers 401, a validator outage 403.</desc>
   <style>
     text { font-family: system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; fill: #1f2937; font-size: 13px; }
     .bg { fill: #ffffff; stroke: #d0d7de; }
@@ -46,7 +46,7 @@
   <line class="life" x1="530" y1="66" x2="530" y2="746"/>
   <rect class="service box" x="446.0" y="20" width="168" height="46" rx="6"/>
   <text x="530" y="40" class="h" text-anchor="middle">ext-authz</text>
-  <text x="530" y="57" class="s" text-anchor="middle">API-key mode, :9002</text>
+  <text x="530" y="57" class="s" text-anchor="middle">API-key mode, :9001</text>
   <line class="life" x1="740" y1="66" x2="740" y2="746"/>
   <rect class="store box" x="656.0" y="20" width="168" height="46" rx="6"/>
   <text x="740" y="40" class="h" text-anchor="middle">API key validator</text>

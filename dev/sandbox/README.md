@@ -189,10 +189,11 @@ in-cluster names, the metrics NodePort and the suite's default dial path. The se
 Both gateways serve every route. Every release of a combined module runs a Helm post-renderer, built by
 `make sandbox/route-parents` into the Helm plugins under `.tools/`. It gives each HTTPRoute with a parent reference to
 `GATEWAY_REF` a copy of that reference to `GATEWAY_REF_ALT`. The charts stay unchanged, and the render that
-`make static/render` checks is the one that is installed. Annotations meant for one gateway (Kong's plugins) are ignored
-by the other. Policies that target a route by name (Envoy Gateway's) are ignored by Kong. A route whose behaviour
-lives only in such an annotation gets an overlay in the module's `workloads/`: one form both gateways understand, or
-one per gateway, marked with `sandbox.unique.test/only-gateway: primary` or `secondary` (the module README lists them).
+`make static/render` checks is the one that is installed. Annotations meant for one gateway are ignored by the other:
+Kong's plugins by Envoy Gateway, the auth mode of Envoy Gateway's routes by Kong. The post-renderer also sets
+annotations a module lists in `gateways.env` on routes whose chart cannot set them. A route whose behaviour lives only in
+such an annotation gets an overlay in the module's `workloads/`: one form both gateways understand, or one per gateway,
+marked with `sandbox.unique.test/only-gateway: primary` or `secondary` (the module README lists them).
 
 The forwarder moves new connections between the two gateways: `make sandbox/shift`
 ([two gateways](platform/README.md#two-gateways)). The coexistence tests reach each gateway on its own address and drive

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1130 714" width="1130" height="714" role="img">
   <title>Request flow topology: client, Envoy Gateway, authorization service, backends</title>
-  <desc>A client sends HTTPS to the load balancer of the Envoy proxy fleet, which the Envoy Gateway controller configures. Each request passes early header removal, CORS, an ext_authz Check against the envoy-gateway-ext-authz service (port 9001 for the JWT mode, 9002 for the API-key mode) or a deny, and then the route to an upstream backend. The service calls the identity provider's key set, the API key validator and the Redis ticket store. Metrics on 9090 and health on 8081 are side ports. Dashed grey frames mark the trust boundaries.</desc>
+  <desc>A client sends HTTPS to the load balancer of the Envoy proxy fleet, which the Envoy Gateway controller configures. Each request passes early header removal, CORS, an ext_authz Check with the matched route's metadata against the envoy-gateway-ext-authz service on port 9001, which reads the route's auth mode from its annotation and allows or refuses, and then the route to an upstream backend. The service calls the identity provider's key set, the API key validator and the Redis ticket store. Metrics on 9090 and health on 8081 are side ports. Dashed grey frames mark the trust boundaries.</desc>
   <style>
     text { font-family: system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; fill: #1f2937; font-size: 13px; }
     .bg { fill: #ffffff; stroke: #d0d7de; }
@@ -65,15 +65,15 @@
   <text x="374" y="294" class="s h">2  CORS answer</text>
   <text x="374" y="311" class="s">SecurityPolicy</text>
   <rect x="364" y="328" width="222" height="44" rx="4" fill="#ffffff" stroke="#6d28d9" stroke-width="1"/>
-  <text x="374" y="346" class="s h">3  ext_authz Check, or deny</text>
-  <text x="374" y="363" class="s">SecurityPolicy, Gateway or route</text>
+  <text x="374" y="346" class="s h">3  ext_authz Check</text>
+  <text x="374" y="363" class="s">SecurityPolicy, with route metadata</text>
   <rect x="364" y="380" width="222" height="44" rx="4" fill="#ffffff" stroke="#6d28d9" stroke-width="1"/>
   <text x="374" y="398" class="s h">4  Route and timeouts</text>
   <text x="374" y="415" class="s">HTTPRoute, BackendTrafficPolicy</text>
   <rect class="service box" x="708" y="186" width="186" height="150" rx="6"/>
   <text x="801" y="208" class="h" text-anchor="middle">envoy-gateway-ext-authz</text>
-  <text x="722" y="234" class="mono">:9001  gRPC, JWT mode</text>
-  <text x="722" y="254" class="mono">:9002  gRPC, API-key mode</text>
+  <text x="722" y="234" class="mono">:9001  gRPC, every mode</text>
+  <text x="722" y="254" class="x">mode: route annotation</text>
   <line class="life" x1="722" y1="266" x2="880" y2="266"/>
   <text x="722" y="284" class="mono">:9090  /metrics</text>
   <text x="722" y="304" class="mono">:8081  /healthz, /readyz</text>
@@ -104,15 +104,15 @@
   <text x="604" y="230" class="s">Check</text>
   <line class="resp" x1="706" y1="264" x2="602" y2="280" marker-end="url(#a)"/>
   <text x="606" y="300" class="s">allow + headers,</text>
-  <text x="606" y="314" class="s">or deny answer</text>
+  <text x="606" y="314" class="s">or refusal</text>
   <line class="req" x1="600" y1="404" x2="706" y2="404" marker-end="url(#a)"/>
   <text x="604" y="396" class="s">request</text>
   <line class="resp" x1="706" y1="424" x2="602" y2="424" marker-end="url(#a)"/>
   <rect x="216" y="474" width="690" height="78" rx="6" fill="#f6f8fa" stroke="#d0d7de"/>
   <text x="228" y="494" class="s h">Attached by the umbrella chart:</text>
-  <text x="228" y="512" class="s">Gateway: SecurityPolicy (JWT port), ClientTrafficPolicy, BackendTrafficPolicy.</text>
-  <text x="228" y="528" class="s">HTTPRoute, by mode label or route list: SecurityPolicy api-key (API-key port),</text>
-  <text x="228" y="544" class="s">none (no extAuth) or blocked (deny).</text>
+  <text x="228" y="512" class="s">Gateway: one SecurityPolicy (route metadata, CORS), ClientTrafficPolicy, BackendTrafficPolicy.</text>
+  <text x="228" y="528" class="s">HTTPRoute of the team: annotation gateway.envoyproxy.io/unique-auth, read by the service:</text>
+  <text x="228" y="544" class="s">jwt (also without it), api-key, public or blocked, within its namespace's grants.</text>
   <text x="24" y="580" class="h s">Legend</text>
   <rect class="client box" x="24" y="592" width="22" height="16" rx="3"/>
   <text x="54" y="605" class="s">client</text>

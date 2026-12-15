@@ -1,19 +1,21 @@
 # API-key mode
 
-A route enters this mode with the label `unique-ag.github.io/auth-mode: api-key` on its HTTPRoute or an entry in
-`extAuth.apiKeyRoutes`; its SecurityPolicy then names the service's API-key port (9002) instead of the Gateway's JWT
-port. The service does not judge the key itself: the API key validator does, and also answers the key's roles. The
+A route enters this mode with the annotation `gateway.envoyproxy.io/unique-auth: api-key` on its HTTPRoute, in a
+namespace the service's `routes.allowedModes` grants `api-key`; the service reads the annotation from the route
+metadata of each `Check` ([public and blocked routes](public-and-blocked.md#how-a-routes-mode-is-found)). The service
+does not judge the key itself: the API key validator does, and also answers the key's roles. The
 configuration keys named below are in the service's
 [configuration reference](../../../services/envoy-gateway-ext-authz/README.md#configuration).
 
-![Sequence of an API-key request: client, Envoy proxy, authorization service on port 9002, API key validator, backend; an allowed request in ten steps and a refusal in two](img/api-key.svg)
+![Sequence of an API-key request: client, Envoy proxy, authorization service on port 9001, API key validator, backend; an allowed request in ten steps and a refusal in two](img/api-key.svg)
 
 1. The client sends the key as `Authorization: Bearer <key>` or in the `apiKey` query parameter, with `x-app-id`,
    `x-company-id` and, optionally, `x-user-id`.
 2. The proxy removes the spoofable headers before routing. `x-user-id` and `x-company-id` are not among them: they are
    inputs of the key check, so the early removal must leave them
    ([overview, hop 1](README.md#the-hops)).
-3. The proxy sends a `Check` to port 9002.
+3. The proxy sends a `Check` with the route's metadata to port 9001; the service finds `api-key` in the route's
+   annotations and that the route's namespace is granted it.
 4. The service collects the distinct keys of the header and the query: none or two different ones are refused, the same
    key twice counts once. The request must carry exactly one `x-app-id`, exactly one `x-company-id` and at most one
    `x-user-id`, each non-empty and without a comma.
@@ -60,9 +62,9 @@ each one also counts in `ext_authz_dependency_errors_total{dependency="api_key_v
 
 ## Where this lives in the code
 
-- The policy of the mode: `egx.modeSpec` with the API-key port in
-  [`_helpers.tpl`](../../../charts/envoy-gateway-extensions/templates/_helpers.tpl), rendered per label and per list by
-  [`securitypolicies.yaml`](../../../charts/envoy-gateway-extensions/templates/securitypolicies.yaml); the early removal
+- The choice of the mode: the routing in
+  [`routemode.go`](../../../services/envoy-gateway-ext-authz/internal/authz/routemode/routemode.go) and the grants in
+  `extAuthz.config.routes.allowedModes` of the umbrella chart; the early removal
   that keeps `x-user-id` and `x-company-id` in [`values.yaml`](../../../charts/envoy-gateway-extensions/values.yaml)
   (`clientTraffic.removeRequestHeaders`).
 - The decision: [`apikey.go`](../../../services/envoy-gateway-ext-authz/internal/authz/apikey/apikey.go) (credentials,

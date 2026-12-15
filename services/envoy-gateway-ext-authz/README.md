@@ -61,7 +61,8 @@ no grant, so a configuration without grants allows the JWT mode alone. The rules
 
 A refusal of the routing never falls back to a weaker mode, nor silently to the JWT mode. Its body is the fixed
 `{"message":"Forbidden"}`, and the debug log names the route (`namespace/name`). The metadata comes from the proxy's
-configuration, never from the request, but the service parses it as unchecked input.
+configuration, never from the request, but the service parses it as unchecked input. Why the mode is an annotation
+under one SecurityPolicy is [decision 0010](../../docs/decisions/0010-choose-the-auth-mode-by-an-annotation-on-the-teams-httproute.md).
 
 ## Decisions
 

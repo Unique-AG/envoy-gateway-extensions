@@ -134,6 +134,8 @@ on HTTPRoutes is the trust boundary, and the grant map limits what a namespace c
 SecurityPolicy of its own to a route: it replaces the Gateway's, and the route is then not checked by the service at
 all. Envoy Gateway lists such routes in the condition `Overridden` of the Gateway's policy; restrict SecurityPolicies
 to the gateway team with RBAC or an admission policy.
+[Decision 0010](../../docs/decisions/0010-choose-the-auth-mode-by-an-annotation-on-the-teams-httproute.md) records why
+the mode is an annotation under one policy.
 
 ## Values that matter
 

@@ -15,6 +15,7 @@ an accident.
 | [0007](0007-keep-the-services-metric-names-and-read-each-gateways-names-from-its-module.md) | Keep the service's own metric names; the suite reads each gateway's names from its module | Accepted |
 | [0008](0008-release-every-artifact-under-one-version.md) | Release every artifact under one version, staged and tested before it is public | Accepted |
 | [0009](0009-keep-the-key-set-handling-in-the-service.md) | Keep the key-set handling in the service, without a JWKS library or the gateway's JWT validation | Accepted |
+| [0010](0010-choose-the-auth-mode-by-an-annotation-on-the-teams-httproute.md) | Choose the auth mode by an annotation on the team's HTTPRoute, under one SecurityPolicy | Accepted |
 
 ## Convention
 

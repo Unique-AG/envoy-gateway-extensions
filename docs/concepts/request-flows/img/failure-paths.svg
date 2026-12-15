@@ -46,7 +46,7 @@
   <line class="life" x1="510" y1="66" x2="510" y2="1380"/>
   <rect class="service box" x="426.0" y="20" width="168" height="46" rx="6"/>
   <text x="510" y="40" class="h" text-anchor="middle">ext-authz</text>
-  <text x="510" y="57" class="s" text-anchor="middle">:9001 JWT, :9002 API key</text>
+  <text x="510" y="57" class="s" text-anchor="middle">:9001, every mode</text>
   <line class="life" x1="710" y1="66" x2="710" y2="1380"/>
   <rect class="store box" x="626.0" y="20" width="168" height="46" rx="6"/>
   <text x="710" y="40" class="h" text-anchor="middle">Dependency</text>

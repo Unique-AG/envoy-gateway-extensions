@@ -59,7 +59,7 @@ dependency is answered by the service with its own refusal before the proxy give
 
 | Failure | Status the client gets | Backend reached | Signal |
 | --- | --- | --- | --- |
-| Service unreachable: every replica stopped or no endpoint | 503 from the proxy (`statusOnError`), at once | no | none from the service, which never sees the request; the proxy's 5xx to clients rise (dashboard panel Status codes to clients) |
+| Service unreachable: every replica stopped or no endpoint | 503 from the proxy (`statusOnError`), at once, on every route, public ones included | no | none from the service, which never sees the request; the proxy's 5xx to clients rise (dashboard panel Status codes to clients) |
 | Service slower than `extAuth.timeout` | 503 from the proxy after 3 s, empty body | no | the proxy's 5xx to clients; the service's `ext_authz_check_duration_seconds` if it is the one that is slow |
 | API key validator stopped, or answering 408, 429, 5xx or a redirect | 403 `{"message":"Forbidden"}`, at once | no | `ext_authz_decisions_total{mode="api_key",outcome="unavailable"}`, `ext_authz_denials_total{reason="api_key_validator_unavailable"}`, `ext_authz_dependency_errors_total{dependency="api_key_validator"}`, warning "API key validator unavailable" |
 | API key validator not answering | 403 after `apiKey.timeout` (2 s) | no | as above |

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 476" width="1000" height="476" role="img">
   <title>Kong and Envoy Gateway: how a route gets its authentication</title>
-  <desc>Side-by-side comparison. On Kong a route without a plugin annotation has no authentication, only the global CORS plugin and the x-service-id removal; JWT, API key and blocking each need an annotation, and the plugins run inside the gateway pods. With Envoy Gateway and the authorization service, a route nobody labelled gets the Gateway's JWT policy; a label switches it to api-key, none or blocked, and the decision runs in a separate service called over gRPC.</desc>
+  <desc>Side-by-side comparison. On Kong a route without a plugin annotation has no authentication, only the global CORS plugin and the x-service-id removal; JWT, API key and blocking each need an annotation, and the plugins run inside the gateway pods. With Envoy Gateway and the authorization service, a route nobody annotated is checked in the JWT mode; the annotation gateway.envoyproxy.io/unique-auth on its HTTPRoute switches it to api-key, public or blocked within its namespace's grants, and the decision runs in a separate service called over gRPC for every route.</desc>
   <style>
     text { font-family: system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; fill: #1f2937; font-size: 13px; }
     .bg { fill: #ffffff; stroke: #d0d7de; }
@@ -39,14 +39,14 @@
   <text x="24" y="40" class="h">Kong</text>
   <text x="24" y="58" class="s">a route is open unless it is annotated</text>
   <text x="600" y="40" class="h">Envoy Gateway with the service</text>
-  <text x="600" y="58" class="s">a route is protected unless it is labelled</text>
+  <text x="600" y="58" class="s">a route is protected unless it is annotated</text>
   <text x="500" y="110" class="h s" text-anchor="middle">A route nobody marked</text>
   <rect class="box" x="24" y="80" width="376" height="52" rx="6" fill="#fdecea" stroke="#c62828"/>
   <text x="38" y="102" class="red">no authentication: global</text>
   <text x="38" y="120" class="s">plugins only (CORS, x-service-id)</text>
   <rect class="proxy box" x="600" y="80" width="376" height="52" rx="6"/>
-  <text x="614" y="102">JWT mode: the Gateway's</text>
-  <text x="614" y="120" class="s">SecurityPolicy applies</text>
+  <text x="614" y="102">JWT mode: the service checks</text>
+  <text x="614" y="120" class="s">every route the Gateway's policy sends</text>
   <line class="life" x1="404" y1="106" x2="420" y2="106"/>
   <line class="life" x1="580" y1="106" x2="596" y2="106"/>
   <text x="500" y="176" class="h s" text-anchor="middle">JWT</text>
@@ -62,15 +62,16 @@
   <rect class="client box" x="24" y="212" width="376" height="52" rx="6"/>
   <text x="38" y="243">annotation unique-app-repo-auth</text>
   <rect class="proxy box" x="600" y="212" width="376" height="52" rx="6"/>
-  <text x="614" y="234">label auth-mode: api-key,</text>
-  <text x="614" y="252" class="s">service port 9002</text>
+  <text x="614" y="234">annotation unique-auth: api-key</text>
+  <text x="614" y="252" class="s">in a namespace granted api-key</text>
   <line class="life" x1="404" y1="238" x2="420" y2="238"/>
   <line class="life" x1="580" y1="238" x2="596" y2="238"/>
   <text x="500" y="308" class="h s" text-anchor="middle">No authentication</text>
   <rect class="client box" x="24" y="278" width="376" height="52" rx="6"/>
   <text x="38" y="309">no annotation</text>
   <rect class="proxy box" x="600" y="278" width="376" height="52" rx="6"/>
-  <text x="614" y="309">label auth-mode: none</text>
+  <text x="614" y="300">annotation unique-auth: public</text>
+  <text x="614" y="318" class="s">the service removes the identity headers</text>
   <line class="life" x1="404" y1="304" x2="420" y2="304"/>
   <line class="life" x1="580" y1="304" x2="596" y2="304"/>
   <text x="500" y="374" class="h s" text-anchor="middle">Blocked</text>
@@ -78,8 +79,8 @@
   <text x="38" y="366">annotation unique-block-route:</text>
   <text x="38" y="384" class="s">403 "This route is blocked."</text>
   <rect class="proxy box" x="600" y="344" width="376" height="52" rx="6"/>
-  <text x="614" y="366">label auth-mode: blocked:</text>
-  <text x="614" y="384" class="s">403 from the proxy, no Check</text>
+  <text x="614" y="366">annotation unique-auth: blocked</text>
+  <text x="614" y="384" class="s">403 {"message":"Forbidden"} from the service</text>
   <line class="life" x1="404" y1="370" x2="420" y2="370"/>
   <line class="life" x1="580" y1="370" x2="596" y2="370"/>
   <line class="frame" x1="24" y1="414" x2="976" y2="414"/>

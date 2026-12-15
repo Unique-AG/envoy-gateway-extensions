@@ -59,4 +59,5 @@ editing the service.
   decision path to close them.
 
 See also the [request flows](../concepts/request-flows/README.md), which follow a request through each mode, each
-failure and each header this decision puts in place.
+failure and each header this decision puts in place, and [decision 0010](0010-choose-the-auth-mode-by-an-annotation-on-the-teams-httproute.md),
+which moves the choice of a route's mode from the labels, lists and ports to an annotation the service reads.

@@ -4,9 +4,9 @@ The sandbox runs both gateways against the same backends and the same e2e suite:
 [Kong module](../../../dev/sandbox/gateways/kong/README.md), a Kong configuration modelled on a typical production setup
 with the JWT, API-key and ticket plugins, and the Envoy Gateway module with this repository's charts. The biggest
 difference is the default. On Kong a route is open unless it carries a plugin annotation; with the umbrella chart a
-route is in the JWT mode unless it is labelled otherwise.
+route is in the JWT mode unless its HTTPRoute is annotated otherwise.
 
-![Side by side: on Kong a route without an annotation has no authentication and each mode needs an annotation; on Envoy Gateway a route nobody labelled gets the JWT mode and a label picks api-key, none or blocked](img/kong-comparison.svg)
+![Side by side: on Kong a route without an annotation has no authentication and each mode needs an annotation; on Envoy Gateway a route nobody annotated gets the JWT mode and the annotation picks api-key, public or blocked](img/kong-comparison.svg)
 
 ## How a route gets its authentication
 
@@ -14,17 +14,17 @@ route is in the JWT mode unless it is labelled otherwise.
 | --- | --- | --- |
 | A route nobody marked | no authentication: only the global plugins run, CORS and the removal of `x-service-id` | the JWT mode, from the Gateway's SecurityPolicy |
 | JWT | annotation `konghq.com/plugins: unique-jwt-auth` on the route | no mark needed |
-| API key | annotation `unique-app-repo-auth` | label `unique-ag.github.io/auth-mode: api-key`, or `extAuth.apiKeyRoutes` |
-| No authentication | no annotation | label `none`, or `extAuth.noAuthRoutes` |
-| Blocked | annotation `unique-block-route`: a request termination with 403 and the message "This route is blocked." | label `blocked`, or `extAuth.blockedRoutes`: 403 from the proxy, no `Check` |
+| API key | annotation `unique-app-repo-auth` | annotation `gateway.envoyproxy.io/unique-auth: api-key`, in a namespace granted `api-key` |
+| No authentication | no annotation | annotation `public`, in a namespace granted it: the service allows the request and removes the identity headers |
+| Blocked | annotation `unique-block-route`: a request termination with 403 and the message "This route is blocked." | annotation `blocked`, in a namespace granted it: 403 `{"message":"Forbidden"}` from the service |
 | WebSocket tickets | inside `unique-jwt-auth`, with the same redeem paths and mint suffix as the sandbox's service | the service in the JWT mode ([WebSocket tickets](websocket-ticket.md)) |
 | Where the decision runs | Lua plugins inside each gateway pod | a separate service, one gRPC `Check` per request ([overview](README.md)) |
 
-A forgotten annotation on Kong leaves a route open; a forgotten or misspelled label on Envoy Gateway leaves it in the
-JWT mode, so the mistake fails closed. The plugin and its annotations are in the Kong module's
+A forgotten annotation on Kong leaves a route open; on Envoy Gateway a forgotten annotation leaves the route in the JWT
+mode, and a misspelled one or a mode the namespace is not granted is refused with 403, so each mistake fails closed. The plugin and its annotations are in the Kong module's
 [`chart/values.yaml`](../../../dev/sandbox/gateways/kong/chart/values.yaml) (`clusterPlugins`, where only the CORS and
 header plugins are `global`) and its `workloads/` values; the Envoy side is in
-[no authentication and blocked](no-auth-and-blocked.md).
+[public and blocked routes](public-and-blocked.md).
 
 ## Measured differences
 
@@ -35,7 +35,7 @@ ingress the sandbox no longer has, as its results file says.
 | Test | Kong | Envoy Gateway with the service |
 | --- | --- | --- |
 | T-02 HS256 token signed with the public key | 403 | 401, like every other refused token |
-| T-05 spoofed identity headers | known finding: client copies reach the backend on the API-key route (`x-company-name`, `x-company-domain`), the scoped and the frontend route (all five) | pass: removed before routing or replaced by the service; the no-auth routes remove `x-user-id` and `x-company-id` with a route filter |
+| T-05 spoofed identity headers | known finding: client copies reach the backend on the API-key route (`x-company-name`, `x-company-domain`), the scoped and the frontend route (all five) | pass: removed before routing or replaced by the service, which also removes `x-user-id` and `x-company-id` on public routes |
 | T-10 idle WebSocket | known finding: closed after 60 s, Kong's default read timeout | pass: open beyond 15 minutes, up to the route's `streamIdleTimeout` |
 | T-24 client address | known finding: Kong appends the peer to a client's `X-Forwarded-For`, so the leftmost entry is the spoofed value | pass: the client's `X-Forwarded-For` and `X-Real-IP` are removed |
 | T-28 dependency black-holed | known finding: the request waits past 10 s, no plugin sets a timeout | pass: 403 after the service's 2 s dependency timeout |

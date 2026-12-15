@@ -33,9 +33,11 @@ The suite's default paths reach Kong, so `e2e.env` carries Kong's known findings
 Every release of this module runs the `sandbox-route-parents` Helm post-renderer. For each HTTPRoute whose parent
 references include `GATEWAY_REF`, it adds the same reference to `GATEWAY_REF_ALT`. Documents without such a route pass
 through unchanged, and the release namespace fills in a parent reference without a namespace. Kong reads its plugin
-annotations and ignores Envoy Gateway's policies. Envoy Gateway applies its policies, which select the routes by their
-mode label or name them, and ignores Kong's annotations. Here the block and scoped routes are the charts' own, which take
-no label, so the Envoy Gateway module lists them by name in the secondary role.
+annotations and ignores the auth-mode annotation Envoy Gateway's routes carry; Envoy Gateway forwards that annotation to
+the authorization service and ignores Kong's. The overlays in `workloads/` set it where a chart offers a way; for the
+routes whose chart offers none (the charts' block routes, the web app's root redirect and the primary's docs redirect)
+the post-renderer sets it from `ROUTE_ANNOTATIONS` in `gateways.env`, and refuses a route that already carries another
+value.
 
 A route that only one gateway can serve carries the annotation `sandbox.unique.test/only-gateway`. With `primary` the
 post-renderer leaves it on `GATEWAY_REF`; with `secondary` it moves its parent references to `GATEWAY_REF_ALT`.

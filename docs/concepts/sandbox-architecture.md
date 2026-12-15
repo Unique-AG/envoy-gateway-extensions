@@ -127,8 +127,10 @@ working examples in `dev/sandbox/gateways/`; the table sets the Envoy Gateway mo
 | `README.md` and results | module resources, deviations from a production setup, known gaps, `BASELINE.md` | the same |
 
 Which behaviour belongs to the service and which to Envoy Gateway's own features is settled in
-[decision 0004](../decisions/0004-the-service-decides-the-gateway-attaches.md); why the service also verifies the
-tokens of the JWT mode itself, rather than Envoy Gateway's JWT validation, is in
+[decision 0004](../decisions/0004-the-service-decides-the-gateway-attaches.md); how a route chooses its mode, with an
+annotation on its HTTPRoute that the service reads under one SecurityPolicy, in
+[decision 0010](../decisions/0010-choose-the-auth-mode-by-an-annotation-on-the-teams-httproute.md); why the service also
+verifies the tokens of the JWT mode itself, rather than Envoy Gateway's JWT validation, is in
 [decision 0009](../decisions/0009-keep-the-key-set-handling-in-the-service.md).
 
 ## Two gateways side by side
