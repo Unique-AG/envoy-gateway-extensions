@@ -1,7 +1,12 @@
 # Unit tests of the Go modules and the e2e tests against a running sandbox.
-.PHONY: test/unit test/cover test/fuzz test/bench test/bench-compare test/e2e test/e2e-env test/redis-cluster
+.PHONY: test/unit test/cover test/fuzz test/bench test/bench-compare test/envoy test/e2e test/e2e-env test/redis-cluster
 
 UNIT_FLAGS := -race -shuffle=on -count=1 -timeout=5m
+# The Envoy of the ext-authz service's Envoy-in-the-loop tests: the proxy image the Envoy Gateway module runs, moved
+# together with it.
+# renovate: datasource=docker depName=docker.io/envoyproxy/envoy
+ENVOY_TEST_IMAGE := docker.io/envoyproxy/envoy:distroless-v1.40.2@sha256:09ca6f2140a61ad8df11779a4a30d52b48433d444466328494f9188c9c35eded
+ENVOY_TEST_COUNT ?= 1
 FUZZTIME ?= 30s
 BENCH_COUNT ?= 1
 BENCH_TIME ?= 1s
@@ -40,6 +45,13 @@ test/bench/%:
 	@mkdir -p $(REPORTS)
 	cd $* && go test -run '^$$' -bench . -benchmem -count $(BENCH_COUNT) -benchtime $(BENCH_TIME) ./... >$(module_report)-bench.txt; \
 		status=$$?; cat $(module_report)-bench.txt; exit $$status
+
+# One Envoy container in front of the service, which runs in the test process; ENVOY_TEST_COUNT repeats the run, to catch a
+# flaky case. The unit tests leave the package out (the module's module.mk) because it needs Docker.
+test/envoy: export GOWORK := off
+test/envoy: ## Run the ext-authz service's Envoy-in-the-loop tests against the pinned Envoy image (needs Docker)
+	docker pull --quiet $(ENVOY_TEST_IMAGE)
+	cd services/envoy-gateway-ext-authz && ENVOY_IMAGE=$(ENVOY_TEST_IMAGE) go test -race -count=$(ENVOY_TEST_COUNT) -timeout=10m ./test/envoy/
 
 # Environment of the e2e tests; the Tiltfile's e2e resource runs make test/e2e, so this is the only definition.
 # Module e2e.env files add to it; comma lists are joined, other keys: the gateway module wins.

@@ -152,7 +152,7 @@
     },
     {
       description: "The Envoy proxy tag carries a distroless- prefix that docker versioning cannot order (it reports the value as unversioned), so its versions are read by this pattern",
-      matchFileNames: ["dev/sandbox/gateways/envoy-gateway/values-envoy-gateway.yaml"],
+      matchFileNames: ["dev/sandbox/gateways/envoy-gateway/values-envoy-gateway.yaml", "make/test.mk"],
       matchDepNames: ["docker.io/envoyproxy/envoy"],
       versioning: "regex:^distroless-v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$",
     },

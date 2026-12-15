@@ -294,6 +294,20 @@ and the ticket store; fuzz targets cover the credential parsing, the token verif
 targets take `GO_MODULES=services/envoy-gateway-ext-authz` for the Go checks and
 `IMAGE_MODULE=services/envoy-gateway-ext-authz` for the image build and scan; `make help` lists them.
 
+### Envoy in the loop
+
+`make test/envoy` runs the service in the test process behind one Envoy container, the proxy version the Envoy Gateway
+module runs, to prove what Envoy does with the service's answers: which headers reach the upstream, the fixed refusals,
+fail-closed when the service is down or slow, the WebSocket upgrade after a ticket redeem, and the requests Envoy
+refuses before a `Check`. The static bootstrap in `test/envoy/testdata/` copies what Envoy Gateway renders from the
+umbrella chart's policies; its comments name the source of each setting, so a change to those policies changes it too.
+The identity provider, the API key validator and the upstream run in the test process as well.
+
+Without `ENVOY_IMAGE` (which the make target sets) the tests skip, so `go test ./...` passes without Docker; with it
+set and no Docker, they fail. On Linux Envoy shares the host network; elsewhere it runs on the bridge network and
+reaches the test process through `host.docker.internal`. `ENVOY_NETWORK=host` or `bridge` overrides the choice, and
+`ENVOY_TEST_COUNT` repeats the run.
+
 ### Benchmarks
 
 Benchmarks sit next to the code they measure: `Check` of each mode over the in-memory gRPC connection, allowed and
