@@ -222,7 +222,7 @@ func newService(cfg config.Config, log *slog.Logger) (*service, error) {
 			AllowedOrigins:     cfg.Ticket.AllowedOrigins,
 		}
 	}
-	apiOpts := apikey.Options{Common: common}
+	apiOpts := apikey.Options{Common: common, StripQueryKey: cfg.APIKey.StripQueryKey}
 	// The API key validator is the API-key mode's only dependency, so its timeout bounds the Check.
 	apiOpts.DependencyTimeout = cfg.APIKey.Timeout.D()
 	c, err := apikey.NewClient(cfg.APIKey.ValidatorURL, cfg.Secrets.APIKeyValidatorToken, cfg.APIKey.Timeout.D(), client,

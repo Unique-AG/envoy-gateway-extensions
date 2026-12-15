@@ -56,6 +56,13 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "at '/config/jwt/jwksUrl'"
+  - it: refuses an apiKey.stripQueryKey that is not a boolean
+    values: [../ci/values-lint.yaml]
+    set:
+      config.apiKey.stripQueryKey: "yes"
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/apiKey/stripQueryKey'"
   - it: refuses a token algorithm the service does not verify
     values: [../ci/values-lint.yaml]
     set:

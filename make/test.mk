@@ -68,6 +68,10 @@ endif
 export E2E_KUBE_CONTEXT := $(CONTEXT)
 export GATEWAY_CA_SECRET := $(SANDBOX_CA_SECRET)
 export GATEWAY_TICKET_REDIS_TOPOLOGY := $(TICKET_REDIS)
+# Only the Envoy Gateway module's service can remove the key from the query, and only it reads the setting.
+ifeq ($(GATEWAY),envoy-gateway)
+export GATEWAY_API_KEY_QUERY_STRIPPED := $(API_KEY_STRIP_QUERY)
+endif
 export GATEWAY_TICKET_REDIS_PODS := app.kubernetes.io/part-of=ticket-redis
 # The Gateway the routes of the route mode tests attach to; they run only where e2e.env names the mode annotation.
 export GATEWAY_ROUTE_PARENT := $(GATEWAY_REF)
@@ -95,7 +99,7 @@ IDP_ISSUER_ENV = GATEWAY_IDP_ISSUER="$$($(SANDBOX_VALUES) -issuer)" || exit 1; e
 
 # One export line with the environment above, for go test run by hand in test/e2e: eval "$(make -s test/e2e-env)".
 e2e_env_keys := GATEWAY_DOMAIN GATEWAY_HOST_SERVICES GATEWAY_HOST_WEB GATEWAY_HOST_IDP GATEWAY_HOST_DOCS GATEWAY_PORT GATEWAY_FALLBACK_ADDR GATEWAY_ADDR GATEWAY_CA_SECRET GATEWAY_METRICS_URL E2E_KUBE_CONTEXT KUBECONFIG \
-	GATEWAY_PRIMARY_ADDR GATEWAY_SECONDARY_ADDR GATEWAY_SHIFT_COMMAND GATEWAY_TICKET_REDIS_TOPOLOGY GATEWAY_TICKET_REDIS_PODS GATEWAY_ROUTE_PARENT
+	GATEWAY_PRIMARY_ADDR GATEWAY_SECONDARY_ADDR GATEWAY_SHIFT_COMMAND GATEWAY_TICKET_REDIS_TOPOLOGY GATEWAY_TICKET_REDIS_PODS GATEWAY_ROUTE_PARENT GATEWAY_API_KEY_QUERY_STRIPPED
 # Each value in double quotes inside the single-quoted echo, so a value with spaces (the shift command) stays one word.
 dq := "
 test/e2e-env: ## Print the export line of the e2e environment for a standalone go test run

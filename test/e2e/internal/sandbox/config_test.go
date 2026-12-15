@@ -319,3 +319,33 @@ func TestLoadConfigAuthz(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadConfigAPIKeyQueryStripped(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, value, want, wantErr string
+	}{
+		{name: "unset"},
+		{name: "true", value: " true ", want: "true"},
+		{name: "false", value: "false", want: "false"},
+		{name: "another word", value: "on", wantErr: "GATEWAY_API_KEY_QUERY_STRIPPED"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			cfg, err := LoadConfig(env(map[string]string{"GATEWAY_DOMAIN": "example.test", "GATEWAY_API_KEY_QUERY_STRIPPED": c.value}))
+			if c.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+					t.Fatalf("err %v, want %q", err, c.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.APIKeyQueryStripped != c.want {
+				t.Fatalf("got %q, want %q", cfg.APIKeyQueryStripped, c.want)
+			}
+		})
+	}
+}

@@ -19,7 +19,7 @@ no cluster) and the e2e tests themselves (`make sandbox/start` for the whole cha
 | --- | --- | --- |
 | `jwt` | T-01 to T-06 | identity headers from a JWT |
 | `ticket` | T-07 to T-10, T-45, T-48, T-49 | single-use WebSocket tickets, GraphQL subscriptions, the Socket.IO polling start, the ticket store's replication and cluster |
-| `apikey` | T-11 to T-13 | API keys and versioned routes |
+| `apikey` | T-11 to T-13, T-53 | API keys, versioned routes and the key in the query at the backend |
 | `noauth` | T-14, T-20 to T-22, T-44 | scoped routes, web apps, CORS, block list, redirects, the opt-out routes |
 | `streaming` | T-15 to T-17 | SSE, long calls, upstream keep-alive |
 | `limits` | T-18, T-19, T-42 | upload and header size, the limits actually reached, the opt-in soak |
@@ -103,6 +103,7 @@ provider and the node-level disruptions.
 | `E2E_READY_TIMEOUT` | no | readiness wait and reconnect limit, default 90 s |
 | `GATEWAY_PRIMARY_ADDR`, `GATEWAY_SECONDARY_ADDR` | with `coexistence` | `host:port` that reaches only the primary or only the secondary gateway (T-39, T-40) |
 | `GATEWAY_ROUTE_MODE_ANNOTATION` | no | the annotation key a route chooses its auth mode with (`jwt`, `api-key`, `public`, `blocked`); unset skips T-50 to T-52, for a gateway that reads no such annotation |
+| `GATEWAY_API_KEY_QUERY_STRIPPED` | no | `true` when the gateway removes the `apiKey` query parameter before the backend, `false` when it forwards it; unset skips T-53; `make` sets it for the Envoy Gateway module from `API_KEY_STRIP_QUERY` |
 | `GATEWAY_ROUTE_PARENT` | no | `namespace/name` of the Gateway the routes of T-50 to T-52 attach to; `make` sets it to the sandbox Gateway |
 | `GATEWAY_SHIFT_COMMAND` | no | command, split on spaces, that moves new connections on the default dial path; the suite appends `<primary>/<secondary>` in percent (T-40) |
 
@@ -259,6 +260,9 @@ and the skip message names it.
   an identity header or `x-service-id`, and the gateway to answer the CORS preflight in every mode, blocked included.
   T-51 tries another case, an old name, a typo, `api_key` and the empty value, each after the route was public, so
   every 403 shows that value.
+- T-53 sends the key in the query, in the query and the header, and in the header only, with other parameters in
+  odd encodings, and requires the backend's query to hold the `apiKey` parameter exactly when
+  `GATEWAY_API_KEY_QUERY_STRIPPED` is `false`, and every other parameter byte for byte as sent either way.
 - T-10 sets a 2-minute token lifetime with the mock; a real identity provider sets its own, so the expiry during the
   idle phase is logged as not applicable there.
 

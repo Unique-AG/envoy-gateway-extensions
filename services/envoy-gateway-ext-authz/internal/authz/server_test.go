@@ -101,6 +101,14 @@ func TestAllowWith(t *testing.T) {
 	}
 	plain := testutil.Check(t, serve(t, metrics.New(), AllowWith(nil, metrics.OutcomeAllowed)), testutil.HTTPRequest{Path: "/x"})
 	testutil.ExpectAllowed(t, plain, map[string]string{})
+	if plain.Path != "" {
+		t.Errorf("path set to %q, want none", plain.Path)
+	}
+	moved := testutil.Check(t, serve(t, metrics.New(), AllowWith(set, metrics.OutcomeAllowed).SetPath("/y?a=1")), testutil.HTTPRequest{Path: "/x"})
+	testutil.ExpectAllowed(t, moved, set)
+	if moved.Path != "/y?a=1" {
+		t.Errorf("path set to %q, want /y?a=1", moved.Path)
+	}
 	if len(plain.RemoveQuery) != 0 {
 		t.Errorf("query parameters removed %v, want none", plain.RemoveQuery)
 	}

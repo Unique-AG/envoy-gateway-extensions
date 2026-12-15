@@ -36,6 +36,16 @@ def _authz_config(cfg, grants):
         ticket.update({'redisAddr': '', 'redisClusterNodes': redis['nodes']})
     else:
         ticket.update({'redisAddr': '%s.%s.svc.cluster.local:%d' % (redis['name'], redis['namespace'], redis['port']), 'redisDb': 7})
+    api_key = {
+        'validatorUrl': 'http://%s.%s.svc:%d' % (validator['name'], validator['namespace'], validator['port']),
+        'allowPlaintext': True,
+    }
+    strip = cfg.pin('API_KEY_STRIP_QUERY')
+    if strip not in ['true', 'false']:
+        fail("API_KEY_STRIP_QUERY must be true or false, got '%s'" % strip)
+    # Written only when on, so a published chart that predates the key still installs with the default.
+    if strip == 'true':
+        api_key['stripQueryKey'] = True
     # The identity provider, the API key validator and Redis of the sandbox serve plaintext inside the cluster only, so
     # each section opts out of the TLS the service requires by default.
     return {
@@ -46,10 +56,7 @@ def _authz_config(cfg, grants):
             'projectId': idp['projectID'],
             'allowPlaintext': True,
         },
-        'apiKey': {
-            'validatorUrl': 'http://%s.%s.svc:%d' % (validator['name'], validator['namespace'], validator['port']),
-            'allowPlaintext': True,
-        },
+        'apiKey': api_key,
         'ticket': ticket,
         'routes': {'allowedModes': grants},
     }

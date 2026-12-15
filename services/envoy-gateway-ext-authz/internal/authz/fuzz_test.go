@@ -1,6 +1,7 @@
 package authz
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -35,6 +36,46 @@ func FuzzCredentials(f *testing.F) {
 			if v := r.query[param]; len(v) > 0 && !slices.ContainsFunc(v, func(s string) bool { return s == "" }) && len(creds) == 0 {
 				t.Fatalf("query %q has %s but no credential was found", target, param)
 			}
+		}
+	})
+}
+
+// FuzzRemoveQueryParam removes a parameter from arbitrary request targets: never a panic, the result holds no such
+// parameter, every other parameter and the path are unchanged (for a target without a fragment), and nothing changes
+// when nothing was removed.
+func FuzzRemoveQueryParam(f *testing.F) {
+	f.Add("/p?apiKey=k&x=1", "apiKey")
+	f.Add("/p?a=1&&apiKey&b=%zz#f", "apiKey")
+	f.Add("/p?api%4Bey=k&apiKeyX=1&apikey=2", "apiKey")
+	f.Add("/p?", "apiKey")
+	f.Add("/a#b?apiKey=k", "apiKey")
+	f.Add("?=&=&apiKey=", "apiKey")
+	f.Fuzz(func(t *testing.T, target, name string) {
+		got, removed := removeQueryParam(target, name)
+		if !removed {
+			if got != target {
+				t.Fatalf("nothing removed from %q, but it became %q", target, got)
+			}
+			return
+		}
+		if len(got) >= len(target) {
+			t.Fatalf("%q of %q is not shorter", got, target)
+		}
+		// A request target on the wire has no fragment, and splitPath reads a ? inside one as the start of the query.
+		if strings.Contains(target, "#") {
+			return
+		}
+		wantPath, want := splitPath(target)
+		gotPath, have := splitPath(got)
+		if gotPath != wantPath {
+			t.Fatalf("path %q of %q became %q", wantPath, target, gotPath)
+		}
+		if _, ok := have[name]; ok {
+			t.Fatalf("%q still has %q after removing it from %q", got, name, target)
+		}
+		delete(want, name)
+		if !maps.EqualFunc(have, want, slices.Equal[[]string]) {
+			t.Fatalf("parameters of %q are %v, want %v from %q", got, have, want, target)
 		}
 	})
 }

@@ -60,6 +60,9 @@ type Config struct {
 	Coexistence   Coexistence
 	TicketStore   TicketStore
 	RouteModes    RouteModes
+	// APIKeyQueryStripped is GATEWAY_API_KEY_QUERY_STRIPPED, true or false: whether the gateway removes the apiKey query
+	// parameter before the request reaches the backend; empty when unset, and then T-53 skips.
+	APIKeyQueryStripped string
 }
 
 // RouteModes says how a route chooses its auth mode with an annotation of its own, for the tests that create routes.
@@ -139,15 +142,16 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 			MCP:      or(getenv("GATEWAY_HOST_MCP"), "short."+domain),
 			Apex:     domain,
 		},
-		Addr:         strings.TrimSpace(getenv("GATEWAY_ADDR")),
-		FallbackAddr: strings.TrimSpace(getenv("GATEWAY_FALLBACK_ADDR")),
-		CASecret:     strings.TrimSpace(getenv("GATEWAY_CA_SECRET")),
-		CAFile:       strings.TrimSpace(getenv("GATEWAY_CA_FILE")),
-		MetricsURL:   strings.TrimSpace(getenv("GATEWAY_METRICS_URL")),
-		KubeContext:  strings.TrimSpace(getenv("E2E_KUBE_CONTEXT")),
-		Workload:     strings.TrimSpace(getenv("GATEWAY_WORKLOAD")),
-		PodSelector:  strings.TrimSpace(getenv("GATEWAY_POD_SELECTOR")),
-		ReadyTimeout: defaultReady,
+		Addr:                strings.TrimSpace(getenv("GATEWAY_ADDR")),
+		FallbackAddr:        strings.TrimSpace(getenv("GATEWAY_FALLBACK_ADDR")),
+		CASecret:            strings.TrimSpace(getenv("GATEWAY_CA_SECRET")),
+		CAFile:              strings.TrimSpace(getenv("GATEWAY_CA_FILE")),
+		MetricsURL:          strings.TrimSpace(getenv("GATEWAY_METRICS_URL")),
+		KubeContext:         strings.TrimSpace(getenv("E2E_KUBE_CONTEXT")),
+		Workload:            strings.TrimSpace(getenv("GATEWAY_WORKLOAD")),
+		PodSelector:         strings.TrimSpace(getenv("GATEWAY_POD_SELECTOR")),
+		ReadyTimeout:        defaultReady,
+		APIKeyQueryStripped: strings.TrimSpace(getenv("GATEWAY_API_KEY_QUERY_STRIPPED")),
 	}
 	cfg.IdP = IdPConfig{
 		Issuer:        or(getenv("GATEWAY_IDP_ISSUER"), "https://"+cfg.Hosts.IdP),
@@ -204,6 +208,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		Workload: strings.TrimSpace(getenv("GATEWAY_AUTHZ_WORKLOAD")),
 	}
 	cfg.RouteModes = loadRouteModes(getenv)
+	errs = append(errs, validateQueryStripped(cfg.APIKeyQueryStripped)...)
 	for name, value := range map[string]string{
 		"GATEWAY_WORKLOAD": cfg.Workload, "GATEWAY_AUTHZ_SERVICE": cfg.Authz.Service, "GATEWAY_AUTHZ_WORKLOAD": cfg.Authz.Workload,
 		"GATEWAY_ROUTE_PARENT": cfg.RouteModes.Parent,
@@ -222,13 +227,11 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		}
 		cfg.ReadyTimeout = timeout
 	}
-	if d := strings.TrimSpace(getenv("E2E_SOAK_DURATION")); d != "" {
-		soak, err := parseSeconds(d)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("E2E_SOAK_DURATION=%q: %w", d, err))
-		}
-		cfg.SoakDuration = soak
+	soak, err := soakDuration(getenv)
+	if err != nil {
+		errs = append(errs, err)
 	}
+	cfg.SoakDuration = soak
 	cfg.TicketStore = TicketStore{
 		Topology: strings.TrimSpace(getenv("GATEWAY_TICKET_REDIS_TOPOLOGY")),
 		Pods:     strings.TrimSpace(getenv("GATEWAY_TICKET_REDIS_PODS")),
@@ -244,6 +247,26 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		return Config{}, errors.Join(errs...)
 	}
 	return cfg, nil
+}
+
+// soakDuration reads E2E_SOAK_DURATION; unset, the soak is off and the duration zero.
+func soakDuration(getenv func(string) string) (time.Duration, error) {
+	d := strings.TrimSpace(getenv("E2E_SOAK_DURATION"))
+	if d == "" {
+		return 0, nil
+	}
+	soak, err := parseSeconds(d)
+	if err != nil {
+		return soak, fmt.Errorf("E2E_SOAK_DURATION=%q: %w", d, err)
+	}
+	return soak, nil
+}
+
+func validateQueryStripped(v string) []error {
+	if v == "" || v == "true" || v == "false" {
+		return nil
+	}
+	return []error{fmt.Errorf("GATEWAY_API_KEY_QUERY_STRIPPED=%q is neither true nor false", v)}
 }
 
 func loadRouteModes(getenv func(string) string) RouteModes {

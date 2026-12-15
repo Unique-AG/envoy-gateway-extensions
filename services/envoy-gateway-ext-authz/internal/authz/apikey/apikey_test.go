@@ -1,6 +1,7 @@
 package apikey
 
 import (
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -28,9 +29,15 @@ type fakeEnv struct {
 
 func newFakeEnv(t *testing.T, withRepo bool) *fakeEnv {
 	t.Helper()
+	return newFakeEnvWith(t, Options{}, withRepo)
+}
+
+// newFakeEnvWith is newFakeEnv with the options o, to which it adds the common settings and the validator client.
+func newFakeEnvWith(t *testing.T, o Options, withRepo bool) *fakeEnv {
+	t.Helper()
 	h := &fakeEnv{validator: fakes.NewAPIKeyValidator(t), metrics: metrics.New()}
 	common := authz.Common{Metrics: h.metrics, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), DependencyTimeout: 300 * time.Millisecond}
-	o := Options{Common: common}
+	o.Common = common
 	if withRepo {
 		c, err := NewClient(h.validator.URL(), "", common.DependencyTimeout, &http.Client{}, true)
 		if err != nil {
@@ -108,6 +115,51 @@ func TestAPIKeyMode(t *testing.T) {
 			testutil.ExpectRefused(t, testutil.Check(t, h.apiKey, c.r), http.StatusUnauthorized, c.key)
 		})
 	}
+}
+
+func TestStripQueryKey(t *testing.T) {
+	t.Parallel()
+	headers := apiKeyRequest("valid-key").Headers
+	queryOnly := map[string]string{"x-app-id": "example-app", "x-company-id": "example-company"}
+	cases := []struct {
+		name string
+		r    req
+		want string // the :path the answer sets; empty: none
+	}{
+		{"key in the query", req{Path: versionedPath + "?apiKey=valid-key", Headers: queryOnly}, versionedPath},
+		{"other parameters stay as sent", req{Path: versionedPath + "?q=a%20b&apiKey=valid-key&r=%zz", Headers: queryOnly}, versionedPath + "?q=a%20b&r=%zz"},
+		{"same key in the header and the query", req{Path: versionedPath + "?x=1&apiKey=valid-key", Headers: headers}, versionedPath + "?x=1"},
+		{"key in the header only", req{Path: versionedPath + "?x=1", Headers: headers}, ""},
+		{"key in the header, no query", req{Path: versionedPath, Headers: headers}, ""},
+		{"similar parameter names stay", req{Path: versionedPath + "?apiKeyX=1&apikey=2", Headers: headers}, ""},
+	}
+	for _, strip := range []bool{true, false} {
+		h := newFakeEnvWith(t, Options{StripQueryKey: strip}, true)
+		for _, c := range cases {
+			t.Run(fmt.Sprintf("strip %t, %s", strip, c.name), func(t *testing.T) {
+				t.Parallel()
+				got := testutil.Check(t, h.apiKey, c.r)
+				if !got.Allowed {
+					t.Fatalf("refused with %d %s", got.Status, got.Body)
+				}
+				want := c.want
+				if !strip {
+					want = ""
+				}
+				if got.Path != want {
+					t.Errorf("path set to %q, want %q", got.Path, want)
+				}
+			})
+		}
+	}
+	t.Run("refusals do not carry the path", func(t *testing.T) {
+		t.Parallel()
+		h := newFakeEnvWith(t, Options{StripQueryKey: true}, true)
+		got := testutil.Check(t, h.apiKey, req{Path: versionedPath + "?apiKey=unknown-key", Headers: queryOnly})
+		testutil.ExpectRefused(t, got, http.StatusUnauthorized, "unknown-key")
+		two := testutil.Check(t, h.apiKey, req{Path: versionedPath + "?apiKey=other", Headers: headers})
+		testutil.ExpectRefused(t, two, http.StatusUnauthorized, "valid-key")
+	})
 }
 
 func TestAPIKeyOutages(t *testing.T) {

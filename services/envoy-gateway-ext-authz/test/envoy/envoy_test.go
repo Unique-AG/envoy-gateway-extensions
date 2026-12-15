@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -41,7 +42,7 @@ var jwtIdentity = map[string]string{
 //
 //nolint:paralleltest // One Envoy container and shared fakes; the cases run in order.
 func TestEnvoy(t *testing.T) {
-	g := startGateway(t)
+	g := startGateway(t, false)
 	token := g.idp.Token(t, claims(nil))
 
 	t.Run("JWT token allowed, the backend sees exactly the identity", func(t *testing.T) {
@@ -78,7 +79,7 @@ func TestEnvoy(t *testing.T) {
 		t.Run("header", func(t *testing.T) {
 			expectBackend(t, g, g.do(t, http.MethodGet, "/api-key/echo", apiKeyHeaders("authorization", "Bearer valid-key")), apiKeyIdentity)
 		})
-		// The service removes only a ticket from the query (README, API-key mode), so the key goes on to the backend.
+		// With apiKey.stripQueryKey off, which is its default, the key goes on to the backend.
 		t.Run("query", func(t *testing.T) {
 			expectBackend(t, g, g.do(t, http.MethodGet, "/api-key/echo?apiKey=valid-key", apiKeyHeaders()), apiKeyIdentity)
 			if seen, _ := g.upstream.request(t.Name()); seen.target != "/api-key/echo?apiKey=valid-key" {
@@ -310,5 +311,65 @@ func expectNotForwarded(t *testing.T, g *gateway) {
 	t.Helper()
 	if seen, ok := g.upstream.request(t.Name()); ok {
 		t.Errorf("the backend got %s %s", seen.method, seen.target)
+	}
+}
+
+// TestEnvoyStripQueryKey runs the same requests against a gateway whose service keeps the key in the query (the default)
+// and one that removes it, and checks the request target the backend gets: Envoy must apply the :path the service sets
+// and the service must leave every other byte of the target as sent.
+//
+//nolint:paralleltest // One Envoy container each and shared fakes; the cases run in order.
+func TestEnvoyStripQueryKey(t *testing.T) {
+	for _, strip := range []bool{false, true} {
+		t.Run("strip "+strconv.FormatBool(strip), func(t *testing.T) {
+			g := startGateway(t, strip)
+			token := g.idp.Token(t, claims(nil))
+			apiKeyIdentity := map[string]string{"x-company-id": "example-company", "x-user-roles": "api.read,api.write"}
+			cases := []struct {
+				name, target string
+				header       map[string]string
+				stripped     string // the target the backend gets with the switch on
+			}{
+				{"key in the query", "/api-key/echo?apiKey=valid-key", apiKeyHeaders(), "/api-key/echo"},
+				{
+					"other parameters stay as sent", "/api-key/echo?q=a%20b+c&apiKey=valid-key&r=%2B%zz&apiKey=valid-key&s=",
+					apiKeyHeaders(), "/api-key/echo?q=a%20b+c&r=%2B%zz&s=",
+				},
+				{"encoded name", "/api-key/echo?%61pi%4Bey=valid-key&q=1", apiKeyHeaders(), "/api-key/echo?q=1"},
+				{
+					"same key in the header and the query", "/api-key/echo?x=1&apiKey=valid-key",
+					apiKeyHeaders("authorization", "Bearer valid-key"), "/api-key/echo?x=1",
+				},
+				{"key in the header leaves the target alone", "/api-key/echo?x=1&apikey=1", apiKeyHeaders("authorization", "Bearer valid-key"), ""},
+			}
+			for _, c := range cases {
+				t.Run(c.name, func(t *testing.T) {
+					expectBackend(t, g, g.do(t, http.MethodGet, c.target, c.header), apiKeyIdentity)
+					want := c.target
+					if strip && c.stripped != "" {
+						want = c.stripped
+					}
+					if seen, _ := g.upstream.request(t.Name()); seen.target != want {
+						t.Errorf("the backend got %s, want %s", seen.target, want)
+					}
+					if paths := g.checks.paths(t.Name()); !slices.Equal(paths, []string{c.target}) {
+						t.Errorf("the service saw Checks for %v, want one for %s", paths, c.target)
+					}
+				})
+			}
+			t.Run("a refused key is answered as before", func(t *testing.T) {
+				expectRefused(t, g, g.do(t, http.MethodGet, "/api-key/echo?apiKey=other-company-key", apiKeyHeaders()), http.StatusUnauthorized, unauthorized)
+			})
+			t.Run("JWT and public routes keep the parameter", func(t *testing.T) {
+				for target, identity := range map[string]map[string]string{"/jwt/echo?apiKey=x&q=1": jwtIdentity, "/public/echo?apiKey=x&q=1": nil} {
+					t.Run(target, func(t *testing.T) {
+						expectBackend(t, g, g.do(t, http.MethodGet, target, testutil.Bearer(token)), identity)
+						if seen, _ := g.upstream.request(t.Name()); seen.target != target {
+							t.Errorf("the backend got %s, want %s", seen.target, target)
+						}
+					})
+				}
+			})
+		})
 	}
 }

@@ -25,6 +25,8 @@ const apiKeyParam = "apiKey"
 type Options struct {
 	authz.Common
 	Client *Client
+	// StripQueryKey removes the key's query parameter from an allowed request, so the backend does not see it in its URL.
+	StripQueryKey bool
 }
 
 // Decider decides from an API key that the API key validator vouches for.
@@ -77,5 +79,11 @@ func (a *Decider) Decide(ctx context.Context, r authz.Request) authz.Decision {
 	if got.Roles != "" {
 		set["x-user-roles"] = got.Roles
 	}
-	return authz.AllowWith(set, metrics.OutcomeAllowed)
+	d := authz.AllowWith(set, metrics.OutcomeAllowed)
+	if a.o.StripQueryKey {
+		if target, ok := r.WithoutQueryParam(apiKeyParam); ok {
+			d = d.SetPath(target)
+		}
+	}
+	return d
 }

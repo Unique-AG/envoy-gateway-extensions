@@ -108,6 +108,7 @@ type Result struct {
 	Set           map[string]string
 	Removed       []string
 	RemoveQuery   []string
+	Path          string // the :path the request goes on with; empty: unchanged
 }
 
 // Check sends r to c and reads the answer back, failing on a malformed one.
@@ -128,6 +129,10 @@ func Check(tb testing.TB, c authv3.AuthorizationClient, r HTTPRequest) Result {
 		for _, hv := range hr.OkResponse.GetHeaders() {
 			if hv.GetAppendAction() != corev3.HeaderValueOption_OVERWRITE_IF_EXISTS_OR_ADD {
 				tb.Errorf("header %s is not set with OVERWRITE_IF_EXISTS_OR_ADD", hv.GetHeader().GetKey())
+			}
+			if hv.GetHeader().GetKey() == ":path" {
+				out.Path = hv.GetHeader().GetValue()
+				continue
 			}
 			out.Set[hv.GetHeader().GetKey()] = hv.GetHeader().GetValue()
 		}

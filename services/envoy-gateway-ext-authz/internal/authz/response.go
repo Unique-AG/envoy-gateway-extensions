@@ -26,6 +26,7 @@ type Decision struct {
 	set         map[string]string // upstream request headers to set, replacing every client value
 	remove      []string          // upstream request headers to remove
 	removeQuery []string          // query parameters to remove
+	path        string            // request target to send on, the :path header; empty: as received
 
 	status typev3.StatusCode // answered requests
 	body   []byte
@@ -89,6 +90,14 @@ func (d Decision) RemoveQuery(params ...string) Decision {
 	return d
 }
 
+// SetPath returns d with the request target replaced by target, path and query, which Envoy applies as the :path header.
+// The service decides what the target is, where Envoy's removal of a query parameter by name misses a name sent in
+// its percent-encoded spelling, which the backend decodes to the same name.
+func (d Decision) SetPath(target string) Decision {
+	d.path = target
+	return d
+}
+
 // toCheckResponse turns d into Envoy's answer. A set header is never also in the remove list, so the result does not
 // depend on the order in which Envoy applies the two.
 func (d Decision) toCheckResponse() *authv3.CheckResponse {
@@ -97,6 +106,12 @@ func (d Decision) toCheckResponse() *authv3.CheckResponse {
 		for _, name := range sortedKeys(d.set) {
 			ok.Headers = append(ok.Headers, &corev3.HeaderValueOption{
 				Header:       &corev3.HeaderValue{Key: name, Value: d.set[name]},
+				AppendAction: corev3.HeaderValueOption_OVERWRITE_IF_EXISTS_OR_ADD,
+			})
+		}
+		if d.path != "" {
+			ok.Headers = append(ok.Headers, &corev3.HeaderValueOption{
+				Header:       &corev3.HeaderValue{Key: ":path", Value: d.path},
 				AppendAction: corev3.HeaderValueOption_OVERWRITE_IF_EXISTS_OR_ADD,
 			})
 		}

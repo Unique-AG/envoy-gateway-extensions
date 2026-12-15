@@ -21,6 +21,28 @@ tests:
               redisAddr: ""
             timeouts:
               dependency: 1500ms
+  - it: writes apiKey.stripQueryKey as given and leaves it out otherwise, so the service keeps its default
+    set:
+      config.apiKey.stripQueryKey: true
+    asserts:
+      - equal:
+          path: data["config.yaml"]
+          decodeBase64: false
+          value: |
+            apiKey:
+              stripQueryKey: true
+              validatorUrl: https://api-key-validator.apps.svc.cluster.local:8443
+            jwt:
+              issuer: https://idp.example.com
+              jwksUrl: https://idp.example.com/oauth/v2/keys
+            ticket:
+              redisAddr: ""
+  - it: leaves apiKey.stripQueryKey out unless it is set
+    asserts:
+      - notMatchRegex:
+          path: data["config.yaml"]
+          decodeBase64: false
+          pattern: stripQueryKey
   - it: leaves jwt.algorithms out unless it is set, so the service keeps its default
     asserts:
       - notMatchRegex:

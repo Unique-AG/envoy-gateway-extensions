@@ -65,7 +65,8 @@ type gateway struct {
 }
 
 // startGateway starts the gateway, or skips without ENVOY_IMAGE; with it set, a missing Docker fails the test.
-func startGateway(t *testing.T) *gateway {
+// stripQueryKey is the service's apiKey.stripQueryKey.
+func startGateway(t *testing.T, stripQueryKey bool) *gateway {
 	t.Helper()
 	image := os.Getenv("ENVOY_IMAGE")
 	if image == "" {
@@ -78,7 +79,7 @@ func startGateway(t *testing.T) *gateway {
 		idp: fakes.NewIdP(t), validator: fakes.NewAPIKeyValidator(t), upstream: &upstream{seen: map[string]seenRequest{}},
 		checks: &checkLog{ids: map[string][]string{}},
 	}
-	servicePort := g.serveService(t)
+	servicePort := g.serveService(t, stripQueryKey)
 	host := hostNetwork()
 	values := bootstrapValues{
 		ListenAddr: "0.0.0.0", ListenPort: 10080, AdminPort: 9901, ServiceHost: "host.docker.internal",
@@ -139,7 +140,7 @@ func hostNetwork() bool {
 }
 
 // serveService runs the service's gRPC port, wired as the binary wires it with the bootstrap's grants, and returns it.
-func (g *gateway) serveService(t *testing.T) int {
+func (g *gateway) serveService(t *testing.T, stripQueryKey bool) int {
 	t.Helper()
 	transport := &http.Transport{}
 	t.Cleanup(transport.CloseIdleConnections)
@@ -170,7 +171,7 @@ func (g *gateway) serveService(t *testing.T) int {
 	}
 	router, err := authmode.New(authmode.Options{
 		JWT:    authmode.Mode{Decider: jwtMode, Timeout: dependencyTimeout},
-		APIKey: authmode.Mode{Decider: apikey.New(apikey.Options{Common: common, Client: validator}), Timeout: dependencyTimeout},
+		APIKey: authmode.Mode{Decider: apikey.New(apikey.Options{Common: common, Client: validator, StripQueryKey: stripQueryKey}), Timeout: dependencyTimeout},
 		// The bootstrap's routes in default are granted nothing.
 		Grants: map[string][]string{"apps": authmode.Grantable()},
 	})

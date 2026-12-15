@@ -12,6 +12,7 @@ import (
 // Request is the part of a CheckRequest a decision reads.
 type Request struct {
 	method  string
+	target  string // the request target as sent: path and query, not decoded
 	path    string // without the query, not decoded
 	query   map[string][]string
 	headers map[string][]string // lower-case names
@@ -33,7 +34,8 @@ func parseRequest(in *authv3.CheckRequest) Request {
 		name := strings.ToLower(hv.GetKey())
 		r.headers[name] = append(r.headers[name], value)
 	}
-	r.path, r.query = splitPath(h.GetPath())
+	r.target = h.GetPath()
+	r.path, r.query = splitPath(r.target)
 	return r
 }
 
@@ -87,6 +89,43 @@ func parseQuery(raw string) map[string][]string {
 		out[key] = append(out[key], value)
 	}
 	return out
+}
+
+// WithoutQueryParam returns the request target without every query parameter named name, and whether it had one. The
+// path and the other parameters keep their bytes and order, and a query left empty loses its `?`.
+func (r Request) WithoutQueryParam(name string) (string, bool) {
+	return removeQueryParam(r.target, name)
+}
+
+// removeQueryParam cuts the pairs whose decoded name is name out of the raw query, so what stays is not decoded and
+// encoded again; the name is matched as parseQuery decodes it, which is how the backend reads it.
+func removeQueryParam(target, name string) (string, bool) {
+	base, rest, hasQuery := strings.Cut(target, "?")
+	if !hasQuery {
+		return target, false
+	}
+	query, fragment, hasFragment := strings.Cut(rest, "#")
+	var kept []string
+	removed := false
+	for pair := range strings.SplitSeq(query, "&") {
+		key, _, _ := strings.Cut(pair, "=")
+		if pair != "" && unescape(key) == name {
+			removed = true
+			continue
+		}
+		kept = append(kept, pair)
+	}
+	if !removed {
+		return target, false
+	}
+	out := base
+	if left := strings.Join(kept, "&"); left != "" {
+		out += "?" + left
+	}
+	if hasFragment {
+		out += "#" + fragment
+	}
+	return out, true
 }
 
 func unescape(s string) string {

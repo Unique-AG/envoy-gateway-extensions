@@ -1,10 +1,11 @@
 // Package apikey tests API-key authentication on the versioned routes
-// (T-11 to T-13).
+// (T-11 to T-13) and what the backend sees of the key in the query (T-53).
 package apikey
 
 import (
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -110,6 +111,41 @@ func TestT13VersionedRoutes(t *testing.T) {
 		}
 		if v2.Path != sandbox.VersionedPathAtApp+"/t13" {
 			r.Errorf("with %s: backend path %q, want %s/t13", sandbox.APIVersionHeader, v2.Path, sandbox.VersionedPathAtApp)
+		}
+	})
+}
+
+// T-53: the backend gets the apiKey query parameter exactly when the gateway is not set to remove it, and every other
+// parameter as the client wrote it; a key in the header leaves the query alone.
+func TestT53APIKeyQueryAtBackend(t *testing.T) {
+	env := sandbox.Get(t)
+	env.Run(t, "T-53", func(r *sandbox.Recorder) {
+		if env.Cfg.APIKeyQueryStripped == "" {
+			r.Skipf("GATEWAY_API_KEY_QUERY_STRIPPED is not set: the gateway's handling of the key in the query is not known")
+		}
+		stripped := env.Cfg.APIKeyQueryStripped == "true"
+		others := "q=a%20b+c&r=%2B%zz&s="
+		inQuery := "q=a%20b+c&apiKey=" + url.QueryEscape(sandbox.APIKeyValid) + "&r=%2B%zz&apiKey=" + url.QueryEscape(sandbox.APIKeyValid) + "&s="
+		cases := []struct {
+			name, query string
+			header      http.Header
+			want        string // the query at the backend with the key removed
+		}{
+			{"key in the query", inQuery, sandbox.APIKeyHeader(""), others},
+			{"same key in the header and the query", inQuery, sandbox.APIKeyHeader(sandbox.APIKeyValid), others},
+			{"key in the header", others, sandbox.APIKeyHeader(sandbox.APIKeyValid), others},
+		}
+		for i, c := range cases {
+			echo := env.MustEcho(r, sandbox.Request{
+				Host: env.Cfg.Hosts.Services, Path: sandbox.VersionedEchoPath + "/t53-" + strconv.Itoa(i) + "?" + c.query, Header: c.header,
+			})
+			want := c.query
+			if stripped {
+				want = c.want
+			}
+			if echo.RawQuery != want {
+				r.Errorf("%s: backend query %q, want %q (key removed: %t)", c.name, echo.RawQuery, want, stripped)
+			}
 		}
 	})
 }
