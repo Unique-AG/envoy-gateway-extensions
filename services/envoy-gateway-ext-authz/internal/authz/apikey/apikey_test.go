@@ -19,20 +19,20 @@ const versionedPath = "/public/example-api/echo/t"
 
 type req = testutil.HTTPRequest
 
-// fakeEnv runs the real API-key server behind in-memory gRPC, with a fake app repository.
+// fakeEnv runs the real API-key server behind in-memory gRPC, with a fake API key validator.
 type fakeEnv struct {
-	repo    *fakes.AppRepo
-	metrics *metrics.Metrics
-	apiKey  authv3.AuthorizationClient
+	validator *fakes.APIKeyValidator
+	metrics   *metrics.Metrics
+	apiKey    authv3.AuthorizationClient
 }
 
 func newFakeEnv(t *testing.T, withRepo bool) *fakeEnv {
 	t.Helper()
-	h := &fakeEnv{repo: fakes.NewAppRepo(t), metrics: metrics.New()}
+	h := &fakeEnv{validator: fakes.NewAPIKeyValidator(t), metrics: metrics.New()}
 	common := authz.Common{Metrics: h.metrics, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), DependencyTimeout: 300 * time.Millisecond}
 	o := Options{Common: common}
 	if withRepo {
-		c, err := NewClient(h.repo.URL(), "", common.DependencyTimeout, &http.Client{}, true)
+		c, err := NewClient(h.validator.URL(), "", common.DependencyTimeout, &http.Client{}, true)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -116,9 +116,9 @@ func TestAPIKeyOutages(t *testing.T) {
 		name  string
 		setup func(*fakeEnv)
 	}{
-		{"app repository stopped", func(h *fakeEnv) { h.repo.Close() }},
-		{"app repository black-holed", func(h *fakeEnv) { h.repo.SetDelay(5 * time.Second) }},
-		{"app repository failing", func(h *fakeEnv) { h.repo.SetStatus(http.StatusServiceUnavailable) }},
+		{"API key validator stopped", func(h *fakeEnv) { h.validator.Close() }},
+		{"API key validator black-holed", func(h *fakeEnv) { h.validator.SetDelay(5 * time.Second) }},
+		{"API key validator failing", func(h *fakeEnv) { h.validator.SetStatus(http.StatusServiceUnavailable) }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -130,12 +130,12 @@ func TestAPIKeyOutages(t *testing.T) {
 			if took := time.Since(start); took > 2*time.Second {
 				t.Errorf("refused after %s, want the dependency timeout", took)
 			}
-			if got := h.counter(t, "ext_authz_dependency_errors_total", map[string]string{"dependency": "app_repository"}); got != 1 {
-				t.Errorf("app repository errors %v, want 1", got)
+			if got := h.counter(t, "ext_authz_dependency_errors_total", map[string]string{"dependency": "api_key_validator"}); got != 1 {
+				t.Errorf("API key validator errors %v, want 1", got)
 			}
 		})
 	}
-	t.Run("app repository not configured", func(t *testing.T) {
+	t.Run("API key validator not configured", func(t *testing.T) {
 		t.Parallel()
 		h := newFakeEnv(t, false)
 		testutil.ExpectRefused(t, testutil.Check(t, h.apiKey, apiKeyRequest("valid-key")), http.StatusForbidden, "valid-key")

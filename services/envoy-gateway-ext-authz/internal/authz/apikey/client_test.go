@@ -12,7 +12,7 @@ import (
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/testutil/fakes"
 )
 
-// validKey is a fixture key of the fake app repository.
+// validKey is a fixture key of the fake API key validator.
 const validKey = "valid-key"
 
 func newClient(t *testing.T, url, token string, timeout time.Duration) *Client {
@@ -26,7 +26,7 @@ func newClient(t *testing.T, url, token string, timeout time.Duration) *Client {
 
 func TestValidate(t *testing.T) {
 	t.Parallel()
-	repo := fakes.NewAppRepo(t)
+	validator := fakes.NewAPIKeyValidator(t)
 	cases := []struct {
 		name      string
 		key       string
@@ -47,7 +47,7 @@ func TestValidate(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := newClient(t, repo.URL()+"/", "", time.Second).Validate(t.Context(),
+			got, err := newClient(t, validator.URL()+"/", "", time.Second).Validate(t.Context(),
 				Query{APIKey: c.key, CompanyID: c.company, AppID: "example-app"})
 			if !errors.Is(err, c.wantErr) || (c.wantErr == nil && err != nil) {
 				t.Fatalf("error %v, want %v", err, c.wantErr)
@@ -64,18 +64,18 @@ func TestValidate(t *testing.T) {
 
 func TestValidateRequest(t *testing.T) {
 	t.Parallel()
-	repo := fakes.NewAppRepo(t)
-	_, err := newClient(t, repo.URL(), "repo-token", time.Second).Validate(t.Context(),
+	validator := fakes.NewAPIKeyValidator(t)
+	_, err := newClient(t, validator.URL(), "validator-token", time.Second).Validate(t.Context(),
 		Query{APIKey: validKey, CompanyID: "example-company", AppID: "example-app", UserID: "user & 1"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	last := repo.Last()
+	last := validator.Last()
 	q := last.URL.Query()
 	if q.Get("user-id") != "user & 1" || q.Get("app-id") != "example-app" || q.Get("company-id") != "example-company" {
 		t.Errorf("query %q", last.URL.RawQuery)
 	}
-	if got := last.Header.Get("Authorization"); got != "Bearer repo-token" {
+	if got := last.Header.Get("Authorization"); got != "Bearer validator-token" {
 		t.Errorf("Authorization %q, want the configured token", got)
 	}
 }
@@ -85,22 +85,22 @@ func TestValidateOutages(t *testing.T) {
 	query := Query{APIKey: validKey, CompanyID: "example-company", AppID: "example-app"}
 	cases := []struct {
 		name  string
-		setup func(*fakes.AppRepo)
+		setup func(*fakes.APIKeyValidator)
 	}{
-		{"server error", func(r *fakes.AppRepo) { r.SetStatus(http.StatusInternalServerError) }},
-		{"rate limited", func(r *fakes.AppRepo) { r.SetStatus(http.StatusTooManyRequests) }},
-		{"request timeout", func(r *fakes.AppRepo) { r.SetStatus(http.StatusRequestTimeout) }},
-		{"redirect", func(r *fakes.AppRepo) { r.SetStatus(http.StatusFound) }},
-		{"stopped", func(r *fakes.AppRepo) { r.Close() }},
-		{"black-holed", func(r *fakes.AppRepo) { r.SetDelay(5 * time.Second) }},
+		{"server error", func(r *fakes.APIKeyValidator) { r.SetStatus(http.StatusInternalServerError) }},
+		{"rate limited", func(r *fakes.APIKeyValidator) { r.SetStatus(http.StatusTooManyRequests) }},
+		{"request timeout", func(r *fakes.APIKeyValidator) { r.SetStatus(http.StatusRequestTimeout) }},
+		{"redirect", func(r *fakes.APIKeyValidator) { r.SetStatus(http.StatusFound) }},
+		{"stopped", func(r *fakes.APIKeyValidator) { r.Close() }},
+		{"black-holed", func(r *fakes.APIKeyValidator) { r.SetDelay(5 * time.Second) }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			repo := fakes.NewAppRepo(t)
-			c.setup(repo)
+			validator := fakes.NewAPIKeyValidator(t)
+			c.setup(validator)
 			start := time.Now()
-			_, err := newClient(t, repo.URL(), "", 200*time.Millisecond).Validate(t.Context(), query)
+			_, err := newClient(t, validator.URL(), "", 200*time.Millisecond).Validate(t.Context(), query)
 			if !errors.Is(err, ErrUnavailable) {
 				t.Fatalf("error %v, want ErrUnavailable", err)
 			}
@@ -133,10 +133,10 @@ func TestNewClientBadURL(t *testing.T) {
 
 func TestNewClientRefusesPlaintext(t *testing.T) {
 	t.Parallel()
-	if _, err := NewClient("http://app-repository.test", "", time.Second, &http.Client{}, false); err == nil {
+	if _, err := NewClient("http://api-key-validator.test", "", time.Second, &http.Client{}, false); err == nil {
 		t.Fatal("an http URL was accepted without allowPlaintext")
 	}
-	if _, err := NewClient("https://app-repository.test", "", time.Second, &http.Client{}, false); err != nil {
+	if _, err := NewClient("https://api-key-validator.test", "", time.Second, &http.Client{}, false); err != nil {
 		t.Fatalf("an https URL: %v", err)
 	}
 }

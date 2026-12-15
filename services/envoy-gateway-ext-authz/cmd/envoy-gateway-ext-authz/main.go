@@ -149,8 +149,8 @@ func plaintextConnections(cfg config.Config) [][2]string {
 	if cfg.JWT.AllowPlaintext && isHTTP(cfg.JWT.JWKSURL) {
 		out = append(out, [2]string{"key set", "jwt.allowPlaintext"})
 	}
-	if cfg.APIKey.AllowPlaintext && isHTTP(cfg.APIKey.AppRepositoryURL) {
-		out = append(out, [2]string{"app repository", "apiKey.allowPlaintext"})
+	if cfg.APIKey.AllowPlaintext && isHTTP(cfg.APIKey.ValidatorURL) {
+		out = append(out, [2]string{"API key validator", "apiKey.allowPlaintext"})
 	}
 	if cfg.Ticket.AllowPlaintext && cfg.TicketsEnabled() {
 		out = append(out, [2]string{"ticket store", "ticket.allowPlaintext"})
@@ -225,9 +225,9 @@ func newService(cfg config.Config, log *slog.Logger) (*service, error) {
 	}
 	s.jwt = authz.NewServer(authz.ModeJWT, jwtOpts.Common, jwt.New(jwtOpts))
 	apiOpts := apikey.Options{Common: common}
-	// The app repository is the API-key mode's only dependency, so its timeout bounds the Check.
+	// The API key validator is the API-key mode's only dependency, so its timeout bounds the Check.
 	apiOpts.DependencyTimeout = cfg.APIKey.Timeout.D()
-	c, err := apikey.NewClient(cfg.APIKey.AppRepositoryURL, cfg.Secrets.AppRepositoryToken, cfg.APIKey.Timeout.D(), client,
+	c, err := apikey.NewClient(cfg.APIKey.ValidatorURL, cfg.Secrets.APIKeyValidatorToken, cfg.APIKey.Timeout.D(), client,
 		cfg.APIKey.AllowPlaintext)
 	if err != nil {
 		return nil, fmt.Errorf("set up the API-key mode: %w", err)

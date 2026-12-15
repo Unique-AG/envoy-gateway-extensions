@@ -22,9 +22,9 @@ const (
 
 // Dependencies whose errors are counted.
 const (
-	DependencyKeySet        = "key_set"
-	DependencyAppRepository = "app_repository"
-	DependencyTicketStore   = "ticket_store"
+	DependencyKeySet          = "key_set"
+	DependencyAPIKeyValidator = "api_key_validator"
+	DependencyTicketStore     = "ticket_store"
 )
 
 // Metrics records decisions, their latency and dependency errors in a registry of its own.

@@ -13,15 +13,15 @@ import (
 )
 
 var (
-	// ErrRejected means the app repository refused the key.
+	// ErrRejected means the API key validator refused the key.
 	ErrRejected = errors.New("API key rejected")
-	// ErrUnavailable means the app repository gave no usable answer, so the key could not be decided.
-	ErrUnavailable = errors.New("app repository unavailable")
+	// ErrUnavailable means the API key validator gave no usable answer, so the key could not be decided.
+	ErrUnavailable = errors.New("API key validator unavailable")
 )
 
 const maxAnswerBytes = 64 << 10
 
-// Client asks the app repository whether an API key belongs to a company and app, and what roles it has: it calls
+// Client asks the API key validator whether an API key belongs to a company and app, and what roles it has: it calls
 // GET <base>/api-keys/validate. It is safe for concurrent use.
 type Client struct {
 	endpoint string
@@ -46,16 +46,16 @@ type Answer struct {
 	RolesUnusable bool
 }
 
-// NewClient returns a client for the app repository at baseURL; token, when set, goes out as a bearer token. Redirects are
+// NewClient returns a client for the API key validator at baseURL; token, when set, goes out as a bearer token. Redirects are
 // not followed, so a key never travels to another host. baseURL must be https unless allowPlaintext is set: every call
 // carries the caller's API key.
 func NewClient(baseURL, token string, timeout time.Duration, client *http.Client, allowPlaintext bool) (*Client, error) {
 	u, err := url.Parse(strings.TrimSuffix(baseURL, "/"))
 	if err != nil {
-		return nil, fmt.Errorf("parse the app repository URL: %w", err)
+		return nil, fmt.Errorf("parse the API key validator URL: %w", err)
 	}
 	if u.Scheme != "https" && !allowPlaintext {
-		return nil, fmt.Errorf("app repository URL %s is not https", u.Redacted())
+		return nil, fmt.Errorf("API key validator URL %s is not https", u.Redacted())
 	}
 	c := *client
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
@@ -73,7 +73,7 @@ func (c *Client) Validate(ctx context.Context, q Query) (Answer, error) {
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.endpoint+"?"+params.Encode(), http.NoBody)
 	if err != nil {
-		return Answer{}, fmt.Errorf("build the app repository request: %w", ErrUnavailable)
+		return Answer{}, fmt.Errorf("build the API key validator request: %w", ErrUnavailable)
 	}
 	req.Header.Set("Accept", "application/json")
 	if c.token != "" {
@@ -86,22 +86,22 @@ func (c *Client) Validate(ctx context.Context, q Query) (Answer, error) {
 		if errors.As(err, &ue) {
 			err = ue.Err
 		}
-		return Answer{}, fmt.Errorf("call the app repository: %w: %w", ErrUnavailable, err)
+		return Answer{}, fmt.Errorf("call the API key validator: %w: %w", ErrUnavailable, err)
 	}
 	defer resp.Body.Close()
 	switch {
 	case resp.StatusCode == http.StatusOK:
 	// A timed-out or throttled call says nothing about the key.
 	case resp.StatusCode == http.StatusRequestTimeout || resp.StatusCode == http.StatusTooManyRequests:
-		return Answer{}, fmt.Errorf("app repository answered %d: %w", resp.StatusCode, ErrUnavailable)
+		return Answer{}, fmt.Errorf("API key validator answered %d: %w", resp.StatusCode, ErrUnavailable)
 	case resp.StatusCode >= 400 && resp.StatusCode < 500:
-		return Answer{}, fmt.Errorf("app repository answered %d: %w", resp.StatusCode, ErrRejected)
+		return Answer{}, fmt.Errorf("API key validator answered %d: %w", resp.StatusCode, ErrRejected)
 	default:
-		return Answer{}, fmt.Errorf("app repository answered %d: %w", resp.StatusCode, ErrUnavailable)
+		return Answer{}, fmt.Errorf("API key validator answered %d: %w", resp.StatusCode, ErrUnavailable)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswerBytes))
 	if err != nil {
-		return Answer{}, fmt.Errorf("read the app repository answer: %w: %w", ErrUnavailable, err)
+		return Answer{}, fmt.Errorf("read the API key validator answer: %w: %w", ErrUnavailable, err)
 	}
 	var doc struct {
 		Roles json.RawMessage `json:"roles"`

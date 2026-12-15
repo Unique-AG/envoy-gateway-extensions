@@ -1,5 +1,5 @@
-// Package fakes stands in for the service's dependencies in tests: an identity provider with a key set, the app
-// repository and the ticket store. Only test code imports it.
+// Package fakes stands in for the service's dependencies in tests: an identity provider with a key set, the API
+// key validator and the ticket store. Only test code imports it.
 package fakes
 
 import (
@@ -258,25 +258,25 @@ func Unsigned(tb testing.TB, claims jwt.MapClaims) string {
 	return s
 }
 
-// AppKey is one key the app repository knows.
-type AppKey struct {
+// ValidatorKey is one key the API key validator knows.
+type ValidatorKey struct {
 	CompanyID string
 	Roles     json.RawMessage // nil: no roles field
 	Revoked   bool
 }
 
-// AppRepo answers GET /api-keys/validate like the app repository.
-type AppRepo struct {
+// APIKeyValidator answers GET /api-keys/validate like the API key validator.
+type APIKeyValidator struct {
 	server *httptest.Server
-	keys   map[string]AppKey
+	keys   map[string]ValidatorKey
 	status atomic.Int64
 	delay  atomic.Int64
 	mu     sync.Mutex
 	last   *http.Request
 }
 
-// AppKeys are the keys the fake app repository knows, each named by the case it covers.
-var AppKeys = map[string]AppKey{
+// ValidatorKeys are the keys the fake API key validator knows, each named by the case it covers.
+var ValidatorKeys = map[string]ValidatorKey{
 	"valid-key":          {CompanyID: "example-company", Roles: json.RawMessage(`["api.read","api.write"]`)},
 	"revoked-key":        {CompanyID: "example-company", Roles: json.RawMessage(`["api.read"]`), Revoked: true},
 	"other-company-key":  {CompanyID: "other-company", Roles: json.RawMessage(`["api.read"]`)},
@@ -285,16 +285,16 @@ var AppKeys = map[string]AppKey{
 	"string-roles-key":   {CompanyID: "example-company", Roles: json.RawMessage(`"api.read"`)},
 }
 
-// NewAppRepo starts an app repository with AppKeys; it stops with the test.
-func NewAppRepo(tb testing.TB) *AppRepo {
+// NewAPIKeyValidator starts an API key validator with ValidatorKeys; it stops with the test.
+func NewAPIKeyValidator(tb testing.TB) *APIKeyValidator {
 	tb.Helper()
-	a := &AppRepo{keys: AppKeys}
+	a := &APIKeyValidator{keys: ValidatorKeys}
 	a.server = httptest.NewServer(http.HandlerFunc(a.serve))
 	tb.Cleanup(a.server.Close)
 	return a
 }
 
-func (a *AppRepo) serve(w http.ResponseWriter, r *http.Request) {
+func (a *APIKeyValidator) serve(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	a.last = r.Clone(r.Context())
 	a.mu.Unlock()
@@ -331,20 +331,20 @@ func (a *AppRepo) serve(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(`{"roles":` + string(k.Roles) + `}`))
 }
 
-// URL is the app repository's base URL.
-func (a *AppRepo) URL() string { return a.server.URL }
+// URL is the API key validator's base URL.
+func (a *APIKeyValidator) URL() string { return a.server.URL }
 
 // SetStatus makes every request answer status; 0 restores the keys.
-func (a *AppRepo) SetStatus(status int) { a.status.Store(int64(status)) }
+func (a *APIKeyValidator) SetStatus(status int) { a.status.Store(int64(status)) }
 
 // SetDelay holds every request for d before it answers.
-func (a *AppRepo) SetDelay(d time.Duration) { a.delay.Store(int64(d)) }
+func (a *APIKeyValidator) SetDelay(d time.Duration) { a.delay.Store(int64(d)) }
 
 // Close stops the server, so calls fail to connect.
-func (a *AppRepo) Close() { a.server.Close() }
+func (a *APIKeyValidator) Close() { a.server.Close() }
 
 // Last returns the last request received, nil before the first.
-func (a *AppRepo) Last() *http.Request {
+func (a *APIKeyValidator) Last() *http.Request {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.last

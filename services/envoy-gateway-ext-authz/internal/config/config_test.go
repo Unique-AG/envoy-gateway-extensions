@@ -21,7 +21,7 @@ const jwtOnly = "jwt:\n" +
 
 const minimal = jwtOnly +
 	"apiKey:\n" +
-	"  appRepositoryUrl: https://app-repository.apps.svc\n" +
+	"  validatorUrl: https://api-key-validator.apps.svc\n" +
 	"ticket:\n" +
 	"  redisAddr: \"\"\n"
 
@@ -36,7 +36,7 @@ const full = "jwt:\n" +
 	"  projectId: \"000000000000000001\"\n" +
 	"  allowPlaintext: true\n" +
 	"apiKey:\n" +
-	"  appRepositoryUrl: http://node-app-repository.apps:8088\n" +
+	"  validatorUrl: http://api-key-validator.apps:8088\n" +
 	"  timeout: 1500ms\n" +
 	"  allowPlaintext: true\n" +
 	"ticket:\n" +
@@ -61,7 +61,7 @@ func env(values map[string]string) func(string) string {
 // recordSecret is the shortest record secret the service accepts.
 var recordSecret = strings.Repeat("r", minTicketRecordSecret)
 
-var ticketSecret = map[string]string{EnvTicketRecordSecret: recordSecret, EnvRedisPassword: "pw", EnvAppRepositoryToken: "tok"}
+var ticketSecret = map[string]string{EnvTicketRecordSecret: recordSecret, EnvRedisPassword: "pw", EnvAPIKeyValidatorToken: "tok"}
 
 func TestParseDefaults(t *testing.T) {
 	t.Parallel()
@@ -141,7 +141,7 @@ func TestParseFull(t *testing.T) {
 	if !c.JWT.AllowPlaintext || !c.APIKey.AllowPlaintext || !c.Ticket.AllowPlaintext {
 		t.Errorf("allowPlaintext not read: %t %t %t", c.JWT.AllowPlaintext, c.APIKey.AllowPlaintext, c.Ticket.AllowPlaintext)
 	}
-	if c.Secrets != (Secrets{RedisPassword: "pw", AppRepositoryToken: "tok", TicketRecordSecret: recordSecret}) {
+	if c.Secrets != (Secrets{RedisPassword: "pw", APIKeyValidatorToken: "tok", TicketRecordSecret: recordSecret}) {
 		t.Errorf("secrets not read from the environment")
 	}
 	if c.LogLevel() != slog.LevelDebug {
@@ -154,7 +154,7 @@ func TestParseFull(t *testing.T) {
 
 func TestParseCluster(t *testing.T) {
 	t.Parallel()
-	doc := jwtOnly + "apiKey:\n  appRepositoryUrl: https://repo\n" +
+	doc := jwtOnly + "apiKey:\n  validatorUrl: https://validator\n" +
 		"ticket:\n  redisAddr: \"\"\n  redisClusterNodes: [redis-0.redis:6379, redis-1.redis:6379, 10.0.0.3:6380]\n" +
 		"  redisUsername: tickets\n  mintPathSuffix: /auth/ticket\n  redeemPaths: [/ws]\n"
 	c, err := Parse([]byte(doc), env(ticketSecret))
@@ -173,11 +173,11 @@ func TestParseCluster(t *testing.T) {
 
 func TestParseErrors(t *testing.T) {
 	t.Parallel()
-	repo := "apiKey:\n  appRepositoryUrl: https://repo\n"
-	tickets := jwtOnly + repo + "ticket:\n  redisAddr: redis:6379\n  mintPathSuffix: /auth/ticket\n  redeemPathSuffixes: [/graphql]\n"
+	validator := "apiKey:\n  validatorUrl: https://validator\n"
+	tickets := jwtOnly + validator + "ticket:\n  redisAddr: redis:6379\n  mintPathSuffix: /auth/ticket\n  redeemPathSuffixes: [/graphql]\n"
 	noTickets := "ticket:\n  redisAddr: \"\"\n"
 	clusterTail := "  mintPathSuffix: /auth/ticket\n  redeemPathSuffixes: [/graphql]\n"
-	clusterHead := jwtOnly + repo + "ticket:\n  redisAddr: \"\"\n"
+	clusterHead := jwtOnly + validator + "ticket:\n  redisAddr: \"\"\n"
 	clusterTickets := clusterHead + "  redisClusterNodes: [redis-0:6379]\n" + clusterTail
 	cases := []struct {
 		name, doc, want string
@@ -186,50 +186,50 @@ func TestParseErrors(t *testing.T) {
 		{"empty file", "", "the file: got null, want object", nil},
 		{"unknown key", minimal + "extra: 1\n", "the file: additional properties 'extra' not allowed", nil},
 		{"not YAML", "jwt: [", "parse the YAML", nil},
-		{"no issuer", "jwt:\n  jwksUrl: https://k\n" + repo + noTickets, "jwt: missing property 'issuer'", nil},
-		{"empty issuer", "jwt:\n  issuer: \"\"\n  jwksUrl: https://k\n" + repo + noTickets, "jwt.issuer: minLength", nil},
-		{"no key set", "jwt:\n  issuer: i\n" + repo + noTickets, "jwt: missing property 'jwksUrl'", nil},
-		{"no app repository", jwtOnly + noTickets, "the file: missing property 'apiKey'", nil},
-		{"no ticket store", jwtOnly + repo, "the file: missing property 'ticket'", nil},
-		{"ticket store not host:port", jwtOnly + repo + "ticket:\n  redisAddr: redis\n", "ticket.redisAddr", nil},
-		{"key set not http", "jwt:\n  issuer: i\n  jwksUrl: file:///keys\n" + repo + noTickets, "jwt.jwksUrl", nil},
-		{"app repository bad port", jwtOnly + noTickets + "apiKey:\n  appRepositoryUrl: https://repo:x\n", "want an http or https URL", nil},
-		{"plaintext key set", "jwt:\n  issuer: i\n  jwksUrl: http://idp/keys\n" + repo + noTickets, "jwt.jwksUrl: 'http://idp/keys' does not match pattern '^https://'", nil},
-		{"plaintext app repository", jwtOnly + noTickets + "apiKey:\n  appRepositoryUrl: http://repo\n", "apiKey.appRepositoryUrl: 'http://repo' does not match pattern '^https://'", nil},
+		{"no issuer", "jwt:\n  jwksUrl: https://k\n" + validator + noTickets, "jwt: missing property 'issuer'", nil},
+		{"empty issuer", "jwt:\n  issuer: \"\"\n  jwksUrl: https://k\n" + validator + noTickets, "jwt.issuer: minLength", nil},
+		{"no key set", "jwt:\n  issuer: i\n" + validator + noTickets, "jwt: missing property 'jwksUrl'", nil},
+		{"no API key validator", jwtOnly + noTickets, "the file: missing property 'apiKey'", nil},
+		{"no ticket store", jwtOnly + validator, "the file: missing property 'ticket'", nil},
+		{"ticket store not host:port", jwtOnly + validator + "ticket:\n  redisAddr: redis\n", "ticket.redisAddr", nil},
+		{"key set not http", "jwt:\n  issuer: i\n  jwksUrl: file:///keys\n" + validator + noTickets, "jwt.jwksUrl", nil},
+		{"API key validator bad port", jwtOnly + noTickets + "apiKey:\n  validatorUrl: https://validator:x\n", "want an http or https URL", nil},
+		{"plaintext key set", "jwt:\n  issuer: i\n  jwksUrl: http://idp/keys\n" + validator + noTickets, "jwt.jwksUrl: 'http://idp/keys' does not match pattern '^https://'", nil},
+		{"plaintext API key validator", jwtOnly + noTickets + "apiKey:\n  validatorUrl: http://validator\n", "apiKey.validatorUrl: 'http://validator' does not match pattern '^https://'", nil},
 		{"CA file without TLS", tickets + "  redisCaFile: /ca.pem\n  allowPlaintext: true\n", "ticket.redisCaFile", ticketSecret},
 		{"duration not a string", minimal + "timeouts:\n  dependency: 2\n", "timeouts.dependency: got number, want string", nil},
 		{"duration malformed", minimal + "timeouts:\n  dependency: soon\n", "timeouts.dependency: 'soon' does not match pattern", nil},
 		{"duration negative", minimal + "timeouts:\n  dependency: -1s\n", "timeouts.dependency: '-1s' does not match pattern", nil},
 		{"dependency timeout too long", minimal + "timeouts:\n  dependency: 9s\n", "at most 5s", nil},
 		{"log level", minimal + "log:\n  level: loud\n", "log.level: value must be one of", nil},
-		{"algorithms empty", jwtOnly + "  algorithms: []\n" + repo + noTickets, "jwt.algorithms: minItems", nil},
-		{"algorithm none", jwtOnly + "  algorithms: [none]\n" + repo + noTickets, `jwt.algorithms.0: value must be one of`, nil},
-		{"algorithm HMAC", jwtOnly + "  algorithms: [RS256, HS256]\n" + repo + noTickets, `jwt.algorithms.1: value must be one of 'ES256', 'ES384', 'ES512', 'RS256', 'RS384', 'RS512', got "HS256"`, nil},
-		{"algorithm PSS", jwtOnly + "  algorithms: [PS256]\n" + repo + noTickets, `got "PS256"`, nil},
-		{"algorithm in lower case", jwtOnly + "  algorithms: [rs256]\n" + repo + noTickets, `got "rs256"`, nil},
-		{"algorithms not a list", jwtOnly + "  algorithms: RS256\n" + repo + noTickets, "jwt.algorithms: got string, want array", nil},
-		{"claim name empty", jwtOnly + "  claims:\n    userId: \"\"\n" + repo + noTickets, "jwt.claims.userId: minLength", nil},
-		{"claim name not a string", jwtOnly + "  claims:\n    roles: [a]\n" + repo + noTickets, "jwt.claims.roles: got array, want string", nil},
-		{"unknown claim key", jwtOnly + "  claims:\n    email: e\n" + repo + noTickets, "jwt.claims: additional properties 'email'", nil},
-		{"claim name with a blank", jwtOnly + "  claims:\n    companyName: \"tenant name\"\n" + repo + noTickets, `jwt.claims.companyName "tenant name" holds a blank`, nil},
-		{"claim name with a control character", jwtOnly + "  claims:\n    userId: \"u\\u0000\"\n" + repo + noTickets, "jwt.claims.userId", nil},
-		{"two placeholders", jwtOnly + "  claims:\n    roles: \"{projectId}:{projectId}\"\n" + repo + noTickets, "jwt.claims.roles \"{projectId}:{projectId}\": the only placeholder is {projectId}, at most once", nil},
-		{"unknown placeholder", jwtOnly + "  claims:\n    roles: \"{orgId}:roles\"\n" + repo + noTickets, "the only placeholder is {projectId}", nil},
-		{"placeholder outside the roles claim", jwtOnly + "  claims:\n    companyId: \"org:{projectId}\"\n" + repo + noTickets, "jwt.claims.companyId \"org:{projectId}\": placeholders are only replaced in jwt.claims.roles", nil},
+		{"algorithms empty", jwtOnly + "  algorithms: []\n" + validator + noTickets, "jwt.algorithms: minItems", nil},
+		{"algorithm none", jwtOnly + "  algorithms: [none]\n" + validator + noTickets, `jwt.algorithms.0: value must be one of`, nil},
+		{"algorithm HMAC", jwtOnly + "  algorithms: [RS256, HS256]\n" + validator + noTickets, `jwt.algorithms.1: value must be one of 'ES256', 'ES384', 'ES512', 'RS256', 'RS384', 'RS512', got "HS256"`, nil},
+		{"algorithm PSS", jwtOnly + "  algorithms: [PS256]\n" + validator + noTickets, `got "PS256"`, nil},
+		{"algorithm in lower case", jwtOnly + "  algorithms: [rs256]\n" + validator + noTickets, `got "rs256"`, nil},
+		{"algorithms not a list", jwtOnly + "  algorithms: RS256\n" + validator + noTickets, "jwt.algorithms: got string, want array", nil},
+		{"claim name empty", jwtOnly + "  claims:\n    userId: \"\"\n" + validator + noTickets, "jwt.claims.userId: minLength", nil},
+		{"claim name not a string", jwtOnly + "  claims:\n    roles: [a]\n" + validator + noTickets, "jwt.claims.roles: got array, want string", nil},
+		{"unknown claim key", jwtOnly + "  claims:\n    email: e\n" + validator + noTickets, "jwt.claims: additional properties 'email'", nil},
+		{"claim name with a blank", jwtOnly + "  claims:\n    companyName: \"tenant name\"\n" + validator + noTickets, `jwt.claims.companyName "tenant name" holds a blank`, nil},
+		{"claim name with a control character", jwtOnly + "  claims:\n    userId: \"u\\u0000\"\n" + validator + noTickets, "jwt.claims.userId", nil},
+		{"two placeholders", jwtOnly + "  claims:\n    roles: \"{projectId}:{projectId}\"\n" + validator + noTickets, "jwt.claims.roles \"{projectId}:{projectId}\": the only placeholder is {projectId}, at most once", nil},
+		{"unknown placeholder", jwtOnly + "  claims:\n    roles: \"{orgId}:roles\"\n" + validator + noTickets, "the only placeholder is {projectId}", nil},
+		{"placeholder outside the roles claim", jwtOnly + "  claims:\n    companyId: \"org:{projectId}\"\n" + validator + noTickets, "jwt.claims.companyId \"org:{projectId}\": placeholders are only replaced in jwt.claims.roles", nil},
 		{"tickets without secret", tickets, EnvTicketRecordSecret, nil},
 		{"ticket secret too short", tickets, "at least 32", map[string]string{EnvTicketRecordSecret: recordSecret[:31]}},
 		{"ticket TTL too long", tickets + "  ttl: 2m\n", "ticket.ttl", ticketSecret},
 		{"ticket TTL not whole seconds", tickets + "  ttl: 5500ms\n", "ticket.ttl", ticketSecret},
 		{"negative database", tickets + "  redisDb: -1\n", "ticket.redisDb: minimum", ticketSecret},
-		{"no mint suffix", jwtOnly + repo + "ticket:\n  redisAddr: r:1\n  redeemPaths: [/ws]\n", "ticket: missing property 'mintPathSuffix'", ticketSecret},
-		{"no redeem path", jwtOnly + repo + "ticket:\n  redisAddr: r:1\n  mintPathSuffix: /m\n", "ticket: missing property 'redeemPaths'", ticketSecret},
+		{"no mint suffix", jwtOnly + validator + "ticket:\n  redisAddr: r:1\n  redeemPaths: [/ws]\n", "ticket: missing property 'mintPathSuffix'", ticketSecret},
+		{"no redeem path", jwtOnly + validator + "ticket:\n  redisAddr: r:1\n  mintPathSuffix: /m\n", "ticket: missing property 'redeemPaths'", ticketSecret},
 		{"redeem path without slash", tickets + "  redeemPaths: [ws]\n", "ticket.redeemPaths.0: 'ws' does not match pattern '^/'", ticketSecret},
 		{"cluster and single address", clusterTickets + "  redisAddr: redis:6379\n", "ticket.redisAddr: value must be ''", ticketSecret},
 		{"cluster with a database", clusterTickets + "  redisDb: 7\n", "ticket.redisDb: value must be 0", ticketSecret},
-		{"cluster node without port", jwtOnly + repo + "ticket:\n  redisAddr: \"\"\n  redisClusterNodes: [redis-0]\n", "ticket.redisClusterNodes.0: 'redis-0' does not match pattern", ticketSecret},
+		{"cluster node without port", jwtOnly + validator + "ticket:\n  redisAddr: \"\"\n  redisClusterNodes: [redis-0]\n", "ticket.redisClusterNodes.0: 'redis-0' does not match pattern", ticketSecret},
 		{"cluster node port out of range", clusterHead + "  redisClusterNodes: [redis-0:6379, redis-1:70000]\n" + clusterTail, `ticket.redisClusterNodes.1 "redis-1:70000": want a host and a port from 1 to 65535`, ticketSecret},
 		{"cluster node twice", clusterHead + "  redisClusterNodes: [redis-0:6379, redis-0:6379]\n" + clusterTail, "ticket.redisClusterNodes: items at 0 and 1 are equal", ticketSecret},
-		{"cluster without mint suffix", jwtOnly + repo + "ticket:\n  redisAddr: \"\"\n  redisClusterNodes: [r:1]\n  redeemPaths: [/ws]\n", "ticket: missing property 'mintPathSuffix'", ticketSecret},
+		{"cluster without mint suffix", jwtOnly + validator + "ticket:\n  redisAddr: \"\"\n  redisClusterNodes: [r:1]\n  redeemPaths: [/ws]\n", "ticket: missing property 'mintPathSuffix'", ticketSecret},
 		{"cluster without secret", clusterTickets, EnvTicketRecordSecret, nil},
 	}
 	for _, c := range cases {

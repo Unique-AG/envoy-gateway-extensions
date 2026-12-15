@@ -1,4 +1,4 @@
-// Package apikey is the API-key mode: the key from the bearer header or ?apiKey=, checked by the app repository, which
+// Package apikey is the API-key mode: the key from the bearer header or ?apiKey=, checked by the API key validator, which
 // also answers the roles.
 package apikey
 
@@ -12,10 +12,10 @@ import (
 
 // Refusal reasons of this mode.
 const (
-	reasonMissingHeaders     = "missing_required_headers"
-	reasonKeyRejected        = "api_key_rejected"
-	reasonAppRepoUnavailable = "app_repository_unavailable"
-	reasonAppRepoMissing     = "app_repository_not_configured"
+	reasonMissingHeaders       = "missing_required_headers"
+	reasonKeyRejected          = "api_key_rejected"
+	reasonValidatorUnavailable = "api_key_validator_unavailable"
+	reasonValidatorMissing     = "api_key_validator_not_configured"
 )
 
 // apiKeyParam is the query parameter that carries the key.
@@ -27,7 +27,7 @@ type Options struct {
 	Client *Client
 }
 
-// Decider decides from an API key the app repository vouches for.
+// Decider decides from an API key that the API key validator vouches for.
 type Decider struct {
 	o Options
 }
@@ -40,7 +40,7 @@ func New(o Options) *Decider {
 // Decide implements authz.Decider.
 func (a *Decider) Decide(ctx context.Context, r authz.Request) authz.Decision {
 	if a.o.Client == nil {
-		return authz.Forbidden(reasonAppRepoMissing)
+		return authz.Forbidden(reasonValidatorMissing)
 	}
 	keys := r.Credentials(apiKeyParam)
 	switch len(keys) {
@@ -61,12 +61,12 @@ func (a *Decider) Decide(ctx context.Context, r authz.Request) authz.Decision {
 	case errors.Is(err, ErrRejected):
 		return authz.Unauthorized(reasonKeyRejected)
 	case err != nil:
-		a.o.Metrics.DependencyError(metrics.DependencyAppRepository)
-		a.o.Log.Warn("app repository unavailable", "error", err)
-		return authz.Forbidden(reasonAppRepoUnavailable)
+		a.o.Metrics.DependencyError(metrics.DependencyAPIKeyValidator)
+		a.o.Log.Warn("API key validator unavailable", "error", err)
+		return authz.Forbidden(reasonValidatorUnavailable)
 	}
 	if got.RolesUnusable || !authz.HeaderSafe(got.Roles) {
-		a.o.Log.Warn("app repository answered roles of an unusable shape; x-user-roles left unset")
+		a.o.Log.Warn("API key validator answered roles of an unusable shape; x-user-roles left unset")
 		got.Roles = ""
 	}
 	// The user and company are the validated inputs of the check, so they stay; the rest is vouched by the key only.

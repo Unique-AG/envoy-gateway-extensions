@@ -30,7 +30,7 @@ import (
 
 // minimalConfig is the least the service starts with: no ticket store, dependencies that never answer.
 const minimalConfig = "jwt:\n  issuer: https://i.test\n  jwksUrl: http://127.0.0.1:1/keys\n  allowPlaintext: true\n" +
-	"apiKey:\n  appRepositoryUrl: http://127.0.0.1:1\n  allowPlaintext: true\nticket:\n  redisAddr: \"\"\n"
+	"apiKey:\n  validatorUrl: http://127.0.0.1:1\n  allowPlaintext: true\nticket:\n  redisAddr: \"\"\n"
 
 func TestParseFlags(t *testing.T) {
 	t.Parallel()
@@ -138,7 +138,7 @@ func httpGet(t *testing.T, url string) (int, string) {
 func TestServe(t *testing.T) {
 	t.Parallel()
 	idp := fakes.NewIdP(t)
-	repo := fakes.NewAppRepo(t)
+	validator := fakes.NewAPIKeyValidator(t)
 	redis := miniredis.RunT(t)
 	cfg, err := config.Parse([]byte("jwt:\n"+
 		"  issuer: "+fakes.Issuer+"\n"+
@@ -147,7 +147,7 @@ func TestServe(t *testing.T) {
 		"  projectId: \""+fakes.ProjectID+"\"\n"+
 		"  allowPlaintext: true\n"+
 		"apiKey:\n"+
-		"  appRepositoryUrl: "+repo.URL()+"\n"+
+		"  validatorUrl: "+validator.URL()+"\n"+
 		"  allowPlaintext: true\n"+
 		"ticket:\n"+
 		"  redisAddr: "+redis.Addr()+"\n"+
@@ -212,7 +212,7 @@ func waitReady(t *testing.T, url string) {
 	}
 }
 
-func TestServeWithoutAppRepository(t *testing.T) {
+func TestServeWithoutAPIKeyValidator(t *testing.T) {
 	t.Parallel()
 	cfg, err := config.Parse([]byte(minimalConfig), func(string) string { return "" })
 	if err != nil {
@@ -247,13 +247,13 @@ func TestServeStopsWhenAServerFails(t *testing.T) {
 	}
 }
 
-func TestServeBadAppRepositoryURL(t *testing.T) {
+func TestServeBadValidatorURL(t *testing.T) {
 	t.Parallel()
 	cfg := config.Config{}
 	cfg.JWT.Issuer, cfg.JWT.JWKSURL = "https://i.test", "http://127.0.0.1:1/keys"
-	cfg.APIKey.AppRepositoryURL = "http://[::1"
+	cfg.APIKey.ValidatorURL = "http://[::1"
 	if err := serve(t.Context(), cfg, localListeners(t), slog.New(slog.NewTextHandler(io.Discard, nil)), 0); err == nil {
-		t.Fatal("a malformed app repository URL started the service")
+		t.Fatal("a malformed API key validator URL started the service")
 	}
 }
 
@@ -272,12 +272,12 @@ func TestPlaintextWarnings(t *testing.T) {
 	t.Parallel()
 	plain := config.Config{}
 	plain.JWT.Issuer, plain.JWT.JWKSURL, plain.JWT.AllowPlaintext = "https://i.test", "http://idp.test/keys", true
-	plain.APIKey.AppRepositoryURL, plain.APIKey.AllowPlaintext = "http://user:repo-secret@repo.test", true
+	plain.APIKey.ValidatorURL, plain.APIKey.AllowPlaintext = "http://user:validator-secret@validator.test", true
 	plain.Ticket.RedisAddr, plain.Ticket.AllowPlaintext = "store.test:6379", true
 	plain.Secrets.RedisPassword = "store-secret"
 	secure := config.Config{}
 	secure.JWT.Issuer, secure.JWT.JWKSURL = "https://i.test", "https://idp.test/keys"
-	secure.APIKey.AppRepositoryURL = "https://repo.test"
+	secure.APIKey.ValidatorURL = "https://validator.test"
 	secure.Ticket.RedisAddr = "store.test:6380"
 	cases := []struct {
 		name string
@@ -312,7 +312,7 @@ func TestPlaintextWarnings(t *testing.T) {
 					t.Errorf("warning %d does not name %s: %s", i, setting, got[i])
 				}
 			}
-			for _, leak := range []string{"repo-secret", "store-secret", "repo.test", "store.test", "idp.test"} {
+			for _, leak := range []string{"validator-secret", "store-secret", "validator.test", "store.test", "idp.test"} {
 				if strings.Contains(buf.String(), leak) {
 					t.Errorf("the log carries %q", leak)
 				}
@@ -342,7 +342,7 @@ func TestTicketStoreTopologyLog(t *testing.T) {
 			t.Parallel()
 			cfg := config.Config{}
 			cfg.JWT.Issuer, cfg.JWT.JWKSURL = "https://i.test", "https://idp.test/keys"
-			cfg.APIKey.AppRepositoryURL = "https://repo.test"
+			cfg.APIKey.ValidatorURL = "https://validator.test"
 			cfg.Ticket.RedisAddr, cfg.Ticket.RedisClusterNodes = c.addr, c.nodes
 			cfg.Secrets.RedisPassword = "store-secret"
 			var buf bytes.Buffer
@@ -382,7 +382,7 @@ func TestAudienceWarning(t *testing.T) {
 			t.Parallel()
 			cfg := config.Config{}
 			cfg.JWT.Issuer, cfg.JWT.JWKSURL, cfg.JWT.Audience = "https://i.test", "https://idp.test/keys", c.audience
-			cfg.APIKey.AppRepositoryURL = "https://repo.test"
+			cfg.APIKey.ValidatorURL = "https://validator.test"
 			var buf bytes.Buffer
 			if _, err := newService(cfg, slog.New(slog.NewJSONHandler(&buf, nil))); err != nil {
 				t.Fatal(err)
@@ -481,7 +481,7 @@ func TestAlgorithmsReachTheVerifier(t *testing.T) {
 			t.Parallel()
 			cfg, err := config.Parse([]byte("jwt:\n  issuer: "+fakes.Issuer+"\n  jwksUrl: "+idp.KeySetURL()+"\n"+
 				"  jwksHostHeader: "+fakes.PublicHost+"\n  audience: any\n  allowPlaintext: true\n"+c.setting+
-				"apiKey:\n  appRepositoryUrl: http://127.0.0.1:1\n  allowPlaintext: true\nticket:\n  redisAddr: \"\"\n"), func(string) string { return "" })
+				"apiKey:\n  validatorUrl: http://127.0.0.1:1\n  allowPlaintext: true\nticket:\n  redisAddr: \"\"\n"), func(string) string { return "" })
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -544,7 +544,7 @@ func TestClaimsReachTheJWTMode(t *testing.T) {
 			t.Parallel()
 			cfg, err := config.Parse([]byte("jwt:\n  issuer: "+fakes.Issuer+"\n  jwksUrl: "+idp.KeySetURL()+"\n"+
 				"  jwksHostHeader: "+fakes.PublicHost+"\n  allowPlaintext: true\n"+c.setting+
-				"apiKey:\n  appRepositoryUrl: http://127.0.0.1:1\n  allowPlaintext: true\nticket:\n  redisAddr: \"\"\n"), func(string) string { return "" })
+				"apiKey:\n  validatorUrl: http://127.0.0.1:1\n  allowPlaintext: true\nticket:\n  redisAddr: \"\"\n"), func(string) string { return "" })
 			if err != nil {
 				t.Fatal(err)
 			}

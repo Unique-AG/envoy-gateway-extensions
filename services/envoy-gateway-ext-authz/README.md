@@ -2,9 +2,9 @@
 
 The external authorization service Envoy Gateway calls over gRPC (`envoy.service.auth.v3.Authorization/Check`) for
 every protected route. It authenticates a request by a bearer token (JWT mode, with single-use WebSocket tickets) or by
-an API key the app repository vouches for (API-key mode), and hands the backend the identity as request headers. It can
-run next to the gateway it replaces, against the same identity provider, app repository and ticket store, during a
-migration ([Compatibility with the previous gateway](#compatibility-with-the-previous-gateway)).
+an API key that the API key validator vouches for (API-key mode), and hands the backend the identity as request
+headers. It can run next to the gateway it replaces, against the same identity provider, API key validator and ticket
+store, during a migration ([Compatibility with the previous gateway](#compatibility-with-the-previous-gateway)).
 
 The image is built from `Dockerfile` with this directory as the build context: a static binary cross-compiled on the
 build platform, on a distroless base without a shell, running as user 65532 and fit for a read-only root filesystem.
@@ -35,7 +35,7 @@ always succeeds at the gRPC level, so Envoy sends the service's answer and never
 | --- | --- | --- |
 | Accepted | request goes on | backend answers |
 | Missing, duplicate, malformed, expired or refused credential | 401 | `{"message":"Unauthorized"}` |
-| Key set or app repository unreachable, slow or answering 5xx | 403 | `{"message":"Forbidden"}` |
+| Key set or API key validator unreachable, slow or answering 5xx | 403 | `{"message":"Forbidden"}` |
 | Ticket store unreachable on mint or redeem | 503 | `{"message":"Service Unavailable"}` |
 
 Refusals carry `content-type: application/json` and `cache-control: no-store`, and never the reason or any part of the
@@ -53,7 +53,7 @@ the outcome does not depend on the order Envoy applies the two.
 | `x-company-id` | claim `jwt.claims.companyId`, `urn:zitadel:iam:user:resourceowner:id` unless set | the request's `x-company-id` |
 | `x-company-name` | claim `jwt.claims.companyName`, `urn:zitadel:iam:user:resourceowner:name` unless set | removed |
 | `x-company-domain` | claim `jwt.claims.companyDomain`, `urn:zitadel:iam:user:resourceowner:primary_domain` unless set | removed |
-| `x-user-roles` | roles of claim `jwt.claims.roles`, `urn:zitadel:iam:org:project:<jwt.projectId>:roles` unless set, sorted, without repeats, comma-separated | roles of the app repository's answer |
+| `x-user-roles` | roles of claim `jwt.claims.roles`, `urn:zitadel:iam:org:project:<jwt.projectId>:roles` unless set, sorted, without repeats, comma-separated | roles of the API key validator's answer |
 | `x-service-id` | removed | removed |
 
 The header names are the contract with the backends and stay the same whatever the claims; see
@@ -165,15 +165,15 @@ because a ticket must be taken exactly once, from its primary.
 
 The key comes from `Authorization: Bearer <key>` and from the `apiKey` query parameter; the distinct values must be
 exactly one key. The request must carry exactly one `x-app-id` and one `x-company-id` and at most one `x-user-id`,
-else 401. The service then asks the app repository:
+else 401. The service then asks the API key validator:
 
 ```text
-GET <apiKey.appRepositoryUrl>/api-keys/validate?company-id=<x-company-id>&app-id=<x-app-id>&api-key=<key>[&user-id=<x-user-id>]
+GET <apiKey.validatorUrl>/api-keys/validate?company-id=<x-company-id>&app-id=<x-app-id>&api-key=<key>[&user-id=<x-user-id>]
 Accept: application/json
-Authorization: Bearer <ENVOY_GATEWAY_EXT_AUTHZ_APP_REPOSITORY_TOKEN>    (only when set)
+Authorization: Bearer <ENVOY_GATEWAY_EXT_AUTHZ_API_KEY_VALIDATOR_TOKEN>    (only when set)
 ```
 
-The query carries the caller's key, so `apiKey.appRepositoryUrl` must be https unless `apiKey.allowPlaintext` is
+The query carries the caller's key, so `apiKey.validatorUrl` must be https unless `apiKey.allowPlaintext` is
 set. 200 accepts the key; 408 and 429 are an outage (403), any other 4xx refuses it (401); anything else, a timeout or a
 redirect is an outage (403). The `roles` field of a 200 answer becomes `x-user-roles`: a string as it is, an array of
 non-empty strings without commas joined with commas; missing, `null` or empty sets no header, and any other shape is
@@ -181,9 +181,9 @@ logged and sets no header either.
 
 ### Transport security
 
-Every connection to a dependency is encrypted by default: the key set and the app repository over https, the ticket
+Every connection to a dependency is encrypted by default: the key set and the API key validator over https, the ticket
 store over TLS. Each has an opt-out, `jwt.allowPlaintext`, `apiKey.allowPlaintext` and `ticket.allowPlaintext`.
-A connection without TLS sends credentials and records unencrypted: the API keys and the app repository token, the
+A connection without TLS sends credentials and records unencrypted: the API keys and the API key validator token, the
 ticket store's password and the identities in the ticket records, and a key set that anyone on the path could replace
 with keys of their own. Use an opt-out only on a trusted, access-controlled network, such as a cluster whose pod traffic
 is otherwise protected or isolated by network policy, or a local development cluster; everywhere else TLS or an encrypted tunnel
@@ -219,9 +219,9 @@ sections explain `jwt.audience` and the `allowPlaintext` keys.
 | `jwt.claims.companyName` | `urn:zitadel:iam:user:resourceowner:name` | claim of x-company-name |
 | `jwt.claims.companyDomain` | `urn:zitadel:iam:user:resourceowner:primary_domain` | claim of x-company-domain |
 | `jwt.claims.roles` | `urn:zitadel:iam:org:project:{projectId}:roles` | claim of x-user-roles, an object keyed by role or an array of roles, sorted and without repeats in the header; {projectId} stands for jwt.projectId |
-| `apiKey.appRepositoryUrl` | required | https base URL of the app repository (http only with apiKey.allowPlaintext) |
-| `apiKey.allowPlaintext` | `false` | allow an http app repository URL, for a trusted network only |
-| `apiKey.timeout` | the value of `timeouts.dependency` | timeout of the app repository call and of an API-key Check, at most 5s |
+| `apiKey.validatorUrl` | required | https base URL of the API key validator (http only with apiKey.allowPlaintext) |
+| `apiKey.allowPlaintext` | `false` | allow an http API key validator URL, for a trusted network only |
+| `apiKey.timeout` | the value of `timeouts.dependency` | timeout of the API key validator call and of an API-key Check, at most 5s |
 | `ticket.redisAddr` | required, may be empty | host:port of a single Redis endpoint, such as the primary-following Service of a replication; empty, with no ticket.redisClusterNodes, turns WebSocket tickets off |
 | `ticket.redisClusterNodes` | none | host:port seed nodes of a Redis Cluster, used instead of ticket.redisAddr, which stays empty; a cluster has database 0 only |
 | `ticket.redisUsername` | none | ACL user of the ticket store; unset, the default user |
@@ -242,7 +242,7 @@ Secrets come from the environment only, never from the file:
 | Variable | Meaning |
 | --- | --- |
 | `ENVOY_GATEWAY_EXT_AUTHZ_REDIS_PASSWORD` | password of the ticket store (optional) |
-| `ENVOY_GATEWAY_EXT_AUTHZ_APP_REPOSITORY_TOKEN` | bearer token sent to the app repository (optional) |
+| `ENVOY_GATEWAY_EXT_AUTHZ_API_KEY_VALIDATOR_TOKEN` | bearer token sent to the API key validator (optional) |
 | `ENVOY_GATEWAY_EXT_AUTHZ_TICKET_RECORD_SECRET` | HMAC key of the ticket records, equal to that of every other ticket issuer on the same store; required with tickets, at least 32 bytes |
 
 <!-- End of the generated part. -->
@@ -256,14 +256,14 @@ No metric carries a credential, user or company.
 | `ext_authz_decisions_total` | `mode` (`jwt`, `api_key`), `outcome` (`allowed`, `denied`, `unavailable`, `ticket_minted`, `ticket_redeemed`) | Check decisions |
 | `ext_authz_denials_total` | `mode`, `reason` | refused requests by a fixed reason, such as `invalid_signature` or `key_set_unavailable` |
 | `ext_authz_check_duration_seconds` | `mode` | time to answer a Check |
-| `ext_authz_dependency_errors_total` | `dependency` (`key_set`, `app_repository`, `ticket_store`) | failed dependency calls |
+| `ext_authz_dependency_errors_total` | `dependency` (`key_set`, `api_key_validator`, `ticket_store`) | failed dependency calls |
 
 The Go runtime and process metrics are exported as well.
 
 ## Compatibility with the previous gateway
 
 The service replaces the authentication of the two Kong plugins that protected these routes before. Both gateways can
-run side by side against the same identity provider, app repository and ticket store, so the service keeps the
+run side by side against the same identity provider, API key validator and ticket store, so the service keeps the
 plugins' contract:
 
 - The `Authorization` header is read with optional spaces and the scheme's first letter in either case, and a query
@@ -286,7 +286,7 @@ It differs from the plugins in these points:
 
 The code is split by auth mode: a shared core answers `Check`, reads the request and builds the answer, and each mode
 is a package of its own that implements the core's decider and holds its dependency client; the WebSocket tickets
-belong to the JWT mode. Unit tests drive `Check` over an in-memory gRPC connection against fakes of the identity provider, the app repository
+belong to the JWT mode. Unit tests drive `Check` over an in-memory gRPC connection against fakes of the identity provider, the API key validator
 and the ticket store; fuzz targets cover the credential parsing, the token verification and the ticket records. The make
 targets take `GO_MODULES=services/envoy-gateway-ext-authz` for the Go checks and
 `IMAGE_MODULE=services/envoy-gateway-ext-authz` for the image build and scan; `make help` lists them.

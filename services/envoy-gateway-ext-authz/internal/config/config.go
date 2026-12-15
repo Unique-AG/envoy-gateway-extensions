@@ -21,9 +21,9 @@ import (
 
 // Environment variables that carry the secrets; the file never holds one.
 const (
-	EnvRedisPassword      = "ENVOY_GATEWAY_EXT_AUTHZ_REDIS_PASSWORD"
-	EnvAppRepositoryToken = "ENVOY_GATEWAY_EXT_AUTHZ_APP_REPOSITORY_TOKEN"
-	EnvTicketRecordSecret = "ENVOY_GATEWAY_EXT_AUTHZ_TICKET_RECORD_SECRET"
+	EnvRedisPassword        = "ENVOY_GATEWAY_EXT_AUTHZ_REDIS_PASSWORD"
+	EnvAPIKeyValidatorToken = "ENVOY_GATEWAY_EXT_AUTHZ_API_KEY_VALIDATOR_TOKEN"
+	EnvTicketRecordSecret   = "ENVOY_GATEWAY_EXT_AUTHZ_TICKET_RECORD_SECRET"
 )
 
 // EnvVar documents one environment variable.
@@ -35,7 +35,7 @@ type EnvVar struct {
 func Environment() []EnvVar {
 	return []EnvVar{
 		{EnvRedisPassword, "password of the ticket store (optional)"},
-		{EnvAppRepositoryToken, "bearer token sent to the app repository (optional)"},
+		{EnvAPIKeyValidatorToken, "bearer token sent to the API key validator (optional)"},
 		{EnvTicketRecordSecret, fmt.Sprintf("HMAC key of the ticket records, equal to that of every other ticket issuer on the same store; "+
 			"required with tickets, at least %d bytes", minTicketRecordSecret)},
 	}
@@ -134,9 +134,9 @@ type Claims struct {
 //
 //nolint:lll // One declaration per key.
 type APIKey struct {
-	AppRepositoryURL string   `json:"appRepositoryUrl" required:"true" format:"url" doc:"https base URL of the app repository (http only with apiKey.allowPlaintext)"`
-	AllowPlaintext   bool     `json:"allowPlaintext" default:"false" doc:"allow an http app repository URL, for a trusted network only"`
-	Timeout          Duration `json:"timeout" default:"=timeouts.dependency" doc:"timeout of the app repository call and of an API-key Check, at most 5s"`
+	ValidatorURL   string   `json:"validatorUrl" required:"true" format:"url" doc:"https base URL of the API key validator (http only with apiKey.allowPlaintext)"`
+	AllowPlaintext bool     `json:"allowPlaintext" default:"false" doc:"allow an http API key validator URL, for a trusted network only"`
+	Timeout        Duration `json:"timeout" default:"=timeouts.dependency" doc:"timeout of the API key validator call and of an API-key Check, at most 5s"`
 }
 
 // Ticket configures WebSocket tickets, part of the JWT mode.
@@ -182,7 +182,7 @@ func (Claims) schemaRules() []map[string]any {
 }
 
 func (APIKey) schemaRules() []map[string]any {
-	return []map[string]any{httpsUnlessPlaintext("appRepositoryUrl")}
+	return []map[string]any{httpsUnlessPlaintext("validatorUrl")}
 }
 
 // With a ticket store, tickets need the mint suffix and a redeem path or suffix. A cluster replaces the single address
@@ -216,9 +216,9 @@ func httpsUnlessPlaintext(key string) map[string]any {
 
 // Secrets come from the environment only.
 type Secrets struct {
-	RedisPassword      string
-	AppRepositoryToken string
-	TicketRecordSecret string
+	RedisPassword        string
+	APIKeyValidatorToken string
+	TicketRecordSecret   string
 }
 
 // TicketsEnabled reports whether tickets are minted and redeemed.
@@ -253,9 +253,9 @@ func Parse(data []byte, getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("parse the configuration: %w", err)
 	}
 	c.Secrets = Secrets{
-		RedisPassword:      getenv(EnvRedisPassword),
-		AppRepositoryToken: getenv(EnvAppRepositoryToken),
-		TicketRecordSecret: getenv(EnvTicketRecordSecret),
+		RedisPassword:        getenv(EnvRedisPassword),
+		APIKeyValidatorToken: getenv(EnvAPIKeyValidatorToken),
+		TicketRecordSecret:   getenv(EnvTicketRecordSecret),
 	}
 	if err := applyDefaults(&c); err != nil {
 		return Config{}, fmt.Errorf("apply the defaults: %w", err)
@@ -268,7 +268,7 @@ func Parse(data []byte, getenv func(string) string) (Config, error) {
 
 // validate checks what the schema cannot: the parsed URLs, the durations' bounds and the secrets.
 func (c *Config) validate() error {
-	errs := []error{checkURL("jwt.jwksUrl", c.JWT.JWKSURL), checkURL("apiKey.appRepositoryUrl", c.APIKey.AppRepositoryURL)}
+	errs := []error{checkURL("jwt.jwksUrl", c.JWT.JWKSURL), checkURL("apiKey.validatorUrl", c.APIKey.ValidatorURL)}
 	for name, d := range map[string]Duration{"timeouts.dependency": c.Timeouts.Dependency, "apiKey.timeout": c.APIKey.Timeout} {
 		if d.D() > maxDependencyTimeout {
 			errs = append(errs, fmt.Errorf("%s is %s, at most %s", name, d.D(), maxDependencyTimeout))

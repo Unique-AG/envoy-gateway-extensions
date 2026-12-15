@@ -55,9 +55,9 @@ func TestIdPKeyTypes(t *testing.T) {
 	}
 }
 
-func TestAppRepo(t *testing.T) {
+func TestAPIKeyValidator(t *testing.T) {
 	t.Parallel()
-	a := NewAppRepo(t)
+	a := NewAPIKeyValidator(t)
 	if got := get(t, a.URL()+"/other", http.Header{}); got != http.StatusNotFound {
 		t.Errorf("unknown path: %d", got)
 	}
