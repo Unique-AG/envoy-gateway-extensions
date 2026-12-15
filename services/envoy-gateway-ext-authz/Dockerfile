@@ -13,5 +13,5 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 COPY --from=build /out/envoy-gateway-ext-authz /envoy-gateway-ext-authz
 USER 65532:65532
-EXPOSE 9001 9002 9090 8081
+EXPOSE 9001 9090 8081
 ENTRYPOINT ["/envoy-gateway-ext-authz"]

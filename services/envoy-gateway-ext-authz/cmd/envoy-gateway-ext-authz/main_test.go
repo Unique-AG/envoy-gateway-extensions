@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
+	corev3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	authv3 "github.com/envoyproxy/go-control-plane/envoy/service/auth/v3"
 	"github.com/golang-jwt/jwt/v5"
 	"google.golang.org/grpc"
@@ -25,6 +26,7 @@ import (
 	healthv1 "google.golang.org/grpc/health/grpc_health_v1"
 
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/config"
+	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/testutil"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/testutil/fakes"
 )
 
@@ -41,7 +43,7 @@ func TestParseFlags(t *testing.T) {
 	}{
 		{"defaults", nil, false},
 		{"every flag", []string{
-			"--config", "/c.yaml", "--jwt-addr", ":1", "--api-key-addr", ":2", "--metrics-addr", ":3",
+			"--config", "/c.yaml", "--grpc-addr", ":1", "--metrics-addr", ":3",
 			"--health-addr", ":4", "--shutdown-delay", "1s",
 		}, false},
 		{"unknown flag", []string{"--nope"}, true},
@@ -57,7 +59,7 @@ func TestParseFlags(t *testing.T) {
 		})
 	}
 	o, _ := parseFlags(nil, io.Discard)
-	if o.config != "/etc/envoy-gateway-ext-authz/config.yaml" || o.jwtAddr != ":9001" || o.apiKeyAddr != ":9002" ||
+	if o.config != "/etc/envoy-gateway-ext-authz/config.yaml" || o.grpcAddr != ":9001" ||
 		o.metricsAddr != ":9090" || o.healthAddr != ":8081" {
 		t.Errorf("defaults %+v differ from the fixed interface", o)
 	}
@@ -69,7 +71,7 @@ func TestHelp(t *testing.T) {
 	if err := run(t.Context(), []string{"--help"}, os.Getenv, &out); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), config.Reference()) || !strings.Contains(out.String(), "-jwt-addr") {
+	if !strings.Contains(out.String(), config.Reference()) || !strings.Contains(out.String(), "-grpc-addr") {
 		t.Errorf("help lacks the flags or the configuration reference:\n%s", out.String())
 	}
 	_, err := parseFlags([]string{"-h"}, io.Discard)
@@ -94,8 +96,8 @@ func TestRunErrors(t *testing.T) {
 	defer busy.Close()
 	path := writeConfig(t, minimalConfig)
 	args := []string{
-		"--config", path, "--jwt-addr", "127.0.0.1:0", "--api-key-addr", busy.Addr().String(),
-		"--metrics-addr", "127.0.0.1:0", "--health-addr", "127.0.0.1:0",
+		"--config", path, "--grpc-addr", "127.0.0.1:0", "--metrics-addr", busy.Addr().String(),
+		"--health-addr", "127.0.0.1:0",
 	}
 	if err := run(t.Context(), args, os.Getenv, io.Discard); err == nil || !strings.Contains(err.Error(), "listen") {
 		t.Errorf("a busy port: %v, want a listen error", err)
@@ -113,7 +115,7 @@ func writeConfig(t *testing.T, doc string) string {
 
 func localListeners(t *testing.T) listeners {
 	t.Helper()
-	ls, err := listen(t.Context(), options{jwtAddr: "127.0.0.1:0", apiKeyAddr: "127.0.0.1:0", metricsAddr: "127.0.0.1:0", healthAddr: "127.0.0.1:0"})
+	ls, err := listen(t.Context(), options{grpcAddr: "127.0.0.1:0", metricsAddr: "127.0.0.1:0", healthAddr: "127.0.0.1:0"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +155,10 @@ func TestServe(t *testing.T) {
 		"  redisAddr: "+redis.Addr()+"\n"+
 		"  allowPlaintext: true\n"+
 		"  mintPathSuffix: /auth/ticket\n"+
-		"  redeemPathSuffixes: [/graphql]\n"), func(k string) string {
+		"  redeemPathSuffixes: [/graphql]\n"+
+		"routes:\n"+
+		"  allowedModes:\n"+
+		"    apps: [api-key]\n"), func(k string) string {
 		return map[string]string{config.EnvTicketRecordSecret: strings.Repeat("r", 32)}[k]
 	})
 	if err != nil {
@@ -169,23 +174,27 @@ func TestServe(t *testing.T) {
 	if code, _ := httpGet(t, health+"/healthz"); code != http.StatusOK {
 		t.Errorf("/healthz %d", code)
 	}
-	for _, addr := range []net.Addr{ls.jwt.Addr(), ls.apiKey.Addr()} {
-		conn, err := grpc.NewClient(addr.String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		hr, err := healthv1.NewHealthClient(conn).Check(t.Context(), &healthv1.HealthCheckRequest{})
-		if err != nil || hr.GetStatus() != healthv1.HealthCheckResponse_SERVING {
-			t.Errorf("gRPC health on %s: %v %v", addr, hr, err)
-		}
-		resp, err := authv3.NewAuthorizationClient(conn).Check(t.Context(), &authv3.CheckRequest{})
-		if err != nil || resp.GetDeniedResponse().GetStatus().GetCode() != http.StatusUnauthorized {
-			t.Errorf("Check without credentials on %s: %v %v, want 401", addr, resp, err)
-		}
-		_ = conn.Close()
+	conn, err := grpc.NewClient(ls.grpc.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, body := httpGet(t, metricsURL); !strings.Contains(body, `ext_authz_decisions_total{mode="api_key",outcome="denied"} 1`) {
-		t.Errorf("metrics lack the API-key decision:\n%s", body)
+	hr, err := healthv1.NewHealthClient(conn).Check(t.Context(), &healthv1.HealthCheckRequest{})
+	if err != nil || hr.GetStatus() != healthv1.HealthCheckResponse_SERVING {
+		t.Errorf("gRPC health: %v %v", hr, err)
+	}
+	// Without route metadata the JWT mode decides, with the annotation and the grant the API-key mode.
+	for _, route := range []*corev3.Metadata{nil, testutil.RouteMetadata("apps", "r", map[string]string{"unique-auth": "api-key"})} {
+		resp, err := authv3.NewAuthorizationClient(conn).Check(t.Context(), testutil.HTTPRequest{Path: "/x", Route: route}.Proto())
+		if err != nil || resp.GetDeniedResponse().GetStatus().GetCode() != http.StatusUnauthorized {
+			t.Errorf("Check without credentials on route %v: %v %v, want 401", route, resp, err)
+		}
+	}
+	_ = conn.Close()
+	_, body := httpGet(t, metricsURL)
+	for _, mode := range []string{"jwt", "api_key"} {
+		if !strings.Contains(body, `ext_authz_decisions_total{mode="`+mode+`",outcome="denied"} 1`) {
+			t.Errorf("metrics lack the %s decision:\n%s", mode, body)
+		}
 	}
 	cancel()
 	select {
@@ -495,7 +504,7 @@ func TestAlgorithmsReachTheVerifier(t *testing.T) {
 			}
 			claims := fakes.Claims("user-1")
 			claims["aud"] = "any"
-			resp, err := s.jwt.Check(t.Context(), &authv3.CheckRequest{Attributes: &authv3.AttributeContext{
+			resp, err := s.authz.Check(t.Context(), &authv3.CheckRequest{Attributes: &authv3.AttributeContext{
 				Request: &authv3.AttributeContext_Request{Http: &authv3.AttributeContext_HttpRequest{
 					Method: http.MethodGet, Path: "/api", Headers: map[string]string{"authorization": "Bearer " + idp.Token(t, claims)},
 				}},
@@ -560,7 +569,7 @@ func TestClaimsReachTheJWTMode(t *testing.T) {
 			}
 			claims := jwt.MapClaims{"iss": fakes.Issuer, "sub": "user-1", "exp": time.Now().Add(time.Minute).Unix()}
 			maps.Copy(claims, c.claims)
-			resp, err := s.jwt.Check(t.Context(), &authv3.CheckRequest{Attributes: &authv3.AttributeContext{
+			resp, err := s.authz.Check(t.Context(), &authv3.CheckRequest{Attributes: &authv3.AttributeContext{
 				Request: &authv3.AttributeContext_Request{Http: &authv3.AttributeContext_HttpRequest{
 					Method: http.MethodGet, Path: "/api", Headers: map[string]string{"authorization": "Bearer " + idp.Token(t, claims)},
 				}},

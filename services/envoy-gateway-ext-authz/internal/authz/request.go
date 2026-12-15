@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 
+	corev3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	authv3 "github.com/envoyproxy/go-control-plane/envoy/service/auth/v3"
 )
 
@@ -14,12 +15,13 @@ type Request struct {
 	path    string // without the query, not decoded
 	query   map[string][]string
 	headers map[string][]string // lower-case names
+	route   *corev3.Metadata    // the matched route's metadata, as Envoy sends it
 }
 
 // parseRequest reads the HTTP attributes, from the merged header map or, when Envoy sends raw headers, from the list.
 func parseRequest(in *authv3.CheckRequest) Request {
 	h := in.GetAttributes().GetRequest().GetHttp()
-	r := Request{method: h.GetMethod(), headers: map[string][]string{}}
+	r := Request{method: h.GetMethod(), headers: map[string][]string{}, route: in.GetAttributes().GetRouteMetadataContext()}
 	for name, value := range h.GetHeaders() {
 		r.headers[strings.ToLower(name)] = append(r.headers[strings.ToLower(name)], value)
 	}
@@ -34,6 +36,10 @@ func parseRequest(in *authv3.CheckRequest) Request {
 	r.path, r.query = splitPath(h.GetPath())
 	return r
 }
+
+// RouteMetadata is the metadata of the route the request matched, nil when Envoy sent none. The proxy sets it from its
+// own configuration, never from the request, but a parser still treats its shape as unchecked.
+func (r Request) RouteMetadata() *corev3.Metadata { return r.route }
 
 // Method is the HTTP method.
 func (r Request) Method() string { return r.method }

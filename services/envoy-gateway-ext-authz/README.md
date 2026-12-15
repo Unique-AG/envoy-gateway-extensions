@@ -1,9 +1,10 @@
 # envoy-gateway-ext-authz
 
 The external authorization service Envoy Gateway calls over gRPC (`envoy.service.auth.v3.Authorization/Check`) for
-every protected route. It authenticates a request by a bearer token (JWT mode, with single-use WebSocket tickets) or by
-an API key that the API key validator vouches for (API-key mode), and hands the backend the identity as request
-headers. It can run next to the gateway it replaces, against the same identity provider, API key validator and ticket
+every request on the Gateway. It reads the auth mode the matched route names, authenticates the request by a bearer
+token (JWT mode, with single-use WebSocket tickets) or by an API key that the API key validator vouches for (API-key
+mode), lets a public route through without an identity or refuses a blocked one, and hands the backend the identity as
+request headers. It can run next to the gateway it replaces, against the same identity provider, API key validator and ticket
 store, during a migration ([Compatibility with the previous gateway](#compatibility-with-the-previous-gateway)).
 
 The image is built from `Dockerfile` with this directory as the build context: a static binary cross-compiled on the
@@ -13,18 +14,54 @@ build platform, on a distroless base without a shell, running as user 65532 and 
 
 | Port | Protocol | Serves |
 | --- | --- | --- |
-| 9001 | gRPC | ext_authz of the JWT mode, and the gRPC health service |
-| 9002 | gRPC | ext_authz of the API-key mode, and the gRPC health service |
+| 9001 | gRPC | ext_authz of every mode, and the gRPC health service |
 | 9090 | HTTP | `GET /metrics` (Prometheus) |
 | 8081 | HTTP | `GET /healthz` (liveness), `GET /readyz` (readiness) |
 
-One port per mode: the backend port a SecurityPolicy names is how the service knows which mode a route asked for, so a
-policy needs no setting beyond its backend reference. Each address is a flag (`envoy-gateway-ext-authz --help` lists
+Each address is a flag (`envoy-gateway-ext-authz --help` lists
 them with the configuration reference). After SIGTERM the service turns unready (`/readyz` 503, gRPC health
 `NOT_SERVING`), keeps answering for `--shutdown-delay` (5s) so the gateway drops it first, then closes its listeners and
 gives the calls in flight of all its servers together at most 10s. A gRPC connection that has not finished its HTTP/2
 setup within 5s is closed, so a client that connects and sends nothing cannot hold the shutdown longer. The whole
 shutdown therefore takes at most the delay plus 10s, which the pod's termination grace period must exceed.
+
+## Route modes
+
+One SecurityPolicy on the Gateway sends every request to the service with the metadata of the route it matched
+(`extAuth.includeRouteMetadata`). A team chooses the mode of its route with an annotation on its own HTTPRoute:
+
+```yaml
+metadata:
+  annotations:
+    gateway.envoyproxy.io/unique-auth: api-key
+```
+
+| Value | The service |
+| --- | --- |
+| `jwt`, or no annotation | checks the bearer token or WebSocket ticket ([JWT mode](#jwt-mode)) |
+| `api-key` | checks the API key ([API-key mode](#api-key-mode)) |
+| `public` | lets the request through without an identity, removing every client copy of the headers it vouches for |
+| `blocked` | refuses every request with 403 |
+
+Envoy Gateway forwards only annotations whose key starts with `gateway.envoyproxy.io/` and strips that prefix, so the
+key carries Envoy Gateway's prefix and the service reads `unique-auth` from
+`attributes.route_metadata_context.filter_metadata["envoy-gateway"].resources[0].annotations`. Labels never reach the
+service. The prefix belongs to Envoy Gateway: check its own route annotations on every upgrade.
+
+A namespace may use `api-key`, `public` and `blocked` only when `routes.allowedModes` grants them to it; `jwt` needs
+no grant, so a configuration without grants allows the JWT mode alone. The rules fail closed:
+
+| Route metadata | Status | Reason (`ext_authz_denials_total`) |
+| --- | --- | --- |
+| none, or a route without the annotation | JWT mode | |
+| a value that is not one of the four, in another case, with blanks or empty | 403 | `invalid_route_mode` |
+| more than one route, no route, or a field of another type than Envoy Gateway writes | 403 | `invalid_route_metadata` |
+| a mode the route's namespace is not granted | 403 | `mode_not_granted` |
+| `blocked` | 403 | `route_blocked` |
+
+A refusal of the routing never falls back to a weaker mode, nor silently to the JWT mode. Its body is the fixed
+`{"message":"Forbidden"}`, and the debug log names the route (`namespace/name`). The metadata comes from the proxy's
+configuration, never from the request, but the service parses it as unchecked input.
 
 ## Decisions
 
@@ -49,14 +86,14 @@ On an accepted request the service sets the identity headers and removes every c
 `x-service-id`, which only callers behind the gateway may set. A header it sets is never also in the remove list, so
 the outcome does not depend on the order Envoy applies the two.
 
-| Header | JWT mode | API-key mode |
-| --- | --- | --- |
-| `x-user-id` | claim `jwt.claims.userId`, `sub` unless set | the request's `x-user-id`, when present |
-| `x-company-id` | claim `jwt.claims.companyId`, `urn:zitadel:iam:user:resourceowner:id` unless set | the request's `x-company-id` |
-| `x-company-name` | claim `jwt.claims.companyName`, `urn:zitadel:iam:user:resourceowner:name` unless set | removed |
-| `x-company-domain` | claim `jwt.claims.companyDomain`, `urn:zitadel:iam:user:resourceowner:primary_domain` unless set | removed |
-| `x-user-roles` | roles of claim `jwt.claims.roles`, `urn:zitadel:iam:org:project:<jwt.projectId>:roles` unless set, sorted, without repeats, comma-separated | roles of the API key validator's answer |
-| `x-service-id` | removed | removed |
+| Header | JWT mode | API-key mode | Public |
+| --- | --- | --- | --- |
+| `x-user-id` | claim `jwt.claims.userId`, `sub` unless set | the request's `x-user-id`, when present | removed |
+| `x-company-id` | claim `jwt.claims.companyId`, `urn:zitadel:iam:user:resourceowner:id` unless set | the request's `x-company-id` | removed |
+| `x-company-name` | claim `jwt.claims.companyName`, `urn:zitadel:iam:user:resourceowner:name` unless set | removed | removed |
+| `x-company-domain` | claim `jwt.claims.companyDomain`, `urn:zitadel:iam:user:resourceowner:primary_domain` unless set | removed | removed |
+| `x-user-roles` | roles of claim `jwt.claims.roles`, `urn:zitadel:iam:org:project:<jwt.projectId>:roles` unless set, sorted, without repeats, comma-separated | roles of the API key validator's answer | removed |
+| `x-service-id` | removed | removed | removed |
 
 The header names are the contract with the backends and stay the same whatever the claims; see
 [Identity claims](#identity-claims). A claim that is missing or not a string leaves its header unset (and removed),
@@ -239,6 +276,7 @@ sections explain `jwt.audience` and the `allowPlaintext` keys.
 | `ticket.redeemPaths` | none | exact paths of WebSocket upgrades that redeem a ticket |
 | `ticket.redeemPathSuffixes` | none | path suffixes of WebSocket upgrades that redeem a ticket; tickets need a path or a suffix |
 | `ticket.keyPrefix` | `ws_ticket:` | prefix of the ticket store keys, equal to that of every other ticket issuer on the same store |
+| `routes.allowedModes` | none | route namespace to the modes besides jwt its routes may choose with the annotation gateway.envoyproxy.io/unique-auth; jwt is always allowed, and a route that chooses a mode its namespace is not granted is refused |
 | `timeouts.dependency` | `2s` | timeout of each key-set and ticket-store call and of a JWT-mode Check, at most 5s |
 | `log.level` | `info` | the lowest level logged |
 
@@ -258,12 +296,14 @@ No metric carries a credential, user or company.
 
 | Metric | Labels | Meaning |
 | --- | --- | --- |
-| `ext_authz_decisions_total` | `mode` (`jwt`, `api_key`), `outcome` (`allowed`, `denied`, `unavailable`, `ticket_minted`, `ticket_redeemed`) | Check decisions |
-| `ext_authz_denials_total` | `mode`, `reason` | refused requests by a fixed reason, such as `invalid_signature` or `key_set_unavailable` |
+| `ext_authz_decisions_total` | `mode` (`jwt`, `api_key`, `public`, `blocked`, `invalid`), `outcome` (`allowed`, `denied`, `unavailable`, `ticket_minted`, `ticket_redeemed`) | Check decisions |
+| `ext_authz_denials_total` | `mode`, `reason` | refused requests by a fixed reason, such as `invalid_signature`, `key_set_unavailable` or `mode_not_granted` |
 | `ext_authz_check_duration_seconds` | `mode` | time to answer a Check |
 | `ext_authz_dependency_errors_total` | `dependency` (`key_set`, `api_key_validator`, `ticket_store`) | failed dependency calls |
 
-The Go runtime and process metrics are exported as well.
+The `mode` label is the mode a request was decided in: a refusal for a mode the namespace is not granted counts under
+that mode, and `invalid` labels a request whose route names no valid mode. The Go runtime and process metrics are
+exported as well.
 
 ## Compatibility with the previous gateway
 
@@ -289,10 +329,10 @@ It differs from the plugins in these points:
 
 ## Development
 
-The code is split by auth mode: a shared core answers `Check`, reads the request and builds the answer, and each mode
-is a package of its own that implements the core's decider and holds its dependency client; the WebSocket tickets
-belong to the JWT mode. Unit tests drive `Check` over an in-memory gRPC connection against fakes of the identity provider, the API key validator
-and the ticket store; fuzz targets cover the credential parsing, the token verification and the ticket records. The make
+The code is split by auth mode: a shared core answers `Check`, reads the request and builds the answer, a router
+package picks the mode from the route metadata, and each credential-checking mode is a package of its own that
+implements the core's decider and holds its dependency client; the WebSocket tickets belong to the JWT mode. Unit tests drive `Check` over an in-memory gRPC connection against fakes of the identity provider, the API key validator
+and the ticket store; fuzz targets cover the credential parsing, the route metadata, the token verification and the ticket records. The make
 targets take `GO_MODULES=services/envoy-gateway-ext-authz` for the Go checks and
 `IMAGE_MODULE=services/envoy-gateway-ext-authz` for the image build and scan; `make help` lists them.
 
@@ -314,7 +354,7 @@ leave them to CI.
 ### Benchmarks
 
 Benchmarks sit next to the code they measure: `Check` of each mode over the in-memory gRPC connection, allowed and
-refused; the token verification with a cached key and with a key ID that fetches the key set again; the cached key
+refused; the routing by the route metadata; the token verification with a cached key and with a key ID that fetches the key set again; the cached key
 lookup of many parallel Checks while a refresh runs; the ticket mint and redeem against miniredis and the in-memory
 store; and the reading of a request and its credentials, typical and near the proxy's header limit. The identity
 provider and the API key validator answer in the calling goroutine, so the numbers hold the service's own work.

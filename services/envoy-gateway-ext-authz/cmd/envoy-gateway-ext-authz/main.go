@@ -1,5 +1,5 @@
-// Command envoy-gateway-ext-authz serves Envoy's external authorization API: one gRPC port per auth mode, health and
-// metrics.
+// Command envoy-gateway-ext-authz serves Envoy's external authorization API on one gRPC port, deciding each request in
+// the auth mode its route names, plus health and metrics.
 package main
 
 import (
@@ -29,6 +29,7 @@ import (
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/apikey"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/jwt"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/jwt/wsticket"
+	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/routemode"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/config"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/metrics"
 )
@@ -54,8 +55,7 @@ func main() {
 // options are the command-line flags.
 type options struct {
 	config        string
-	jwtAddr       string
-	apiKeyAddr    string
+	grpcAddr      string
 	metricsAddr   string
 	healthAddr    string
 	shutdownDelay time.Duration
@@ -66,8 +66,7 @@ func parseFlags(args []string, out io.Writer) (options, error) {
 	fs := flag.NewFlagSet("envoy-gateway-ext-authz", flag.ContinueOnError)
 	fs.SetOutput(out)
 	fs.StringVar(&o.config, "config", "/etc/envoy-gateway-ext-authz/config.yaml", "path of the YAML configuration file")
-	fs.StringVar(&o.jwtAddr, "jwt-addr", ":9001", "gRPC ext_authz address of the JWT mode (tokens and WebSocket tickets)")
-	fs.StringVar(&o.apiKeyAddr, "api-key-addr", ":9002", "gRPC ext_authz address of the API-key mode")
+	fs.StringVar(&o.grpcAddr, "grpc-addr", ":9001", "gRPC address of ext_authz and the gRPC health service")
 	fs.StringVar(&o.metricsAddr, "metrics-addr", ":9090", "HTTP address of /metrics")
 	fs.StringVar(&o.healthAddr, "health-addr", ":8081", "HTTP address of /healthz (liveness) and /readyz (readiness)")
 	fs.DurationVar(&o.shutdownDelay, "shutdown-delay", 5*time.Second,
@@ -107,9 +106,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	return serve(ctx, cfg, ls, log, o.shutdownDelay)
 }
 
-// listeners of the four ports, in the order of the flags.
+// listeners of the three ports, in the order of the flags.
 type listeners struct {
-	jwt, apiKey, metrics, health net.Listener
+	grpc, metrics, health net.Listener
 }
 
 func listen(ctx context.Context, o options) (listeners, error) {
@@ -118,7 +117,7 @@ func listen(ctx context.Context, o options) (listeners, error) {
 	targets := []struct {
 		addr string
 		dst  *net.Listener
-	}{{o.jwtAddr, &ls.jwt}, {o.apiKeyAddr, &ls.apiKey}, {o.metricsAddr, &ls.metrics}, {o.healthAddr, &ls.health}}
+	}{{o.grpcAddr, &ls.grpc}, {o.metricsAddr, &ls.metrics}, {o.healthAddr, &ls.health}}
 	for i, t := range targets {
 		l, err := lc.Listen(ctx, "tcp", t.addr)
 		if err != nil {
@@ -134,9 +133,9 @@ func listen(ctx context.Context, o options) (listeners, error) {
 
 // service is everything serve runs, built from the configuration.
 type service struct {
-	jwt, apiKey *authz.Server
-	metrics     *metrics.Metrics
-	closers     []func() error
+	authz   *authz.Server
+	metrics *metrics.Metrics
+	closers []func() error
 }
 
 // plaintextConnections names each dependency the configuration reaches without TLS, with the key that allows it.
@@ -223,7 +222,6 @@ func newService(cfg config.Config, log *slog.Logger) (*service, error) {
 			AllowedOrigins:     cfg.Ticket.AllowedOrigins,
 		}
 	}
-	s.jwt = authz.NewServer(authz.ModeJWT, jwtOpts.Common, jwt.New(jwtOpts))
 	apiOpts := apikey.Options{Common: common}
 	// The API key validator is the API-key mode's only dependency, so its timeout bounds the Check.
 	apiOpts.DependencyTimeout = cfg.APIKey.Timeout.D()
@@ -233,7 +231,16 @@ func newService(cfg config.Config, log *slog.Logger) (*service, error) {
 		return nil, fmt.Errorf("set up the API-key mode: %w", err)
 	}
 	apiOpts.Client = c
-	s.apiKey = authz.NewServer(authz.ModeAPIKey, apiOpts.Common, apikey.New(apiOpts))
+	router, err := routemode.New(routemode.Options{
+		JWT:    routemode.Mode{Decider: jwt.New(jwtOpts), Timeout: dep},
+		APIKey: routemode.Mode{Decider: apikey.New(apiOpts), Timeout: apiOpts.DependencyTimeout},
+		Grants: cfg.Routes.AllowedModes,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("set up the route modes: %w", err)
+	}
+	log.Info("route mode grants", "allowedModes", cfg.Routes.AllowedModes, "setting", "routes.allowedModes")
+	s.authz = authz.NewRouterServer(common, router)
 	return s, nil
 }
 
@@ -241,13 +248,13 @@ func newService(cfg config.Config, log *slog.Logger) (*service, error) {
 func serve(ctx context.Context, cfg config.Config, ls listeners, log *slog.Logger, delay time.Duration) error {
 	svc, err := newService(cfg, log)
 	if err != nil {
-		for _, l := range []net.Listener{ls.jwt, ls.apiKey, ls.metrics, ls.health} {
+		for _, l := range []net.Listener{ls.grpc, ls.metrics, ls.health} {
 			_ = l.Close()
 		}
 		return err
 	}
 	healthSrv := health.NewServer()
-	grpcJWT, grpcAPIKey := newGRPC(svc.jwt, healthSrv), newGRPC(svc.apiKey, healthSrv)
+	grpcSrv := newGRPC(svc.authz, healthSrv)
 	var ready atomic.Bool
 	metricsMux := http.NewServeMux()
 	metricsMux.Handle("GET /metrics", svc.metrics.Handler())
@@ -263,13 +270,12 @@ func serve(ctx context.Context, cfg config.Config, ls listeners, log *slog.Logge
 	httpMetrics := &http.Server{Handler: metricsMux, ReadHeaderTimeout: 5 * time.Second}
 	httpHealth := &http.Server{Handler: healthMux, ReadHeaderTimeout: 5 * time.Second}
 
-	errc := make(chan error, 4)
-	go func() { errc <- grpcJWT.Serve(ls.jwt) }()
-	go func() { errc <- grpcAPIKey.Serve(ls.apiKey) }()
+	errc := make(chan error, 3)
+	go func() { errc <- grpcSrv.Serve(ls.grpc) }()
 	go func() { errc <- httpMetrics.Serve(ls.metrics) }()
 	go func() { errc <- httpHealth.Serve(ls.health) }()
 	ready.Store(true)
-	log.Info("serving", "jwt", ls.jwt.Addr().String(), "api_key", ls.apiKey.Addr().String(),
+	log.Info("serving", "grpc", ls.grpc.Addr().String(),
 		"metrics", ls.metrics.Addr().String(), "health", ls.health.Addr().String(), "tickets", cfg.TicketsEnabled())
 
 	var failed error
@@ -286,7 +292,7 @@ func serve(ctx context.Context, cfg config.Config, ls listeners, log *slog.Logge
 		healthSrv.Shutdown()
 	}
 	errs := append([]error{failed},
-		stopAll(context.WithoutCancel(ctx), stopTimeout, []*grpc.Server{grpcJWT, grpcAPIKey}, []*http.Server{httpMetrics, httpHealth})...)
+		stopAll(context.WithoutCancel(ctx), stopTimeout, []*grpc.Server{grpcSrv}, []*http.Server{httpMetrics, httpHealth})...)
 	for range pending {
 		if err := <-errc; err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errs = append(errs, fmt.Errorf("serve: %w", err))
@@ -298,7 +304,7 @@ func serve(ctx context.Context, cfg config.Config, ls listeners, log *slog.Logge
 	return errors.Join(errs...)
 }
 
-// newGRPC serves one mode and the standard health service, which both ports share.
+// newGRPC serves ext_authz and the standard health service.
 func newGRPC(srv authv3.AuthorizationServer, healthSrv healthv1.HealthServer) *grpc.Server {
 	g := grpc.NewServer(
 		grpc.ConnectionTimeout(handshakeTimeout),

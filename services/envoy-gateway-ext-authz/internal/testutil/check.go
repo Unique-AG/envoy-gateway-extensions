@@ -16,6 +16,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/test/bufconn"
+	"google.golang.org/protobuf/types/known/structpb"
 )
 
 // vouchedHeaders are the headers an allowed request must either get from the service or lose: the identity headers and
@@ -53,6 +54,27 @@ type HTTPRequest struct {
 	Path    string
 	Headers map[string]string
 	Raw     bool // send the headers as Envoy's raw header list instead of the merged map
+	// Route is the matched route's metadata; nil sends none, as for a route of the default mode.
+	Route *corev3.Metadata
+}
+
+// RouteMetadata is the metadata Envoy Gateway attaches to a route of the HTTPRoute namespace/name: the annotations it
+// forwards, keyed without their gateway.envoyproxy.io/ prefix; nil annotations leave the key out, as for a route
+// without one.
+func RouteMetadata(namespace, name string, annotations map[string]string) *corev3.Metadata {
+	resource := map[string]any{"kind": "HTTPRoute", "namespace": namespace, "name": name}
+	if annotations != nil {
+		a := map[string]any{}
+		for k, v := range annotations {
+			a[k] = v
+		}
+		resource["annotations"] = a
+	}
+	s, err := structpb.NewStruct(map[string]any{"resources": []any{resource}})
+	if err != nil {
+		panic(err) // strings only, which NewStruct always takes
+	}
+	return &corev3.Metadata{FilterMetadata: map[string]*structpb.Struct{"envoy-gateway": s}}
 }
 
 // Proto is the CheckRequest Envoy sends for r.
@@ -71,7 +93,10 @@ func (r HTTPRequest) Proto() *authv3.CheckRequest {
 	} else {
 		h.Headers = r.Headers
 	}
-	return &authv3.CheckRequest{Attributes: &authv3.AttributeContext{Request: &authv3.AttributeContext_Request{Http: h}}}
+	return &authv3.CheckRequest{Attributes: &authv3.AttributeContext{
+		Request:              &authv3.AttributeContext_Request{Http: h},
+		RouteMetadataContext: r.Route,
+	}}
 }
 
 // Result is a CheckResponse read back into plain values.

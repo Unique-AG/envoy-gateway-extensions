@@ -60,6 +60,7 @@ func TestRefusals(t *testing.T) {
 	}{
 		{"unauthorized", Unauthorized("r1"), http.StatusUnauthorized, code.Code_UNAUTHENTICATED, `{"message":"Unauthorized"}`, metrics.OutcomeDenied, "r1", 1},
 		{"forbidden", Forbidden("r2"), http.StatusForbidden, code.Code_PERMISSION_DENIED, `{"message":"Forbidden"}`, metrics.OutcomeUnavailable, "r2", 1},
+		{"deny", Deny("r4"), http.StatusForbidden, code.Code_PERMISSION_DENIED, `{"message":"Forbidden"}`, metrics.OutcomeDenied, "r4", 1},
 		{"unavailable", Unavailable("r3"), http.StatusServiceUnavailable, code.Code_UNAVAILABLE, `{"message":"Service Unavailable"}`, metrics.OutcomeUnavailable, "r3", 1},
 		{"answer", Answer(map[string]int{"n": 1}, metrics.OutcomeTicketMinted), http.StatusOK, code.Code_PERMISSION_DENIED, `{"n":1}`, metrics.OutcomeTicketMinted, "", 0},
 		{"answer that cannot be encoded", Answer(func() {}, metrics.OutcomeTicketMinted), http.StatusServiceUnavailable, code.Code_UNAVAILABLE, `{"message":"Service Unavailable"}`, metrics.OutcomeUnavailable, reasonInternal, 1},
@@ -102,5 +103,57 @@ func TestAllowWith(t *testing.T) {
 	testutil.ExpectAllowed(t, plain, map[string]string{})
 	if len(plain.RemoveQuery) != 0 {
 		t.Errorf("query parameters removed %v, want none", plain.RemoveQuery)
+	}
+}
+
+// routerFunc routes with a function.
+type routerFunc func(Request) Route
+
+func (f routerFunc) Route(r Request) Route { return f(r) }
+
+// A router server labels each decision with the mode its Route names and bounds the Check by the Route's timeout.
+func TestRouterServer(t *testing.T) {
+	t.Parallel()
+	m := metrics.New()
+	common := Common{Metrics: m, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), DependencyTimeout: time.Hour}
+	var left time.Duration
+	srv := NewRouterServer(common, routerFunc(func(r Request) Route {
+		if r.RouteMetadata() == nil {
+			return Route{Mode: ModePublic, Decider: deciderFunc(func(context.Context, Request) Decision {
+				return AllowWith(nil, metrics.OutcomeAllowed)
+			}), Timeout: time.Second}
+		}
+		return Route{
+			Mode: ModeBlocked, Name: "apps/r", Timeout: 50 * time.Millisecond,
+			Decider: deciderFunc(func(ctx context.Context, _ Request) Decision {
+				deadline, _ := ctx.Deadline()
+				left = time.Until(deadline)
+				return Deny("route_blocked")
+			}),
+		}
+	}))
+	client := testutil.ServeInMemory(t, srv)
+	testutil.ExpectAllowed(t, testutil.Check(t, client, testutil.HTTPRequest{Path: "/x", Headers: testutil.SpoofAll(nil)}), map[string]string{})
+	got := testutil.Check(t, client, testutil.HTTPRequest{Path: "/x", Route: testutil.RouteMetadata("apps", "r", nil)})
+	testutil.ExpectRefused(t, got, http.StatusForbidden, "")
+	if left <= 0 || left > 50*time.Millisecond {
+		t.Errorf("the Check had %s left, want at most the route's 50ms", left)
+	}
+	for _, c := range []struct{ mode, outcome string }{{ModePublic, metrics.OutcomeAllowed}, {ModeBlocked, metrics.OutcomeDenied}} {
+		if n := testutil.Counter(t, m.Handler(), "ext_authz_decisions_total", map[string]string{"mode": c.mode, "outcome": c.outcome}); n != 1 {
+			t.Errorf("decisions of mode %s: %v, want 1", c.mode, n)
+		}
+	}
+}
+
+// A router that panics refuses the request like a decider that panics, under the label of a request without a mode.
+func TestRouterPanic(t *testing.T) {
+	t.Parallel()
+	m := metrics.New()
+	common := Common{Metrics: m, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), DependencyTimeout: time.Second}
+	client := testutil.ServeInMemory(t, NewRouterServer(common, routerFunc(func(Request) Route { panic("routing") })))
+	testutil.ExpectRefused(t, testutil.Check(t, client, testutil.HTTPRequest{Path: "/x"}), http.StatusForbidden, "")
+	if n := testutil.Counter(t, m.Handler(), "ext_authz_denials_total", map[string]string{"mode": ModeInvalid, "reason": reasonInternal}); n != 1 {
+		t.Errorf("internal errors under mode %s: %v, want 1", ModeInvalid, n)
 	}
 }

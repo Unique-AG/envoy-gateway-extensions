@@ -52,6 +52,12 @@ func Forbidden(reason string) Decision {
 	return Decision{status: http.StatusForbidden, body: bodyForbidden, outcome: outcomeUnavailable, reason: reason}
 }
 
+// Deny refuses a request its route does not let through, whatever its credential: the same 403 as an outage, so a
+// client learns nothing from it, but counted as a denial.
+func Deny(reason string) Decision {
+	return Decision{status: http.StatusForbidden, body: bodyForbidden, outcome: outcomeDenied, reason: reason}
+}
+
 // Unavailable refuses a request a dependency it needs could not serve.
 func Unavailable(reason string) Decision {
 	return Decision{status: http.StatusServiceUnavailable, body: bodyUnavailable, outcome: outcomeUnavailable, reason: reason}

@@ -1,0 +1,2 @@
+go test fuzz v1
+string("{\"resources\":[{\"kind\":\"HTTPRoute\",\"namespace\":\"apps\",\"name\":\"r\",\"annotations\":\"unique-auth\"}]}")

@@ -113,23 +113,16 @@ func valueSchema(f reflect.StructField) map[string]any {
 	case f.Type.Kind() == reflect.Int:
 		s["type"] = "integer"
 	case f.Type.Kind() == reflect.Slice:
-		items := map[string]any{"type": "string", "minLength": 1}
-		formatSchema(items, f.Tag.Get("format"))
-		if enum := f.Tag.Get("enum"); enum != "" {
-			items["enum"] = strings.Fields(enum)
-		}
-		s = map[string]any{"type": "array", "items": items}
-		if n, err := strconv.Atoi(f.Tag.Get("minItems")); err == nil {
-			s["minItems"] = n
-		}
-		if f.Tag.Get("uniqueItems") == "true" {
-			s["uniqueItems"] = true
-		}
+		s = listSchema(f.Tag)
+	case f.Type.Kind() == reflect.Map:
+		names := map[string]any{}
+		formatSchema(names, f.Tag.Get("keyFormat"))
+		s = map[string]any{"type": "object", "propertyNames": names, "additionalProperties": listSchema(f.Tag)}
 	}
 	if doc := f.Tag.Get("doc"); doc != "" {
 		s["description"] = doc
 	}
-	if enum := f.Tag.Get("enum"); enum != "" && f.Type.Kind() != reflect.Slice {
+	if enum := f.Tag.Get("enum"); enum != "" && f.Type.Kind() != reflect.Slice && f.Type.Kind() != reflect.Map {
 		s["enum"] = strings.Fields(enum)
 	}
 	if v, err := strconv.Atoi(f.Tag.Get("minimum")); err == nil {
@@ -137,6 +130,23 @@ func valueSchema(f reflect.StructField) map[string]any {
 	}
 	if def, ok := f.Tag.Lookup("default"); ok && !strings.HasPrefix(def, "=") {
 		s["default"] = typedDefault(f.Type, def)
+	}
+	return s
+}
+
+// listSchema is the schema of a list of strings, the value of a list key or of each key of a map.
+func listSchema(tag reflect.StructTag) map[string]any {
+	items := map[string]any{"type": "string", "minLength": 1}
+	formatSchema(items, tag.Get("format"))
+	if enum := tag.Get("enum"); enum != "" {
+		items["enum"] = strings.Fields(enum)
+	}
+	s := map[string]any{"type": "array", "items": items}
+	if n, err := strconv.Atoi(tag.Get("minItems")); err == nil {
+		s["minItems"] = n
+	}
+	if tag.Get("uniqueItems") == "true" {
+		s["uniqueItems"] = true
 	}
 	return s
 }
@@ -150,6 +160,8 @@ func formatSchema(s map[string]any, format string) {
 		s["pattern"] = `^([^:/\s]+:[0-9]{1,5})?$`
 	case "path":
 		s["pattern"] = "^/"
+	case "namespace":
+		s["pattern"] = `^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`
 	}
 }
 
@@ -336,10 +348,14 @@ func describe(ve *jsonschema.ValidationError) error {
 	var errs []error
 	seen := map[string]bool{}
 	for _, u := range ve.BasicOutput().Errors {
-		if u.Error == nil || isGroup(u.Error.Kind) {
+		// The check of a key name reports the name as if it were the whole document; its parent names the key.
+		if u.Error == nil || isGroup(u.Error.Kind) || isKeyNameDetail(u.KeywordLocation, u.Error.Kind) {
 			continue
 		}
 		where := strings.ReplaceAll(strings.TrimPrefix(u.InstanceLocation, "/"), "/", ".")
+		if _, ok := u.Error.Kind.(*kind.PropertyNames); ok {
+			where = keyNameLocation(u.KeywordLocation)
+		}
 		if where == "" {
 			where = "the file"
 		}
@@ -358,6 +374,26 @@ func describe(ve *jsonschema.ValidationError) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// keyNameLocation is the key whose names a finding of propertyNames checks, read from the schema location: the
+// validator can give such a finding the instance location of another finding.
+func keyNameLocation(keyword string) string {
+	var keys []string
+	parts := strings.Split(strings.TrimPrefix(keyword, "/"), "/")
+	for i := 0; i+1 < len(parts); i++ {
+		if parts[i] == "properties" {
+			keys = append(keys, parts[i+1])
+			i++
+		}
+	}
+	return strings.Join(keys, ".")
+}
+
+// isKeyNameDetail reports a finding below the check of a key name, which the check itself already names.
+func isKeyNameDetail(keyword string, k jsonschema.ErrorKind) bool {
+	_, isName := k.(*kind.PropertyNames)
+	return !isName && strings.Contains(keyword, "/propertyNames/")
 }
 
 // isGroup reports a finding that only says its parts failed, which are listed on their own.

@@ -88,13 +88,15 @@ func (d Duration) D() time.Duration { return time.Duration(d) }
 //	minimum   the smallest allowed number
 //	minItems  the fewest entries of a list
 //	uniqueItems "true": no entry of a list twice
-//	format    url (http or https), hostPort (host:port or empty) or path (starts with /)
+//	format    url (http or https), hostPort (host:port or empty) or path (starts with /); of each entry for a list
+//	keyFormat of each key of a map: namespace (a Kubernetes namespace name)
 
 // Config is the whole service configuration.
 type Config struct {
 	JWT      JWT      `json:"jwt" doc:"the token checks of the JWT mode"`
 	APIKey   APIKey   `json:"apiKey" doc:"the API-key mode"`
 	Ticket   Ticket   `json:"ticket" doc:"WebSocket tickets, part of the JWT mode"`
+	Routes   Routes   `json:"routes" doc:"the auth modes the routes choose with their annotation"`
 	Timeouts Timeouts `json:"timeouts" doc:"the calls to dependencies"`
 	Log      Log      `json:"log" doc:"the structured log"`
 	Secrets  Secrets  `json:"-"`
@@ -155,6 +157,13 @@ type Ticket struct {
 	RedeemPaths        []string `json:"redeemPaths" format:"path" doc:"exact paths of WebSocket upgrades that redeem a ticket"`
 	RedeemPathSuffixes []string `json:"redeemPathSuffixes" format:"path" doc:"path suffixes of WebSocket upgrades that redeem a ticket; tickets need a path or a suffix"`
 	KeyPrefix          string   `json:"keyPrefix" default:"ws_ticket:" doc:"prefix of the ticket store keys, equal to that of every other ticket issuer on the same store"`
+}
+
+// Routes configures which auth modes the routes of each namespace may choose.
+//
+//nolint:lll // One declaration per key.
+type Routes struct {
+	AllowedModes map[string][]string `json:"allowedModes" keyFormat:"namespace" enum:"api-key public blocked" uniqueItems:"true" doc:"route namespace to the modes besides jwt its routes may choose with the annotation gateway.envoyproxy.io/unique-auth; jwt is always allowed, and a route that chooses a mode its namespace is not granted is refused"`
 }
 
 // Timeouts bounds the calls to dependencies.
