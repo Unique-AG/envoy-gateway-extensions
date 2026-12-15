@@ -68,7 +68,7 @@ The results are in the [Envoy Gateway BASELINE](../../../dev/sandbox/gateways/en
   [`apikey.go`](../../../services/envoy-gateway-ext-authz/internal/authz/apikey/apikey.go).
 - The public routes' contract: [Contract](../../../charts/envoy-gateway-extensions/README.md#contract) in the umbrella
   chart README, and the removal in `allow` of
-  [`routemode.go`](../../../services/envoy-gateway-ext-authz/internal/authz/routemode/routemode.go).
+  [`authmode.go`](../../../services/envoy-gateway-ext-authz/internal/authz/authmode/authmode.go).
 - Through a real Envoy: spoofed headers, the early header mutation and `?apiKey=` at the backend in
   [`envoy_test.go`](../../../services/envoy-gateway-ext-authz/test/envoy/envoy_test.go).
 - Through the sandbox: T-04 and T-05 in [`jwt_test.go`](../../../test/e2e/jwt/jwt_test.go), T-24 in

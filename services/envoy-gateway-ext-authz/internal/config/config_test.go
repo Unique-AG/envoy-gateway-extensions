@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/authmode"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/jwt"
-	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/routemode"
 )
 
 // jwtOnly is the JWT section alone; minimal adds the other keys the file must hold.
@@ -342,11 +342,11 @@ func TestAllowedModesMatchTheRouter(t *testing.T) {
 	if !ok {
 		t.Fatal("no AllowedModes field")
 	}
-	if enum := strings.Fields(f.Tag.Get("enum")); !slices.Equal(enum, routemode.Grantable()) {
-		t.Errorf("enum %q, the router grants %q", enum, routemode.Grantable())
+	if enum := strings.Fields(f.Tag.Get("enum")); !slices.Equal(enum, authmode.Grantable()) {
+		t.Errorf("enum %q, the router grants %q", enum, authmode.Grantable())
 	}
-	if !strings.Contains(f.Tag.Get("doc"), "gateway.envoyproxy.io/"+routemode.AnnotationKey) {
-		t.Errorf("the doc does not name the annotation gateway.envoyproxy.io/%s", routemode.AnnotationKey)
+	if !strings.Contains(f.Tag.Get("doc"), "gateway.envoyproxy.io/"+authmode.AnnotationKey) {
+		t.Errorf("the doc does not name the annotation gateway.envoyproxy.io/%s", authmode.AnnotationKey)
 	}
 }
 

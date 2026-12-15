@@ -32,9 +32,9 @@ import (
 
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/apikey"
+	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/authmode"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/jwt"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/jwt/wsticket"
-	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/routemode"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/metrics"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/testutil/fakes"
 )
@@ -168,11 +168,11 @@ func (g *gateway) serveService(t *testing.T) int {
 	if err != nil {
 		t.Fatal(err)
 	}
-	router, err := routemode.New(routemode.Options{
-		JWT:    routemode.Mode{Decider: jwtMode, Timeout: dependencyTimeout},
-		APIKey: routemode.Mode{Decider: apikey.New(apikey.Options{Common: common, Client: validator}), Timeout: dependencyTimeout},
+	router, err := authmode.New(authmode.Options{
+		JWT:    authmode.Mode{Decider: jwtMode, Timeout: dependencyTimeout},
+		APIKey: authmode.Mode{Decider: apikey.New(apikey.Options{Common: common, Client: validator}), Timeout: dependencyTimeout},
 		// The bootstrap's routes in default are granted nothing.
-		Grants: map[string][]string{"apps": routemode.Grantable()},
+		Grants: map[string][]string{"apps": authmode.Grantable()},
 	})
 	if err != nil {
 		t.Fatal(err)

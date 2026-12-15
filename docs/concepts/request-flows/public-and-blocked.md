@@ -62,11 +62,11 @@ count in the service's metrics: `ext_authz_decisions_total{mode="public"}` and `
 - The policy: [`securitypolicies.yaml`](../../../charts/envoy-gateway-extensions/templates/securitypolicies.yaml)
   (`includeRouteMetadata`, one CORS block) and the grants in
   [`values.yaml`](../../../charts/envoy-gateway-extensions/values.yaml) (`extAuthz.config.routes.allowedModes`).
-- The routing: [`routemode.go`](../../../services/envoy-gateway-ext-authz/internal/authz/routemode/routemode.go), with
+- The routing: [`authmode.go`](../../../services/envoy-gateway-ext-authz/internal/authz/authmode/authmode.go), with
   its unit and fuzz tests next to it.
 - Through a real Envoy: the public, blocked, misspelt and ungranted routes in
   [`envoy_test.go`](../../../services/envoy-gateway-ext-authz/test/envoy/envoy_test.go).
 - Through the sandbox: the routes without authentication (T-14), CORS (T-20) and the block list (T-21) in
   [`noauth_test.go`](../../../test/e2e/noauth/noauth_test.go); a mode changed at runtime, a misspelt mode and a missing
-  grant (T-50 to T-52) in [`routemode_test.go`](../../../test/e2e/routemode/routemode_test.go); the path forms of T-43 in
+  grant (T-50 to T-52) in [`authmode_test.go`](../../../test/e2e/authmode/authmode_test.go); the path forms of T-43 in
   [`bypass_test.go`](../../../test/e2e/bypass/bypass_test.go).

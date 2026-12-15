@@ -1,4 +1,4 @@
-package routemode
+package authmode
 
 import (
 	"encoding/json"

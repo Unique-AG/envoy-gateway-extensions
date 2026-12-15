@@ -63,7 +63,7 @@ each one also counts in `ext_authz_dependency_errors_total{dependency="api_key_v
 ## Where this lives in the code
 
 - The choice of the mode: the routing in
-  [`routemode.go`](../../../services/envoy-gateway-ext-authz/internal/authz/routemode/routemode.go) and the grants in
+  [`authmode.go`](../../../services/envoy-gateway-ext-authz/internal/authz/authmode/authmode.go) and the grants in
   `extAuthz.config.routes.allowedModes` of the umbrella chart; the early removal
   that keeps `x-user-id` and `x-company-id` in [`values.yaml`](../../../charts/envoy-gateway-extensions/values.yaml)
   (`clientTraffic.removeRequestHeaders`).

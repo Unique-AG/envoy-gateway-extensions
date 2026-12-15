@@ -1,7 +1,7 @@
-// Package routemode tests the auth mode a route chooses with an annotation of its own (T-50 to T-52): the mode follows
+// Package authmode tests the auth mode a route chooses with an annotation of its own (T-50 to T-52): the mode follows
 // the annotation while the route lives, a value outside the known modes is refused, and so is a mode the route's
 // namespace is not granted. Each test creates its own HTTPRoute on the wildcard listener and deletes it at the end.
-package routemode
+package authmode
 
 import (
 	"net/http"

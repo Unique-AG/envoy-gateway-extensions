@@ -1,7 +1,7 @@
-// Package routemode picks the auth mode of a request from the route it matched: the annotation its team sets on the
+// Package authmode picks the auth mode of a request from the route it matched: the annotation its team sets on the
 // HTTPRoute, which Envoy Gateway passes to the service as route metadata, checked against the modes that route's
 // namespace is granted. A route without the annotation is decided in the JWT mode; anything unexpected is refused.
-package routemode
+package authmode
 
 import (
 	"context"

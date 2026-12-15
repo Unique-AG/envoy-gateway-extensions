@@ -27,9 +27,9 @@ import (
 
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/apikey"
+	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/authmode"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/jwt"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/jwt/wsticket"
-	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/routemode"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/config"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/metrics"
 )
@@ -231,9 +231,9 @@ func newService(cfg config.Config, log *slog.Logger) (*service, error) {
 		return nil, fmt.Errorf("set up the API-key mode: %w", err)
 	}
 	apiOpts.Client = c
-	router, err := routemode.New(routemode.Options{
-		JWT:    routemode.Mode{Decider: jwt.New(jwtOpts), Timeout: dep},
-		APIKey: routemode.Mode{Decider: apikey.New(apiOpts), Timeout: apiOpts.DependencyTimeout},
+	router, err := authmode.New(authmode.Options{
+		JWT:    authmode.Mode{Decider: jwt.New(jwtOpts), Timeout: dep},
+		APIKey: authmode.Mode{Decider: apikey.New(apiOpts), Timeout: apiOpts.DependencyTimeout},
 		Grants: cfg.Routes.AllowedModes,
 	})
 	if err != nil {

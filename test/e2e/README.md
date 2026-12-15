@@ -26,7 +26,7 @@ no cluster) and the e2e tests themselves (`make sandbox/start` for the whole cha
 | `gatewaywide` | T-23 to T-26, T-41, T-46 | probes, client IP, metrics, network policy of the backends and of the authorization service, the latency cost of authentication |
 | `bypass` | T-43 | header and path tricks on every route family |
 | `nodelevel` | T-27, T-28, T-34 to T-38, T-47 | key rotation, unreachable dependencies, cross-node traffic, replica spread, restart, pod kill, drain, restart of the authorization service under load |
-| `routemode` | T-50 to T-52 | the auth mode a route chooses with an annotation of its own: the mode follows the annotation, an unknown value and a mode the namespace is not granted are refused |
+| `authmode` | T-50 to T-52 | the auth mode a route chooses with an annotation of its own: the mode follows the annotation, an unknown value and a mode the namespace is not granted are refused |
 | `coexistence` | T-39, T-40 | two gateways side by side: the same identity on both, tickets across them, the traffic shift and its rollback |
 | `kindconfig` | | the kind config chart of the sandbox |
 | `internal/sandbox` | | environment, dial path, CA, readiness wait, known findings, backend contract |

@@ -74,12 +74,12 @@ answer; it applies its own `statusOnError` only when no answer arrives (see [fai
   [`values.yaml`](../../../charts/envoy-gateway-extensions/values.yaml).
 - The service's port: [service chart values](../../../charts/envoy-gateway-ext-authz/values.yaml)
   (`service`); the routing by the annotation in
-  [`routemode.go`](../../../services/envoy-gateway-ext-authz/internal/authz/routemode/routemode.go), and the decision
+  [`authmode.go`](../../../services/envoy-gateway-ext-authz/internal/authz/authmode/authmode.go), and the decision
   core in [`server.go`](../../../services/envoy-gateway-ext-authz/internal/authz/server.go) and
   [`response.go`](../../../services/envoy-gateway-ext-authz/internal/authz/response.go).
 - What Envoy does with the answers, in the shape Envoy Gateway renders the chart:
   [`envoy_test.go`](../../../services/envoy-gateway-ext-authz/test/envoy/envoy_test.go) with its
   [`bootstrap.yaml`](../../../services/envoy-gateway-ext-authz/test/envoy/testdata/bootstrap.yaml).
 - The CORS preflight answered before the decision: T-20 in [`noauth_test.go`](../../../test/e2e/noauth/noauth_test.go)
-  and on each mode T-50 in [`routemode_test.go`](../../../test/e2e/routemode/routemode_test.go);
+  and on each mode T-50 in [`authmode_test.go`](../../../test/e2e/authmode/authmode_test.go);
   the header limit: T-42 in [`limits_test.go`](../../../test/e2e/limits/limits_test.go).
