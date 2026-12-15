@@ -1,7 +1,8 @@
 # JWT mode
 
-The default for every route: the SecurityPolicy on the Gateway sends each request to the service's JWT port (9001),
-and the service lets it through only with exactly one valid token of the configured identity provider. The service
+The default for a route without the annotation `gateway.envoyproxy.io/unique-auth` or with the value `jwt`: the
+SecurityPolicy on the Gateway sends each request to the service (port 9001), and the service lets it through only with
+exactly one valid token of the configured identity provider. The service
 verifies the token itself against the provider's published key set; why it does not leave that to Envoy Gateway is
 [decision 0009](../../decisions/0009-keep-the-key-set-handling-in-the-service.md). The configuration keys named below
 are in the service's [configuration reference](../../../services/envoy-gateway-ext-authz/README.md#configuration).
@@ -13,7 +14,8 @@ are in the service's [configuration reference](../../../services/envoy-gateway-e
 1. The client sends the token as `Authorization: Bearer <token>` (the scheme's first letter in either case) or in the
    `token` query parameter.
 2. The proxy removes the spoofable headers before routing ([overview, hop 1](README.md#the-hops)).
-3. The proxy sends a `Check` to port 9001 with the method, path and headers.
+3. The proxy sends a `Check` to port 9001 with the method, path, headers and the metadata of the matched route; the
+   service reads the route's mode from it ([overview, hop 3](README.md#the-hops)).
 4. The service collects the distinct tokens of the header and the query: the same token twice counts once, two
    different ones are refused. The token's `alg` must be one of `jwt.algorithms` (RS256 unless set), its `iss` must be
    `jwt.issuer`, and its key is looked up by `kid` in the cached key set.
@@ -90,9 +92,8 @@ service answers 401 for all of them (T-02 in the
 
 ## Where this lives in the code
 
-- The SecurityPolicy on the Gateway with the JWT port:
-  [`securitypolicies.yaml`](../../../charts/envoy-gateway-extensions/templates/securitypolicies.yaml) and `egx.extAuth`
-  in [`_helpers.tpl`](../../../charts/envoy-gateway-extensions/templates/_helpers.tpl).
+- The SecurityPolicy on the Gateway:
+  [`securitypolicies.yaml`](../../../charts/envoy-gateway-extensions/templates/securitypolicies.yaml).
 - The decision: [`jwt.go`](../../../services/envoy-gateway-ext-authz/internal/authz/jwt/jwt.go) (credentials, identity,
   headers), [`verify.go`](../../../services/envoy-gateway-ext-authz/internal/authz/jwt/verify.go) (checks and reasons),
   [`jwks.go`](../../../services/envoy-gateway-ext-authz/internal/authz/jwt/jwks.go) (cache, grace period, hourly

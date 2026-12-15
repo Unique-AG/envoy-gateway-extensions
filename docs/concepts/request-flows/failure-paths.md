@@ -89,7 +89,7 @@ check above came from that.
 
 ## Where this lives in the code
 
-- The proxy's side: `egx.extAuth` and `egx.checkTimeouts` in
+- The proxy's side: `egx.checkTimeouts` in
   [`_helpers.tpl`](../../../charts/envoy-gateway-extensions/templates/_helpers.tpl); `extAuth.timeout`, `failOpen`,
   `statusOnError` and `backendSettings` in [`values.yaml`](../../../charts/envoy-gateway-extensions/values.yaml); the
   schema in [`values.schema.json`](../../../charts/envoy-gateway-extensions/values.schema.json); the panels named above in

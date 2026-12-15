@@ -39,7 +39,7 @@ ingress the sandbox no longer has, as its results file says.
 | T-10 idle WebSocket | known finding: closed after 60 s, Kong's default read timeout | pass: open beyond 15 minutes, up to the route's `streamIdleTimeout` |
 | T-24 client address | known finding: Kong appends the peer to a client's `X-Forwarded-For`, so the leftmost entry is the spoofed value | pass: the client's `X-Forwarded-For` and `X-Real-IP` are removed |
 | T-28 dependency black-holed | known finding: the request waits past 10 s, no plugin sets a timeout | pass: 403 after the service's 2 s dependency timeout |
-| T-41 latency of the JWT check, p50 / p99 | +0.18 ms / +0.25 ms | +0.80 ms / +1.93 ms |
+| T-41 latency of the JWT check, p50 / p99 | +0.18 ms / +0.25 ms | +0.80 ms / +1.93 ms against a route that skipped the service; +0.11 ms / -0.07 ms against a public `Check` |
 | T-42 header of 140 KiB | 400 | 431 |
 | T-43 header and path tricks | known finding: 15 path forms served, and underscore spellings of the identity headers reach the backend | known finding: 2 forms of the blocked path served with a valid token; no header spelling reaches the backend |
 | T-47 restart of the authorization under load | not applicable: the plugins run inside the gateway | pass: no failed request in a rolling restart or a deleted pod |

@@ -107,7 +107,7 @@ would also leave a pod pending on every node without a proxy.
 
 ## Network policy
 
-With the policy on, the service admits the proxy pods on the gRPC ports and nothing else on them; the metrics port is
+With the policy on, the service admits the proxy pods on the gRPC port and nothing else on it; the metrics port is
 open only to what `networkPolicy.metrics` lists. Egress is limited to cluster DNS and one rule per dependency. A
 dependency rule without a destination opens its port to every destination, so name the pods, CIDRs or names the
 dependency runs on (`to` for the `kubernetes` flavour, `cilium` for the `cilium` flavour). The proxy pods are found by

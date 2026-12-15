@@ -1,9 +1,9 @@
 # WebSocket tickets
 
 A browser cannot send an `Authorization` header with a WebSocket upgrade, so it trades its token for a short-lived,
-single-use ticket and puts that in the upgrade URL. Both steps run in the JWT mode on routes that keep the Gateway's
-policy; tickets are on when `ticket.redisAddr` or `ticket.redisClusterNodes` is set. The record layout, the key layout
-and the store topologies are in the service README's
+single-use ticket and puts that in the upgrade URL. Both steps run in the JWT mode, on routes without the mode
+annotation or with `jwt`; tickets are on when `ticket.redisAddr` or `ticket.redisClusterNodes` is set. The record
+layout, the key layout and the store topologies are in the service README's
 [WebSocket tickets](../../../services/envoy-gateway-ext-authz/README.md#websocket-tickets); this page follows the
 requests. The sandbox values are the mint suffix `/auth/ticket`, the redeem paths `/browser-bridge/ws` and `/speech/ws/`
 and the redeem suffix `/graphql`.

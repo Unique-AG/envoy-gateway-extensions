@@ -248,8 +248,9 @@ of a node.
 
 ## What the sandbox does not model
 
-API-key and user-impersonation checks are not modelled here: the real platform enforces them at its own gateway, so the
-sandbox cannot be used to judge them.
+The API-key check runs against a mock validator with fixture keys, so it proves the service's handling of the validator's
+answers, not the real platform's key store. User-impersonation checks are not modelled: the real platform enforces them
+at its own gateway, so the sandbox cannot be used to judge them.
 
 ## Module contract
 
