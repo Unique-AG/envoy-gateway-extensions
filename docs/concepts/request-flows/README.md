@@ -57,6 +57,9 @@ only when no answer arrives.
 | Page | Flow |
 | --- | --- |
 | Request flows (this page) | topology, hops, what attaches where |
+| [JWT mode](jwt.md) | the default: a bearer token checked against the identity provider key set, refusals, key rotation |
+| [API-key mode](api-key.md) | a key the API key validator vouches for, the roles it answers, what reaches the backend |
+| [WebSocket tickets](websocket-ticket.md) | mint a single-use ticket with a token, redeem it on the upgrade |
 
 ## Where this lives in the code
 
