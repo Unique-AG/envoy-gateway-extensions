@@ -2,7 +2,7 @@
 
 A sandbox Kong configuration modelled on a typical production setup (the versions are `KONG_CHART_VERSION` and
 `KONG_PLUGINS_CHART_VERSION` in `settings.env`, and the images in `values-kong.yaml`): two controller replicas, an autoscaled gateway behind a `LoadBalancer`
-Service with `externalTrafficPolicy: Local`, Cilium network policies, the JWT and app-repository plugins of `kong-plugins`,
+Service with `externalTrafficPolicy: Local`, Cilium network policies, the JWT and API-key plugins of `kong-plugins`,
 CORS, WebSocket tickets in Redis and the HTTPS listeners of a production-style Gateway. Everything runs from public images and charts; no registry login
 is needed.
 
@@ -73,7 +73,7 @@ new leader syncs (see BASELINE.md, Notes), and T-38 would measure that hand-over
 | Secret `redis-replication-auth` | read by the gateway pods (`customEnv`) | From `dummySecrets` of `dev/sandbox/platform/base/values.yaml`: keys `username` and `password`, in `system` and in `cache`; the sandbox Redis reads its password from the same Secret. |
 | listener Secrets `*-gateway-tls` | referenced by the Gateway listeners | `listeners` of `dev/sandbox/platform/base/values.yaml`: one Certificate per listener from the sandbox CA, see `dev/sandbox/platform/README.md`. |
 | `networkPolicy` of `chart/values.yaml` | Cilium policies `kong-gateway` and `kong-controller` | none; the two additive policies of `kind.policies` cover what kind needs (see below). |
-| `clusterPlugins` of `chart/values.yaml` | header clean-up, app-repository auth, route blocking, route metrics, `unique-strip-upgrade`, CORS origins, `unique-jwt-auth` with issuer, JWKS, project ID, WebSocket tickets and Redis | none; the hosts and the JWKS, app-repository and Redis endpoints come from the `sandbox` object (`make sandbox/values`), the project ID is the `projectID` of the identity provider role of the mock services, a neutral sandbox value. |
+| `clusterPlugins` of `chart/values.yaml` | header clean-up, API-key auth, route blocking, route metrics, `unique-strip-upgrade`, CORS origins, `unique-jwt-auth` with issuer, JWKS, project ID, WebSocket tickets and Redis | none; the hosts and the JWKS, API key validator and Redis endpoints come from the `sandbox` object (`make sandbox/values`), the project ID is the `projectID` of the identity provider role of the mock services, a neutral sandbox value. |
 | `gateway` of `chart/values.yaml` | the Gateway of `GATEWAY_REF` and its HTTPS listeners, the one list of listeners of the sandbox (`gateway.listeners`, a listener host is a role `hostFrom` of `SANDBOX_HOST_*`) | No `cert-manager.io/cluster-issuer` annotation: ACME cannot reach kind, so the sandbox creates explicit Certificates with the same Secret names from its CA issuer. |
 | `docsRedirect` of `chart/values.yaml` | `docs-redirect` in namespace `ops`, 301 to an external documentation site | none; it doubles as the `kong-ready` check. `dev/sandbox/platform/base/` creates `ops`. |
 | Gateway API CRDs | standard channel, `GATEWAY_API_VERSION` in `settings.env` | The CRD stage applies the upstream standard-install release file of that version by URL. |
@@ -143,14 +143,14 @@ the suite therefore cannot show:
 | Traffic spread over the replicas, rolling restart, pod kill with the other replica's streams, node drain (T-35 traffic, T-36, T-37 other replica, T-38) | skipped on the L2 ingress: the lease holder's pod is the only one that serves, and a lease move drops requests ([BASELINE.md](BASELINE.md)) | zero-downtime rollout and drain on this ingress |
 | Real client address and the proxy trust chain | the forwarder hides the peer (T-24) | severity of a spoofed `X-Forwarded-For` |
 | Cloud load balancer behaviour | none on kind | health probes, idle timeout against WebSockets, source address preservation |
-| Default-deny policy in the namespaces | not installed | a missing allow rule from Kong to a backend, the identity provider, Redis or the app repository |
+| Default-deny policy in the namespaces | not installed | a missing allow rule from Kong to a backend, the identity provider, Redis or the API key validator |
 | Autoscaling, resource pressure, load and soak | no metrics server, tests run minutes | throttling at the CPU limit, out-of-memory kills, slow leaks |
 | Upgrades | the sandbox always installs fresh | in-place upgrade, CRD replacement, webhook certificate rotation |
 | Certificate issuance and renewal | local CA | ACME failures, renewal, wildcard and exact listener precedence |
 | TLS versions and ciphers | no test | clients on older TLS, compliance |
 | Redis failover and `redis_timeout` | no Sentinel or operator promotes a replica | ticket flows during a master change |
 | Reload and secret rotation | no Reloader, no secret operator | configuration changes without a restart |
-| Real services | mocks | route count and sync time, backend keep-alive, streaming headers, request sizes, API keys against the real app repository |
+| Real services | mocks | route count and sync time, backend keep-alive, streaming headers, request sizes, API keys against the real API key validator |
 | Observability pipeline | not installed | alert and dashboard correctness |
 | Controller hand-over and Cilium identity propagation for a new gateway pod | controllers pinned, no churn with real policies | 5xx during rollouts and drains: a 21 s controller hand-over measured here, dropped controller connections have been observed on real clusters |
 | Zones | kind has none | the controller's zone spread is a no-op |
@@ -170,9 +170,9 @@ streaming services behind Kong send and the sandbox backend copies; without the 
 
 | Test | Known finding of the sandbox Kong configuration | Reason |
 | --- | --- | --- |
-| T-05 | client copies of identity headers reach the backend | the JWT plugin clears them only on JWT routes; on the API-key route the client's `x-company-name` and `x-company-domain` arrive unchanged (the app-repository plugin clears `x-user-roles`), on the scoped and frontend routes all five |
+| T-05 | client copies of identity headers reach the backend | the JWT plugin clears them only on JWT routes; on the API-key route the client's `x-company-name` and `x-company-domain` arrive unchanged (the API-key plugin clears `x-user-roles`), on the scoped and frontend routes all five |
 | T-10 | an idle WebSocket closes after 60 s | the route has Kong's default 60 s read timeout, which also ends a WebSocket without traffic; the test wants it open beyond 15 minutes (the long call route of `sandbox-stream` raises the timeout on its Service, the WebSocket route of `sandbox-echo` does not) |
 | T-22 | a websocket `Upgrade` reaches the web app over HTTP/1.1 | Kong 3.9.5 sets `upstream_upgrade` and `upstream_connection` from the client's `Upgrade` header in the router phase (`kong/runloop/handler.lua`), before plugins run, so `unique-strip-upgrade` cannot strip it; the same holds over HTTP/2 when a client sends the header there (measured with a raw HTTP/2 request: the web app got `Upgrade: websocket` with and without the plugin) |
 | T-24 | spoofed leftmost `X-Forwarded-For` | Kong appends the peer address to a client's `X-Forwarded-For`, so the leftmost entry at the backend is the client's value; `X-Real-IP` is the real peer |
-| T-28 | a request waits beyond 10 s while the key set or the app repository is black-holed | neither `unique-jwt-auth` nor `unique-app-repo-auth` sets a timeout on its HTTP call, so it waits for nginx's socket default; a stopped dependency (connection refused) is refused at once |
+| T-28 | a request waits beyond 10 s while the key set or the API key validator is black-holed | neither `unique-jwt-auth` nor `unique-app-repo-auth` sets a timeout on its HTTP call, so it waits for nginx's socket default; a stopped dependency (connection refused) is refused at once |
 | T-43 | an alternative spelling gets past a rule that names the exact one, in three ways | (a) the identity headers are removed by their dash spelling only, so a client's `x_user_id`, `X_USER_ID` or `x-user_id` (and the same for the other identity headers and `x-service-id`) reaches the backend on the JWT and API-key routes: 24 forms; (b) the block list is a route on a path prefix, so a form of the blocked path that continues its last segment (`;x=1`, `#fragment`, `%23fragment`) falls to the JWT route and is served to a caller with a valid token: 3 forms; (c) the open routes (SCIM, webhook, `.well-known`) forward `..%2f` and `..;/` unresolved, so a backend that resolves them serves a protected path without credentials: 4 forms from each of the three prefixes, 12 in all |

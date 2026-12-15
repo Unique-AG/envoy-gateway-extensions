@@ -37,7 +37,7 @@ tests that depend on the lease holder's pod are skipped there, as for every gate
 | T-25 metrics | pass | route status-code, latency and bandwidth series rise on the proxies' `/stats/prometheus`; the refusal counter is the service's `ext_authz_denials_total`, read from its pods through the API server, and rose by 20 for 20 refusals |
 | T-26 network policy contract | pass | the backend answers through the gateway; a pod without a gateway label is refused |
 | T-27 signing key rotation | pass | tokens of the new key pass after an in-place rotation; tokens of the replaced, still published key keep passing |
-| T-28 fail closed | pass | a stopped identity provider or app repository is refused at once (403, within 20 ms); a black-holed one is refused with 403 after the service's 2 s dependency timeout (`extAuth.timeout` is 3 s, above it) |
+| T-28 fail closed | pass | a stopped identity provider or API key validator is refused at once (403, within 20 ms); a black-holed one is refused with 403 after the service's 2 s dependency timeout (`extAuth.timeout` is 3 s, above it) |
 | T-34 cross-node traffic | pass | a proxy pod on worker 1 reached a backend pod on worker 2 |
 | T-35 replica spread | pass | one proxy pod per worker; the traffic split is skipped on L2 |
 | T-36 rolling restart | skipped | on L2 the lease holder's pod is the only one that serves |

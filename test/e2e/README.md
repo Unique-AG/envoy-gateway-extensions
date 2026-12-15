@@ -215,7 +215,7 @@ and the skip message names it.
   and the JWT routes stay protected.
 - T-45 logs the outcome of the polling start (refused at the gateway, or
   reached the backend) and of the upgrade with the same ticket.
-- T-11 and T-12 send a spoofed `x-user-roles` with keys whose app repository
+- T-11 and T-12 send a spoofed `x-user-roles` with keys whose API key validator
   answer has no roles or roles of the wrong shape; the copy must not reach the
   backend.
 - T-14 requires that DELETE, PUT and the CORS preflight on the scoped path do
@@ -361,4 +361,4 @@ the certificates are not publicly trusted, and leave `E2E_KUBE_CONTEXT`
 unset there. T-36 to T-38 and T-47 refuse any cluster other than the kind sandbox, and
 `GATEWAY_CA_SECRET` refuses any context other than a kind one. Without `mock-idp` the token tests need the machine
 users of `MachineUsers` in that environment's identity provider and their credentials in `GATEWAY_IDP_CLIENTS_FILE`.
-The API-key tests rely on the fixture keys of the sandbox app repository.
+The API-key tests rely on the fixture keys of the sandbox API key validator.

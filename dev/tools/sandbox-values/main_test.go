@@ -10,7 +10,7 @@ import (
 
 // Flow-style entries keep the YAML free of indentation that the tab rule of editorconfig would reject in a raw string.
 const rolesYAML = "roles:\n" +
-	"- {name: node-app-repository, namespace: apps, port: 8088, endpoint: apprepo}\n" +
+	"- {name: api-key-validator, namespace: apps, port: 8088, endpoint: apiKeyValidator}\n" +
 	"- {name: redis-replication-master, namespace: cache, port: 6379, endpoint: ticketRedis}\n" +
 	"- {name: other, namespace: apps, port: 1}\n"
 
@@ -54,7 +54,7 @@ func TestBuild(t *testing.T) {
 		`"ca":{"namespace":"cert-manager","secretName":"sandbox-ca"},` +
 		`"hosts":{"services":"api","web":"web1","idp":"id","docs":"docs"},` +
 		`"idp":{"name":"zitadel","namespace":"system","port":8080,"projectID":"000000000000000001","issuer":"https://id.example.test"},` +
-		`"apprepo":{"name":"node-app-repository","namespace":"apps","port":8088},` +
+		`"apiKeyValidator":{"name":"api-key-validator","namespace":"apps","port":8088},` +
 		`"ticketRedis":{"name":"redis-replication-master","namespace":"cache","port":6379,"topology":"single"},` +
 		`"browserOrigins":[],` +
 		`"listeners":[{"host":"web1","secretName":"web-gateway-tls"},{"host":"","secretName":"root-gateway-tls"}],` +
@@ -149,13 +149,13 @@ func TestBuildErrors(t *testing.T) {
 		{name: "unknown endpoint", roles: "roles: [{name: x, namespace: a, port: 1, endpoint: nope}]", want: `endpoint "nope"`},
 		{
 			name:  "duplicate endpoint",
-			roles: "roles: [{name: x, namespace: a, port: 1, endpoint: apprepo}, {name: y, namespace: a, port: 1, endpoint: apprepo}]",
+			roles: "roles: [{name: x, namespace: a, port: 1, endpoint: apiKeyValidator}, {name: y, namespace: a, port: 1, endpoint: apiKeyValidator}]",
 			want:  "more than one entry",
 		},
 		{name: "endpoint in two files", roles: "roles: [{name: x, namespace: a, port: 1, endpoint: idp, projectID: p}]", want: "more than one entry"},
-		{name: "missing endpoint", roles: "roles: [{name: x, namespace: a, port: 1, endpoint: apprepo}]", want: "no entry has endpoint ticketRedis"},
+		{name: "missing endpoint", roles: "roles: [{name: x, namespace: a, port: 1, endpoint: apiKeyValidator}]", want: "no entry has endpoint ticketRedis"},
 		{name: "no idp endpoint", idp: "browserSignIn: false", want: "no entry has endpoint idp"},
-		{name: "endpoint without port", roles: "roles: [{name: x, namespace: a, endpoint: apprepo}]", want: "port from 1 to 65535"},
+		{name: "endpoint without port", roles: "roles: [{name: x, namespace: a, endpoint: apiKeyValidator}]", want: "port from 1 to 65535"},
 		{name: "idp without project", idp: "roles: [{name: x, namespace: a, port: 1, endpoint: idp}]", want: "needs projectID"},
 		{name: "idp not a mapping", idp: "- a", want: "parse idp"},
 		{name: "no listeners", chart: "gateway: {}", want: "gateway.listeners is empty"},

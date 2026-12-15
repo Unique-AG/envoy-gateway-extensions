@@ -163,7 +163,7 @@ What the sandbox has in common with a deployment of the charts and what it does 
 | Cloud load balancer behaviour | none on kind | health probes, idle timeout against WebSockets |
 | Controller upgrades and CRD replacement | the sandbox always installs fresh | in-place upgrade |
 | Redis failover | no Sentinel or operator promotes a replica | ticket flows during a master change; the loss of a cluster primary is covered by the service's store test only (`make test/redis-cluster`) |
-| Real services and the real app repository | mocks | route count, backend keep-alive, request sizes |
+| Real services and the real API key validator | mocks | route count, backend keep-alive, request sizes |
 
 ## E2E tests
 
@@ -183,10 +183,10 @@ tests. The measured result per test is in `BASELINE.md`.
 
 Two policies were applied by hand to the running sandbox and removed again; the module installs neither.
 
-A Lua EnvoyExtensionPolicy that calls the app repository from the proxy (Envoy Gateway v1.10.1) is rejected while the
+A Lua EnvoyExtensionPolicy that calls the API key validator from the proxy (Envoy Gateway v1.10.1) is rejected while the
 controller has `extensionApis.enableLua` off, and it can only call a cluster the proxy already has, whose name
 `httproute/<namespace>/<route name>/rule/<index of the rule>` is derived from a route and changes with it. With the
-cluster in place the call returned the app repository's 401 for an unknown key, and with the route deleted the script
+cluster in place the call returned the API key validator's 401 for an unknown key, and with the route deleted the script
 failed and the request went through without the call, so a failing script fails open.
 
 A BackendTrafficPolicy with a local limit of 10 requests a minute on the `/auth/` prefix of the identity provider's route

@@ -1,4 +1,4 @@
-package apprepo
+package apikeyvalidator
 
 import (
 	"testing"

@@ -1,6 +1,6 @@
-// Package apprepo stands in for the app repository the gateway asks to
+// Package apikeyvalidator stands in for the API key validator the gateway asks to
 // validate API keys. The keys are a committed fixture, not real credentials.
-package apprepo
+package apikeyvalidator
 
 import (
 	_ "embed"
@@ -43,7 +43,7 @@ func New() (*Server, error) {
 	return &Server{keys: keys}, nil
 }
 
-// ServeHTTP routes the app repository endpoints.
+// ServeHTTP routes the API key validator endpoints.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/api-keys/validate":

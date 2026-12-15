@@ -13,7 +13,7 @@ real application charts from the Unique GHCR chart registry (values in `values-*
 | Resource | What | Where |
 | --- | --- | --- |
 | `mock-services` | `sandbox-guide`: the [guide page](../../../test/mock-services/README.md#guide) under `/sandbox-guide/` on the web host, the first link of `apps-ready` | `apps`, worker 1 |
-| | `node-app-repository`: app-repository mock service (API keys), 2 replicas | `apps` |
+| | `api-key-validator`: API key validator mock service, 2 replicas | `apps` |
 | `ticket-redis` | the Redis of the WebSocket tickets: one node, a primary with a replica, or a cluster of three primaries; password from the dummy Secret | `cache`, worker 1 |
 | `sandbox-echo` | `backend-service`: default JWT route with block list, versioned (API key), scoped and probe routes, the opt-out routes (SCIM, webhook and `.well-known` on the services host, `/mcp` on the short host), `/mcp-admin` on the short host as the route of that host that stays protected, Cilium network policy that admits only the gateway pods | the `SANDBOX_HOST_SERVICES` host, path `/sandbox-echo`, 2 replicas |
 | `sandbox-echo-v2` | `backend-service`: probe route and an extra route on `/public/sandbox-echo` selected by `x-api-version: 2026-03-01` | 1 replica |
@@ -35,7 +35,7 @@ without the folder changes nothing.
 The ticket store's pods are pinned to worker 1 (the node the node-level tests never touch): a restarted Redis would drop tickets (the
 identity provider is pinned there too, see its [module](../idps/mock/README.md#placement)). Every other Deployment has two
 replicas (except `sandbox-echo-v2`), spread over the workers, so a request through a gateway pod on one worker can reach
-a backend on another (T-34) and a drained worker holds one replica of each backend (T-38). The app repository mock
+a backend on another (T-34) and a drained worker holds one replica of each backend (T-38). The API key validator mock
 service has a required topology spread on the hostname (`DoNotSchedule`, cordoned nodes left out) and a
 PodDisruptionBudget. The backend charts take only an affinity: a preferred anti-affinity on the hostname that counts
 the pods of the current revision only (`matchLabelKeys: [pod-template-hash]`); counting the old pods let a rollout put

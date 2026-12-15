@@ -1,6 +1,6 @@
 # mock-services
 
-One Go binary, `mock-services`, that stands in for the backends, the identity provider and the app repository
+One Go binary, `mock-services`, that stands in for the backends, the identity provider and the API key validator
 in gateway tests, and provisions a real identity provider for the sandbox; the dev sandbox deploys it. The role is
 chosen by `MOCK_ROLE`; the image is built from `Dockerfile` with this directory as the build context, as a
 multi-platform image (the binary is cross-compiled on the build platform, the base images are pinned to multi-platform
@@ -11,8 +11,8 @@ exits with a message naming the variable that is missing or malformed. The sandb
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `MOCK_ROLE` | none, required | `backend`, `idp`, `apprepo`, `webclient`, `guide`, `hostproxy` or `idp-setup` |
-| `MOCK_PORT` | 8080 (backend, idp), 8088 (apprepo) | listen port |
+| `MOCK_ROLE` | none, required | `backend`, `idp`, `api-key-validator`, `webclient`, `guide`, `hostproxy` or `idp-setup` |
+| `MOCK_PORT` | 8080 (backend, idp), 8088 (api-key-validator) | listen port |
 | `MOCK_INSTANCE` | hostname | name reported by the backend in its answers (use the pod name) |
 | `MOCK_UPLOAD_LIMIT` | 536870912 | largest `PUT /upload` body in bytes (backend) |
 | `MOCK_IDLE_TIMEOUT` | `0s` (none) | keep-alive of the backend, a Go duration such as `75s`: a request on a connection idle for longer gets a TCP reset and is not handled; the connection is not closed before, so a client cannot see the expiry coming |
@@ -66,10 +66,10 @@ lifetime; `expired` and `not-yet-valid` ignore it. Claims: `iss`, `sub`, `aud`, 
 `roles` is not empty, `urn:zitadel:iam:org:project:<project>:roles` as
 `{"<role>": {"<companyId>": "<companyDomain>"}}`.
 
-## apprepo
+## api-key-validator
 
 `GET /api-keys/validate?company-id=&app-id=[&user-id=]&api-key=` answers 200 with the key's `roles` as
-the fixture has them (left out when it has none), or 401. The keys are the committed fixture `internal/apprepo/keys.json`:
+the fixture has them (left out when it has none), or 401. The keys are the committed fixture `internal/apikeyvalidator/keys.json`:
 
 | Key | Company | Result |
 | --- | --- | --- |

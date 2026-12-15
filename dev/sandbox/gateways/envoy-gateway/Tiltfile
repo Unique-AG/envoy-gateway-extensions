@@ -27,10 +27,10 @@ CHART_ROUTES = {
 }
 
 def _authz_config(cfg):
-    """The configuration file of the envoy-gateway-ext-authz service: the identity provider, the app repository and the
+    """The configuration file of the envoy-gateway-ext-authz service: the identity provider, the API key validator and the
     ticket store of the sandbox object."""
     s = cfg.sandbox
-    idp, repo, redis = s['idp'], s['apprepo'], s['ticketRedis']
+    idp, validator, redis = s['idp'], s['apiKeyValidator'], s['ticketRedis']
     ticket = {
         'allowPlaintext': True,
         'allowedOrigins': ['https://' + cfg.hosts.web] + s['browserOrigins'],
@@ -43,7 +43,7 @@ def _authz_config(cfg):
         ticket.update({'redisAddr': '', 'redisClusterNodes': redis['nodes']})
     else:
         ticket.update({'redisAddr': '%s.%s.svc.cluster.local:%d' % (redis['name'], redis['namespace'], redis['port']), 'redisDb': 7})
-    # The identity provider, the app repository and Redis of the sandbox serve plaintext inside the cluster only, so
+    # The identity provider, the API key validator and Redis of the sandbox serve plaintext inside the cluster only, so
     # each section opts out of the TLS the service requires by default.
     return {
         'jwt': {
@@ -54,18 +54,18 @@ def _authz_config(cfg):
             'allowPlaintext': True,
         },
         'apiKey': {
-            'appRepositoryUrl': 'http://%s.%s.svc:%d' % (repo['name'], repo['namespace'], repo['port']),
+            'validatorUrl': 'http://%s.%s.svc:%d' % (validator['name'], validator['namespace'], validator['port']),
             'allowPlaintext': True,
         },
         'ticket': ticket,
     }
 
 def _authz_egress(cfg):
-    """The egress rules of the service's network policy: the identity provider, the app repository and the ticket store,
+    """The egress rules of the service's network policy: the identity provider, the API key validator and the ticket store,
     each as the pods of its namespace and name."""
     s = cfg.sandbox
     rules = {}
-    for key, endpoint in (('idp', s['idp']), ('appRepository', s['apprepo']), ('redis', s['ticketRedis'])):
+    for key, endpoint in (('idp', s['idp']), ('apiKeyValidator', s['apiKeyValidator']), ('redis', s['ticketRedis'])):
         rules[key] = {
             'ports': [{'port': endpoint['port'], 'protocol': 'TCP'}],
             'cilium': {'toEndpoints': [{'matchLabels': {

@@ -14,8 +14,8 @@ const (
 	StreamApp  = "sandbox-stream"
 	WebApp     = "sandbox-web"
 	IdPService = "zitadel"
-	// AppRepoService is the app repository the API-key plugin calls.
-	AppRepoService = "node-app-repository"
+	// APIKeyValidatorService is the API key validator mock service the gateway asks to validate API keys.
+	APIKeyValidatorService = "api-key-validator"
 	// GatewayNamespace holds the gateway pods; backends admit app.kubernetes.io/name=gateway from it only.
 	GatewayNamespace = "system"
 	IdPPort          = 8080
@@ -154,7 +154,7 @@ const (
 	VariantUnknownIss  = "unknown-issuer"
 )
 
-// API-key fixture of the app-repository mock service.
+// API-key fixture of the API key validator mock service.
 const (
 	APIKeyCompany      = "sandbox-company"
 	APIKeyApp          = "sandbox-app"

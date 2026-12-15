@@ -27,9 +27,9 @@ import (
 
 // Endpoint keys of the sandbox object, set by the endpoint field of a mock-services role.
 const (
-	endpointIdP         = "idp"
-	endpointAppRepo     = "apprepo"
-	endpointTicketRedis = "ticketRedis"
+	endpointIdP             = "idp"
+	endpointAPIKeyValidator = "apiKeyValidator"
+	endpointTicketRedis     = "ticketRedis"
 )
 
 type gateway struct {
@@ -130,14 +130,14 @@ type listener struct {
 }
 
 type values struct {
-	Gateway        gateway    `json:"gateway"`
-	CA             caSecret   `json:"ca"`
-	Hosts          hosts      `json:"hosts"`
-	IdP            endpoint   `json:"idp"`
-	AppRepo        endpoint   `json:"apprepo"`
-	TicketRedis    endpoint   `json:"ticketRedis"`
-	BrowserOrigins []string   `json:"browserOrigins"`
-	Listeners      []listener `json:"listeners"`
+	Gateway         gateway    `json:"gateway"`
+	CA              caSecret   `json:"ca"`
+	Hosts           hosts      `json:"hosts"`
+	IdP             endpoint   `json:"idp"`
+	APIKeyValidator endpoint   `json:"apiKeyValidator"`
+	TicketRedis     endpoint   `json:"ticketRedis"`
+	BrowserOrigins  []string   `json:"browserOrigins"`
+	Listeners       []listener `json:"listeners"`
 	// The LoadBalancer addresses the CNI announces: the gateway's, then the second gateway's of a combined module.
 	LoadBalancerIPs []string `json:"loadBalancerIPs"`
 }
@@ -182,9 +182,9 @@ func endpoints(getenv func(string) string, rolesYAML ...[]byte) (map[string]endp
 			continue
 		}
 		switch r.Endpoint {
-		case endpointIdP, endpointAppRepo, endpointTicketRedis:
+		case endpointIdP, endpointAPIKeyValidator, endpointTicketRedis:
 		default:
-			return nil, fmt.Errorf("roles %s: endpoint %q is none of %s, %s, %s", r.Name, r.Endpoint, endpointIdP, endpointAppRepo, endpointTicketRedis)
+			return nil, fmt.Errorf("roles %s: endpoint %q is none of %s, %s, %s", r.Name, r.Endpoint, endpointIdP, endpointAPIKeyValidator, endpointTicketRedis)
 		}
 		if _, dup := found[r.Endpoint]; dup {
 			return nil, fmt.Errorf("roles: endpoint %s is set by more than one entry", r.Endpoint)
@@ -207,7 +207,7 @@ func endpoints(getenv func(string) string, rolesYAML ...[]byte) (map[string]endp
 		}
 		found[r.Endpoint] = e
 	}
-	for _, key := range []string{endpointIdP, endpointAppRepo, endpointTicketRedis} {
+	for _, key := range []string{endpointIdP, endpointAPIKeyValidator, endpointTicketRedis} {
 		if _, ok := found[key]; !ok {
 			return nil, fmt.Errorf("roles: no entry has endpoint %s", key)
 		}
@@ -330,7 +330,7 @@ func build(gatewayRef, caRef string, getenv func(string) string, in files, brows
 	if err != nil {
 		return values{}, err
 	}
-	v.IdP, v.AppRepo, v.TicketRedis = eps[endpointIdP], eps[endpointAppRepo], eps[endpointTicketRedis]
+	v.IdP, v.APIKeyValidator, v.TicketRedis = eps[endpointIdP], eps[endpointAPIKeyValidator], eps[endpointTicketRedis]
 	// A module without browser sign-in keeps the issuer the host name alone gives, whatever port the gateway listens on.
 	issuerPort, origins := defaultHTTPSPort, []string{}
 	if idp.BrowserSignIn {

@@ -11,7 +11,7 @@ ClientTrafficPolicy can remove headers, a BackendTrafficPolicy sets timeouts. Sp
 resources and a service would give two places to read for one answer, two places that can disagree, and behaviour that
 differs between a JWT route and an API-key route. The Kong plugins authenticate JWTs and API keys, strip the identity
 headers, mint and redeem WebSocket tickets and answer refusals with one body shape; a replacement has to keep all of
-it, and the identity provider and the app repository stay the same during a migration.
+it, and the identity provider and the API key validator stay the same during a migration.
 
 The options were native JWT validation in the gateway plus a service for API keys and tickets, a service for everything,
 and a Wasm or Lua extension inside the proxy. A native JWT filter cannot refuse a request the way the plugins do (status,

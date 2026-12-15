@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/apprepo"
+	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/apikeyvalidator"
 	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/backend"
 	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/guide"
 	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/hostproxy"
@@ -123,8 +123,8 @@ func newHandler(role string, getenv env) (http.Handler, string, error) {
 			return nil, "", err
 		}
 		handler = srv
-	case "apprepo":
-		srv, err := apprepo.New()
+	case "api-key-validator":
+		srv, err := apikeyvalidator.New()
 		if err != nil {
 			return nil, "", err
 		}
@@ -158,7 +158,7 @@ func newHandler(role string, getenv env) (http.Handler, string, error) {
 		}
 		handler = srv
 	default:
-		return nil, "", fmt.Errorf("MOCK_ROLE must be backend, idp, apprepo, webclient, guide, hostproxy or idp-setup, got %q", role)
+		return nil, "", fmt.Errorf("MOCK_ROLE must be backend, idp, api-key-validator, webclient, guide, hostproxy or idp-setup, got %q", role)
 	}
 	port, err := listenPort(getenv, defaultPort)
 	if err != nil {

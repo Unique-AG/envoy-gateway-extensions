@@ -20,7 +20,7 @@ each gateway decides with its own mechanism (the old plugins, the new service). 
 connections by weight, `make sandbox/shift WEIGHTS=<primary>/<secondary>`; 100/0 is the rollback. Both gateways use one
 ticket store and one ticket record secret, so a ticket minted on one gateway is redeemed on the other. There is no
 bridge: the gateways do not know about each other, and the only shared state is the store the tickets live in and the
-identity provider and app repository both already call.
+identity provider and API key validator both already call.
 
 ## Consequences
 

@@ -3,8 +3,8 @@
 domain: ""
 
 # Set by the function library from the sandbox object (the names the stages share): gateway is the Gateway the routes of
-# the workloads attach to, idp, apprepo and ticketRedis are the mock services the plugin configuration calls (name,
-# namespace, port; the identity provider also route and projectID). No default, the chart fails without them.
+# the workloads attach to, idp, apiKeyValidator and ticketRedis are the mock services the plugin configuration calls
+# (name, namespace, port; the identity provider also route and projectID). No default, the chart fails without them.
 sandbox: {}
 
 # The parts a release renders. The Tiltfile installs the chart twice: kong-env (environment) before the Kong release,
@@ -77,7 +77,7 @@ docsRedirect:
     path: /overview
 
 # KongClusterPlugins by name: plugin, global (applied to every route) and config. config is a template, so a host
-# names {{ .Values.domain }} or an endpoint of .Values.sandbox (the JWKS, app repository and Redis endpoints are mock
+# names {{ .Values.domain }} or an endpoint of .Values.sandbox (the JWKS, API key validator and Redis endpoints are mock
 # services of the workloads stage). A value that is only a template takes the YAML type of its result.
 clusterPlugins:
   unique-global-cors:
@@ -144,7 +144,7 @@ clusterPlugins:
     plugin: unique-app-repo-auth
     config:
       app_repository_url: >-
-        http://{{ .Values.sandbox.apprepo.name }}.{{ .Values.sandbox.apprepo.namespace }}.svc:{{ .Values.sandbox.apprepo.port }}
+        http://{{ with .Values.sandbox.apiKeyValidator }}{{ .name }}.{{ .namespace }}.svc:{{ .port }}{{ end }}
   unique-block-route:
     plugin: request-termination
     config:
