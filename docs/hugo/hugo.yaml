@@ -1,0 +1,61 @@
+# The Hugo project of the documentation site. make docs/build stages the pages into content/ and copies this folder over
+# the staged project, so everything the site configures or overrides lives here.
+baseURL: /
+title: Envoy Gateway Extensions
+locale: en
+
+# Pages are staged from the repository as they are; a taxonomy page or a feed would be a page nobody wrote.
+disableKinds: [taxonomy, term, RSS]
+enableRobotsTXT: true
+
+module:
+  hugoVersion:
+    extended: true
+  imports:
+    - path: github.com/docsy/docsy/theme
+
+markup:
+  goldmark:
+    parser:
+      # The anchors of the source pages are GitHub's: the staging and repo-check both resolve links by them.
+      autoHeadingIDType: github
+    renderer:
+      # The sources are reviewed Markdown of this repository and may hold the HTML that GitHub renders (details, br).
+      unsafe: true
+  highlight:
+    style: github
+    noClasses: false
+
+outputFormats:
+  markdown:
+    baseName: index
+    mediaType: text/markdown
+    isPlainText: true
+    notAlternative: false
+
+outputs:
+  home: [HTML, LLMS, markdown]
+  page: [HTML, markdown]
+  section: [HTML, markdown]
+
+mediaTypes:
+  text/markdown:
+    suffixes: [md]
+
+params:
+  # Local search over an index built with the site; no external service.
+  offlineSearch: true
+  offlineSearchMaxResults: 15
+  # Edit links; the staged pages say which repository file they come from.
+  github_repo: https://github.com/Unique-AG/envoy-gateway-extensions
+  github_branch: main
+  ui:
+    showLightDarkModeMenu: true
+    sidebar_menu_compact: true
+    sidebar_search_disable: true
+    breadcrumb_disable: false
+    navbar_logo: false
+  docsy:
+    plugins:
+      # Mermaid is served from this site (static/vendor), so the version is the pin of the vendoring step.
+      mermaid: {enable: true, version: 11.17.2}

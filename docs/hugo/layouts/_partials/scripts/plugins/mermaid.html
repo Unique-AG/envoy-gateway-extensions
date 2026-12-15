@@ -1,0 +1,9 @@
+{{/* Replaces the theme's companion of the same name: Mermaid is served from static/vendor/mermaid, not from a CDN. */ -}}
+{{ $options := dict -}}
+{{ with .Plugin.options -}}
+  {{ if reflect.IsMap . -}}
+    {{ $options = . -}}
+  {{ end -}}
+{{ end -}}
+<script type="application/json" data-docsy-plugin="mermaid">{{ dict "url" ("vendor/mermaid/mermaid.esm.min.mjs" | relURL) "options" $options | jsonify | safeJS }}</script>
+{{- "\n" -}}

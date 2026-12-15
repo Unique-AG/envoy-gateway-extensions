@@ -1,5 +1,7 @@
 # envoy-gateway-extensions
 
+[Documentation site](docs/README.md#the-documentation-site): build and preview it with `make docs/serve`.
+
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
 Extensions for [Envoy Gateway](https://gateway.envoyproxy.io/) used by the Unique API gateway, starting with an external authorization service written in Go.

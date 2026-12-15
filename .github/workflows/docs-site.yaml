@@ -1,0 +1,72 @@
+name: "Docs · site"
+
+# Builds the documentation site and checks its links, on every change that can alter it, and uploads the built site
+# so a reviewer can look at it. Nothing is deployed from here. The paths are wide because a page can live anywhere in
+# the repository; a merge group runs the build without a filter, so a skipped required check never blocks the queue.
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "**.md"
+      - docs/**
+      - dev/tools/docs-site/**
+      - dev/tools/internal/**
+      - dev/sandbox/config/tools.env
+      - Makefile
+      - make/**
+      - .github/workflows/docs-site.yaml
+  merge_group:
+    types: [checks_requested]
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  site:
+    name: Docs (site)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: dev/tools/go.mod
+          cache-dependency-path: dev/tools/go.sum
+
+      # Hugo resolves its theme as a Go module, and the front-end packages come from the npm registry (make docs/stage).
+      - name: Cache the downloaded site dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tools/docs-cache/gomod
+          key: docs-gomod-${{ runner.os }}-${{ hashFiles('make/docs.mk') }}
+
+      - name: Install the pinned tools
+        uses: ./.github/actions/sandbox-tools
+
+      - name: Build the site and check it
+        run: make docs/check
+
+      - name: Upload the built site
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-site
+          path: .tools/docs-site/public
+          if-no-files-found: error
+          retention-days: 14

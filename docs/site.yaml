@@ -1,0 +1,280 @@
+# The pages published on the documentation site, and the only source of its navigation and of the tables in
+# docs/README.md between the site-index markers (make policy/pins regenerates them, make policy/repo fails while they are
+# stale). A Markdown file under docs/ that is not listed here fails the checks; elsewhere it stays unpublished.
+# Pages stay plain GitHub Markdown: the first heading is the title and links are relative.
+#
+# audience: application-teams | operators | contributors
+# kind:     tutorial | how-to | reference | concept | decision
+# order:    position among the pages and sections of the same folder
+# watches:  repository paths whose change should make the page be reviewed
+version: 1
+
+# A folder of published pages that has no README.md page gets its title here.
+sections:
+  - {path: docs/concepts, title: Concepts, order: 1}
+  - {path: docs/reference, title: Reference, order: 2}
+  - {path: docs/how-to, title: How-to guides, order: 4}
+  - {path: dev, title: Development, order: 4}
+  - {path: dev/sandbox/cni, title: CNI modules, order: 3}
+  - {path: dev/sandbox/idps, title: Identity provider modules, order: 4}
+  - {path: dev/sandbox/gateways, title: Gateway modules, order: 5}
+  - {path: test, title: Tests, order: 5}
+  - {path: charts, title: Charts, order: 6}
+  - {path: services, title: Services, order: 7}
+
+pages:
+  - path: README.md
+    audience: contributors
+    kind: concept
+    order: 1
+    summary: What the repository is, its status and how to run the sandbox
+    watches: [Makefile, dev/sandbox/config/settings.env]
+  - path: CONTRIBUTING.md
+    audience: contributors
+    kind: how-to
+    order: 2
+    summary: Propose a change, what CI checks and how reviews work
+    watches: [.github/workflows, .github/pull_request_template.md]
+  - path: docs/README.md
+    audience: contributors
+    kind: reference
+    order: 3
+    summary: Index of the documentation, and where a page belongs
+    watches: [docs/site.yaml]
+
+  - path: docs/concepts/sandbox-architecture.md
+    audience: contributors
+    kind: concept
+    order: 1
+    summary: How the sandbox fits together
+    watches: [dev/sandbox/Tiltfile, dev/sandbox/config/settings.env]
+  - path: docs/concepts/request-flows/README.md
+    audience: application-teams
+    kind: concept
+    order: 2
+    summary: How a request travels through Envoy Gateway and the authorization service, and what a client sees when a step fails
+    watches: [charts/envoy-gateway-extensions, services/envoy-gateway-ext-authz]
+  - path: docs/concepts/request-flows/jwt.md
+    audience: application-teams
+    kind: concept
+    order: 2
+    summary: "The default mode: a bearer token checked against the identity provider's key set, the refusals and key rotation"
+    watches: [services/envoy-gateway-ext-authz]
+  - path: docs/concepts/request-flows/api-key.md
+    audience: application-teams
+    kind: concept
+    order: 3
+    summary: A key the API key validator vouches for, the roles it answers and what reaches the backend
+    watches: [services/envoy-gateway-ext-authz]
+  - path: docs/concepts/request-flows/websocket-ticket.md
+    audience: application-teams
+    kind: concept
+    order: 4
+    summary: Mint a single-use ticket with a token and redeem it on the WebSocket upgrade
+    watches: [services/envoy-gateway-ext-authz]
+  - path: docs/concepts/request-flows/public-and-blocked.md
+    audience: application-teams
+    kind: concept
+    order: 5
+    summary: Routes without authentication, blocked routes and how a route's mode is found
+    watches: [services/envoy-gateway-ext-authz, charts/envoy-gateway-extensions]
+  - path: docs/concepts/request-flows/header-trust.md
+    audience: application-teams
+    kind: concept
+    order: 6
+    summary: Which headers the proxy removes, which the service sets and what each backend receives
+    watches: [charts/envoy-gateway-extensions, services/envoy-gateway-ext-authz]
+  - path: docs/concepts/request-flows/failure-paths.md
+    audience: operators
+    kind: concept
+    order: 7
+    summary: What a client gets when the service, a dependency or the ticket store is down, and the signal
+    watches: [charts/envoy-gateway-extensions, services/envoy-gateway-ext-authz]
+  - path: docs/concepts/request-flows/kong-comparison.md
+    audience: operators
+    kind: concept
+    order: 8
+    summary: The default of each gateway, how a route gets its mode and the measured differences
+    watches: [dev/sandbox/gateways/kong, dev/sandbox/gateways/envoy-gateway]
+
+  - path: docs/reference/checks.md
+    audience: contributors
+    kind: reference
+    order: 1
+    summary: Which check enforces which rule, and the target that runs it
+    watches: [Makefile, make, dev/tools/repo-check]
+  - path: docs/reference/pins.md
+    audience: contributors
+    kind: reference
+    order: 2
+    summary: The pinned versions and where each is set (generated)
+    watches: [dev/sandbox/config/tools.env, dev/sandbox/config/settings.env]
+  - path: docs/reference/evidence.md
+    audience: contributors
+    kind: reference
+    order: 3
+    summary: What the sandbox shows about replacing Kong, and what it cannot show
+    watches: [test/e2e, dev/sandbox/gateways]
+  - path: docs/reference/versioning.md
+    audience: operators
+    kind: reference
+    order: 4
+    summary: Which change raises which part of a release version
+    watches: [.github/workflows]
+  - path: docs/how-to/publish.md
+    audience: operators
+    kind: how-to
+    order: 1
+    summary: Cut a release, follow snapshots and set up the repository so publishing can run
+    watches: [.github/workflows]
+
+  - path: docs/decisions/README.md
+    audience: contributors
+    kind: decision
+    order: 3
+    summary: The decision records and how to write one
+  - path: docs/decisions/0001-record-decisions.md
+    audience: contributors
+    kind: decision
+    order: 1
+    summary: Why decisions are recorded in the repository
+  - path: docs/decisions/0002-sandbox-on-kind-and-tilt-with-modules.md
+    audience: contributors
+    kind: decision
+    order: 2
+    summary: Why the sandbox is built on kind and Tilt with pluggable modules
+    watches: [dev/sandbox/Tiltfile]
+  - path: docs/decisions/0003-claude-code-instructions-over-enforced-checks.md
+    audience: contributors
+    kind: decision
+    order: 3
+    summary: Why the Claude Code instructions stay thin and checks enforce the rules
+    watches: [CLAUDE.md, .claude/rules]
+  - path: docs/decisions/0004-the-service-decides-the-gateway-attaches.md
+    audience: contributors
+    kind: decision
+    order: 4
+    summary: Why the service decides every request and the Envoy Gateway resources only attach, strip, limit and answer
+    watches: [services/envoy-gateway-ext-authz, charts/envoy-gateway-extensions]
+  - path: docs/decisions/0005-two-gateways-side-by-side-without-a-bridge.md
+    audience: contributors
+    kind: decision
+    order: 5
+    summary: Why the old and the new gateway run side by side with a shared ticket store and no bridge
+    watches: [dev/sandbox/gateways/combined]
+  - path: docs/decisions/0006-ship-a-service-module-a-service-chart-and-an-umbrella-chart.md
+    audience: contributors
+    kind: decision
+    order: 6
+    summary: Why the service ships as a module and a chart wrapped by an umbrella chart, with the controller installed separately
+    watches: [charts]
+  - path: docs/decisions/0007-keep-the-services-metric-names-and-read-each-gateways-names-from-its-module.md
+    audience: contributors
+    kind: decision
+    order: 7
+    summary: Why the service keeps its own metric names and the suite reads each gateway's names from its module
+    watches: [test/e2e]
+  - path: docs/decisions/0008-release-every-artifact-under-one-version.md
+    audience: contributors
+    kind: decision
+    order: 8
+    summary: Why every artifact is released under one version, staged and tested before it is public
+    watches: [.github/workflows]
+  - path: docs/decisions/0009-keep-the-key-set-handling-in-the-service.md
+    audience: contributors
+    kind: decision
+    order: 9
+    summary: Why the key-set handling stays in the service, without a JWKS library or the gateway's JWT validation
+    watches: [services/envoy-gateway-ext-authz]
+  - path: docs/decisions/0010-choose-the-auth-mode-by-an-annotation-on-the-teams-httproute.md
+    audience: contributors
+    kind: decision
+    order: 10
+    summary: Why the auth mode is chosen by an annotation on the team's HTTPRoute under one SecurityPolicy
+    watches: [charts/envoy-gateway-extensions]
+
+  - path: dev/sandbox/README.md
+    audience: contributors
+    kind: reference
+    order: 1
+    summary: Module contract, settings, ingress and the CI runs of the sandbox
+    watches: [dev/sandbox/Tiltfile, dev/sandbox/config/settings.env]
+  - path: dev/sandbox/platform/README.md
+    audience: contributors
+    kind: reference
+    order: 1
+    summary: Kind config, isolation, certificates, the forwarder and the hostnames
+    watches: [dev/sandbox/platform]
+  - path: dev/sandbox/workloads/README.md
+    audience: contributors
+    kind: reference
+    order: 2
+    summary: The mock services and backend releases, and their placement
+    watches: [dev/sandbox/workloads]
+  - path: dev/sandbox/cni/cilium/README.md
+    audience: contributors
+    kind: reference
+    order: 1
+    summary: What the Cilium module installs and the load balancer IP it announces
+    watches: [dev/sandbox/cni/cilium]
+  - path: dev/sandbox/idps/mock/README.md
+    audience: contributors
+    kind: reference
+    order: 1
+    summary: The default identity provider and its place in the chain
+    watches: [dev/sandbox/idps/mock]
+  - path: dev/sandbox/idps/zitadel/README.md
+    audience: contributors
+    kind: reference
+    order: 2
+    summary: A real Zitadel with its login page, provisioned by a setup run
+    watches: [dev/sandbox/idps/zitadel]
+  - path: dev/sandbox/gateways/kong/README.md
+    audience: contributors
+    kind: reference
+    order: 1
+    summary: The Kong configuration, the changes kind needs and known behaviour
+    watches: [dev/sandbox/gateways/kong]
+  - path: dev/sandbox/gateways/envoy-gateway/README.md
+    audience: contributors
+    kind: reference
+    order: 2
+    summary: The controller, the proxy fleet and the umbrella chart in the sandbox, and the known gaps
+    watches: [dev/sandbox/gateways/envoy-gateway]
+  - path: dev/sandbox/gateways/combined/README.md
+    audience: contributors
+    kind: reference
+    order: 3
+    summary: Kong and Envoy Gateway side by side, and the traffic shift
+    watches: [dev/sandbox/gateways/combined]
+  - path: test/e2e/README.md
+    audience: contributors
+    kind: reference
+    order: 1
+    summary: Test IDs, environment, known findings and node-level tests
+    watches: [test/e2e]
+  - path: test/mock-services/README.md
+    audience: contributors
+    kind: reference
+    order: 2
+    summary: The mock services and their endpoints
+    watches: [test/mock-services]
+
+  - path: charts/envoy-gateway-ext-authz/README.md
+    audience: operators
+    kind: reference
+    order: 1
+    summary: "The service chart: what it deploys, how it is configured and installed on its own"
+    watches: [charts/envoy-gateway-ext-authz]
+  - path: charts/envoy-gateway-extensions/README.md
+    audience: operators
+    kind: reference
+    order: 2
+    summary: "The umbrella chart: the proxy fleet and the policies that point the proxies at the service"
+    watches: [charts/envoy-gateway-extensions]
+  - path: services/envoy-gateway-ext-authz/README.md
+    audience: operators
+    kind: reference
+    order: 1
+    summary: "The external authorization service: ports, decisions and configuration"
+    watches: [services/envoy-gateway-ext-authz]

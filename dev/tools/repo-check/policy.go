@@ -16,6 +16,8 @@ import (
 	"strings"
 
 	"sigs.k8s.io/yaml"
+
+	"github.com/Unique-AG/envoy-gateway-extensions/dev/tools/internal/markdown"
 )
 
 var (
@@ -221,8 +223,8 @@ func checkDecisions(r *repo) ([]finding, error) {
 			return nil, err
 		}
 		have := map[string]bool{}
-		for _, h := range parseMarkdown(data).headings {
-			have[strings.ToLower(strings.TrimSpace(h.text))] = true
+		for _, h := range markdown.Parse(data).Headings {
+			have[strings.ToLower(strings.TrimSpace(h.Text))] = true
 		}
 		for _, s := range decisionSections {
 			if !have[strings.ToLower(s)] {
@@ -502,15 +504,21 @@ func checkDiagrams(r *repo) ([]finding, error) {
 	return found, nil
 }
 
+// svgProblem is one thing an SVG breaks and the line it was found on.
+type svgProblem struct {
+	line int
+	text string
+}
+
 var externalURL = regexp.MustCompile(`url\(\s*['"]?[^'"#\s)]|@import`)
 
 // svgProblems returns what an SVG breaks of R16, each with the line it was found on.
-func svgProblems(data []byte) []span {
+func svgProblems(data []byte) []svgProblem {
 	dec := xml.NewDecoder(bytes.NewReader(data))
-	var problems []span
+	var problems []svgProblem
 	add := func(text string) {
 		line, _ := dec.InputPos()
-		problems = append(problems, span{line, text})
+		problems = append(problems, svgProblem{line, text})
 	}
 	depth := 0
 	named := map[string]bool{}
@@ -520,7 +528,7 @@ func svgProblems(data []byte) []span {
 			break
 		}
 		if err != nil {
-			return append(problems, span{0, "not well-formed XML: " + err.Error()})
+			return append(problems, svgProblem{0, "not well-formed XML: " + err.Error()})
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
@@ -556,7 +564,7 @@ func svgProblems(data []byte) []span {
 	}
 	for _, el := range []string{"title", "desc"} {
 		if !named[el] {
-			problems = append(problems, span{0, "no <" + el + "> under <svg>: name the diagram for screen readers"})
+			problems = append(problems, svgProblem{0, "no <" + el + "> under <svg>: name the diagram for screen readers"})
 		}
 	}
 	return problems

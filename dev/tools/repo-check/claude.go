@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"sigs.k8s.io/yaml"
+
+	"github.com/Unique-AG/envoy-gateway-extensions/dev/tools/internal/markdown"
 )
 
 const (
@@ -87,10 +89,10 @@ func checkEntryPoint(r *repo) ([]finding, error) {
 		if err != nil {
 			return nil, err
 		}
-		for _, s := range parseMarkdown(data).prose {
-			for _, m := range importRef.FindAllStringSubmatch(s.text, -1) {
+		for _, s := range markdown.Parse(data).Prose {
+			for _, m := range importRef.FindAllStringSubmatch(s.Text, -1) {
 				found = append(found, finding{
-					name, s.line, "R3",
+					name, s.Line, "R3",
 					fmt.Sprintf("@%s imports a file into every session; link it instead", m[1]),
 				})
 			}

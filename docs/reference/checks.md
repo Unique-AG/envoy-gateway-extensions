@@ -31,14 +31,15 @@ under `.github/workflows/`. The rules a contributor follows are in [CONTRIBUTING
 | No secrets in the working tree | `make policy/secrets` |
 | Final newline, line endings, whitespace and indentation | `make policy/editorconfig` |
 | Markdown structure | `make policy/markdown` |
+| The documentation site builds, no link or anchor is broken and no page requests another host | `make docs/check` |
 | Actions are pinned to a commit SHA | none: the pinned-actions workflow |
 | The pull request title, and in the merge queue each commit subject, is a Conventional Commit with a type and scope from [CONTRIBUTING.md](../../CONTRIBUTING.md#title-convention) | `make policy/pr-title` (`PR_TITLE` or `PR_RANGE` in the environment) |
 | Gateway behaviour in a real sandbox | `make sandbox/start`, `make test/e2e` |
 | Whether the change needs an end-to-end run, a Zitadel scenario or the Envoy Gateway and combined scenarios | `make sandbox/e2e-changed`, `make sandbox/zitadel-changed`, `make sandbox/envoy-changed` |
 
 `make check` runs every target above that needs no cluster, image build or long run; its prerequisites in the root
-`Makefile` are the authoritative list. `make policy/pins` regenerates the [pins reference](pins.md), which
-`make policy/repo` requires to be current.
+`Makefile` are the authoritative list. `make policy/pins` regenerates the [pins reference](pins.md) and the index of
+[docs/README.md](../README.md), which `make policy/repo` requires to be current.
 
 Every target is named `<domain>/<action>` and lives in `make/<domain>.mk`; the root `Makefile` holds the settings,
 `make help` and `make check`. `make help` lists the targets by domain from the `##` comment on each target line.
@@ -59,6 +60,7 @@ each check function states its rule. In short:
 | Shell scripts | a tracked file is a shell script (by name or by shebang) |
 | Chart sources and platforms | a `*_CHART_VERSION` pin has no `*_CHART_REPO` that its Renovate comment names, a workflow or action spells out a platform (`linux/amd64`) instead of taking it from `make image/meta`, or the Gateway reference of `GATEWAY_REF` is spelled out outside `settings.env` |
 | Pins reference | `docs/reference/pins.md` differs from what `make policy/pins` generates |
+| Documentation site manifest | `docs/site.yaml` lists a page that does not exist or lacks an audience or a kind, a Markdown file under `docs/` is not listed, or the index of `docs/README.md` differs from what `make policy/pins` generates |
 | Decision records | a record is misnumbered or lacks Status, Context, Decision or Consequences |
 | Workflow shape | a workflow breaks the requirements of [CONTRIBUTING.md](../../CONTRIBUTING.md#workflow-requirements) that actionlint does not check, or the `ignored` list of the gatekeeper differs from the job names of the end-to-end workflow |
 | Workflow names | a workflow file is not named after the kebab case of its `name:` |

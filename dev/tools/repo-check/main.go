@@ -1,7 +1,7 @@
 // Command repo-check fails on the repository rules that a tool can decide and no other linter covers; each check
 // function states its rule. It reads the files git would commit (tracked, and untracked unless ignored) and reports
 // every finding with its file and line.
-// Usage: go run ./repo-check [-write] <repository root>; -write regenerates docs/reference/pins.md instead.
+// Usage: go run ./repo-check [-write] <repository root>; -write regenerates the generated documentation instead.
 package main
 
 import (
@@ -134,6 +134,7 @@ var checks = []check{
 	checkPlatformLiteral, // R14
 	checkIdentifiers,     // R15
 	checkDiagrams,        // R16
+	checkSiteManifest,    // R17
 }
 
 func runChecks(r *repo) ([]finding, error) {
@@ -169,7 +170,10 @@ func run(ctx context.Context, rootDir string, write bool) error {
 		return err
 	}
 	if write {
-		return writePins(r)
+		if err := writePins(r); err != nil {
+			return err
+		}
+		return writeSiteIndex(r)
 	}
 	found, err := runChecks(r)
 	if err != nil {
@@ -186,7 +190,7 @@ func run(ctx context.Context, rootDir string, write bool) error {
 }
 
 func main() {
-	write := flag.Bool("write", false, "regenerate "+pinsDoc+" instead of checking")
+	write := flag.Bool("write", false, "regenerate "+pinsDoc+" and the site index instead of checking")
 	flag.Parse()
 	if flag.NArg() != 1 {
 		fmt.Fprintln(os.Stderr, "usage: repo-check [-write] <repository root>")

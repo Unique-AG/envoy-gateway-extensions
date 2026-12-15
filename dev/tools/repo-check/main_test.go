@@ -544,32 +544,6 @@ func TestEveryRuleFails(t *testing.T) {
 	}
 }
 
-func TestSlug(t *testing.T) {
-	t.Parallel()
-	tests := map[string]string{
-		"Go · tools":                          "go--tools",
-		"Running the `sandbox`":               "running-the-sandbox",
-		"See [the docs](x.md) now!":           "see-the-docs-now",
-		"Where the catalogue and T-02 differ": "where-the-catalogue-and-t-02-differ",
-		"CI 🚀":                                "ci-",
-	}
-	for in, want := range tests {
-		if got := slug(in); got != want {
-			t.Errorf("slug(%q) = %q, want %q", in, got, want)
-		}
-	}
-	d := parseMarkdown([]byte("# A\n\n## A\n\n```md\n# Not a heading\n```\n<a id=\"custom\"></a>\n"))
-	got := d.slugs()
-	for _, want := range []string{"a", "a-1", "custom"} {
-		if !got[want] {
-			t.Errorf("slugs() lacks %q: %v", want, got)
-		}
-	}
-	if got["not-a-heading"] {
-		t.Errorf("a heading inside a code block got an anchor")
-	}
-}
-
 func TestMakeTargets(t *testing.T) {
 	t.Parallel()
 	tests := map[string][]string{

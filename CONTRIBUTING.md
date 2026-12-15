@@ -12,7 +12,11 @@ A new Go module needs no change to a shared file. Create a directory with its `g
 
 Do not lower a coverage floor or add a linter exclusion without a reason. A linter exclusion carries its reason in a comment next to it, in the linter's configuration or annotation.
 
-Change the documentation in the same pull request as the behaviour it describes. `make policy/repo` fails on a make target, path, link or anchor in any Markdown file that no longer exists, and on a stale [pins reference](./docs/reference/pins.md): run `make policy/pins` after you change a pin. The documentation is indexed in [docs/README.md](./docs/README.md). A choice that is costly to reverse gets a [decision record](./docs/decisions/README.md).
+Change the documentation in the same pull request as the behaviour it describes. `make policy/repo` fails on a make target, path, link or anchor in any Markdown file that no longer exists, and on a stale [pins reference](./docs/reference/pins.md) or documentation index: run `make policy/pins` after you change a pin or the page list. The documentation is indexed in [docs/README.md](./docs/README.md). A choice that is costly to reverse gets a [decision record](./docs/decisions/README.md).
+
+### Previewing the documentation
+
+The pages listed in [docs/site.yaml](./docs/site.yaml) are published as a site. `make docs/serve` serves it on <http://localhost:1313> and rebuilds it when a page changes; `make docs/build` builds it into `.tools/docs-site/public`, and `make docs/check` also fails on a broken link or anchor and on a request to another host (`make check` runs it). Make installs Hugo and Dart Sass into `.tools/bin` and fetches the theme and the front-end packages, so there is nothing to install by hand and no Node is needed. A page that is new, moved or renamed needs an entry in `docs/site.yaml`; [docs/README.md](./docs/README.md) says how the site is built and what it never loads. A pull request that can change the site uploads the built site as the `docs-site` artifact.
 
 ### Running the sandbox
 
