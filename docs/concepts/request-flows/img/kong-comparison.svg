@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 476" width="1000" height="476" role="img">
+  <title>Kong and Envoy Gateway: how a route gets its authentication</title>
+  <desc>Side-by-side comparison. On Kong a route without a plugin annotation has no authentication, only the global CORS plugin and the x-service-id removal; JWT, API key and blocking each need an annotation, and the plugins run inside the gateway pods. With Envoy Gateway and the authorization service, a route nobody labelled gets the Gateway's JWT policy; a label switches it to api-key, none or blocked, and the decision runs in a separate service called over gRPC.</desc>
+  <style>
+    text { font-family: system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; fill: #1f2937; font-size: 13px; }
+    .bg { fill: #ffffff; stroke: #d0d7de; }
+    .client { fill: #dbeafe; stroke: #1d4ed8; }
+    .proxy { fill: #ede9fe; stroke: #6d28d9; }
+    .service { fill: #d1fae5; stroke: #047857; }
+    .store { fill: #fef3c7; stroke: #b45309; }
+    .upstream { fill: #e5e7eb; stroke: #374151; }
+    .plane { fill: #f6f8fa; stroke: #6b7280; stroke-dasharray: 5 4; }
+    .zone { fill: none; stroke: #6b7280; stroke-width: 1.4; stroke-dasharray: 9 5; }
+    .box { stroke-width: 1.6; }
+    .req { stroke: #1f2937; stroke-width: 1.6; fill: none; }
+    .resp { stroke: #1f2937; stroke-width: 1.6; fill: none; stroke-dasharray: 6 4; }
+    .deny { stroke: #c62828; stroke-width: 1.8; fill: none; stroke-dasharray: 6 4; }
+    .life { stroke: #9ca3af; stroke-width: 1.2; stroke-dasharray: 3 4; }
+    .frame { fill: none; stroke: #9ca3af; stroke-width: 1; }
+    .num { fill: #1f2937; }
+    .numt { fill: #ffffff; font-size: 11px; font-weight: 600; }
+    .dnum { fill: #c62828; }
+    .h { font-weight: 600; }
+    .s { font-size: 11.5px; fill: #374151; }
+    .x { font-size: 12px; fill: #4b5563; font-style: italic; }
+    .red { fill: #c62828; }
+    .l { paint-order: stroke; stroke: #ffffff; stroke-width: 4px; stroke-linejoin: round; }
+    .mono { font-family: ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size: 11.5px; }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#1f2937"/>
+    </marker>
+    <marker id="d" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="10" markerHeight="10" orient="auto-start-reverse">
+      <path d="M1 1 L11 11 M11 1 L1 11" stroke="#c62828" stroke-width="2.4"/>
+    </marker>
+  </defs>
+  <rect class="bg" x="0.5" y="0.5" width="999" height="475" rx="8"/>
+  <text x="24" y="40" class="h">Kong</text>
+  <text x="24" y="58" class="s">a route is open unless it is annotated</text>
+  <text x="600" y="40" class="h">Envoy Gateway with the service</text>
+  <text x="600" y="58" class="s">a route is protected unless it is labelled</text>
+  <text x="500" y="110" class="h s" text-anchor="middle">A route nobody marked</text>
+  <rect class="box" x="24" y="80" width="376" height="52" rx="6" fill="#fdecea" stroke="#c62828"/>
+  <text x="38" y="102" class="red">no authentication: global</text>
+  <text x="38" y="120" class="s">plugins only (CORS, x-service-id)</text>
+  <rect class="proxy box" x="600" y="80" width="376" height="52" rx="6"/>
+  <text x="614" y="102">JWT mode: the Gateway's</text>
+  <text x="614" y="120" class="s">SecurityPolicy applies</text>
+  <line class="life" x1="404" y1="106" x2="420" y2="106"/>
+  <line class="life" x1="580" y1="106" x2="596" y2="106"/>
+  <text x="500" y="176" class="h s" text-anchor="middle">JWT</text>
+  <rect class="client box" x="24" y="146" width="376" height="52" rx="6"/>
+  <text x="38" y="168">annotation unique-jwt-auth:</text>
+  <text x="38" y="186" class="s">Lua plugin in the gateway pod</text>
+  <rect class="proxy box" x="600" y="146" width="376" height="52" rx="6"/>
+  <text x="614" y="168">no mark needed; the service</text>
+  <text x="614" y="186" class="s">checks the token over gRPC</text>
+  <line class="life" x1="404" y1="172" x2="420" y2="172"/>
+  <line class="life" x1="580" y1="172" x2="596" y2="172"/>
+  <text x="500" y="242" class="h s" text-anchor="middle">API key</text>
+  <rect class="client box" x="24" y="212" width="376" height="52" rx="6"/>
+  <text x="38" y="243">annotation unique-app-repo-auth</text>
+  <rect class="proxy box" x="600" y="212" width="376" height="52" rx="6"/>
+  <text x="614" y="234">label auth-mode: api-key,</text>
+  <text x="614" y="252" class="s">service port 9002</text>
+  <line class="life" x1="404" y1="238" x2="420" y2="238"/>
+  <line class="life" x1="580" y1="238" x2="596" y2="238"/>
+  <text x="500" y="308" class="h s" text-anchor="middle">No authentication</text>
+  <rect class="client box" x="24" y="278" width="376" height="52" rx="6"/>
+  <text x="38" y="309">no annotation</text>
+  <rect class="proxy box" x="600" y="278" width="376" height="52" rx="6"/>
+  <text x="614" y="309">label auth-mode: none</text>
+  <line class="life" x1="404" y1="304" x2="420" y2="304"/>
+  <line class="life" x1="580" y1="304" x2="596" y2="304"/>
+  <text x="500" y="374" class="h s" text-anchor="middle">Blocked</text>
+  <rect class="client box" x="24" y="344" width="376" height="52" rx="6"/>
+  <text x="38" y="366">annotation unique-block-route:</text>
+  <text x="38" y="384" class="s">403 "This route is blocked."</text>
+  <rect class="proxy box" x="600" y="344" width="376" height="52" rx="6"/>
+  <text x="614" y="366">label auth-mode: blocked:</text>
+  <text x="614" y="384" class="s">403 from the proxy, no Check</text>
+  <line class="life" x1="404" y1="370" x2="420" y2="370"/>
+  <line class="life" x1="580" y1="370" x2="596" y2="370"/>
+  <line class="frame" x1="24" y1="414" x2="976" y2="414"/>
+  <text x="24" y="436" class="h s">Where the decision runs</text>
+  <text x="24" y="456" class="s">Kong: plugins inside each gateway pod, no separate service to fail or scale.</text>
+  <text x="600" y="436" class="h s">Where the decision runs</text>
+  <text x="600" y="456" class="s">Envoy: a separate service, one gRPC Check per request.</text>
+</svg>

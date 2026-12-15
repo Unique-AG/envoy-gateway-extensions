@@ -16,6 +16,7 @@ any Markdown file.
 | Write or read a suite test | [test/e2e/README.md](../test/e2e/README.md) |
 | Know which check enforces a rule and which target runs it | [Checks](reference/checks.md) |
 | See what the sandbox has shown about replacing Kong, and what it cannot show | [Evidence](reference/evidence.md) |
+| Compare how Kong and Envoy Gateway protect a route by default, and what the sandbox measured on each | [Kong compared](concepts/request-flows/kong-comparison.md) |
 | Find out which versions are pinned and where | [Pins](reference/pins.md) |
 | Know which change raises which part of a release version | [Versioning](reference/versioning.md) |
 | Cut a release, follow snapshots, or set up the repository so publishing can run | [Publish](how-to/publish.md) |

@@ -57,3 +57,6 @@ editing the service.
 - Gaps that come from the proxy, not from the service, remain known findings of the module (the Envoy Gateway
   [results](../../dev/sandbox/gateways/envoy-gateway/BASELINE.md)); a gateway-level resource must not grow a second
   decision path to close them.
+
+See also the [request flows](../concepts/request-flows/README.md), which follow a request through each mode, each
+failure and each header this decision puts in place.

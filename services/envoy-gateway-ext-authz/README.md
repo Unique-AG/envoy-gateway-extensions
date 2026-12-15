@@ -29,7 +29,9 @@ shutdown therefore takes at most the delay plus 10s, which the pod's termination
 ## Decisions
 
 Every request the service cannot positively authenticate is refused; there is no fall-through to the backend. A Check
-always succeeds at the gRPC level, so Envoy sends the service's answer and never applies its own failure policy.
+always succeeds at the gRPC level, so Envoy sends the service's answer and never applies its own failure policy. The
+[request flows](../../docs/concepts/request-flows/README.md) follow a request through the proxy, this service and the
+backend in each mode, with diagrams, the failure paths and what each backend receives.
 
 | Situation | Status | Body |
 | --- | --- | --- |

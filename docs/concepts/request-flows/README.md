@@ -63,6 +63,7 @@ answer; it applies its own `statusOnError` only when no answer arrives (see [fai
 | [No authentication and blocked](no-auth-and-blocked.md) | routes that never call the service, how a route's mode is found |
 | [Failure paths](failure-paths.md) | what a client gets when the service, a dependency or the ticket store is down, and the signal |
 | [Header trust](header-trust.md) | which headers the proxy removes, which the service sets, what each backend receives |
+| [Kong compared](kong-comparison.md) | the default of each gateway, how a route gets its mode, the measured differences |
 
 ## Where this lives in the code
 
