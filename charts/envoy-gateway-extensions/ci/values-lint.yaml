@@ -91,6 +91,10 @@ backendTraffic:
   # A browser front end, which never needs a WebSocket upgrade.
   frontendRoutes:
     - {name: web-app, namespace: apps, routes: [web-app]}
+podMonitor:
+  enabled: true
+  interval: 30s
+
 grafana:
   dashboard:
     enabled: true

@@ -1,0 +1,27 @@
+{{- if .Values.podMonitor.enabled }}
+{{- $m := .Values.podMonitor }}
+# The proxies are the pods Envoy Gateway creates for the Gateway, found by the labels it sets on them.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ include "egx.fullname" . }}-proxy
+  namespace: {{ default (include "egx.gatewayNamespace" .) $m.namespace }}
+  labels:
+    {{- include "egx.labels" . | nindent 4 }}
+    {{- with $m.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: proxy
+      app.kubernetes.io/managed-by: envoy-gateway
+      gateway.envoyproxy.io/owning-gateway-name: {{ .Values.gateway.name }}
+      gateway.envoyproxy.io/owning-gateway-namespace: {{ include "egx.gatewayNamespace" . }}
+  podMetricsEndpoints:
+    - port: metrics
+      path: /stats/prometheus
+      {{- with $m.interval }}
+      interval: {{ . }}
+      {{- end }}
+{{- end }}

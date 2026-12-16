@@ -541,6 +541,33 @@
         }
       }
     },
+    "podMonitor": {
+      "description": "A PodMonitor of the proxies' statistics. Needs the Prometheus Operator CRDs.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "description": "Create the PodMonitor.",
+          "type": "boolean"
+        },
+        "namespace": {
+          "description": "Namespace of the proxy pods and of the PodMonitor. Empty is the Gateway's namespace.",
+          "type": "string"
+        },
+        "labels": {
+          "description": "Labels of the PodMonitor, such as the one the Prometheus installation selects on.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "interval": {
+          "description": "Scrape interval, such as 30s. Empty uses the Prometheus installation's.",
+          "type": "string",
+          "pattern": "^([0-9]+(ms|s|m|h))*$"
+        }
+      }
+    },
     "grafana": {
       "description": "What the chart adds to a Grafana installation.",
       "type": "object",

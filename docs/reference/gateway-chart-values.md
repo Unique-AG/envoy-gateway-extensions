@@ -116,6 +116,17 @@ The BackendTrafficPolicy: timeouts towards the backends.
 | `backendTraffic.frontendRoutes` | array of objects | `[]` | Routes of browser front ends, each like an entry of `routes`: a WebSocket upgrade to them is refused unless `blockFrontendUpgrade` is false. |
 | `backendTraffic.blockFrontendUpgrade` | boolean | `true` | Refuse a WebSocket upgrade to the routes of `frontendRoutes` with 403. |
 
+## podMonitor
+
+A PodMonitor of the proxies' statistics. Needs the Prometheus Operator CRDs.
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `podMonitor.enabled` | boolean | `false` | Create the PodMonitor. |
+| `podMonitor.namespace` | string | `""` | Namespace of the proxy pods and of the PodMonitor. Empty is the Gateway's namespace. |
+| `podMonitor.labels` | map of strings | `{}` | Labels of the PodMonitor, such as the one the Prometheus installation selects on. |
+| `podMonitor.interval` | string | `""` | Scrape interval, such as 30s. Empty uses the Prometheus installation's. |
+
 ## grafana
 
 What the chart adds to a Grafana installation.

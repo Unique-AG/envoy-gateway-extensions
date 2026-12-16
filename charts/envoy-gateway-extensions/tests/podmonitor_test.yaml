@@ -1,0 +1,54 @@
+# The PodMonitor finds the proxies of the chart's Gateway by the labels Envoy Gateway sets on them.
+suite: podmonitor
+templates:
+  - podmonitor.yaml
+values: [../ci/values-lint.yaml]
+release:
+  name: egx
+  namespace: gateway-system
+tests:
+  - it: is off by default
+    set:
+      podMonitor.enabled: false
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: scrapes the proxies of the Gateway in the Gateway's namespace
+    set:
+      podMonitor.enabled: true
+      podMonitor.interval: ""
+      gateway.name: edge
+      gateway.namespace: ingress
+    asserts:
+      - isKind: {of: PodMonitor}
+      - equal: {path: metadata.namespace, value: ingress}
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app.kubernetes.io/component: proxy
+            app.kubernetes.io/managed-by: envoy-gateway
+            gateway.envoyproxy.io/owning-gateway-name: edge
+            gateway.envoyproxy.io/owning-gateway-namespace: ingress
+      - equal:
+          path: spec.podMetricsEndpoints
+          value: [{port: metrics, path: /stats/prometheus}]
+  - it: goes into the controller's namespace with the labels and interval of the values
+    set:
+      podMonitor.enabled: true
+      podMonitor.namespace: envoy-gateway-system
+      podMonitor.labels: {release: monitoring}
+      podMonitor.interval: 30s
+    asserts:
+      - equal: {path: metadata.namespace, value: envoy-gateway-system}
+      - equal: {path: metadata.labels.release, value: monitoring}
+      - equal:
+          path: spec.selector.matchLabels["gateway.envoyproxy.io/owning-gateway-namespace"]
+          value: gateway-system
+      - equal:
+          path: spec.podMetricsEndpoints[0].interval
+          value: 30s
+  - it: refuses an interval Prometheus cannot read
+    set:
+      podMonitor.enabled: true
+      podMonitor.interval: 30 seconds
+    asserts:
+      - failedTemplate: {}

@@ -182,6 +182,17 @@ backendTraffic:
   frontendRoutes: []
   blockFrontendUpgrade: true
 
+# Scrapes the proxies' statistics, among them the requests, status codes and latency of every route. Off by default,
+# because it needs the Prometheus Operator CRDs.
+podMonitor:
+  enabled: false
+  # The namespace of the proxy pods, where the PodMonitor goes. Empty is the Gateway's, where the proxies run in Envoy
+  # Gateway's GatewayNamespace deploy mode; in the default mode they run in the controller's namespace.
+  namespace: ""
+  labels: {}
+  # Empty uses the scrape interval of the Prometheus installation.
+  interval: ""
+
 # What the chart adds to a Grafana installation.
 grafana:
   # A dashboard for the service and the proxy, delivered as a ConfigMap that the Grafana sidecar discovers by its label.

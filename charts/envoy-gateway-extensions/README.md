@@ -43,6 +43,7 @@ What each part of the version means is in [Versioning](../../docs/reference/vers
 | BackendTrafficPolicy | default timeouts on the Gateway (switchable), and other timeouts per route |
 | ReferenceGrant | only for a Gateway in another namespace: lets its policy refer to the service |
 | Dashboard ConfigMap (optional) | a Grafana dashboard for the service and the proxy, with `grafana.dashboard.enabled` |
+| PodMonitor (optional) | scrapes the proxies of the Gateway, with `podMonitor.enabled` |
 
 ## Ownership
 
@@ -160,6 +161,7 @@ are the ones to look at first:
 | `extAuth` | timeout, the backend settings of the connection to the service and the CORS settings |
 | `clientTraffic` | `enabled`, headers to remove, trusted proxy hops, header size limit, underscore action |
 | `backendTraffic` | `enabled` for the Gateway's policy, default request, connect and upstream idle timeouts, and the route list with other timeouts |
+| `podMonitor` | off by default; `namespace` is where the proxies run, the Gateway's by default, and `labels` what the Prometheus installation selects on |
 | `grafana.dashboard` | off by default; `labels` is what the sidecar of the Grafana installation selects on, `namespace` and `annotations` place it |
 
 A schema checks the values. A typo in a key or an invalid duration fails the render. The values under `extAuthz` are
@@ -172,7 +174,8 @@ request rate, status codes and latency. Prometheus must scrape both the service 
 
 - `extAuthz.serviceMonitor.enabled` scrapes the service. It needs the Prometheus Operator CRDs.
 - With the network policy on, `extAuthz.networkPolicy.metrics` must admit the Prometheus pods to the metrics port.
-- The proxies serve their series on the admin port at `/stats/prometheus`. Scraping them is up to the environment.
+- `podMonitor.enabled` scrapes the proxies. In Envoy Gateway's default deploy mode they run in the controller's
+  namespace, so set `podMonitor.namespace` to it.
 
 The sandbox shows both scrapes and the dashboard in its [monitoring stage](../../dev/sandbox/README.md#monitoring).
 
