@@ -201,6 +201,15 @@ What fits each kind of traffic:
 
 A team's HTTPRoute `timeouts.request` wins over `requestTimeout`; the idle time still applies.
 
+## Front ends
+
+A browser front end never needs a WebSocket upgrade, and its server may serve one unchecked. List its routes in
+`backendTraffic.frontendRoutes`, like the entries of `backendTraffic.routes`:
+
+- A WebSocket upgrade to such a route gets 403 from the proxy. Every other request is served as before.
+- `backendTraffic.blockFrontendUpgrade: false` lets the upgrades through again.
+- A route is either a front end or a timeout entry, never both; the chart refuses one listed twice.
+
 `ci/values-lint.yaml` has an example of each.
 
 ## Prerequisite and what stays outside

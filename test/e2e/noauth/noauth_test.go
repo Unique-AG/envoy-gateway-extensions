@@ -167,8 +167,9 @@ func TestT21BlockedPathsAndRedirects(t *testing.T) {
 	})
 }
 
-// T-22: an Upgrade request to a web app is never upgraded. The known finding is the Upgrade reaching the web app
-// over HTTP/1.1: a 101, the header at the app, or no answer within 20 s; any other error is a plain failure.
+// T-22: an Upgrade request to a web app is never upgraded: the gateway refuses it with 4xx, or removes the header and
+// the web app answers. The known finding is the Upgrade reaching the web app over HTTP/1.1: a 101, the header at the
+// app, or no answer within 20 s; any other error is a plain failure.
 func TestT22UpgradeRemovedOnFrontends(t *testing.T) {
 	env := sandbox.Get(t)
 	env.Run(t, "T-22", func(r *sandbox.Recorder) {
@@ -181,6 +182,8 @@ func TestT22UpgradeRemovedOnFrontends(t *testing.T) {
 			r.Fatalf("upgrade request: %v", err)
 		case status == http.StatusSwitchingProtocols:
 			r.Findingf("%s%s: answered 101, the Upgrade header reached the web app", web, sandbox.WebWSPath)
+		default:
+			r.Logf("%s%s: upgrade answered %d", web, sandbox.WebWSPath, status)
 		}
 		// Only a timeout after the request went out is the finding; a connect or TLS timeout is a plain failure.
 		var sent atomic.Bool
@@ -196,11 +199,14 @@ func TestT22UpgradeRemovedOnFrontends(t *testing.T) {
 		if err != nil {
 			r.Fatalf("%s%s: %v", web, sandbox.WebEchoPath, err)
 		}
-		echo, ok := resp.Echo()
-		if resp.Status != http.StatusOK || !ok {
-			r.Fatalf("%s%s: want 200 from the web app, got %d %s", web, sandbox.WebEchoPath, resp.Status, sandbox.Snippet(resp.Body))
-		}
-		if echo.Has("upgrade") {
+		echo, fromApp := resp.Echo()
+		switch {
+		case !fromApp && resp.Status >= 400 && resp.Status < 500:
+			r.Logf("%s%s with an Upgrade header: refused by the gateway with %d", web, sandbox.WebEchoPath, resp.Status)
+		case resp.Status != http.StatusOK || !fromApp:
+			r.Fatalf("%s%s: want 200 from the web app or a 4xx refusal by the gateway, got %d %s",
+				web, sandbox.WebEchoPath, resp.Status, sandbox.Snippet(resp.Body))
+		case echo.Has("upgrade"):
 			r.Findingf("the web app received Upgrade %q", echo.Values("upgrade"))
 		}
 	})

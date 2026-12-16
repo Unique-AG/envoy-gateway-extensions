@@ -1,6 +1,7 @@
 # The chart's web route relies on a gateway annotation to strip the Upgrade header, which Envoy Gateway does not read.
-# Here the route strips it with a filter, under the name the chart gives its route, and answers without credentials by
-# the annotation the service reads. The chart's root redirect takes no annotation, so it moves into this route as a
+# Here the route strips it with a filter from a request that is no upgrade, under the name the chart gives its route,
+# and answers without credentials by the annotation the service reads; the umbrella chart's front-end policy refuses a
+# real upgrade with 403. The chart's root redirect takes no annotation, so it moves into this route as a
 # rule of its own: a rule that redirects cannot have backends, which every rule of an extra route has.
 routes:
   paths:

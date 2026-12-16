@@ -17,3 +17,6 @@ backendTraffic:
   routes:
     - {name: sandbox-echo-ws, namespace: apps, routes: [sandbox-echo-ws], streamIdleTimeout: 20m}
     - {name: sandbox-stream, namespace: apps, routes: [sandbox-stream-default], streamIdleTimeout: 3600s}
+  # The web app refuses WebSocket upgrades at the gateway.
+  frontendRoutes:
+    - {name: sandbox-web, namespace: apps, routes: [sandbox-web-default]}

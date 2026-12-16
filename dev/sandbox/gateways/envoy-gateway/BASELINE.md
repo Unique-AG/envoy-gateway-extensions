@@ -31,7 +31,7 @@ tests that depend on the lease holder's pod are skipped there, as for every gate
 | T-19 large headers | pass | a 100 KiB header reaches the backend (`maxRequestHeaderLimit` 128 KiB) |
 | T-20 CORS preflight | pass | allowed origin gets the allow headers, others not; no `Access-Control-Allow-Credentials: true` |
 | T-21 blocked paths and redirects | pass | `/sandbox-echo/metrics` 403 with and without a token, answered by the service with `{"message":"Forbidden"}`, root of `app.` 302 to the app, `docs.` 301 |
-| T-22 Upgrade removed on frontends | **known finding** | over HTTP/1.1 a request with an `Upgrade` header to the web app is not answered within 20 s: Envoy upgrades before the route's filter removes the header; a route that refuses upgrades (`httpUpgrade`) answers 403 instead |
+| T-22 Upgrade removed on frontends | **known finding** at the time of measurement | over HTTP/1.1 a request with an `Upgrade` header to the web app was not answered within 20 s: Envoy upgrades before the route's filter removes the header. The front-end policy now refuses the upgrade with 403, which T-22 accepts; not measured here yet |
 | T-23 health probes | pass | probe routes of `sandbox-echo`, `sandbox-echo-v2` and `sandbox-stream` answer 200 |
 | T-24 client IP | pass | a client's `X-Forwarded-For` and `X-Real-IP` are removed before routing: the backend sees the forwarder's address and no `X-Real-IP` |
 | T-25 metrics | pass | route status-code, latency and bandwidth series rise on the proxies' `/stats/prometheus`; the refusal counter is the service's `ext_authz_denials_total`, read from its pods through the API server, and rose by 20 for 20 refusals |

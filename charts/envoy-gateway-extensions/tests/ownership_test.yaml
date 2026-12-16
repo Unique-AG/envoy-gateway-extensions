@@ -101,9 +101,9 @@ tests:
     set:
       backendTraffic.enabled: false
     asserts:
-      - hasDocuments: {count: 4}
+      - hasDocuments: {count: 5}
         template: backendtrafficpolicy.yaml
-      - matchRegex: {path: metadata.name, pattern: ^timeouts-}
+      - matchRegex: {path: metadata.name, pattern: ^(timeouts|frontend)-}
         template: backendtrafficpolicy.yaml
   - it: refuses an envoyProxy.create that is no boolean
     set:

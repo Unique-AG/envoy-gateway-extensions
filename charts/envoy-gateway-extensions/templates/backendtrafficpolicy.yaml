@@ -17,14 +17,25 @@ spec:
     tcp:
       connectTimeout: {{ $b.connectTimeout }}
 {{- end }}
+{{- /* Only one policy of a kind takes effect on a route, so a route is a timeout entry or a front end, never both. */}}
+{{- $frontends := list }}
+{{- range $b.frontendRoutes }}{{ $frontends = concat $frontends .routes }}{{ end }}
 {{- range $b.routes }}
+{{- range .routes }}
+{{- if has . $frontends }}
+{{- fail (printf "route %s is in both backendTraffic.routes and backendTraffic.frontendRoutes; a route takes one policy" .) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- range $entry := concat $b.routes $b.frontendRoutes }}
+{{- $frontend := has $entry $b.frontendRoutes }}
 ---
 # A route policy replaces the Gateway's, so every timeout is written again: a missing requestTimeout is Envoy's 15 s, and
 # a missing streamIdleTimeout with requestTimeout 0s is no limit at all.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: BackendTrafficPolicy
 metadata:
-  name: timeouts-{{ .name }}
+  name: {{ ternary "frontend" "timeouts" $frontend }}-{{ .name }}
   namespace: {{ default $.Release.Namespace .namespace }}
   labels:
     {{- include "egx.labels" $ | nindent 4 }}
@@ -37,4 +48,9 @@ spec:
       connectionIdleTimeout: {{ $b.upstreamIdleTimeout }}
     tcp:
       connectTimeout: {{ $b.connectTimeout }}
+  {{- if and $frontend $b.blockFrontendUpgrade }}
+  # Any protocol but websocket: the route then answers a websocket upgrade with 403 and serves every other request.
+  httpUpgrade:
+    - type: spdy/3.1
+  {{- end }}
 {{- end }}

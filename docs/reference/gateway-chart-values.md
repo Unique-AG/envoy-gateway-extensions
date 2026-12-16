@@ -113,6 +113,8 @@ The BackendTrafficPolicy: timeouts towards the backends.
 | `backendTraffic.connectTimeout` | string | `"10s"` | Time to open a connection to a backend. |
 | `backendTraffic.upstreamIdleTimeout` | string | `"60s"` | How long an idle connection to a backend stays open. Keep it shorter than the backend's keep-alive. |
 | `backendTraffic.routes` | array of objects | `[]` | Routes that need other timeouts, each with a name, an optional namespace, the names of its routes, an optional `sectionName` of one rule in them and an optional `requestTimeout` and `streamIdleTimeout`. |
+| `backendTraffic.frontendRoutes` | array of objects | `[]` | Routes of browser front ends, each like an entry of `routes`: a WebSocket upgrade to them is refused unless `blockFrontendUpgrade` is false. |
+| `backendTraffic.blockFrontendUpgrade` | boolean | `true` | Refuse a WebSocket upgrade to the routes of `frontendRoutes` with 403. |
 
 ## grafana
 

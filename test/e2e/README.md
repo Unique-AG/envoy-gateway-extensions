@@ -169,7 +169,7 @@ an unexpected status and a panic record a plain failure. When
 | T-10 | the idle WebSocket closes before 15 minutes |
 | T-15 | the SSE events arrive buffered |
 | T-17 | a request after the idle phase gets 502 |
-| T-22 | over HTTP/1.1 the Upgrade reaches the web app: 101, the header at the app, or no answer within 20 s |
+| T-22 | over HTTP/1.1 the Upgrade reaches the web app: 101, the header at the app, or no answer within 20 s. A refusal of the upgrade with 4xx at the gateway passes |
 | T-24 | the leftmost `X-Forwarded-For` at the backend is the spoofed value (never `X-Real-IP`) |
 | T-28 | no answer within 10 s while a dependency is unreachable (never an answer that reaches the backend) |
 | T-43 | an alternative spelling gets past a rule that names the exact one, in exactly three ways: a header name spelled with underscores that reaches the backend; a form of the blocked path that a valid token gets served by a route the token opens; a climb out of an open prefix, without credentials, that the gateway forwards unresolved (`..%2f`, `..;/`) so that the backend would resolve it to a protected path. A gateway that resolves the climb itself and sends it to the protected route, any other header spelling (case, duplicate) and any other way of reaching the resource fail the test |

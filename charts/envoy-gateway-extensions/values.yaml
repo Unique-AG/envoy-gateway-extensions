@@ -177,6 +177,10 @@ backendTraffic:
   # closed.
   upstreamIdleTimeout: 60s
   routes: []
+  # The routes of browser front ends, listed like routes: a WebSocket upgrade to them is refused with 403, as a front end
+  # never needs one and its server may serve it unchecked. blockFrontendUpgrade false lets the upgrades through.
+  frontendRoutes: []
+  blockFrontendUpgrade: true
 
 # What the chart adds to a Grafana installation.
 grafana:

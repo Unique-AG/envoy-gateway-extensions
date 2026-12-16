@@ -90,7 +90,7 @@ The application charts render their routes with annotations for prefix stripping
 | --- | --- | --- |
 | `sandbox-echo`, `sandbox-stream` | the default route and the block route become `extraRoutes` with the same names; the default route strips its prefix with a `URLRewrite` filter | Envoy Gateway applies no annotation; without the filter the backend receives `/sandbox-echo/echo/...` and answers 404 |
 | `sandbox-echo` | the WebSocket path gets an `extraRoute` of its own | its idle sockets get a longer idle timeout than the rest of the echo route, which a policy can target only on a route or a named rule |
-| `sandbox-web` | the default route becomes an `extraRoute` that removes the `Upgrade` header with a filter, and carries the root redirect as a rule of its own | the chart's route relies on an annotation to strip the `Upgrade` header (see T-22 under [Known findings](#e2e-tests)); the chart's root route takes no annotation, and an extra route cannot redirect without a rule of its own |
+| `sandbox-web` | the default route becomes an `extraRoute` that removes the `Upgrade` header with a filter, and carries the root redirect as a rule of its own | the chart's route relies on an annotation to strip the `Upgrade` header; the filter covers a request that is no upgrade, and the umbrella chart's front-end entry refuses a real upgrade with 403 before any filter runs. The chart's root route takes no annotation, and an extra route cannot redirect without a rule of its own |
 | all four, `sandbox-echo-v2` included | every route outside the JWT mode carries the annotation `gateway.envoyproxy.io/unique-auth` (`api-key`, `public` or `blocked`): an extra route in `annotations`, a route of the chart in `extraAnnotations` | the application chooses the mode, as the umbrella chart's [Annotate your HTTPRoute](../../../../charts/envoy-gateway-extensions/README.md#annotate-your-httproute) describes; a route without it stays JWT |
 
 The routes of the other namespaces carry the annotation where they are rendered: the mock services' routes, Zitadel's,
@@ -184,7 +184,6 @@ tests. The measured result per test is in `BASELINE.md`.
 | Test | Known finding of the sandbox Envoy Gateway configuration | Reason |
 | --- | --- | --- |
 | T-43 | a form of the blocked path that a valid token gets served by the JWT route: `/sandbox-echo/metrics;x=1` and `/sandbox-echo/metrics%23fragment` (the backend receives `/metrics;x=1` and `/metrics#fragment` after the prefix is stripped) | the block route is a path prefix that matches whole segments, so a form that continues the last segment does not match and falls through to the default JWT route, which a valid token opens; without a token every form is refused. A backend that reads `;x=1` as a path parameter would serve the blocked path |
-| T-22 | a websocket `Upgrade` reaches the web app over HTTP/1.1 | Envoy decides the upgrade before the route's filters run, so the filter that removes the `Upgrade` header leaves the request unanswered, and a route that refuses upgrades (`httpUpgrade` with another protocol) answers 403, which the test does not accept either |
 
 ## CRD compatibility
 

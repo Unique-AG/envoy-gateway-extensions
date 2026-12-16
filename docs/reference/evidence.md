@@ -38,7 +38,6 @@ A finding is a measured gap that the module lists with its reason. Only a docume
 
 | Gateway | Test | Finding |
 | --- | --- | --- |
-| Envoy Gateway | T-22 | Envoy upgrades an HTTP/1.1 request before the header is removed, so the request gets no answer |
 | Envoy Gateway | T-43 | a blocked path with `;x=1` or an encoded `#` appended reaches the backend with a valid token |
 
 ## What a kind cluster cannot answer
