@@ -14,7 +14,7 @@ pages:
 - {path: README.md, audience: contributors, kind: concept, order: 1, summary: Start here}
 - {path: docs/README.md, audience: contributors, kind: reference, order: 3, summary: Index}
 - {path: docs/Page One.md, audience: contributors, kind: how-to, order: 1, summary: One, watches: [src]}
-- {path: guides/setup.md, audience: operators, kind: how-to, order: 1, summary: Set up}
+- {path: guides/setup.md, audience: operators, kind: how-to, order: 1, summary: Set up, title: Set up a service, linkTitle: Setup}
 `
 
 // writeRepo writes files below a new temporary repository root and returns it.
@@ -98,6 +98,15 @@ func TestStageBuildsTheProject(t *testing.T) {
 	one := readFile(t, filepath.Join(site, "content", "docs", "Page One.md"))
 	if !strings.Contains(one, "[details](#details)") || !strings.Contains(one, "`[not a link](missing.md)`") {
 		t.Errorf("content/docs/Page One.md:\n%s", one)
+	}
+	setup := readFile(t, filepath.Join(site, "content", "guides", "setup.md"))
+	for _, want := range []string{`title: "Set up a service"`, `linkTitle: "Setup"`, `description: "Set up"`} {
+		if !strings.Contains(setup, want) {
+			t.Errorf("content/guides/setup.md lacks %q:\n%s", want, setup)
+		}
+	}
+	if strings.Contains(one, "linkTitle") || !strings.Contains(one, `title: "Page one"`) || !strings.Contains(one, `description: "One"`) {
+		t.Errorf("a page without title and linkTitle keeps its heading and has no link title:\n%s", one)
 	}
 	if got := readFile(t, filepath.Join(site, "content", "guides", "_index.md")); !strings.Contains(got, `title: "Guides"`) ||
 		!strings.Contains(got, "weight: 2") {

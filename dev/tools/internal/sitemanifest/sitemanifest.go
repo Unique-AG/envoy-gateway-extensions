@@ -51,6 +51,8 @@ type Manifest struct {
 	Version  int       `json:"version"`
 	Sections []Section `json:"sections"`
 	Pages    []Page    `json:"pages"`
+	// Unpublished are Markdown files below docs/ that stay in the repository and are not part of the site.
+	Unpublished []string `json:"unpublished"`
 }
 
 // Section titles a directory of published pages that has no README.md page of its own.
@@ -60,14 +62,18 @@ type Section struct {
 	Order int    `json:"order"`
 }
 
-// Page is one published Markdown file. Watches are the repository paths whose change makes the page stale.
+// Page is one published Markdown file. Watches are the repository paths whose change makes the page stale. Title
+// replaces the page's first heading as its title on the site (the heading stays what GitHub shows), and LinkTitle is
+// the shorter name of the page in menus and lists; both are optional.
 type Page struct {
-	Path     string   `json:"path"`
-	Audience string   `json:"audience"`
-	Kind     string   `json:"kind"`
-	Order    int      `json:"order"`
-	Summary  string   `json:"summary"`
-	Watches  []string `json:"watches"`
+	Path      string   `json:"path"`
+	Audience  string   `json:"audience"`
+	Kind      string   `json:"kind"`
+	Order     int      `json:"order"`
+	Summary   string   `json:"summary"`
+	Title     string   `json:"title"`
+	LinkTitle string   `json:"linkTitle"`
+	Watches   []string `json:"watches"`
 }
 
 // Parse reads the manifest and rejects unknown keys.
@@ -96,34 +102,24 @@ func (m Manifest) Validate(r Repository) []string {
 	}
 	listed := map[string]bool{}
 	for _, p := range m.Pages {
-		switch {
-		case !cleanRelative(p.Path) || path.Ext(p.Path) != ".md":
-			add("page %q: not a clean relative path to a Markdown file", p.Path)
-			continue
-		case listed[p.Path]:
-			add("page %s: listed twice", p.Path)
-		case !r.Exists(p.Path):
-			add("page %s: no such file", p.Path)
-		}
+		validatePage(p, listed, r, add)
 		listed[p.Path] = true
-		if !slices.ContainsFunc(audiences, func(l labelled) bool { return l.is(p.Audience) }) {
-			add("page %s: audience %q is not one of %s", p.Path, p.Audience, keys(audiences))
+	}
+	kept := map[string]bool{}
+	for _, name := range m.Unpublished {
+		switch {
+		case !cleanRelative(name) || path.Ext(name) != ".md":
+			add("unpublished %q: not a clean relative path to a Markdown file", name)
+		case listed[name]:
+			add("unpublished %s: is also a page", name)
+		case !r.Exists(name):
+			add("unpublished %s: no such file", name)
 		}
-		if !slices.ContainsFunc(kinds, func(l labelled) bool { return l.is(p.Kind) }) {
-			add("page %s: kind %q is not one of %s", p.Path, p.Kind, keys(kinds))
-		}
-		if strings.ContainsAny(p.Summary, "|\n") {
-			add("page %s: summary holds a '|' or a line break, which breaks the index table", p.Path)
-		}
-		for _, w := range p.Watches {
-			if !cleanRelative(w) || !r.Exists(w) {
-				add("page %s: watched path %q does not exist", p.Path, w)
-			}
-		}
+		kept[name] = true
 	}
 	for _, name := range r.DocsMarkdown() {
-		if !listed[name] && name != Index {
-			add("%s: not in the manifest; list it, or move it out of docs/", name)
+		if !listed[name] && !kept[name] && name != Index {
+			add("%s: not in the manifest; list it as a page or as unpublished, or move it out of docs/", name)
 		}
 	}
 	sections := map[string]bool{}
@@ -145,6 +141,36 @@ func (m Manifest) Validate(r Repository) []string {
 	}
 	sort.Strings(problems)
 	return problems
+}
+
+// validatePage reports every problem of one manifest page; listed holds the pages seen before it.
+func validatePage(p Page, listed map[string]bool, r Repository, add func(string, ...any)) {
+	switch {
+	case !cleanRelative(p.Path) || path.Ext(p.Path) != ".md":
+		add("page %q: not a clean relative path to a Markdown file", p.Path)
+		return
+	case listed[p.Path]:
+		add("page %s: listed twice", p.Path)
+	case !r.Exists(p.Path):
+		add("page %s: no such file", p.Path)
+	}
+	if !slices.ContainsFunc(audiences, func(l labelled) bool { return l.is(p.Audience) }) {
+		add("page %s: audience %q is not one of %s", p.Path, p.Audience, keys(audiences))
+	}
+	if !slices.ContainsFunc(kinds, func(l labelled) bool { return l.is(p.Kind) }) {
+		add("page %s: kind %q is not one of %s", p.Path, p.Kind, keys(kinds))
+	}
+	if strings.ContainsAny(p.Summary, "|\n") {
+		add("page %s: summary holds a '|' or a line break, which breaks the index table", p.Path)
+	}
+	if strings.ContainsAny(p.Title+p.LinkTitle, "\n") {
+		add("page %s: title and linkTitle are one line each", p.Path)
+	}
+	for _, w := range p.Watches {
+		if !cleanRelative(w) || !r.Exists(w) {
+			add("page %s: watched path %q does not exist", p.Path, w)
+		}
+	}
 }
 
 // directories returns every directory above a published page, the repository root excluded.
@@ -197,13 +223,17 @@ func (m Manifest) Section(dir string) (Section, bool) {
 
 // RenderIndex returns the tables of the index, which belong between IndexBegin and IndexEnd: one table per
 // audience with its pages, then one line per kind, each in the order of the manifest (which is the reading order the
-// authors chose; "order" only places a page among its siblings in the navigation). title gives the title of a page.
+// authors chose; "order" only places a page among its siblings in the navigation). title gives the title of a page
+// that sets none of its own in the manifest.
 func (m Manifest) RenderIndex(title func(page string) (string, error)) (string, error) {
 	pages := m.Pages
 	link := func(p Page) (string, error) {
-		t, err := title(p.Path)
-		if err != nil {
-			return "", err
+		t := p.Title
+		if t == "" {
+			var err error
+			if t, err = title(p.Path); err != nil {
+				return "", err
+			}
 		}
 		return fmt.Sprintf("[%s](%s)", t, relativeLink(path.Dir(Index), p.Path)), nil
 	}

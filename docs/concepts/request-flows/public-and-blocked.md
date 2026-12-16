@@ -5,6 +5,15 @@ SecurityPolicy on the Gateway sends each request with the metadata of the route 
 route's mode from its annotation `gateway.envoyproxy.io/unique-auth`. A `public` route is a `Check` the service allows
 after removing every identity header a client could have sent; a `blocked` route is a `Check` it refuses with 403.
 
+> [!TIP]
+> **In short**
+>
+> - For application teams whose route needs no login (`public`) or must stay shut (`blocked`).
+> - The gateway still asks the service about these routes. A public route is let through with every identity header a
+>   client sent removed; a blocked route is refused whatever the client sends.
+> - A client sees 403 on a blocked route, and also when the annotation has a typo or the namespace may not use the mode.
+>   A public route has no refusals of its own.
+
 ![Sequence of a public route, allowed by the service without an identity and forwarded with the client's identity headers removed, and of a blocked route, refused 403 by the service](img/public-and-blocked.svg)
 
 1. A client sends a request to a route annotated `public`, with or without a token.
@@ -24,19 +33,19 @@ after removing every identity header a client could have sent; a `blocked` route
 
 | Route metadata in the `Check` | Mode or answer | Reason (`ext_authz_denials_total`) |
 | --- | --- | --- |
-| no metadata, or a route without the annotation | the JWT mode | |
+| no Envoy Gateway metadata at all, or a route without the annotation | the JWT mode | |
 | `jwt` | the JWT mode | |
 | `api-key`, `public` or `blocked`, granted to the route's namespace | that mode | |
 | `api-key`, `public` or `blocked`, not granted to the route's namespace | 403 `{"message":"Forbidden"}` | `mode_not_granted` |
 | any other value: a typo, another case, an empty value | 403 `{"message":"Forbidden"}` | `invalid_route_mode` |
-| more than one route, no route, or fields of another shape | 403 `{"message":"Forbidden"}` | `invalid_route_metadata` |
+| the metadata is there but names more than one route or none, or its fields have another shape | 403 `{"message":"Forbidden"}` | `invalid_route_metadata` |
 
 The annotation is set by the application's chart on its own HTTPRoute; the grants are the service's configuration
 `routes.allowedModes`, set by the gateway team in the umbrella chart (`extAuthz.config.routes.allowedModes`). Nothing
 falls back to a weaker mode, and a typo is refused instead of silently checked as JWT. A change of the annotation takes
-effect once Envoy Gateway has pushed the route again. The umbrella chart README describes how a team
-[annotates its HTTPRoute](../../../charts/envoy-gateway-extensions/README.md#annotate-your-httproute) and what remains
-the trust boundary; [decision 0010](../../decisions/0010-choose-the-auth-mode-by-an-annotation-on-the-teams-httproute.md)
+effect once Envoy Gateway has pushed the route again. [Put your route behind the gateway](../../how-to/put-a-route-behind-the-gateway.md) shows how a team annotates its
+HTTPRoute, and the gateway chart's [Annotate your HTTPRoute](../../../charts/envoy-gateway-extensions/README.md#annotate-your-httproute)
+says what remains the trust boundary; [decision 0010](../../decisions/0010-choose-the-auth-mode-by-an-annotation-on-the-teams-httproute.md)
 records why.
 
 A SecurityPolicy that targets a route replaces the Gateway's, so that route is not checked by the service at all.
@@ -52,12 +61,17 @@ Envoy Gateway lists it in the condition `Overridden` of the Gateway's policy.
 | a CORS preflight on any route | answered by the proxy from the policy's CORS settings, before the `Check` | | no |
 | service down or slower than `extAuth.timeout` | 503, as on every route ([failure paths](failure-paths.md)) | | no |
 
-The third row is the known finding T-43 of the sandbox's Envoy Gateway module: the block route is a path prefix that
-matches whole segments, so such a form of the blocked path does not match it, and a valid token opens it through the
-JWT route ([BASELINE](../../../dev/sandbox/gateways/envoy-gateway/BASELINE.md), `e2e.env` of the module). Both modes
-count in the service's metrics: `ext_authz_decisions_total{mode="public"}` and `{mode="blocked"}`.
+> [!WARNING]
+> **A blocked path has a known gap.** The block route is a path prefix that matches whole segments, so a blocked path
+> with a path parameter (`;x=1`) or an encoded `#` appended does not match it and falls through to the default JWT
+> route. A client with a valid token then reaches the backend; without a token the answer is 401. This is the known
+> finding T-43 of the sandbox's Envoy Gateway module, listed with its reason in the module's `e2e.env` and in the
+> [Envoy Gateway test results](../../../dev/sandbox/gateways/envoy-gateway/BASELINE.md).
 
-## Where this lives in the code
+Both modes count in the service's metrics: `ext_authz_decisions_total{mode="public"}` and `{mode="blocked"}`.
+
+<details>
+<summary>Where this lives in the code</summary>
 
 - The policy: [`securitypolicies.yaml`](../../../charts/envoy-gateway-extensions/templates/securitypolicies.yaml)
   (`includeRouteMetadata`, one CORS block) and the grants in
@@ -70,3 +84,5 @@ count in the service's metrics: `ext_authz_decisions_total{mode="public"}` and `
   [`noauth_test.go`](../../../test/e2e/noauth/noauth_test.go); a mode changed at runtime, a misspelt mode and a missing
   grant (T-50 to T-52) in [`authmode_test.go`](../../../test/e2e/authmode/authmode_test.go); the path forms of T-43 in
   [`bypass_test.go`](../../../test/e2e/bypass/bypass_test.go).
+
+</details>

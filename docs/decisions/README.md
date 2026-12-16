@@ -8,7 +8,6 @@ an accident.
 | --- | --- | --- |
 | [0001](0001-record-decisions.md) | Record decisions in the repository | Accepted |
 | [0002](0002-sandbox-on-kind-and-tilt-with-modules.md) | Build the sandbox on kind and Tilt with pluggable modules | Accepted |
-| [0003](0003-claude-code-instructions-over-enforced-checks.md) | Keep Claude Code instructions thin and let checks enforce the rules | Accepted |
 | [0004](0004-the-service-decides-the-gateway-attaches.md) | The service decides every request; Envoy Gateway resources attach, strip, limit and answer | Accepted |
 | [0005](0005-two-gateways-side-by-side-without-a-bridge.md) | Run the old and the new gateway side by side, with a shared ticket store and no bridge | Accepted |
 | [0006](0006-ship-a-service-module-a-service-chart-and-an-umbrella-chart.md) | Ship the service as a module and a chart, wrapped by an umbrella chart, with the controller installed separately | Accepted |
@@ -16,6 +15,8 @@ an accident.
 | [0008](0008-release-every-artifact-under-one-version.md) | Release every artifact under one version, staged and tested before it is public | Accepted |
 | [0009](0009-keep-the-key-set-handling-in-the-service.md) | Keep the key-set handling in the service, without a JWKS library or the gateway's JWT validation | Accepted |
 | [0010](0010-choose-the-auth-mode-by-an-annotation-on-the-teams-httproute.md) | Choose the auth mode by an annotation on the team's HTTPRoute, under one SecurityPolicy | Accepted |
+
+Record 0003 is kept in the repository and is not part of this table or of the site.
 
 ## Convention
 

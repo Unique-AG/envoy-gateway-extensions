@@ -1,12 +1,24 @@
 # Request flows
 
 How a request travels from a client through Envoy Gateway and the external authorization service to a backend: which
-resource acts at which hop, what each hop adds or removes, and what the client sees when a step refuses or fails. The
-pages describe the defaults of the umbrella chart [`charts/envoy-gateway-extensions`](../../../charts/envoy-gateway-extensions/README.md)
-and of the service [`services/envoy-gateway-ext-authz`](../../../services/envoy-gateway-ext-authz/README.md); the
-sandbox's [Envoy Gateway module](../../../dev/sandbox/gateways/envoy-gateway/README.md) runs them, and the e2e suite and
-the Envoy-in-the-loop tests assert what the pages state. Why the service decides and the gateway only attaches is
-[decision 0004](../../decisions/0004-the-service-decides-the-gateway-attaches.md).
+resource acts at which hop, what each hop adds or removes, and what the client sees when a step refuses or fails.
+
+> [!TIP]
+> **In short**
+>
+> - For application teams that put a service behind the gateway, and for the operators who run it.
+> - The proxy removes headers a client could fake, then asks the authorization service (a [Check](../../reference/glossary.md#check))
+>   what to do with the request. The service lets it go on with a verified identity, or answers the client itself.
+> - A client sees 401 for a missing or refused credential, 403 for a blocked route or when a dependency cannot decide,
+>   and 503 when the service cannot be reached.
+
+The pages describe the defaults of the [gateway chart](../../../charts/envoy-gateway-extensions/README.md) and of the
+[authorization service](../../../services/envoy-gateway-ext-authz/README.md); the sandbox's
+[Envoy Gateway module](../../../dev/sandbox/gateways/envoy-gateway/README.md) runs them, and the end-to-end tests
+(their [test IDs](../../reference/glossary.md#t-xx-test-id) are cited on every page) assert what the pages state. To put
+a route behind the gateway, follow [Put your route behind the gateway](../../how-to/put-a-route-behind-the-gateway.md).
+Why the service decides and the gateway only attaches is in the
+[decision record on who decides](../../decisions/0004-the-service-decides-the-gateway-attaches.md).
 
 ![Topology: a client sends HTTPS to the Envoy proxy fleet, which removes spoofable headers, answers CORS, asks the authorization service on port 9001 with the route's metadata, then routes to the backends; the service calls the identity provider key set, the API key validator and the Redis ticket store](img/topology.svg)
 
@@ -23,11 +35,13 @@ The numbers match the stages inside the proxy in the diagram.
 2. **CORS.** The one SecurityPolicy carries `extAuth.cors`. A preflight is answered by the proxy and never reaches the
    service or the backend, on routes of every mode (T-20, T-50). Without `extAuth.cors.allowOrigins` no CORS filter is
    rendered.
-3. **Decision.** The SecurityPolicy on the Gateway sends an ext_authz `Check` over gRPC to the service for every route,
-   with the metadata of the route the request matched (`includeRouteMetadata`). The service reads the route's mode from
-   its annotation `gateway.envoyproxy.io/unique-auth` and either lets the request go on with the identity headers it
-   sets (none on a public route), or answers the client directly with a fixed status and body (always on a blocked
-   route). When the service cannot be reached or does not answer within `extAuth.timeout` (3s), the proxy answers
+3. **Decision.** The SecurityPolicy on the Gateway sends an [ext_authz](../../reference/glossary.md#ext_authz) `Check`
+   over gRPC to the service for every route, with the metadata of the route the request matched (`includeRouteMetadata`).
+   The service reads the route's [mode](../../reference/glossary.md#mode) from its annotation
+   `gateway.envoyproxy.io/unique-auth` (a route without the annotation, or a request with no Envoy Gateway metadata at all, is in JWT mode) and either lets the request go
+   on with the identity headers it sets (none on a public route), or answers the client directly with a fixed status and
+   body (always on a blocked route). If Envoy Gateway's metadata arrives in a shape the service does not expect, for
+   example with no route in it, the service refuses with 403 (`invalid_route_metadata`). When the service cannot be reached or does not answer within `extAuth.timeout` (3s), the proxy answers
    `extAuth.statusOnError` (503); `extAuth.failOpen` can only be `false`.
 4. **Route and timeouts.** The HTTPRoute picks the backend; the BackendTrafficPolicy on the Gateway sets
    `backendTraffic.requestTimeout` (60s), `connectTimeout` (10s) and `upstreamIdleTimeout` (60s), and a route entry of
@@ -47,10 +61,11 @@ on the gRPC port and take a pod that reports `NOT_SERVING` out within one interv
 | ClientTrafficPolicy | the Gateway | early header removal, client address handling, header size limit, underscore headers |
 | BackendTrafficPolicy | the Gateway, and HTTPRoutes of `backendTraffic.routes` | request, connect and upstream idle timeouts |
 
-A route takes its mode from its annotation, within the modes the service's `routes.allowedModes` grants its
-namespace; how a route's mode is found and what a typo or a missing grant answers is on
-[public and blocked routes](public-and-blocked.md). The service answers every `Check` with gRPC status OK at the transport level, so the proxy always applies the service's
-answer; it applies its own `statusOnError` only when no answer arrives (see [failure paths](failure-paths.md)).
+A route takes its mode from its annotation, within the modes the service's `routes.allowedModes`
+[grants](../../reference/glossary.md#grant) its namespace; how a route's mode is found and what a typo or a missing
+grant answers is on [public and blocked routes](public-and-blocked.md). The service answers every `Check` with gRPC
+status OK at the transport level, so the proxy always applies the service's answer; it applies its own `statusOnError`
+only when no answer arrives (see [failure paths](failure-paths.md)).
 
 ## Pages
 
@@ -65,7 +80,8 @@ answer; it applies its own `statusOnError` only when no answer arrives (see [fai
 | [Header trust](header-trust.md) | which headers the proxy removes, which the service sets, what each backend receives |
 | [Kong compared](kong-comparison.md) | the default of each gateway, how a route gets its mode, the measured differences |
 
-## Where this lives in the code
+<details>
+<summary>Where this lives in the code</summary>
 
 - The policies: [`securitypolicies.yaml`](../../../charts/envoy-gateway-extensions/templates/securitypolicies.yaml),
   [`clienttrafficpolicy.yaml`](../../../charts/envoy-gateway-extensions/templates/clienttrafficpolicy.yaml),
@@ -83,3 +99,5 @@ answer; it applies its own `statusOnError` only when no answer arrives (see [fai
 - The CORS preflight answered before the decision: T-20 in [`noauth_test.go`](../../../test/e2e/noauth/noauth_test.go)
   and on each mode T-50 in [`authmode_test.go`](../../../test/e2e/authmode/authmode_test.go);
   the header limit: T-42 in [`limits_test.go`](../../../test/e2e/limits/limits_test.go).
+
+</details>

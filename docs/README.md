@@ -8,9 +8,12 @@ matches what you do.
 - [What this repository is](../README.md): the project, its status and how to try it.
 - [How a request is checked](concepts/request-flows/README.md): the path from a client through the proxy and the
   authorization service to a backend, and what the client sees when a step refuses.
+- [Glossary](reference/glossary.md): the terms these pages use, from Check to snapshot.
 
 ## For application teams
 
+- [Put your route behind the gateway](how-to/put-a-route-behind-the-gateway.md): pick a mode, annotate the HTTPRoute,
+  get the namespace granted and test it with curl.
 - [JWT mode](concepts/request-flows/jwt.md): send a bearer token and what the refusals mean.
 - [API-key mode](concepts/request-flows/api-key.md): send an API key and which roles it answers.
 - [WebSocket tickets](concepts/request-flows/websocket-ticket.md): trade a token for a single-use ticket for the upgrade.
@@ -29,7 +32,7 @@ matches what you do.
 - [Kong and Envoy Gateway compared](concepts/request-flows/kong-comparison.md): the defaults of each gateway and the
   measured differences.
 - [Versioning](reference/versioning.md): which change raises which part of a version.
-- [Publish a release](how-to/publish.md): cut a release, follow snapshots and set up publishing.
+- [Publish a release](how-to/publish.md): cut a release and follow snapshots.
 
 ## For contributors
 
@@ -48,7 +51,6 @@ Why the repository is the way it is. [Decision records](decisions/README.md) exp
 
 - [0001 Record decisions](decisions/0001-record-decisions.md)
 - [0002 Build the sandbox on kind and Tilt with pluggable modules](decisions/0002-sandbox-on-kind-and-tilt-with-modules.md)
-- [0003 Keep Claude Code instructions thin and let checks enforce the rules](decisions/0003-claude-code-instructions-over-enforced-checks.md)
 - [0004 The service decides every request, Envoy Gateway resources attach, strip, limit and answer](decisions/0004-the-service-decides-the-gateway-attaches.md)
 - [0005 Run the old and the new gateway side by side, with a shared ticket store and no bridge](decisions/0005-two-gateways-side-by-side-without-a-bridge.md)
 - [0006 Ship the service as a module and a chart, wrapped by an umbrella chart, with the controller installed separately](decisions/0006-ship-a-service-module-a-service-chart-and-an-umbrella-chart.md)

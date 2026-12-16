@@ -56,7 +56,7 @@ type stager struct {
 }
 
 // stage builds the Hugo project content of the manifest's pages: each page at its repository path with the title of
-// its H1 as front matter, README.md as the index of its folder, links to published pages turned into site paths and
+// its H1 (or the manifest's title), the manifest's summary and link title as front matter, README.md as the index of its folder, links to published pages turned into site paths and
 // links to anything else into URLs of the repository at the commit. It reports every problem it finds before it
 // writes anything, and returns the number of pages and images staged.
 func stage(o stageOptions) (pages, images int, err error) {
@@ -181,7 +181,13 @@ func (s *stager) render(want map[string][]byte) error {
 		if err != nil {
 			return fmt.Errorf("rewrite %s: %w", name, err)
 		}
-		fm := frontMatter{Title: p.title, Weight: p.entry.Order, Source: name, Menu: topLevel(name)}
+		fm := frontMatter{
+			Title: p.title, Weight: p.entry.Order, Source: name, Menu: topLevel(name),
+			Description: p.entry.Summary, LinkTitle: p.entry.LinkTitle,
+		}
+		if p.entry.Title != "" {
+			fm.Title = p.entry.Title
+		}
 		if name == "README.md" {
 			fm.Cascade = true
 		}
@@ -319,11 +325,13 @@ func (s *stager) repoURL(kind, name string) string {
 
 // frontMatter is what the staging adds to a source page, which has none of its own.
 type frontMatter struct {
-	Title   string
-	Weight  int
-	Source  string // the repository path of the page, for the edit link
-	Cascade bool   // every page below gets the theme's documentation layout
-	Menu    bool   // the page is an entry of the top navigation, in the order of its weight
+	Title       string
+	LinkTitle   string // the name in menus and lists, when it is not the title
+	Description string // the manifest's summary: search results, section lists and the description meta tag show it
+	Weight      int
+	Source      string // the repository path of the page, for the edit link
+	Cascade     bool   // every page below gets the theme's documentation layout
+	Menu        bool   // the page is an entry of the top navigation, in the order of its weight
 }
 
 func (f frontMatter) bytes() []byte {
@@ -331,6 +339,12 @@ func (f frontMatter) bytes() []byte {
 	b.WriteString("---\n")
 	title, _ := json.Marshal(f.Title) // a JSON string is a YAML string
 	fmt.Fprintf(&b, "title: %s\n", title)
+	for _, kv := range []struct{ key, value string }{{"linkTitle", f.LinkTitle}, {"description", f.Description}} {
+		if kv.value != "" {
+			v, _ := json.Marshal(kv.value)
+			fmt.Fprintf(&b, "%s: %s\n", kv.key, v)
+		}
+	}
 	if f.Weight != 0 {
 		fmt.Fprintf(&b, "weight: %d\n", f.Weight)
 	}

@@ -1,13 +1,52 @@
 # API-key mode
 
 A route enters this mode with the annotation `gateway.envoyproxy.io/unique-auth: api-key` on its HTTPRoute, in a
-namespace the service's `routes.allowedModes` grants `api-key`; the service reads the annotation from the route
-metadata of each `Check` ([public and blocked routes](public-and-blocked.md#how-a-routes-mode-is-found)). The service
-does not judge the key itself: the API key validator does, and also answers the key's roles. The
-configuration keys named below are in the service's
-[configuration reference](../../../services/envoy-gateway-ext-authz/README.md#configuration).
+namespace the gateway team has [granted](../../reference/glossary.md#grant) `api-key`. The service does not judge the
+key itself: the API key [validator](../../reference/glossary.md#validator) does, and also answers the key's roles.
+
+> [!TIP]
+> **In short**
+>
+> - For application teams whose callers authenticate with an API key, for example another service or an integration.
+> - The service sends the key, the app ID and the company ID to the validator. When it accepts, the request goes on
+>   with `x-company-id`, `x-user-id` when the client sent one, and `x-user-roles`.
+> - A missing, incomplete or rejected key gets 401 `{"message":"Unauthorized"}`; when the validator cannot decide, the
+>   client gets 403 `{"message":"Forbidden"}`.
+
+One change from the previous gateway to know before you switch:
+
+> [!WARNING]
+> **The `apiKey` query parameter no longer reaches the backend.** The service removes it by default
+> (`apiKey.stripQueryKey`), so the key stays out of the backend's URL and logs. Kong forwards it. A backend that reads
+> the key from the query needs `apiKey.stripQueryKey: false`, set under `extAuthz.config.apiKey` of the gateway chart.
+
+## Try it
+
+```sh
+curl -i https://gateway.example.com/my-service/items \
+  -H "Authorization: Bearer $API_KEY" -H "x-app-id: my-app" -H "x-company-id: my-company"
+```
+
+The key can also travel in the `apiKey` query parameter. The backend's answer comes back; the backend sees `x-company-id`
+(the value the validator accepted) and `x-user-roles` (from the validator's answer). A key the validator rejects gets:
+
+```text
+# status 401
+content-type: application/json
+cache-control: no-store
+
+{"message":"Unauthorized"}
+```
+
+A validator that is down or does not answer in time gives the same headers with status 403 and
+`{"message":"Forbidden"}`. The configuration keys named below are in the service's
+[configuration reference](../../../services/envoy-gateway-ext-authz/README.md#configuration); how the route's mode is
+found is on [public and blocked routes](public-and-blocked.md#how-a-routes-mode-is-found).
 
 ![Sequence of an API-key request: client, Envoy proxy, authorization service on port 9001, API key validator, backend; an allowed request in ten steps and a refusal in two](img/api-key.svg)
+
+<details>
+<summary>The steps, with the configuration keys</summary>
 
 1. The client sends the key as `Authorization: Bearer <key>` or in the `apiKey` query parameter, with `x-app-id`,
    `x-company-id` and, optionally, `x-user-id`.
@@ -39,17 +78,24 @@ configuration keys named below are in the service's
     validator cannot decide.
 12. The proxy passes that answer to the client.
 
+</details>
+
 **What the backend receives besides the identity.** The credential itself is forwarded unchanged: the service never
 removes the `Authorization` header, and `x-app-id` reaches the backend as the client sent it. The `apiKey` query
-parameter does not reach the backend by default: `apiKey.stripQueryKey` is on, so an allowed request goes on without
-every `apiKey` parameter and the key stays out of the backend's URL and logs. This is a behaviour difference from Kong,
-which forwards the key; a team whose backend reads the key from the query sets `apiKey.stripQueryKey: false` to get
-Kong's behaviour back. The service sets the `:path` header of its answer, which Envoy applies to the request it forwards, and the path and the other parameters keep the bytes the
-client sent; a key in the header leaves the target untouched. Envoy's own removal of a query parameter by name is not
-used for this, because it does not match a name sent percent-encoded (`api%4Bey`), which the backend decodes to
-`apiKey`. The only query parameter the service removes that way is `ticket`, after a WebSocket ticket redeem in the
-JWT mode. The suite logs whether the backend saw the key (T-11, T-12) and checks the backend's URL (T-53) with the
-switch the sandbox was started with; the Envoy-in-the-loop test asserts the target with the switch unset, on and off.
+parameter is removed unless `apiKey.stripQueryKey` is `false` (see the warning above).
+
+<details>
+<summary>How the key is removed from the query</summary>
+
+The service sets the `:path` header of its answer, which Envoy applies to the request it forwards, and the path and the
+other parameters keep the bytes the client sent; a key in the header leaves the target untouched. Envoy's own removal of
+a query parameter by name is not used for this, because it does not match a name sent percent-encoded (`api%4Bey`),
+which the backend decodes to `apiKey`. The only query parameter the service removes by name is `ticket`, after a
+WebSocket ticket redeem in the JWT mode. The suite logs whether the backend saw the key (T-11, T-12) and checks the
+backend's URL (T-53) with the switch the sandbox was started with; the Envoy-in-the-loop test asserts the target with the
+switch unset, on and off.
+
+</details>
 
 | Outcome | Status and body | Headers at the backend | Backend reached |
 | --- | --- | --- | --- |
@@ -66,7 +112,8 @@ echoes the key. An outage answers 403 rather than 503, so that a client cannot t
 each one also counts in `ext_authz_dependency_errors_total{dependency="api_key_validator"}` and logs a warning
 ([failure paths](failure-paths.md) has the timing).
 
-## Where this lives in the code
+<details>
+<summary>Where this lives in the code</summary>
 
 - The choice of the mode: the routing in
   [`authmode.go`](../../../services/envoy-gateway-ext-authz/internal/authz/authmode/authmode.go) and the grants in
@@ -86,3 +133,5 @@ each one also counts in `ext_authz_dependency_errors_total{dependency="api_key_v
 - Through the sandbox: T-11 to T-13 in [`apikey_test.go`](../../../test/e2e/apikey/apikey_test.go), the spoofed headers of
   T-04 and T-05 in [`jwt_test.go`](../../../test/e2e/jwt/jwt_test.go), the validator outages of T-28 in
   [`dependencies_test.go`](../../../test/e2e/nodelevel/dependencies_test.go).
+
+</details>

@@ -2,7 +2,7 @@
 
 Every quality bar of the repository and the make target that runs it. The workflows call the same targets a developer
 runs, so a green `make check` predicts a green pull request; which workflow runs a target is in the workflow files
-under `.github/workflows/`. The rules a contributor follows are in [CONTRIBUTING.md](../../CONTRIBUTING.md).
+under `.github/workflows/`. The rules a contributor follows are in [contributing guide](../../CONTRIBUTING.md).
 
 ## Quality bars
 
@@ -39,7 +39,7 @@ under `.github/workflows/`. The rules a contributor follows are in [CONTRIBUTING
 
 `make check` runs every target above that needs no cluster, image build or long run; its prerequisites in the root
 `Makefile` are the authoritative list. `make policy/pins` regenerates the [pins reference](pins.md) and the index of
-[docs/INDEX.md](../INDEX.md), which `make policy/repo` requires to be current.
+[documentation index](../INDEX.md), which `make policy/repo` requires to be current.
 
 Every target is named `<domain>/<action>` and lives in `make/<domain>.mk`; the root `Makefile` holds the settings,
 `make help` and `make check`. `make help` lists the targets by domain from the `##` comment on each target line.
@@ -86,7 +86,7 @@ and what each run starts are described in
 the [monitoring stage](../../dev/sandbox/README.md#monitoring), its scrapes and its dashboards are proven only by a
 local run with `MONITORING=on`, never in CI. What the checks have shown about the
 gateways is in the [evidence](evidence.md). The repository settings that make a check required are listed
-in [REPOSITORY_SETTINGS.md](../../.github/REPOSITORY_SETTINGS.md).
+in [repository settings page](../../.github/REPOSITORY_SETTINGS.md).
 
 ### Caching
 

@@ -10,7 +10,19 @@ sandbox pins.
 
 ## Install
 
-A release publishes this chart and its dependency to `oci://ghcr.io/unique-ag/helm-charts` under the version of the
+> [!WARNING]
+> Not released yet. No chart or image is published, so install from a checkout of the repository until the first
+> release. The service image has to exist too: the sandbox builds and loads it for you (`make sandbox/up`); for another
+> cluster build it with `make image/build`, push it and set `extAuthz.image.repository` and `extAuthz.image.tag`.
+>
+> ```sh
+> eval "$(make -s tools/env)"   # the pinned helm first on the PATH
+> make charts/deps              # packs the service chart into this chart
+> helm install envoy-gateway-extensions charts/envoy-gateway-extensions \
+>   --namespace envoy-gateway-extensions --create-namespace --values my-values.yaml
+> ```
+
+A release will publish this chart and its dependency to `oci://ghcr.io/unique-ag/helm-charts` under the version of the
 release; the published copy names the service's image by digest. Always pin the version:
 
 ```sh

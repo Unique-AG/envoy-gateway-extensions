@@ -2,13 +2,55 @@
 
 A browser cannot send an `Authorization` header with a WebSocket upgrade, so it trades its token for a short-lived,
 single-use ticket and puts that in the upgrade URL. Both steps run in the JWT mode, on routes without the mode
-annotation or with `jwt`; tickets are on when `ticket.redisAddr` or `ticket.redisClusterNodes` is set. The record
-layout, the key layout and the store topologies are in the service README's
+annotation or with `jwt`.
+
+> [!TIP]
+> **In short**
+>
+> - For application teams with a browser app that opens WebSockets through the gateway.
+> - The app sends a `POST` with its token to the ticket path and gets a [ticket](../../reference/glossary.md#ticket) that
+>   works once and expires after 20 seconds by default. It then opens the WebSocket with `?ticket=<ticket>`.
+> - A ticket that is unknown, used, expired or sent from another `Origin` gets 401; when the ticket store is down the
+>   client gets 503.
+
+## Try it
+
+The ticket path and the WebSocket paths belong to the deployment; the sandbox uses `/auth/ticket` and
+`/browser-bridge/ws`.
+
+```sh
+curl -i -X POST https://gateway.example.com/my-service/auth/ticket \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+```text
+# status 200
+content-type: application/json
+cache-control: no-store
+
+{"ticket":"<ticket>","expires_in":20}
+```
+
+Within `expires_in` seconds the browser opens the WebSocket; the proxy forwards the upgrade without the ticket and with the
+identity of the user who minted it:
+
+```sh
+curl -i -N "https://gateway.example.com/browser-bridge/ws?ticket=$TICKET" \
+  -H "Origin: https://app.example.com" -H "Connection: Upgrade" -H "Upgrade: websocket" \
+  -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: $(openssl rand -base64 16)"
+```
+
+The backend answers `101 Switching Protocols`. The same ticket a second time gets
+`401` with `{"message":"Unauthorized"}`. Tickets are on when `ticket.redisAddr` or `ticket.redisClusterNodes` is set. The record layout,
+the key layout and the store topologies are in the service README's
 [WebSocket tickets](../../../services/envoy-gateway-ext-authz/README.md#websocket-tickets); this page follows the
 requests. The sandbox values are the mint suffix `/auth/ticket`, the redeem paths `/browser-bridge/ws` and `/speech/ws/`
 and the redeem suffix `/graphql`.
 
 ![Sequence of the WebSocket ticket flow: client, Envoy proxy, authorization service on port 9001, Redis ticket store, backend; mint in seven steps, redeem and upgrade in nine, refusal in two](img/websocket-ticket.svg)
+
+<details>
+<summary>The steps, with the configuration keys and the store commands</summary>
 
 1. Mint: the client sends a `POST` whose path ends in `ticket.mintPathSuffix`, with its token as in the
    [JWT mode](jwt.md). A `GET` on that path is an ordinary JWT request and goes to the backend.
@@ -42,6 +84,8 @@ and the redeem suffix `/graphql`.
 17. A refused redeem or mint is answered by the service, 401 or 503, and never reaches the backend.
 18. The proxy passes that answer to the client.
 
+</details>
+
 | Outcome | Status and body | Reason label | Backend reached |
 | --- | --- | --- | --- |
 | Mint with a valid token | 200 `{"ticket":…,"expires_in":20}`, no-store | outcome `ticket_minted` | no |
@@ -65,7 +109,8 @@ ticket without an upgrade, is refused with 401 at the gateway, and the same tick
 A ticket minted through another gateway that shares the store, the key prefix and the record secret is redeemed here,
 and the other way round (T-39); the sandbox's combined module runs this.
 
-## Where this lives in the code
+<details>
+<summary>Where this lives in the code</summary>
 
 - The decision: `mint` and `redeem` in [`jwt.go`](../../../services/envoy-gateway-ext-authz/internal/authz/jwt/jwt.go),
   the ticket and its record in [`ticket.go`](../../../services/envoy-gateway-ext-authz/internal/authz/jwt/wsticket/ticket.go),
@@ -82,3 +127,5 @@ and the other way round (T-39); the sandbox's combined module runs this.
 - Through the sandbox: T-07 to T-10 and T-45 in [`ticket_test.go`](../../../test/e2e/ticket/ticket_test.go), the store
   topologies T-48 and T-49 in [`store_test.go`](../../../test/e2e/ticket/store_test.go), tickets across gateways T-39 in
   [`coexistence_test.go`](../../../test/e2e/coexistence/coexistence_test.go).
+
+</details>

@@ -10,3 +10,6 @@ config:
   MD013: false
   # GitHub templates and the one-line security policy start without a title.
   MD041: false
+  # The documentation site folds long reference lists into details blocks, which GitHub renders too.
+  MD033:
+    allowed_elements: [details, summary]

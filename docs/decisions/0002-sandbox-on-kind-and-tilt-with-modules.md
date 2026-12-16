@@ -26,7 +26,7 @@ are modules under `dev/sandbox/cni/` and `dev/sandbox/gateways/`: a folder with 
 
 - A green `make sandbox/start` proves the chain, and the same chain runs locally and in CI.
 - The suite can exercise scheduling, drains and network policy on a multi-node cluster.
-- A new gateway is a folder that satisfies the contract in [dev/sandbox/README.md](../../dev/sandbox/README.md#module-contract),
+- A new gateway is a folder that satisfies the contract in [module contract](../../dev/sandbox/README.md#module-contract),
   so a comparison needs no change to the shared parts.
 - The sandbox depends on Docker and on a few CLIs, which `make tools/install` pins and installs, and a run takes minutes
   rather than seconds.

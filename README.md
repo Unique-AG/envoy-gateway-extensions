@@ -4,7 +4,7 @@
 
 Extensions for [Envoy Gateway](https://gateway.envoyproxy.io/) used by the Unique API gateway. The first one is an
 external authorization service written in Go that replaces the authentication plugins of Kong: it checks bearer tokens,
-API keys and WebSocket tickets for every request, and the Helm charts in this repository deploy it with Envoy Gateway.
+API keys and WebSocket [tickets](docs/reference/glossary.md#ticket) for every request, and the Helm charts in this repository deploy it with Envoy Gateway.
 A local sandbox runs both gateways with dummy backends and tests that the behaviour stays the same.
 
 > [!WARNING]
@@ -16,11 +16,13 @@ A local sandbox runs both gateways with dummy backends and tests that the behavi
 
 **Application teams**: put your service behind the gateway.
 
+- [Put your route behind the gateway](docs/how-to/put-a-route-behind-the-gateway.md)
 - [How a request is checked](docs/concepts/request-flows/README.md)
 - [Authenticate with a JWT](docs/concepts/request-flows/jwt.md)
 - [Authenticate with an API key](docs/concepts/request-flows/api-key.md)
 - [Open a WebSocket with a ticket](docs/concepts/request-flows/websocket-ticket.md)
 - [Public and blocked routes](docs/concepts/request-flows/public-and-blocked.md)
+- [Glossary](docs/reference/glossary.md)
 
 **Operators**: deploy and run the gateway.
 

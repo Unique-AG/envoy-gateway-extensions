@@ -1,5 +1,14 @@
 # Header trust
 
+> [!TIP]
+> **In short**
+>
+> - For application teams whose backend reads identity headers such as `x-user-id` or `x-company-id`.
+> - The proxy and the authorization service remove every copy of these headers a client sent. The service then sets the
+>   ones it vouches for, so a backend can trust them on every route that is not public.
+> - A client cannot choose its identity by sending a header: a fake copy is removed or replaced. On an API-key route the
+>   client does send `x-user-id` and `x-company-id`, and the validator has to accept them together with the key.
+
 A backend behind the gateway trusts the identity headers it receives: `x-user-id`, `x-company-id`, `x-company-name`,
 `x-company-domain` and `x-user-roles`, and `x-service-id` from internal callers. A client can send any of them, so two
 places make sure that what arrives is vouched for: the proxy removes a fixed list of headers from every request before
@@ -32,19 +41,21 @@ route is a decision without an identity: the service removes them all.
 | `x-service-id` | removed | removed | removed | removed before routing |
 | `X-Forwarded-For`, `X-Real-IP` (`trustedHops: 0`) | the client's removed; the backend sees the connection peer's address in `X-Forwarded-For` | same | same | same |
 | `Authorization` | unchanged | unchanged | unchanged | unchanged |
-| Query parameters | `token` unchanged | `apiKey` unchanged | `ticket` removed, the rest unchanged | unchanged |
+| Query parameters | `token` unchanged | `apiKey` removed (kept only with `apiKey.stripQueryKey: false`), the rest unchanged | `ticket` removed, the rest unchanged | unchanged |
 | `x-app-id` | unchanged | unchanged | unchanged | unchanged |
 | A name with an underscore | dropped | dropped | dropped | dropped |
 
-The service never removes a credential: the JWT, the API key and any `Authorization` header reach the backend as
-sent, and the only thing it removes besides the identity headers is the `ticket` query parameter after a redeem (see
-[API-key mode](api-key.md)). A repeated `x-app-id`, `x-company-id` or `x-user-id` counts as two values, which the API-key mode refuses with
+The service never removes a credential header: any `Authorization` header, and a JWT in the `token` query parameter,
+reach the backend as sent. Besides the identity headers it removes two query parameters: `apiKey` on an API-key route
+(on by default; `apiKey.stripQueryKey: false` keeps it, see [API-key mode](api-key.md)) and `ticket` after a WebSocket
+ticket redeem (see [WebSocket tickets](websocket-ticket.md)). A repeated `x-app-id`, `x-company-id` or `x-user-id` counts as two values, which the API-key mode refuses with
 401.
 
 With `trustedHops` above 0, `X-Forwarded-For` and `X-Real-IP` are kept and the client address is read that many entries
 from the right of `X-Forwarded-For`; the setting must match the number of proxies in front of the gateway.
 
-## Measured in the sandbox
+<details>
+<summary>Measured in the sandbox</summary>
 
 - T-04: a spoofed `x-service-id` is removed before routing on the JWT, API-key, scoped and frontend routes.
 - T-05: no client copy of an identity header reaches the backend, on the public scoped and frontend routes of the
@@ -56,9 +67,12 @@ from the right of `X-Forwarded-For`; the setting must match the number of proxie
 - T-43: the identity headers a client sends in 36 forms on the JWT route and 12 on the API-key route (case, underscores,
   repeats) never reach the backend as written.
 
-The results are in the [Envoy Gateway BASELINE](../../../dev/sandbox/gateways/envoy-gateway/BASELINE.md).
+The results are in the [Envoy Gateway test results](../../../dev/sandbox/gateways/envoy-gateway/BASELINE.md).
 
-## Where this lives in the code
+</details>
+
+<details>
+<summary>Where this lives in the code</summary>
 
 - The early removal: [`clienttrafficpolicy.yaml`](../../../charts/envoy-gateway-extensions/templates/clienttrafficpolicy.yaml)
   and `clientTraffic` in [`values.yaml`](../../../charts/envoy-gateway-extensions/values.yaml).
@@ -74,3 +88,5 @@ The results are in the [Envoy Gateway BASELINE](../../../dev/sandbox/gateways/en
 - Through the sandbox: T-04 and T-05 in [`jwt_test.go`](../../../test/e2e/jwt/jwt_test.go), T-24 in
   [`gatewaywide_test.go`](../../../test/e2e/gatewaywide/gatewaywide_test.go), T-43 in
   [`bypass_test.go`](../../../test/e2e/bypass/bypass_test.go).
+
+</details>

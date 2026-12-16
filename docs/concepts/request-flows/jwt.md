@@ -1,15 +1,46 @@
 # JWT mode
 
 The default for a route without the annotation `gateway.envoyproxy.io/unique-auth` or with the value `jwt`: the
-SecurityPolicy on the Gateway sends each request to the service (port 9001), and the service lets it through only with
-exactly one valid token of the configured identity provider. The service
-verifies the token itself against the provider's published key set; why it does not leave that to Envoy Gateway is
-[decision 0009](../../decisions/0009-keep-the-key-set-handling-in-the-service.md). The configuration keys named below
-are in the service's [configuration reference](../../../services/envoy-gateway-ext-authz/README.md#configuration).
+gateway asks the authorization service about each request, and the service lets it through only with exactly one valid
+token of the configured identity provider. The service verifies the token itself against the provider's published
+[key set](../../reference/glossary.md#key-set-jwks); why it does not leave that to Envoy Gateway is in the
+[decision record on key sets](../../decisions/0009-keep-the-key-set-handling-in-the-service.md).
+
+> [!TIP]
+> **In short**
+>
+> - For application teams whose clients hold a token from the identity provider and whose route is in the default mode.
+> - The service checks the token's signature and claims, then passes the user's identity to the backend as headers.
+> - A client with no token, a refused token or two different tokens gets 401 `{"message":"Unauthorized"}`; when the key
+>   set cannot be fetched and the token's key is not cached, it gets 403.
+
+## Try it
+
+```sh
+curl -i https://gateway.example.com/my-service/items \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+The backend's answer comes back, and the backend sees `x-user-id`, `x-company-id` and the other identity headers taken from
+the token ([header trust](header-trust.md)). Without the header the client gets:
+
+```text
+# status 401
+content-type: application/json
+cache-control: no-store
+
+{"message":"Unauthorized"}
+```
+
+The configuration keys named below are in the service's
+[configuration reference](../../../services/envoy-gateway-ext-authz/README.md#configuration).
 
 ## Allowed request
 
 ![Sequence of an allowed JWT request: client, Envoy proxy, authorization service on port 9001, identity provider key set, backend, eleven numbered steps](img/jwt-allowed.svg)
+
+<details>
+<summary>The steps, with the configuration keys</summary>
 
 1. The client sends the token as `Authorization: Bearer <token>` (the scheme's first letter in either case) or in the
    `token` query parameter.
@@ -34,6 +65,8 @@ are in the service's [configuration reference](../../../services/envoy-gateway-e
 10. The backend answers.
 11. The proxy passes the answer back to the client.
 
+</details>
+
 | Outcome | Status and body | Identity headers at the backend | Backend reached |
 | --- | --- | --- | --- |
 | Valid token | the backend's answer | the five headers from the claims; a claim that is missing or not a string leaves its header unset, and so removed | yes |
@@ -42,6 +75,9 @@ are in the service's [configuration reference](../../../services/envoy-gateway-e
 ## Refused requests and key rotation
 
 ![Sequence of refused JWT requests and of a key rotation: a refusal answered 401 without reaching the backend, a fetch of the key set for an unknown key ID, and 403 when the key set is unreachable](img/jwt-refused.svg)
+
+<details>
+<summary>The steps, with the configuration keys</summary>
 
 1. A request arrives with no token, two different tokens, or a token that fails a check.
 2. The proxy sends the `Check`.
@@ -60,6 +96,8 @@ are in the service's [configuration reference](../../../services/envoy-gateway-e
 10. When the fetch fails and the key is not cached, the service answers 403 with `{"message":"Forbidden"}`, so
     the client cannot tell an outage from a refusal and retry into it.
 11. The proxy passes that answer to the client.
+
+</details>
 
 What a client sees around a rotation:
 
@@ -86,11 +124,12 @@ What a client sees around a rotation:
 | Any other failure inside the service, a panic included | 403 | `internal_error` | no |
 
 Every refusal carries `content-type: application/json` and `cache-control: no-store`. The suite's own check accepts 401
-or 403 for a bad token, because the previous gateway answers 403 for an HS256 token signed with the public key; this
+or 403 for a bad token, because Kong answers 403 for an HS256 token signed with the public key; this
 service answers 401 for all of them (T-02 in the
 [Envoy Gateway results](../../../dev/sandbox/gateways/envoy-gateway/BASELINE.md)).
 
-## Where this lives in the code
+<details>
+<summary>Where this lives in the code</summary>
 
 - The SecurityPolicy on the Gateway:
   [`securitypolicies.yaml`](../../../charts/envoy-gateway-extensions/templates/securitypolicies.yaml).
@@ -109,3 +148,5 @@ service answers 401 for all of them (T-02 in the
 - Through the sandbox: T-01 to T-06 in [`jwt_test.go`](../../../test/e2e/jwt/jwt_test.go), the rotation T-27 and the
   outages T-28 in [`dependencies_test.go`](../../../test/e2e/nodelevel/dependencies_test.go). Failures of the key set
   and of the service itself are on [failure paths](failure-paths.md).
+
+</details>

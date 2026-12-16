@@ -1,19 +1,26 @@
 # Sandbox architecture
 
 The sandbox is a local kind cluster that runs a gateway together with the mock services it needs, and a black-box suite
-that sends real requests through it. It answers one question: does a gateway still do what the production one does? The
-Kong module reproduces today's behaviour; the Envoy Gateway module, with the external authorization service of this
-repository, has to match it, and the combined module runs both side by side. This page explains how the parts fit; the component READMEs hold the details and are linked where a topic ends.
+that sends real requests through it. It answers one question: does a gateway still do what the current one does? The
+Kong module runs today's setup; the Envoy Gateway module, with the external authorization service of this
+repository, has to match it, and the combined module runs both side by side. This page explains how the parts fit; the
+component READMEs hold the details and are linked where a topic ends.
+
+Three words recur. [kind](https://kind.sigs.k8s.io/) runs a Kubernetes cluster in Docker containers on your machine;
+[Tilt](https://tilt.dev/) installs the stages of the sandbox one after the other and shows their state; a
+[module](../reference/glossary.md#sandbox-module) is a folder that installs one part of the cluster, such as the
+network plugin, the identity provider or the gateway.
 
 ```mermaid
-flowchart LR
-    dev([Developer or CI]) -->|make sandbox/cluster| cluster
-    dev -->|make sandbox/up or make sandbox/start| tilt[Tilt]
+flowchart TB
+    dev([Developer or CI])
+    dev -->|make sandbox/up or start| tilt[Tilt]
     dev -->|make test/e2e| gotest[go test]
+    dev -->|make sandbox/cluster| cluster
     tilt -->|helm upgrade --install| cluster
     tilt --> e2e[E2E stage]
-    e2e --> gw
-    gotest --> gw
+    e2e -->|requests| gw
+    gotest -->|requests| gw
     subgraph cluster [kind cluster on its own Docker network]
         cni[CNI module] --> gw[Gateway module]
         gw --> idp[IdP module]
@@ -50,7 +57,7 @@ A module is a folder with a `Tiltfile` that exposes `setup(cfg)` (CNI) or `setup
 name of the resource whose readiness means the module works. `dev/sandbox/Tiltfile` loads
 `dev/sandbox/cni/<name>/`, `dev/sandbox/idps/<name>/` and `dev/sandbox/gateways/<name>/` by the names in `settings.env`, so adding a
 module changes neither `dev/sandbox/Tiltfile` nor the Makefile. The contract (`cfg` attributes, required files, what "ready" means) is
-in [dev/sandbox/README.md](../../dev/sandbox/README.md#module-contract); the steps to add one are in
+in [module contract](../../dev/sandbox/README.md#module-contract); the steps to add one are in
 [Adding a module](../../dev/sandbox/README.md#adding-a-module).
 
 ## Ingress paths
@@ -81,7 +88,7 @@ a certificate of the sandbox CA. Details are in [Hostnames](../../dev/sandbox/pl
 
 `test/e2e/` knows nothing gateway-specific. It reads its environment (domain, port, CA, known findings, the gateway
 workload) and sends requests to the gateway, so the same tests could run against another environment. Each test has a
-T-ID; the packages and the environment are listed in [test/e2e/README.md](../../test/e2e/README.md).
+T-ID; the packages and the environment are listed in [end-to-end suite README](../../test/e2e/README.md).
 
 Two kinds of test run against the sandbox:
 
@@ -100,7 +107,7 @@ rules are in [Known findings](../../test/e2e/README.md#known-findings).
 
 `test/mock-services/` builds one binary whose roles stand in for the services the gateway talks to; real application
 charts are installed next to them. Every route attaches to the Gateway named by `GATEWAY_REF`, so the apps never depend on the
-gateway module. See [test/mock-services/README.md](../../test/mock-services/README.md) for the roles and endpoints.
+gateway module. See [mock services README](../../test/mock-services/README.md) for the roles and endpoints.
 
 The ticket store is a Redis of its own chart next to them, in the topology `TICKET_REDIS` selects: one node, a replication
 or a Redis Cluster. Both gateway modules read the store's endpoint from the sandbox object, so one setting moves both;

@@ -24,7 +24,7 @@ pages:
 - {path: README.md, audience: contributors, kind: concept, order: 10, summary: What it is}
 - {path: docs/README.md, audience: contributors, kind: reference, order: 20, summary: The landing page}
 - {path: docs/concepts/flow.md, audience: operators, kind: concept, order: 30, summary: How a request flows, watches: [dev/sandbox]}
-- {path: dev/sandbox/README.md, audience: contributors, kind: reference, order: 40, summary: The sandbox}
+- {path: dev/sandbox/README.md, audience: contributors, kind: reference, order: 40, summary: The sandbox, title: Plain sandbox, linkTitle: Sandbox}
 `
 
 func parse(t *testing.T, text string) Manifest {
@@ -78,8 +78,12 @@ func TestValidateReportsEachProblem(t *testing.T) {
 		{"kind", "version: 1\npages:\n  - {path: README.md, audience: operators, kind: essay}\n", `kind "essay" is not one of`, allFiles},
 		{"twice", "version: 1\npages:\n  - {path: README.md, audience: operators, kind: concept}\n  - {path: README.md, audience: operators, kind: concept}\n", "README.md: listed twice", allFiles},
 		{"summary", "version: 1\npages:\n  - {path: README.md, audience: operators, kind: concept, summary: \"a | b\"}\n", "summary holds a '|'", allFiles},
+		{"title", "version: 1\npages:\n  - {path: README.md, audience: operators, kind: concept, title: \"a\\nb\"}\n", "title and linkTitle are one line each", allFiles},
 		{"watch", "version: 1\npages:\n  - {path: README.md, audience: operators, kind: concept, watches: [nowhere]}\n", `watched path "nowhere" does not exist`, allFiles},
 		{"unlisted", "version: 1\npages:\n  - {path: README.md, audience: operators, kind: concept}\n", "docs/README.md: not in the manifest", allFiles},
+		{"unpublished page", "version: 1\nunpublished: [README.md]\npages:\n  - {path: README.md, audience: operators, kind: concept}\n", "unpublished README.md: is also a page", allFiles},
+		{"unpublished missing", "version: 1\nunpublished: [docs/gone.md]\n", "unpublished docs/gone.md: no such file", allFiles},
+		{"unpublished not markdown", "version: 1\nunpublished: [../x.txt]\n", "not a clean relative path to a Markdown file", allFiles},
 		{"section with README", "version: 1\nsections:\n  - {path: docs, title: Docs}\npages:\n  - {path: docs/README.md, audience: operators, kind: concept}\n", "section docs: the page docs/README.md already is its index", allFiles},
 		{"section twice", "version: 1\nsections:\n  - {path: a, title: A}\n  - {path: a, title: B}\n", "section a: listed twice", allFiles},
 		{"section title", "version: 1\nsections:\n  - {path: a}\n", "needs a clean relative directory and a title", allFiles},
@@ -121,12 +125,15 @@ func TestRenderIndex(t *testing.T) {
 	for _, want := range []string{
 		"### Operators\n\n| Page | Kind | What it covers |\n| --- | --- | --- |\n| [Title of docs/concepts/flow.md](concepts/flow.md) | concept | How a request flows |\n",
 		"### Contributors",
-		"| [Title of README.md](../README.md) | concept | What it is |\n| [Title of docs/README.md](README.md) | reference | The landing page |\n| [Title of dev/sandbox/README.md](../dev/sandbox/README.md) | reference | The sandbox |\n",
+		"| [Title of README.md](../README.md) | concept | What it is |\n| [Title of docs/README.md](README.md) | reference | The landing page |\n| [Plain sandbox](../dev/sandbox/README.md) | reference | The sandbox |\n",
 		"| Concepts (explain) | [Title of README.md](../README.md), [Title of docs/concepts/flow.md](concepts/flow.md) |\n",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("index lacks %q:\n%s", want, got)
 		}
+	}
+	if strings.Contains(got, "Title of dev/sandbox") {
+		t.Errorf("a page with a manifest title is listed by its heading:\n%s", got)
 	}
 	if strings.Contains(got, "Application teams") || strings.Contains(got, "Tutorials") {
 		t.Errorf("index lists an empty group:\n%s", got)

@@ -19,6 +19,8 @@ markup:
     parser:
       # The anchors of the source pages are GitHub's: the staging and repo-check both resolve links by them.
       autoHeadingIDType: github
+      # A diagram on a line of its own is a block, so the image hook can tell it from a badge inside a link.
+      wrapStandAloneImageWithinParagraph: false
     renderer:
       # The sources are reviewed Markdown of this repository and may hold the HTML that GitHub renders (details, br).
       unsafe: true
@@ -49,6 +51,12 @@ params:
   # Edit links; the staged pages say which repository file they come from.
   github_repo: https://github.com/Unique-AG/envoy-gateway-extensions
   github_branch: main
+  # The source link of the footer.
+  links:
+    developer:
+      - name: GitHub
+        url: https://github.com/Unique-AG/envoy-gateway-extensions
+        icon: fab fa-github
   ui:
     showLightDarkModeMenu: true
     sidebar_menu_compact: true

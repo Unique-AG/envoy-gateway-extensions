@@ -3,7 +3,8 @@
 Publishing makes the image `envoy-gateway-ext-authz` and the charts `envoy-gateway-ext-authz` and
 `envoy-gateway-extensions` available under one version. Which change raises which part of the version is in
 [Versioning](../reference/versioning.md); why it works this way is in
-[decision 0008](../decisions/0008-release-every-artifact-under-one-version.md).
+[decision 0008](../decisions/0008-release-every-artifact-under-one-version.md). Maintainers configure the repository
+before publishing is enabled; those settings are not part of these pages.
 
 - A **release** is a version `X.Y.Z` that release-please proposed, with the git tag `vX.Y.Z` and a GitHub release.
 - A **snapshot** is a pre-release version from `main` without a tag, for test environments.
@@ -107,7 +108,7 @@ only, and keeps one pull request titled `chore(release): release X.Y.Z` up to da
 `.release-please-manifest.json` and in both `Chart.yaml` files (the lines marked `x-release-please-version`), and writes
 the release notes into `CHANGELOG.md`. It opens the pull request with the release GitHub App: checks on a pull request
 that `GITHUB_TOKEN` opened or updated do not start until a maintainer approves them, so the required `gatekeeper` check
-would not report. Until the App is configured the workflow fails with a message that says so.
+would not report. Until the maintainers have configured the repository the workflow fails with a message that says so.
 
 Only commits that show up in the release notes start a release pull request:
 
@@ -213,37 +214,3 @@ works, and enabling the workflow again restores the schedule.
   notes list everything since the last published release.
 - **Promotion passed but the tag job failed**: the artifacts are public. Rerun the failed job; it creates the tag and
   the GitHub release on the merge commit.
-
-## Maintainer setup
-
-For maintainers with admin access. Everything below is a setting, not a file. Do it in this order, before this
-repository's publishing workflows first reach `main`: from then on every merge that changes what is published starts a
-publication, and the release pull request workflow fails until the App exists.
-
-1. Create a GitHub App owned by the organisation and install it on this repository only. Repository permissions:
-   Contents, Pull requests and Issues set to read and write (the release branch, the pull request, the `autorelease`
-   labels); nothing else.
-2. Create the environment `publish`. Add the maintainers as required reviewers and limit its deployment branches to
-   `main`. Promotion and the tag job wait for their approval; removing the reviewers later lets publishing run
-   unattended.
-3. Create the environment `release`, limited to the deployment branch `main`. Store the App's client ID in its variable
-   `RELEASE_APP_CLIENT_ID` and a private key in its secret `RELEASE_APP_PRIVATE_KEY`; only the release pull request job
-   uses this environment, so no other workflow or branch can read the key.
-4. Keep `main` on squash merges only, with the pull request title as the commit subject and the description as its
-   body, the merge queue on squash, and `Pull request title` among the required checks (see
-   [Repository settings](../../.github/REPOSITORY_SETTINGS.md)): the title is what release-please reads, and the
-   release plan checks it.
-5. Add a tag ruleset for `v*` that blocks updating and deleting tags, so a published tag never moves. Leave creating
-   tags allowed: the tag job creates them with `GITHUB_TOKEN`.
-6. In the organisation's package settings, let GitHub Actions create packages, and make sure no package named
-   `envoy-gateway-ext-authz`, `helm-charts/envoy-gateway-ext-authz`, `helm-charts/envoy-gateway-extensions` or
-   `envoy-gateway-extensions-staging/…` belongs to another repository.
-7. After the first publication, link the chart packages `helm-charts/envoy-gateway-ext-authz` and
-   `helm-charts/envoy-gateway-extensions` to this repository in their package settings (the image links itself through
-   its `org.opencontainers.image.source` label), so they inherit the repository's access.
-8. GHCR creates a package private. Make the packages `envoy-gateway-ext-authz`, `helm-charts/envoy-gateway-ext-authz`
-   and `helm-charts/envoy-gateway-extensions` public in their package settings, once. The staging packages under
-   `envoy-gateway-extensions-staging/` stay private: the gate and the scan pull them with the workflow's token.
-
-A dry run of the pipeline is possible from the first merge on; see
-[Trying a publication without publishing](#trying-a-publication-without-publishing).

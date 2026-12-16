@@ -1,0 +1,35 @@
+// Project styles: loaded after the theme's, so a rule here wins over the theme's.
+
+// A diagram that does not fit the width scrolls sideways at a size its text can be read at.
+a.diagram {
+  display: block;
+  overflow-x: auto;
+  cursor: zoom-in;
+
+  img {
+    display: block;
+    min-width: 720px;
+    max-width: 100%;
+    height: auto;
+  }
+}
+
+// The diagrams are drawn on white: on a dark page they sit on a light panel and are dimmed a little, so they do not glare.
+[data-bs-theme='dark'] a.diagram {
+  background: #f1f3f5;
+  border-radius: 6px;
+
+  img {
+    filter: brightness(0.9);
+  }
+}
+
+// A link to a file on GitHub leaves the site: an arrow marks it.
+main a.on-github::after {
+  content: '\f08e';
+  font-family: 'Font Awesome 7 Free';
+  font-weight: 900;
+  font-size: 0.7em;
+  margin-left: 0.3em;
+  opacity: 0.7;
+}

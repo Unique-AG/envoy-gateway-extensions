@@ -9,6 +9,11 @@ It is normally installed as the dependency of the umbrella chart [envoy-gateway-
 which also writes the policies that point the proxies at it. It works alone as well, from
 `oci://ghcr.io/unique-ag/helm-charts/envoy-gateway-ext-authz` with the same version as the umbrella chart.
 
+> [!WARNING]
+> Not released yet: nothing is published under that name. Install from a checkout of the repository until the first
+> release, with `helm install envoy-gateway-ext-authz charts/envoy-gateway-ext-authz --values my-values.yaml` (the
+> pinned helm comes from `eval "$(make -s tools/env)"`).
+
 ## Contract with the service
 
 The chart exposes what the service fixes: one gRPC port for every auth mode, a metrics port, a health port, one

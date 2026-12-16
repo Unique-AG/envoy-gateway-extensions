@@ -3,8 +3,17 @@
 Every part a decision depends on can fail: the authorization service itself, the API key validator, the identity
 provider's key set and the ticket store. The design rule is the same for each: a request the service cannot decide is
 refused and never reaches the backend. Only a JWT whose key is already cached still passes while the key-set endpoint
-is down. The proxy's side is fixed in the umbrella chart's
-[`values.yaml`](../../../charts/envoy-gateway-extensions/values.yaml):
+is down.
+
+> [!TIP]
+> **In short**
+>
+> - For operators, and for application teams who want to know what their clients see when a part of the gateway fails.
+> - A request the service cannot decide is refused and never reaches the backend; nothing is let through unchecked.
+> - A client sees 503 when the service cannot be reached or is too slow, 403 when the API key validator or the identity
+>   provider's key set cannot be reached, and 503 `{"message":"Service Unavailable"}` when the ticket store is down.
+
+The proxy's side is fixed in the [values of the gateway chart](../../../charts/envoy-gateway-extensions/values.yaml):
 
 ```yaml
 extAuth:
@@ -26,6 +35,9 @@ and the whole API-key `Check`. The chart refuses to render unless `extAuth.timeo
 dependency is answered by the service with its own refusal before the proxy gives up.
 
 ![Sequences of five failures: service unreachable, service too slow, a dependency down, the ticket store down, and the key set down with the key cached](img/failure-paths.svg)
+
+<details>
+<summary>The five failures step by step</summary>
 
 1. A client sends a request with a credential while no replica of the service can be reached.
 2. The proxy's `Check` fails to connect; it is retried once, and fails again.
@@ -55,6 +67,8 @@ dependency is answered by the service with its own refusal before the proxy give
 21. The service answers OK with the identity headers.
 22. The request reaches the backend as in the [JWT mode](jwt.md).
 
+</details>
+
 ## Outcomes
 
 | Failure | Status the client gets | Backend reached | Signal |
@@ -72,22 +86,26 @@ dependency is answered by the service with its own refusal before the proxy give
 Each refusal of the service carries `content-type: application/json` and `cache-control: no-store`. Each dependency
 error counts once per refused request, not once per outage. The proxy's own 503 has an empty body: measured in the
 sandbox when `extAuth.timeout` still equalled the dependency timeout, and a black-holed dependency got the proxy's 503
-instead of the service's 403 ([BASELINE notes](../../../dev/sandbox/gateways/envoy-gateway/BASELINE.md#notes)); the chart
+instead of the service's 403 ([Envoy Gateway test results, notes](../../../dev/sandbox/gateways/envoy-gateway/BASELINE.md#notes)); the chart
 check above came from that.
 
 ## Measured in the sandbox
 
 - A stopped identity provider or API key validator is refused with 403 within 20 ms; a black-holed one with 403 after
   the service's 2 s dependency timeout (T-28 in the
-  [Envoy Gateway BASELINE](../../../dev/sandbox/gateways/envoy-gateway/BASELINE.md)).
+  [Envoy Gateway test results](../../../dev/sandbox/gateways/envoy-gateway/BASELINE.md)).
 - With one Redis primary paused, 10 of 24 mints answered 503 after 2 s and the other 14 answered 200
   ([evidence](../../reference/evidence.md#questions-the-sandbox-answers)).
 - A rolling restart of the service, and a deleted pod, under 20 JWT and 20 API-key requests a second failed no request
-  (T-47). Force-deleting both pods at once gave 10 failed requests per mode within 550 ms: 9 answered 500 and 1
-  answered 503. The 503 is `statusOnError`; the 500s are not explained by the chart's settings and are an open
-  observation.
+  (T-47).
 
-## Where this lives in the code
+> [!NOTE]
+> **Open observation: some 500s.** Force-deleting both pods at once gave 10 failed requests per mode within 550 ms: 9
+> answered 500 and 1 answered 503. The 503 is `statusOnError`; the 500s are not explained by the chart's settings, so
+> a client can see a 500 for a moment when every replica of the service disappears at once.
+
+<details>
+<summary>Where this lives in the code</summary>
 
 - The proxy's side: `egx.checkTimeouts` in
   [`_helpers.tpl`](../../../charts/envoy-gateway-extensions/templates/_helpers.tpl); `extAuth.timeout`, `failOpen`,
@@ -111,3 +129,5 @@ check above came from that.
   [`envoy_test.go`](../../../services/envoy-gateway-ext-authz/test/envoy/envoy_test.go).
 - Through the sandbox: T-28 in [`dependencies_test.go`](../../../test/e2e/nodelevel/dependencies_test.go) and T-47 in
   [`authz_test.go`](../../../test/e2e/nodelevel/authz_test.go). No test of the suite stops the ticket store.
+
+</details>

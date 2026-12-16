@@ -1,9 +1,9 @@
 # Evidence
 
 What the sandbox answers about replacing Kong with Envoy Gateway and the external authorization service, one row per
-question, and what it cannot answer. A test ID is a row of the [test catalogue](../../test/e2e/README.md); the
-measured numbers per gateway are in the results files of the modules
-([Kong](../../dev/sandbox/gateways/kong/BASELINE.md), [Envoy Gateway](../../dev/sandbox/gateways/envoy-gateway/BASELINE.md)).
+question, and what it cannot answer. A [test ID](glossary.md#t-xx-test-id) is a row of the
+[test catalogue](../../test/e2e/README.md); the measured numbers of Envoy Gateway are in the module's
+[test results](../../dev/sandbox/gateways/envoy-gateway/BASELINE.md).
 Every number was taken on one macOS arm64 host with Docker Desktop, in a kind cluster of 1 control-plane and 2 workers,
 through the forwarder.
 
@@ -40,20 +40,18 @@ settings list it. Only a documented insecure outcome may be one ([known findings
 
 | Gateway | Test | Finding |
 | --- | --- | --- |
-| Kong | T-05 | client copies of the identity headers reach the backend on the API-key route (two of the five), the scoped route and the frontend route |
-| Kong | T-22 | an `Upgrade` header reaches the web app over HTTP/1.1 and the request hangs: Kong sets the upgrade before the plugin that removes the header runs |
-| Kong | T-43 | three spellings get past a rule that names the exact one: underscore header names, forms of the blocked path with a valid token, and unresolved dot-segment climbs from the open prefixes |
-| Envoy Gateway | T-22 | Envoy upgrades an HTTP/1.1 request before the route filter that removes the header runs, so the request is unanswered, as on Kong |
+| Envoy Gateway | T-22 | Envoy upgrades an HTTP/1.1 request before the route filter that removes the header runs, so the request is unanswered |
 | Envoy Gateway | T-43 | two forms of the blocked path with a valid token, `;x=1` and an encoded `#`, fall through to the JWT route and reach the backend |
 
-Kong has three more findings in its settings (T-10, T-24, T-28); the Kong results file gives their reasons. T-25
-(metrics) passes on Envoy Gateway: the proxies' own series cover the routes and the service counts the refusals.
+The sandbox found differences in header and path handling of the current gateway; they are tracked separately and listed
+in the repository's e2e findings. T-25 (metrics) passes on Envoy Gateway: the proxies' own series cover the routes and
+the service counts the refusals.
 
 ## What a kind cluster cannot answer
 
 | Question | Status | Reason |
 | --- | --- | --- |
-| How much load and capacity does the setup carry in production? | Not answerable on kind | one laptop, two proxies and two service replicas share the CPU of the test client; the numbers above show behaviour and order of magnitude, not capacity |
-| Can the production edge pool of the managed application gateway be switched between the gateways? | Not answerable on kind | the sandbox switches with a forwarder container; the production switch is a different product with its own health probes and connection draining |
-| Do tenant-specific networking and certificate chains work with Envoy Gateway? | Not answerable on kind | the sandbox has one network and one certificate authority of its own; tenants differ in both |
-| What does operational monitoring in production look like? | Not answerable on kind | the shipped dashboard and the metric names are tested, but alert rules, retention and on-call belong to the production monitoring stack |
+| How much load and capacity does the setup carry? | Not answerable on kind | one laptop, two proxies and two service replicas share the CPU of the test client; the numbers above show behaviour and order of magnitude, not capacity |
+| Can traffic be switched between the gateways in front of a real environment? | Not answerable on kind | the sandbox switches with a forwarder container; a real switch has its own health probes and connection draining |
+| Do other networks and certificate chains work with Envoy Gateway? | Not answerable on kind | the sandbox has one network and one certificate authority of its own |
+| What does operational monitoring look like? | Not answerable on kind | the shipped dashboard and the metric names are tested, but alert rules and retention belong to the monitoring of the environment that runs the gateway |
