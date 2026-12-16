@@ -185,23 +185,6 @@ tests. The measured result per test is in `BASELINE.md`.
 | T-43 | a form of the blocked path that a valid token gets served by the JWT route: `/sandbox-echo/metrics;x=1` and `/sandbox-echo/metrics%23fragment` (the backend receives `/metrics;x=1` and `/metrics#fragment` after the prefix is stripped) | the block route is a path prefix that matches whole segments, so a form that continues the last segment does not match and falls through to the default JWT route, which a valid token opens; without a token every form is refused. A backend that reads `;x=1` as a path parameter would serve the blocked path |
 | T-22 | a websocket `Upgrade` reaches the web app over HTTP/1.1 | Envoy decides the upgrade before the route's filters run, so the filter that removes the `Upgrade` header leaves the request unanswered, and a route that refuses upgrades (`httpUpgrade` with another protocol) answers 403, which the test does not accept either |
 
-## Experiments
-
-Two policies were applied by hand to the running sandbox and removed again; the module installs neither.
-
-A Lua EnvoyExtensionPolicy that calls the API key validator from the proxy (Envoy Gateway v1.10.1):
-
-- It is rejected while the controller has `extensionApis.enableLua` off.
-- It can only call a cluster the proxy already has. The cluster's name,
-  `httproute/<namespace>/<route name>/rule/<index of the rule>`, comes from a route and changes with it.
-- With the cluster in place, the call returned the validator's 401 for an unknown key.
-- With the route deleted, the script failed and the request went through without the call. A failing script fails
-  open.
-
-A BackendTrafficPolicy set a local limit of 10 requests a minute on the `/auth/` prefix of the identity provider's
-route. It let the first 10 of 40 requests through and answered 429 for the other 30. `/oauth/v2/keys` on the same route
-stayed at 200. The limit is counted by each proxy replica on its own and is an option, not a requirement.
-
 ## CRD compatibility
 
 On the sandbox's install, the controller reports the Gateway `Accepted` and `Programmed`, the routes `Accepted` and
