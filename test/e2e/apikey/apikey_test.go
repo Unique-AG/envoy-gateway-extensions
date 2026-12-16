@@ -56,18 +56,14 @@ func keyCases(env *sandbox.Env, r *sandbox.Recorder, send func(key string, h htt
 		{"key of another company", sandbox.APIKeyOtherCompany, sandbox.APIKeyHeader("")},
 		{"app without a key", sandbox.APIKeyValid, noKeyApp},
 	} {
-		resp := send(c.key, c.header)
-		sandbox.ExpectRejected(r, c.name, resp, c.key)
-		if resp.Status != http.StatusUnauthorized {
-			r.Errorf("%s: want 401 for a key the validator refuses, got %d", c.name, resp.Status)
-		}
+		sandbox.ExpectRejected(r, c.name, send(c.key, c.header), c.key, http.StatusUnauthorized)
 	}
 	noApp := sandbox.APIKeyHeader("")
 	noApp.Del("X-App-Id")
-	sandbox.ExpectRejected(r, "valid key without x-app-id", send(sandbox.APIKeyValid, noApp), sandbox.APIKeyValid)
+	sandbox.ExpectRejected(r, "valid key without x-app-id", send(sandbox.APIKeyValid, noApp), sandbox.APIKeyValid, http.StatusUnauthorized)
 	sandbox.ExpectRejected(r, "no key", env.MustDo(r, sandbox.Request{
 		Host: env.Cfg.Hosts.Services, Path: sandbox.VersionedEchoPath + "/nokey", Header: sandbox.APIKeyHeader(""),
-	}), "")
+	}), "", http.StatusUnauthorized)
 }
 
 // T-11: Authorization: Bearer <api key> with x-app-id and x-company-id.

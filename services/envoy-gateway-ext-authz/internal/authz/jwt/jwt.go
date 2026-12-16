@@ -92,6 +92,9 @@ func (j *Decider) authenticate(ctx context.Context, r authz.Request) (wsticket.I
 	claims, err := j.o.Verifier.Verify(ctx, tokens[0])
 	var rej *Rejection
 	switch {
+	case errors.As(err, &rej) && rej.Reason == ReasonUnexpectedAlgorithm:
+		// 403 like Kong's JWT plugin, which answers a signed token of another algorithm as forbidden.
+		return wsticket.Identity{}, authz.Deny(rej.Reason), false
 	case errors.As(err, &rej):
 		return wsticket.Identity{}, authz.Unauthorized(rej.Reason), false
 	case err != nil:

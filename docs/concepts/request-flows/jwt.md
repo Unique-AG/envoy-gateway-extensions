@@ -76,8 +76,9 @@ the service's metrics and debug log.
 | No token | 401 | `missing_credential` |
 | Two different tokens | 401 | `multiple_credentials` |
 | Not a JWT, larger than 16 KiB, or an empty key ID | 401 | `malformed_token` |
-| Algorithm not allowed, such as `none` or HS256 | 401 | `unexpected_algorithm` |
+| Unsigned token (`alg` is `none`) | 401 | `malformed_token` |
 | Unknown issuer | 401 | `disallowed_issuer` |
+| Known issuer, algorithm not allowed, such as HS256 | 403 | `unexpected_algorithm` |
 | Unknown key ID | 401 | `unknown_key` |
 | Bad signature | 401 | `invalid_signature` |
 | Expired, not yet valid, or wrong audience | 401 | `invalid_claims` |

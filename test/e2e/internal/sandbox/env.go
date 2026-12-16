@@ -237,13 +237,13 @@ func APIKeyHeader(key string) http.Header {
 	return h
 }
 
-// ExpectRejected checks that the gateway refused a request on its own: 401 or 403, a short generic body without the
-// credential, and no backend answer. The status is logged so the gateway's real behaviour stays visible.
-func ExpectRejected(r *Recorder, what string, resp Response, credential string) {
+// ExpectRejected checks that the gateway refused a request on its own with status, 401 or 403 as the contract states
+// for the case, with a short generic body without the credential, and no backend answer.
+func ExpectRejected(r *Recorder, what string, resp Response, credential string, status int) {
 	r.Helper()
 	r.Logf("%s: gateway answered %d %s", what, resp.Status, Snippet(resp.Body))
-	if resp.Status != http.StatusUnauthorized && resp.Status != http.StatusForbidden {
-		r.Errorf("%s: want 401 or 403, got %d", what, resp.Status)
+	if resp.Status != status {
+		r.Errorf("%s: want %d, got %d", what, status, resp.Status)
 	}
 	if _, ok := resp.Echo(); ok {
 		r.Errorf("%s: the backend answered, the request was not stopped at the gateway", what)

@@ -58,8 +58,8 @@ func Forbidden(reason string) Decision {
 	return Decision{status: http.StatusForbidden, body: bodyForbidden, outcome: outcomeUnavailable, reason: reason}
 }
 
-// Deny refuses a request its route does not let through, whatever its credential: the same 403 as an outage, so a
-// client learns nothing from it, but counted as a denial.
+// Deny refuses with 403 a request its route does not let through, whatever its credential, or a token of an
+// unexpected algorithm: the same 403 as a key-set outage, but counted as a denial.
 func Deny(reason string) Decision {
 	return Decision{status: http.StatusForbidden, body: bodyForbidden, outcome: outcomeDenied, reason: reason}
 }

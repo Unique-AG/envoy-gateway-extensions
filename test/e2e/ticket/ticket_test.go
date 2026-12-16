@@ -65,7 +65,7 @@ func TestT07TicketMint(t *testing.T) {
 			Method: http.MethodPost, Host: env.Cfg.Hosts.Services, Path: sandbox.TicketMintPath,
 			Header: http.Header{"Origin": {allowedOrigin(env)}},
 		})
-		sandbox.ExpectRejected(r, "mint without a JWT", resp, "")
+		sandbox.ExpectRejected(r, "mint without a JWT", resp, "", http.StatusUnauthorized)
 
 		token := env.ValidToken(r)
 		resp = env.MustDo(r, sandbox.Request{

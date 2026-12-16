@@ -67,7 +67,6 @@ func TestJWTMode(t *testing.T) {
 	}{
 		{"no token", "", req{Path: echoPath}},
 		{"alg none", "", req{Path: echoPath, Headers: testutil.Bearer(fakes.Unsigned(t, fakes.Claims("u")))}},
-		{"HS256 signed with the public key", "", req{Path: echoPath, Headers: testutil.Bearer(h.idp.HS256WithPublicKey(t, fakes.Claims("u")))}},
 		{"unknown signing key", "", req{Path: echoPath, Headers: testutil.Bearer(h.idp.UnpublishedToken(t, fakes.Claims("u")))}},
 		{"garbage", "not-a-jwt", req{Path: echoPath, Headers: testutil.Bearer("not-a-jwt")}},
 		{"expired", expired, req{Path: echoPath, Headers: testutil.Bearer(expired)}},
@@ -90,6 +89,12 @@ func TestJWTMode(t *testing.T) {
 			testutil.ExpectRefused(t, testutil.Check(t, h.jwt, c.r), http.StatusUnauthorized, c.credential)
 		})
 	}
+	// A signed token of another algorithm is forbidden, as Kong's JWT plugin answers it, and counted as a denial.
+	hs := req{Path: echoPath, Headers: testutil.Bearer(h.idp.HS256WithPublicKey(t, fakes.Claims("u")))}
+	t.Run("HS256 signed with the public key", func(t *testing.T) {
+		t.Parallel()
+		testutil.ExpectRefused(t, testutil.Check(t, h.jwt, hs), http.StatusForbidden, "")
+	})
 }
 
 func TestRolesWithoutProject(t *testing.T) {

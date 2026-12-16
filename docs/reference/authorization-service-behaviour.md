@@ -65,6 +65,7 @@ always succeeds at the gRPC level, so Envoy always applies the service's answer.
 | --- | --- | --- |
 | Accepted | request goes on | backend answers |
 | Missing, duplicate, malformed, expired or refused credential | 401 | `{"message":"Unauthorized"}` |
+| Token of the trusted issuer signed with an algorithm that is not allowed | 403 | `{"message":"Forbidden"}` |
 | API key validator unreachable, slow or answering a 5xx | 401 | `{"message":"Unauthorized"}` |
 | Key set unreachable, slow or answering an unexpected status | 403 | `{"message":"Forbidden"}` |
 | Ticket store unreachable on mint or redeem | 503 | `{"message":"Service Unavailable"}` |
@@ -143,7 +144,8 @@ the algorithms that fit its type and curve:
 | EC on P-256, P-384, P-521 | ES256, ES384, ES512 in that order, one per curve |
 
 A key that names its own `alg` verifies only that one, and only when it is listed. A token whose `alg` does not fit
-its key is refused as `unexpected_algorithm`.
+its key is refused as `unexpected_algorithm`. The issuer is checked first, so only a token of the trusted issuer
+gets 403 for its algorithm; an unsigned token is malformed and gets 401.
 
 To move the identity provider to another algorithm, list both the old and the new one. Remove the old one once its
 tokens have expired.

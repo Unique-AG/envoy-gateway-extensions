@@ -46,11 +46,13 @@ func TestT02JWTRejected(t *testing.T) {
 		type rejection struct {
 			name   string
 			secret string
+			status int // 0: 401
 		}
+		// A signed token of an unexpected algorithm is forbidden; every other refused token is unauthorized.
 		cases := []rejection{
 			{name: "no token"},
 			{name: "alg none", secret: env.UnsignedToken()},
-			{name: "HS256 signed with the public key", secret: env.HS256WithPublicKey(r, valid)},
+			{name: "HS256 signed with the public key", secret: env.HS256WithPublicKey(r, valid), status: http.StatusForbidden},
 			{name: "unknown signing key", secret: env.UnknownKeyToken(r, valid)},
 			{name: "garbage", secret: "not-a-jwt"},
 		}
@@ -70,7 +72,11 @@ func TestT02JWTRejected(t *testing.T) {
 			if c.secret != "" {
 				req.Header = sandbox.Bearer(c.secret)
 			}
-			sandbox.ExpectRejected(r, c.name, env.MustDo(r, req), c.secret)
+			status := c.status
+			if status == 0 {
+				status = http.StatusUnauthorized
+			}
+			sandbox.ExpectRejected(r, c.name, env.MustDo(r, req), c.secret, status)
 		}
 		// Two different valid tokens in one request: header and query.
 		first, second := valid, env.ValidToken(r, "admin")
@@ -78,7 +84,7 @@ func TestT02JWTRejected(t *testing.T) {
 			r.Fatalf("the identity provider issued the same token twice; cannot test two tokens")
 		}
 		resp := env.MustDo(r, sandbox.Request{Host: host, Path: path + "?token=" + second, Header: sandbox.Bearer(first)})
-		sandbox.ExpectRejected(r, "two tokens (header and ?token=)", resp, first)
+		sandbox.ExpectRejected(r, "two tokens (header and ?token=)", resp, first, http.StatusUnauthorized)
 	})
 }
 

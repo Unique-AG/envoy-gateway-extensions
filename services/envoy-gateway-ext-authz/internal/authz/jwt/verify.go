@@ -142,7 +142,8 @@ func accepted(algs []string) []string {
 }
 
 // Verify returns the claims of a valid token. A refused token returns a *Rejection; a key set that cannot be fetched
-// when the token needs it returns an error wrapping ErrKeySetUnavailable.
+// when the token needs it returns an error wrapping ErrKeySetUnavailable. The checks run in the order of Kong's JWT
+// plugin, so a token with several faults gets the same reason and status there: shape, issuer, then algorithm.
 func (v *Verifier) Verify(ctx context.Context, token string) (golangjwt.MapClaims, error) {
 	if len(token) > maxTokenBytes {
 		return nil, &Rejection{ReasonMalformed}
@@ -152,11 +153,15 @@ func (v *Verifier) Verify(ctx context.Context, token string) (golangjwt.MapClaim
 		return nil, &Rejection{ReasonMalformed}
 	}
 	alg, _ := unverified.Header["alg"].(string)
-	if !slices.Contains(v.cfg.Algorithms, alg) {
-		return nil, &Rejection{ReasonUnexpectedAlgorithm}
+	// An unsigned token is malformed, as for Kong's decoder, which knows no alg none.
+	if alg == golangjwt.SigningMethodNone.Alg() {
+		return nil, &Rejection{ReasonMalformed}
 	}
 	if iss, err := unverified.Claims.GetIssuer(); err != nil || iss != v.cfg.Issuer {
 		return nil, &Rejection{ReasonDisallowedIssuer}
+	}
+	if !slices.Contains(v.cfg.Algorithms, alg) {
+		return nil, &Rejection{ReasonUnexpectedAlgorithm}
 	}
 	kid := ""
 	if raw, ok := unverified.Header["kid"]; ok {

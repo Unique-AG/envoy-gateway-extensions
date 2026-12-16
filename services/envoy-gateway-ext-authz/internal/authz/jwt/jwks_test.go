@@ -74,7 +74,7 @@ func TestVerify(t *testing.T) {
 		}, "project", ReasonInvalidClaims},
 		{"garbage", func() string { return "not-a-jwt" }, "", ReasonMalformed},
 		{"too long", func() string { return strings.Repeat("a", maxTokenBytes+1) }, "", ReasonMalformed},
-		{"alg none", func() string { return fakes.Unsigned(t, valid) }, "", ReasonUnexpectedAlgorithm},
+		{"alg none", func() string { return fakes.Unsigned(t, valid) }, "", ReasonMalformed},
 		{"HS256 signed with the public key", func() string { return p.HS256WithPublicKey(t, valid) }, "", ReasonUnexpectedAlgorithm},
 		{"unknown issuer", func() string {
 			return p.Token(t, with(func(c golangjwt.MapClaims) { c["iss"] = "https://other.test" }))

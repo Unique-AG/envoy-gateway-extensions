@@ -69,10 +69,7 @@ func (f *fixture) await(what string, header http.Header, want int) {
 func (f *fixture) refused(what string, header http.Header) {
 	f.r.Helper()
 	resp := f.send(header)
-	sandbox.ExpectRejected(f.r, what, resp, "")
-	if resp.Status != http.StatusForbidden {
-		f.r.Errorf("%s: status %d, want 403", what, resp.Status)
-	}
+	sandbox.ExpectRejected(f.r, what, resp, "", http.StatusForbidden)
 }
 
 // preflight checks that the gateway answers a CORS preflight of an allowed origin itself, before any credential check.
@@ -137,7 +134,7 @@ func TestT50ModeFollowsTheAnnotation(t *testing.T) {
 
 		f.annotate(nil)
 		f.await("the annotation removed, a valid token", bearer, http.StatusOK)
-		sandbox.ExpectRejected(r, "the annotation removed, a request without credentials", f.send(nil), "")
+		sandbox.ExpectRejected(r, "the annotation removed, a request without credentials", f.send(nil), "", http.StatusUnauthorized)
 	})
 }
 

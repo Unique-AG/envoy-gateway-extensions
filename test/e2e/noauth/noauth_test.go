@@ -290,7 +290,7 @@ func TestT44OptOutRoutes(t *testing.T) {
 		anonymous := func(what, host, path string) {
 			r.Helper()
 			resp := env.MustDo(r, sandbox.Request{Host: host, Path: path})
-			sandbox.ExpectRejected(r, what, resp, "")
+			sandbox.ExpectRejected(r, what, resp, "", http.StatusUnauthorized)
 		}
 		anonymous("the protected route on the MCP host", hosts.MCP, sandbox.MCPAdminPath+"/probe")
 		anonymous("the JWT route", hosts.Services, sandbox.EchoPath+"/t44")

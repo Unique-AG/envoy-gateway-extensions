@@ -64,7 +64,12 @@ func TestAllowList(t *testing.T) {
 		{"RS384 token on a key published for RS256", rsa, []string{"RS256", "RS384"}, func() string {
 			return fakes.Sign(t, "RS384", rsa.PrivateKey(), "key-1", claims)
 		}, ReasonUnexpectedAlgorithm},
-		{"none listed in the config stays refused", rsa, []string{"RS256", "none"}, func() string { return fakes.Unsigned(t, claims) }, ReasonUnexpectedAlgorithm},
+		{"none listed in the config stays refused", rsa, []string{"RS256", "none"}, func() string { return fakes.Unsigned(t, claims) }, ReasonMalformed},
+		{"the issuer is checked before the algorithm", rsa, nil, func() string {
+			foreign := maps.Clone(claims)
+			foreign["iss"] = "https://other.test"
+			return rsa.HS256WithPublicKey(t, foreign)
+		}, ReasonDisallowedIssuer},
 		{"HS256 listed in the config stays refused", rsa, []string{"RS256", "HS256"}, func() string { return rsa.HS256WithPublicKey(t, claims) }, ReasonUnexpectedAlgorithm},
 		{"only unsupported names accept nothing", rsa, []string{"HS256"}, func() string { return rsa.HS256WithPublicKey(t, claims) }, ReasonUnexpectedAlgorithm},
 		{"mixed set, RSA key", mixed, []string{"RS256", "ES256"}, func() string { return mixed.Token(t, claims) }, ""},

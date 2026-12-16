@@ -12,9 +12,9 @@ annotated otherwise.
 > - For operators and for application teams who move a route from Kong to Envoy Gateway.
 > - Each Kong plugin annotation has an Envoy Gateway equivalent: the annotation `gateway.envoyproxy.io/unique-auth`
 >   with `jwt`, `api-key`, `public` or `blocked`. A route nobody annotated is open on Kong and checked as JWT here.
-> - A client sees 401 for a refused token, key or ticket and 403 for a blocked route on Envoy Gateway. An HS256 token
->   signed with the public key gets 401 here and 403 on Kong, and an `apiKey` query parameter no longer reaches the
->   backend by default.
+> - A client sees 401 for a refused token, key or ticket and 403 for a blocked route, on both gateways. An HS256
+>   token signed with the public key gets 403 on both. An `apiKey` query parameter no longer reaches the backend by
+>   default.
 
 ![Side by side: on Kong a route without an annotation has no authentication and each mode needs an annotation; on Envoy Gateway a route nobody annotated gets the JWT mode and the annotation picks api-key, public or blocked](img/kong-comparison.svg)
 
@@ -49,7 +49,6 @@ NodePort ingress, not the one the sandbox uses.
 
 | Test | Kong | Envoy Gateway with the service |
 | --- | --- | --- |
-| T-02 HS256 token signed with the public key | 403 | 401, like every other refused token |
 | T-10 idle WebSocket | closed after 60 s, Kong's default read timeout | open beyond 15 minutes, up to the route's `streamIdleTimeout` |
 | T-41 latency of the JWT check, p50 / p99 | +0.18 ms / +0.25 ms | +0.80 ms / +1.93 ms against a route that skipped the service; +0.11 ms / -0.07 ms against a public `Check` |
 | T-42 header of 140 KiB | 400 | 431 |
