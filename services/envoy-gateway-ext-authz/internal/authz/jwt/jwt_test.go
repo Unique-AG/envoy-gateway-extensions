@@ -46,7 +46,6 @@ func TestJWTMode(t *testing.T) {
 		{"raw header list", req{Path: echoPath, Headers: testutil.Bearer(valid), Raw: true}, exampleIdentity},
 		{"client copies replaced", req{Path: echoPath, Headers: testutil.SpoofAll(testutil.Bearer(valid))}, exampleIdentity},
 		{"roles claim becomes x-user-roles, sorted", req{Path: echoPath, Headers: testutil.Bearer(roles)}, withRoles},
-		{"claims that are not strings are left out", req{Path: echoPath, Headers: testutil.Bearer(noCompany)}, map[string]string{"x-user-id": "u"}},
 		{"ticket mint path without POST is a normal route", req{Path: mintPath, Headers: testutil.Bearer(valid)}, exampleIdentity},
 	}
 	for _, c := range allowed {
@@ -75,6 +74,7 @@ func TestJWTMode(t *testing.T) {
 		{"two ?token= values", valid, req{Path: echoPath + "?token=" + roles + "&token=" + valid}},
 		{"basic scheme", "", req{Path: echoPath, Headers: map[string]string{"authorization": "Basic dTpw"}}},
 		{"no subject", "", req{Path: echoPath, Headers: testutil.Bearer(h.idp.Token(t, claimsWith("", nil)))}},
+		{"company claims missing or not strings", "", req{Path: echoPath, Headers: testutil.Bearer(noCompany)}},
 		{"subject with a line break", "", req{Path: echoPath, Headers: testutil.Bearer(h.idp.Token(t, claimsWith("u\nx-admin: 1", nil)))}},
 		{"company name with a control character", "", req{Path: echoPath, Headers: testutil.Bearer(h.idp.Token(t, claimsWith("u", func(c golangjwt.MapClaims) {
 			c[fakes.ClaimCompanyName] = "a\x00b"

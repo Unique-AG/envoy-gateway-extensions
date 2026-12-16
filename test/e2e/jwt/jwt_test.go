@@ -1,5 +1,5 @@
 // Package jwt tests the identity headers the gateway derives from a JWT on
-// the default routes (T-01 to T-06).
+// the default routes (T-01 to T-06, T-54).
 package jwt
 
 import (
@@ -192,5 +192,22 @@ func TestT06RoleHeader(t *testing.T) {
 		if echo.Has("x-user-roles") {
 			r.Errorf("token without roles claim: backend got x-user-roles %q, want none", echo.Values("x-user-roles"))
 		}
+	})
+}
+
+// T-54: a verified token without the company claims, such as a machine user's, is refused: no backend gets a user
+// without a company.
+func TestT54JWTWithoutCompanyRejected(t *testing.T) {
+	env := sandbox.Get(t)
+	env.Run(t, "T-54", func(r *sandbox.Recorder) {
+		if !env.Cfg.StrictIdentity {
+			r.Skipf("GATEWAY_STRICT_IDENTITY is not true: this gateway passes or fails a token without the company claims")
+		}
+		env.RequireMockIdP(r, "T-54")
+		tr := sandbox.DefaultTokenRequest()
+		tr.Variant = sandbox.VariantNoCompany
+		token := env.Token(r, tr)
+		resp := env.MustDo(r, sandbox.Request{Host: env.Cfg.Hosts.Services, Path: sandbox.EchoPath + "/t54", Header: sandbox.Bearer(token)})
+		sandbox.ExpectRejected(r, "token without company claims", resp, token, http.StatusUnauthorized)
 	})
 }

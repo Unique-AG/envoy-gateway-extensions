@@ -155,8 +155,8 @@ func (c Claims) Effective(projectID string) Claims {
 	return c
 }
 
-// identityOf maps the claims of names, as Effective returns them: the user ID is required, the company claims are
-// taken when they are strings, and the roles are sorted and without repeats.
+// identityOf maps the claims of names, as Effective returns them: the user ID and the three company claims are
+// required, so no backend gets a user without a company, and the roles are sorted and without repeats.
 func identityOf(claims golangjwt.MapClaims, names Claims) (wsticket.Identity, bool) {
 	sub, ok := claims[names.UserID].(string)
 	if !ok || sub == "" || !authz.HeaderSafe(sub) {
@@ -168,12 +168,11 @@ func identityOf(claims golangjwt.MapClaims, names Claims) (wsticket.Identity, bo
 		claim string
 		field *string
 	}{{names.CompanyID, &id.CompanyID}, {names.CompanyName, &id.CompanyName}, {names.CompanyDomain, &id.CompanyDomain}} {
-		if v, ok := claims[f.claim].(string); ok {
-			if !authz.HeaderSafe(v) {
-				return wsticket.Identity{}, false
-			}
-			*f.field = v
+		v, ok := claims[f.claim].(string)
+		if !ok || v == "" || !authz.HeaderSafe(v) {
+			return wsticket.Identity{}, false
 		}
+		*f.field = v
 	}
 	if names.Roles == "" {
 		return id, true

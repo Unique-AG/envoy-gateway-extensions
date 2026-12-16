@@ -91,8 +91,9 @@ order Envoy applies them in does not matter.
 The header names are the contract with the backends. They stay the same whatever the claims
 ([Identity claims](#identity-claims)).
 
-- A claim that is missing or not a string leaves its header unset, and so removed.
-- A token without a user ID is refused.
+- The user ID and the three company claims are required: a token without one of them, or with one that is empty or
+  not a string, is refused with 401.
+- A roles claim that is missing leaves `x-user-roles` unset, and so removed.
 - A value with a control character refuses the request.
 
 ### JWT mode
@@ -239,7 +240,9 @@ Sentinel, point `ticket.redisAddr` at the primary-following Service instead.
 ### API-key mode
 
 The key comes from `Authorization: Bearer <key>` or the `apiKey` query parameter; together they hold exactly one key.
-The request must carry exactly one `x-app-id`, one `x-company-id` and at most one `x-user-id`, else 401. The service
+The request must carry exactly one `x-app-id`, one `x-company-id` and at most one `x-user-id`, else 401. An empty
+value or a comma counts as not exactly one, so an empty `x-user-id` is refused too; a client without a user leaves the
+header out. The service
 then asks the API key validator:
 
 ```text

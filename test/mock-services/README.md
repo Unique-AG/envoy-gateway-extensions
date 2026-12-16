@@ -83,6 +83,7 @@ Variants:
 - `hs256-public-key` (HS256, the PEM public key as secret)
 - `unknown-key` (RS256 by an unpublished key)
 - `unknown-issuer` (correct signature, the sibling issuer described under `MOCK_IDP_ISSUER`)
+- `no-company` (valid, without the three `urn:zitadel:iam:user:resourceowner:*` claims, like a machine user's token)
 
 `exp` is an absolute unix time replacing the one-hour lifetime; `expired` and `not-yet-valid` ignore it. The claims are:
 
@@ -93,7 +94,7 @@ Variants:
 - `nbf`
 - `exp`
 - `jti`
-- `urn:zitadel:iam:user:resourceowner:id|name|primary_domain`
+- `urn:zitadel:iam:user:resourceowner:id|name|primary_domain`, except in `no-company`
 - when `roles` is not empty, `urn:zitadel:iam:org:project:<project>:roles` as `{"<role>": {"<companyId>": "<companyDomain>"}}`
 
 ## api-key-validator

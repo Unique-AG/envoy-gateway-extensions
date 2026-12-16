@@ -27,9 +27,9 @@ The module has two test levels:
 
 | Package | Tests | Request type |
 | --- | --- | --- |
-| `jwt` | T-01 to T-06 | identity headers from a JWT |
+| `jwt` | T-01 to T-06, T-54 | identity headers from a JWT, and a token without the company claims |
 | `ticket` | T-07 to T-10, T-45, T-48, T-49 | single-use WebSocket tickets, GraphQL subscriptions, the Socket.IO polling start, the ticket store's replication and cluster |
-| `apikey` | T-11 to T-13, T-53 | API keys, versioned routes and the key in the query at the backend |
+| `apikey` | T-11 to T-13, T-53, T-55 | API keys, versioned routes, the key in the query at the backend, and empty or repeated identity headers |
 | `noauth` | T-14, T-20 to T-22, T-44 | scoped routes, web apps, CORS, block list, redirects, the opt-out routes |
 | `streaming` | T-15 to T-17 | SSE, long calls, upstream keep-alive |
 | `limits` | T-18, T-19, T-42 | upload and header size, the limits actually reached, the opt-in soak |
@@ -114,6 +114,7 @@ provider and the node-level disruptions.
 | `GATEWAY_PRIMARY_ADDR`, `GATEWAY_SECONDARY_ADDR` | with `coexistence` | `host:port` that reaches only the primary or only the secondary gateway (T-39, T-40) |
 | `GATEWAY_ROUTE_MODE_ANNOTATION` | no | the annotation key a route chooses its auth mode with (`jwt`, `api-key`, `public`, `blocked`); unset skips T-50 and T-51, for a gateway that reads no such annotation |
 | `GATEWAY_API_KEY_QUERY_STRIPPED` | no | `true` when the gateway removes the `apiKey` query parameter before the backend, `false` when it forwards it; unset skips T-53, for a gateway that cannot remove it; `make` sets it from `API_KEY_STRIP_QUERY` (default `true`) for the Envoy Gateway module and for the combined module, where T-53 dials the secondary gateway |
+| `GATEWAY_STRICT_IDENTITY` | no | `true` when the gateway refuses with 401 a token without the company claims (T-54) and a key request with an empty `x-user-id` or a repeated `x-app-id` or `x-company-id` (T-55); unset or `false` skips both, for a gateway that passes or fails them; the Envoy Gateway module's `e2e.env` sets it |
 | `GATEWAY_ROUTE_PARENT` | no | `namespace/name` of the Gateway the routes of T-50 and T-51 attach to; `make` sets it to the sandbox Gateway |
 | `GATEWAY_SHIFT_COMMAND` | no | command, split on spaces, that moves new connections on the default dial path; the suite appends `<primary>/<secondary>` in percent (T-40) |
 
@@ -284,6 +285,8 @@ and the skip message names it.
   - a typo
   - `api_key`
   - the empty value
+- T-54 and T-55 require 401 and that the backend was not reached. T-54 uses the mock's `no-company` token. T-55 sends
+  the valid key with an empty `x-user-id`, with `x-app-id` twice and with `x-company-id` twice.
 - T-53 sends the key in the query, in the query and the header, and in the header only. Other parameters come in
   odd encodings. The backend's query must hold the `apiKey` parameter exactly when `GATEWAY_API_KEY_QUERY_STRIPPED` is
   `false`. Every other parameter must arrive byte for byte as sent, either way. The sandbox
@@ -322,6 +325,7 @@ helper fails the test, and a unit test keeps this table equal to `MockIdPOnly` i
 | T-02 unknown issuer | a valid signature on a foreign issuer takes the trusted identity provider's private key |
 | T-27 | rotates the signing key on request, which only the mock offers |
 | T-28 key-set outages | need a signing key the gateway never fetched, which the mock gets by a restart |
+| T-54 | the sandbox's identity provider adds the company claims to every token; only the mock mints one without them |
 
 ## Where the test catalogue and the measured behaviour differ
 

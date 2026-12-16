@@ -9,6 +9,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -194,6 +195,24 @@ func TestBrokenVariantsAreRejected(t *testing.T) {
 	claims := jwt.MapClaims{}
 	if _, err := jwt.ParseWithClaims(issuerOnly, claims, func(*jwt.Token) (any, error) { return key, nil }); err != nil || claims["iss"] != testConfig.UnknownIssuer {
 		t.Errorf("unknown-issuer: iss %v err %v", claims["iss"], err)
+	}
+}
+
+func TestNoCompanyVariant(t *testing.T) {
+	t.Parallel()
+	_, ts := newTestServer(t)
+	key, _ := publishedKey(t, ts)
+	claims, err := verify(mint(t, ts, map[string]any{"variant": VariantNoCompany}), key)
+	if err != nil {
+		t.Fatalf("no-company token does not verify: %v", err)
+	}
+	for name := range claims {
+		if strings.HasPrefix(name, "urn:zitadel:iam:user:resourceowner:") {
+			t.Errorf("no-company token carries %s", name)
+		}
+	}
+	if claims["sub"] != DefaultUserID {
+		t.Errorf("sub = %v, want %s", claims["sub"], DefaultUserID)
 	}
 }
 

@@ -64,6 +64,9 @@ type Config struct {
 	// parameter before the request reaches the backend; empty when unset (a gateway that cannot remove it), and then
 	// T-53 skips.
 	APIKeyQueryStripped string
+	// StrictIdentity is GATEWAY_STRICT_IDENTITY=true: the gateway refuses an identity with a part missing, empty or
+	// repeated, where the gateway it replaces passed or failed it; false or unset skips T-54 and T-55.
+	StrictIdentity bool
 }
 
 // RouteModes says how a route chooses its auth mode with an annotation of its own, for the tests that create routes.
@@ -210,6 +213,11 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	}
 	cfg.RouteModes = loadRouteModes(getenv)
 	errs = append(errs, validateQueryStripped(cfg.APIKeyQueryStripped)...)
+	if strict, err := boolEnv(getenv, "GATEWAY_STRICT_IDENTITY"); err != nil {
+		errs = append(errs, err)
+	} else {
+		cfg.StrictIdentity = strict
+	}
 	for name, value := range map[string]string{
 		"GATEWAY_WORKLOAD": cfg.Workload, "GATEWAY_AUTHZ_SERVICE": cfg.Authz.Service, "GATEWAY_AUTHZ_WORKLOAD": cfg.Authz.Workload,
 		"GATEWAY_ROUTE_PARENT": cfg.RouteModes.Parent,
@@ -261,6 +269,18 @@ func soakDuration(getenv func(string) string) (time.Duration, error) {
 		return soak, fmt.Errorf("E2E_SOAK_DURATION=%q: %w", d, err)
 	}
 	return soak, nil
+}
+
+// boolEnv reads name as true or false; unset is false.
+func boolEnv(getenv func(string) string, name string) (bool, error) {
+	switch v := strings.TrimSpace(getenv(name)); v {
+	case "", "false":
+		return false, nil
+	case "true":
+		return true, nil
+	default:
+		return false, fmt.Errorf("%s=%q is neither true nor false", name, v)
+	}
 }
 
 func validateQueryStripped(v string) []error {

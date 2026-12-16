@@ -76,7 +76,10 @@ func TestDefaultClaimsKeepTheIdentity(t *testing.T) {
 			c["urn:zitadel:iam:org:project:2:roles"] = map[string]any{"admin": true}
 		}, example, true},
 		{"roles claim that is a string", func(c golangjwt.MapClaims) { c[fakes.RolesClaim] = "admin" }, example, true},
-		{"company claim that is a number", func(c golangjwt.MapClaims) { c[fakes.ClaimCompanyID] = 42 }, withCompanyID(example, ""), true},
+		{"company claim that is a number", func(c golangjwt.MapClaims) { c[fakes.ClaimCompanyID] = 42 }, wsticket.Identity{}, false},
+		{"no company ID", func(c golangjwt.MapClaims) { delete(c, fakes.ClaimCompanyID) }, wsticket.Identity{}, false},
+		{"empty company name", func(c golangjwt.MapClaims) { c[fakes.ClaimCompanyName] = "" }, wsticket.Identity{}, false},
+		{"no company domain", func(c golangjwt.MapClaims) { delete(c, fakes.ClaimCompanyDomain) }, wsticket.Identity{}, false},
 		{"subject that is a number", func(c golangjwt.MapClaims) { c["sub"] = 42 }, wsticket.Identity{}, false},
 		{"no subject", func(c golangjwt.MapClaims) { delete(c, "sub") }, wsticket.Identity{}, false},
 		{"empty role", func(c golangjwt.MapClaims) { c[fakes.RolesClaim] = map[string]any{"": true} }, wsticket.Identity{}, false},
@@ -136,7 +139,7 @@ func TestConfiguredClaims(t *testing.T) {
 		{"claims of the defaults are not read", neutral, nil, func(c golangjwt.MapClaims) {
 			delete(c, "tenant_id")
 			c[fakes.ClaimCompanyID] = "example-company"
-		}, withCompanyID(tenant, ""), true},
+		}, wsticket.Identity{}, false},
 		{
 			"two fields read one claim", Claims{UserID: "uid", CompanyID: "tenant_id", CompanyName: "tenant_id", CompanyDomain: "tenant_domain"}.Effective(""),
 			nil, nil,
@@ -170,11 +173,6 @@ func expectIdentity(t *testing.T, claims golangjwt.MapClaims, names Claims, want
 
 func withIdentityRoles(id wsticket.Identity, roles ...string) wsticket.Identity {
 	id.Roles = roles
-	return id
-}
-
-func withCompanyID(id wsticket.Identity, v string) wsticket.Identity {
-	id.CompanyID = v
 	return id
 }
 

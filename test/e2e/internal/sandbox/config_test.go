@@ -349,3 +349,34 @@ func TestLoadConfigAPIKeyQueryStripped(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadConfigStrictIdentity(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, value, wantErr string
+		want                 bool
+	}{
+		{name: "unset"},
+		{name: "true", value: "true", want: true},
+		{name: "false", value: "false"},
+		{name: "another word", value: "yes", wantErr: "GATEWAY_STRICT_IDENTITY"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			cfg, err := LoadConfig(env(map[string]string{"GATEWAY_DOMAIN": "example.test", "GATEWAY_STRICT_IDENTITY": c.value}))
+			if c.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+					t.Fatalf("err %v, want %q", err, c.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.StrictIdentity != c.want {
+				t.Fatalf("got %t, want %t", cfg.StrictIdentity, c.want)
+			}
+		})
+	}
+}

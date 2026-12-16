@@ -49,12 +49,14 @@ The token itself reaches the backend unchanged.
 | Identity header | Comes from |
 | --- | --- |
 | `x-user-id` | the user ID claim; required |
-| `x-company-id` | the company ID claim |
-| `x-company-name` | the company name claim |
-| `x-company-domain` | the company domain claim |
+| `x-company-id` | the company ID claim; required |
+| `x-company-name` | the company name claim; required |
+| `x-company-domain` | the company domain claim; required |
 | `x-user-roles` | the roles claim: sorted, without repeats, comma-separated |
 
-- A claim that is missing, or is not a string, leaves its header unset. The header is then removed.
+- A token without the user ID or one of the three company claims is refused with 401, so no backend gets a user
+  without a company. A machine user's token without the company claims is such a token.
+- A roles claim that is missing leaves `x-user-roles` unset. The header is then removed.
 - The service replaces any value a client sent in these headers, and removes `x-service-id`.
 - The same token in the header and the query counts once. Two different tokens are refused.
 - The allowed algorithms default to RS256. No clock skew is allowed for `exp` and `nbf`.
@@ -82,7 +84,7 @@ the service's metrics and debug log.
 | Unknown key ID | 401 | `unknown_key` |
 | Bad signature | 401 | `invalid_signature` |
 | Expired, not yet valid, or wrong audience | 401 | `invalid_claims` |
-| No user ID, a control character in a claim, or a comma in a role | 401 | `invalid_identity` |
+| No user ID or company claim, a control character in a claim, or a comma in a role | 401 | `invalid_identity` |
 | Key set unreachable, and the key not cached | 403 | `key_set_unavailable` |
 | Any other failure inside the service | 403 | `internal_error` |
 

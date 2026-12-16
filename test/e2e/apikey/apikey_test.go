@@ -1,5 +1,5 @@
 // Package apikey tests API-key authentication on the versioned routes
-// (T-11 to T-13) and what the backend sees of the key in the query (T-53).
+// (T-11 to T-13, T-55) and what the backend sees of the key in the query (T-53).
 package apikey
 
 import (
@@ -169,6 +169,34 @@ func TestT53APIKeyQueryAtBackend(t *testing.T) {
 			if echo.RawQuery != want {
 				r.Errorf("%s: backend query %q, want %q (key removed: %t)", c.name, echo.RawQuery, want, stripped)
 			}
+		}
+	})
+}
+
+// T-55: a valid key with an empty x-user-id, or with an identity header sent twice, is refused before the validator
+// decides: the gateway forwards no identity it cannot name exactly.
+func TestT55APIKeyAmbiguousIdentityRejected(t *testing.T) {
+	env := sandbox.Get(t)
+	env.Run(t, "T-55", func(r *sandbox.Recorder) {
+		if !env.Cfg.StrictIdentity {
+			r.Skipf("GATEWAY_STRICT_IDENTITY is not true: this gateway passes or fails an empty or repeated identity header")
+		}
+		emptyUser := sandbox.APIKeyHeader(sandbox.APIKeyValid)
+		emptyUser.Set("X-User-Id", "")
+		twoApps := sandbox.APIKeyHeader(sandbox.APIKeyValid)
+		twoApps.Add("X-App-Id", sandbox.APIKeyApp)
+		twoCompanies := sandbox.APIKeyHeader(sandbox.APIKeyValid)
+		twoCompanies.Add("X-Company-Id", sandbox.APIKeyCompany)
+		for _, c := range []struct {
+			name   string
+			header http.Header
+		}{
+			{"empty x-user-id", emptyUser},
+			{"x-app-id twice", twoApps},
+			{"x-company-id twice", twoCompanies},
+		} {
+			resp := env.MustDo(r, sandbox.Request{Host: env.Cfg.Hosts.Services, Path: sandbox.VersionedEchoPath + "/t55", Header: c.header})
+			sandbox.ExpectRejected(r, c.name, resp, sandbox.APIKeyValid, http.StatusUnauthorized)
 		}
 	})
 }

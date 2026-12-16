@@ -156,6 +156,7 @@ var MockIdPOnly = []MockIdPCase{
 	{"T-02 unknown issuer", "a valid signature on a foreign issuer takes the trusted identity provider's private key"},
 	{"T-27", "rotates the signing key on request, which only the mock offers"},
 	{"T-28 key-set outages", "need a signing key the gateway never fetched, which the mock gets by a restart"},
+	{"T-54", "the sandbox's identity provider adds the company claims to every token; only the mock mints one without them"},
 }
 
 // Token variants of POST /sandbox/token.
@@ -166,6 +167,7 @@ const (
 	VariantHS256Public = "hs256-public-key"
 	VariantUnknownKey  = "unknown-key"
 	VariantUnknownIss  = "unknown-issuer"
+	VariantNoCompany   = "no-company"
 )
 
 // API-key fixture of the API key validator mock service.

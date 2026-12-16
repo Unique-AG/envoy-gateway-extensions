@@ -489,6 +489,11 @@ func TestAlgorithmsReachTheVerifier(t *testing.T) {
 	}
 }
 
+func withCompany(headers map[string]string) map[string]string {
+	headers["x-company-name"], headers["x-company-domain"] = "C One", "c1.example.test"
+	return headers
+}
+
 // The configured claim names reach the JWT mode, and the start logs the names in effect.
 func TestClaimsReachTheJWTMode(t *testing.T) {
 	t.Parallel()
@@ -503,19 +508,19 @@ func TestClaimsReachTheJWTMode(t *testing.T) {
 			"defaults without a project", "",
 			[]string{`"userId":"sub"`, `"roles":""`},
 			map[string]any{fakes.RolesClaim: map[string]any{"admin": true}},
-			map[string]string{"x-user-id": "user-1"},
+			withCompany(map[string]string{"x-user-id": "user-1", "x-company-id": "c1"}),
 		},
 		{
 			"defaults with a project", "  projectId: \"" + fakes.ProjectID + "\"\n",
 			[]string{`"roles":"` + fakes.RolesClaim + `"`},
 			map[string]any{fakes.RolesClaim: map[string]any{"admin": true}},
-			map[string]string{"x-user-id": "user-1", "x-user-roles": "admin"},
+			withCompany(map[string]string{"x-user-id": "user-1", "x-company-id": "c1", "x-user-roles": "admin"}),
 		},
 		{
 			"neutral names", "  claims:\n    userId: uid\n    companyId: tenant_id\n    roles: roles\n",
 			[]string{`"userId":"uid"`, `"companyId":"tenant_id"`, `"roles":"roles"`},
 			map[string]any{"uid": "u-2", "tenant_id": "t1", "roles": []any{"b", "a"}},
-			map[string]string{"x-user-id": "u-2", "x-company-id": "t1", "x-user-roles": "a,b"},
+			withCompany(map[string]string{"x-user-id": "u-2", "x-company-id": "t1", "x-user-roles": "a,b"}),
 		},
 	}
 	for _, c := range cases {
@@ -537,7 +542,10 @@ func TestClaimsReachTheJWTMode(t *testing.T) {
 					t.Errorf("start log lacks %s:\n%s", l, buf.String())
 				}
 			}
-			claims := jwt.MapClaims{"iss": fakes.Issuer, "sub": "user-1", "exp": time.Now().Add(time.Minute).Unix()}
+			claims := jwt.MapClaims{
+				"iss": fakes.Issuer, "sub": "user-1", "exp": time.Now().Add(time.Minute).Unix(),
+				fakes.ClaimCompanyID: "c1", fakes.ClaimCompanyName: "C One", fakes.ClaimCompanyDomain: "c1.example.test",
+			}
 			maps.Copy(claims, c.claims)
 			resp, err := s.authz.Check(t.Context(), &authv3.CheckRequest{Attributes: &authv3.AttributeContext{
 				Request: &authv3.AttributeContext_Request{Http: &authv3.AttributeContext_HttpRequest{
