@@ -163,6 +163,7 @@ extAuth:
     allowHeaders: ["*", Authorization]
     exposeHeaders: []
     allowCredentials: false
+    # How long a browser reuses a preflight answer; a change of the lists reaches it at the latest after this time.
     maxAge: 1h
 
 # Rules for the connection of the client.

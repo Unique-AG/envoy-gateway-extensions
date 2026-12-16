@@ -86,7 +86,8 @@ BackendTrafficPolicy on the Gateway switches the chart's off. The per-route Back
   the route's mode from its metadata. Do not add a SecurityPolicy to a single route: it replaces the Gateway's, and the
   route is then not checked at all.
 - **One CORS block.** The proxy answers a CORS preflight before it asks the service. A preflight works on routes of
-  every mode; the actual request still needs the mode's credentials.
+  every mode; the actual request still needs the mode's credentials. A browser keeps the answer for
+  `extAuth.cors.maxAge`, an hour by default, so a changed origin list reaches an open browser within that hour.
 - **Early header removal.** Headers a client could fake are removed before routing. The service replaces or removes
   `x-user-id` and `x-company-id` itself, so no HTTPRoute needs a filter for them.
 - **Idle connections.** Keep `backendTraffic.upstreamIdleTimeout` below the keep-alive time of the backends. Otherwise

@@ -269,8 +269,12 @@ The `roles` field of a 200 answer becomes `x-user-roles`:
 - missing, `null` or empty: no header
 - any other shape: no header, and a warning in the log
 
-By default the service removes the `apiKey` query parameter, so the backend does not see the key in its URL or logs. A
-backend that reads the key from its own query needs `apiKey.stripQueryKey: false`.
+By default the service removes the `apiKey` query parameter, so the backend does not see the key in its URL or logs.
+This is on purpose: a key in a URL ends up in access logs, browser histories and the backend's traces. A backend that
+reads the key from its own query needs `apiKey.stripQueryKey: false`.
+
+The validator call has its own timeout, `apiKey.timeout`, because the validator may answer slower than the key set
+and the ticket store. It defaults to `timeouts.dependency`.
 
 <details><summary>Details</summary>
 
@@ -293,6 +297,9 @@ A connection without TLS sends these unencrypted:
 
 Use an opt-out only on a trusted, isolated network, or in a local development cluster. Everywhere else, use TLS or an
 encrypted tunnel. At start the service logs a warning for each connection without TLS.
+
+An installation whose dependencies all run in-cluster without TLS sets the opt-outs once, in the values every
+environment shares. An environment does not repeat them, so none drops TLS by accident or keeps it by mistake.
 
 ## Metrics
 
