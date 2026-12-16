@@ -65,6 +65,7 @@ gateway:
     - {name: https-zitadel, hostFrom: idp, secretName: zitadel-gateway-tls}
     - {name: https-short, host: short, secretName: short-gateway-tls}
     - {name: https-docs, hostFrom: docs, secretName: docs-gateway-tls}
+    - {name: https-grafana, hostFrom: grafana, secretName: grafana-gateway-tls}
     - {name: https-wildcard, host: "*.wild", secretName: wildcard-gateway-tls}
 # The docs redirect: a gateway-level route without a backend, a 301 to an external documentation site. The readiness
 # checks call it. host or hostFrom as in the listeners.

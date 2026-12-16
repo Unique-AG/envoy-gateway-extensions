@@ -107,7 +107,7 @@ def new_config(settings, repo, forwarder):
         context='kind-' + settings['SANDBOX_CLUSTER'],
         domain=domain,
         sandbox=sandbox,
-        # The full names of the test hosts (services, web, idp, docs), each a label of the sandbox object under the domain.
+        # The full names of the test hosts (services, web, idp, docs, grafana), each a label of the sandbox object under the domain.
         hosts=struct(**{role: label + '.' + domain for role, label in sandbox['hosts'].items()}),
         lb_ip=lb_ip,
         host_ip=ingress.host_ip,

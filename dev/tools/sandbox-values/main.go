@@ -4,7 +4,7 @@
 // (--set-json sandbox=...) and make static/render passes the same, so there is one derivation. The names come from the
 // settings, the endpoints from the roles of the mock-services and ticket-redis charts and of the selected identity provider module, and
 // the listeners from the gateway module's chart values.
-// The four test host labels, the domain, the two announced addresses and the ticket store's topology come from the
+// The test host labels, the domain, the two announced addresses and the ticket store's topology come from the
 // environment (SANDBOX_HOST_*, SANDBOX_DOMAIN, LB_IP, LB_IP_ALT, TICKET_REDIS), where make exports every setting; the port browsers dial is derived once by make
 // and passed as -browser-port.
 // Usage: go run ./sandbox-values -gateway-ref <namespace/name> -ca-secret <namespace/name> -roles <values file>
@@ -48,10 +48,11 @@ const (
 	hostWeb      = "web"
 	hostIdP      = "idp"
 	hostDocs     = "docs"
+	hostGrafana  = "grafana"
 )
 
 // hostRoles lists the roles in the order of the sandbox object.
-var hostRoles = []string{hostServices, hostWeb, hostIdP, hostDocs}
+var hostRoles = []string{hostServices, hostWeb, hostIdP, hostDocs, hostGrafana}
 
 // hosts are the labels the test hosts have under the sandbox domain.
 type hosts struct {
@@ -59,6 +60,7 @@ type hosts struct {
 	Web      string `json:"web"`
 	IdP      string `json:"idp"`
 	Docs     string `json:"docs"`
+	Grafana  string `json:"grafana"`
 }
 
 // dnsLabel matches one lowercase DNS label.
@@ -80,7 +82,9 @@ func readHosts(getenv func(string) string) (hosts, map[string]string, error) {
 		seen[label] = key
 		byRole[role] = label
 	}
-	return hosts{Services: byRole[hostServices], Web: byRole[hostWeb], IdP: byRole[hostIdP], Docs: byRole[hostDocs]}, byRole, nil
+	return hosts{
+		Services: byRole[hostServices], Web: byRole[hostWeb], IdP: byRole[hostIdP], Docs: byRole[hostDocs], Grafana: byRole[hostGrafana],
+	}, byRole, nil
 }
 
 // endpoint is a mock service as the gateway configuration names it; ProjectID and Issuer belong to the identity

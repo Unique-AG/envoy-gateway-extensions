@@ -122,17 +122,11 @@ grafana:
       alertmanager:
         enabled: false
   grafana.ini:
-    server:
-      serve_from_sub_path: true
     # Anyone who reaches the sandbox may read the dashboards without signing in; changing them needs the admin.
     auth.anonymous:
       enabled: true
       org_role: Viewer
-  # The sandbox Gateway serves Grafana under its path on the web host; the hostname and the Gateway come from the Tiltfile.
+  # The sandbox Gateway serves Grafana on its own host; the hostname and the Gateway come from the Tiltfile.
   route:
     main:
       enabled: true
-      matches:
-        - path:
-            type: PathPrefix
-            value: /grafana/

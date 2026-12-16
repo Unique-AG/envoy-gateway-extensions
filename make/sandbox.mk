@@ -124,10 +124,9 @@ sandbox/ca: ## Write the public certificate of the sandbox CA to CA_FILE (.tools
 # scrapes and dashboards runs it from Tilt with its lists.
 MONITORING_JOBS ?=
 MONITORING_DASHBOARDS ?=
-GRAFANA_PATH ?= /
 sandbox/monitoring-check: tools/install ## Wait until Prometheus reports MONITORING_JOBS up and Grafana lists MONITORING_DASHBOARDS
 	cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./monitoring-check -kubectl $(KUBECTL) -context $(CONTEXT) -release $(MONITORING_REF) \
-		-grafana-path $(GRAFANA_PATH) $(addprefix -job ,$(MONITORING_JOBS)) $(addprefix -dashboard ,$(MONITORING_DASHBOARDS))
+		$(addprefix -job ,$(MONITORING_JOBS)) $(addprefix -dashboard ,$(MONITORING_DASHBOARDS))
 
 # The node-level tests restore the cluster themselves; this repairs it after a killed run.
 sandbox/restore: tools/install ## Uncordon the workers after a killed node-level run

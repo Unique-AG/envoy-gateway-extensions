@@ -2,7 +2,7 @@
 // stack's Prometheus reports every given scrape job up and its Grafana lists every given dashboard. It reads both
 // through the API server's service proxy with the pinned kubectl, so it needs no route and no port on the host.
 // Usage: go run ./monitoring-check -kubectl <kubectl> -context <context> -release <namespace>/<name>
-// [-grafana-path /grafana/] [-job <job>]... [-dashboard <uid>]... [-timeout 5m]
+// [-job <job>]... [-dashboard <uid>]... [-timeout 5m]
 package main
 
 import (
@@ -36,7 +36,6 @@ func (l *listFlag) Set(v string) error {
 type config struct {
 	kubectl, context   string
 	namespace, release string
-	grafanaPath        string
 	jobs, dashboards   []string
 	timeout, interval  time.Duration
 }
@@ -140,8 +139,7 @@ func check(ctx context.Context, get getter, cfg config) []string {
 		}
 	}
 	if len(cfg.dashboards) > 0 {
-		path := strings.TrimSuffix(cfg.grafanaPath, "/") + "/api/search?type=dash-db"
-		body, err := get(ctx, proxyPath(cfg.namespace, cfg.release+"-grafana", "http-web", path))
+		body, err := get(ctx, proxyPath(cfg.namespace, cfg.release+"-grafana", "http-web", "/api/search?type=dash-db"))
 		if err == nil {
 			var missing []string
 			missing, err = missingDashboards(body, cfg.dashboards)
@@ -180,7 +178,6 @@ func parseFlags(args []string) (config, error) {
 	fs.StringVar(&cfg.kubectl, "kubectl", "kubectl", "the kubectl binary")
 	fs.StringVar(&cfg.context, "context", "", "the kube context of the sandbox")
 	fs.StringVar(&release, "release", "", "the <namespace>/<name> of the stack's release")
-	fs.StringVar(&cfg.grafanaPath, "grafana-path", "/", "the path Grafana serves under")
 	fs.Var(&jobs, "job", "a scrape job that must be up (repeatable)")
 	fs.Var(&dashboards, "dashboard", "the UID of a dashboard Grafana must list (repeatable)")
 	fs.DurationVar(&cfg.timeout, "timeout", 5*time.Minute, "how long to wait")

@@ -3,12 +3,9 @@ load('../lib/config.star', 'with_dir')
 load('../lib/resources.star', 'ready_http', 'release')
 load('../lib/stage.star', 'stage')
 
-# Grafana's path on the web host; its route, its root URL and the Tilt link share it.
-GRAFANA_PATH = '/grafana/'
-
 def grafana_url(cfg, path=''):
-    """The URL of Grafana (and of path under it) as a browser opens it, through the host port of cfg."""
-    return cfg.url(cfg.hosts.web, GRAFANA_PATH + path)
+    """The URL of Grafana (and of path on it) as a browser opens it, through the host port of cfg."""
+    return cfg.url(cfg.hosts.grafana, '/' + path)
 
 def grafana_route(cfg):
     """The namespace and name of Grafana's HTTPRoute, which the chart names after the release."""
@@ -25,14 +22,14 @@ def prometheus_selector(cfg):
 
 def monitoring(cfg, deps):
     """kube-prometheus-stack in the namespace and under the name of MONITORING_REF, after deps; returns its release, or
-    deps unchanged (nothing registered) with MONITORING=off. Grafana's route attaches to the sandbox Gateway on the web
+    deps unchanged (nothing registered) with MONITORING=off. Grafana's route attaches to the sandbox Gateway on its own
     host, which serves it once the gateway stage has run."""
     if not cfg.monitoring:
         return deps[0] if deps else None
     cfg = with_dir(cfg, 'monitoring')
     gateway = cfg.sandbox['gateway']
     grafana = {
-        'grafana.route.main.hostnames': [cfg.hosts.web],
+        'grafana.route.main.hostnames': [cfg.hosts.grafana],
         # Grafana has its own login: the auth mode Envoy Gateway's service reads, which other gateways ignore.
         'grafana.route.main.annotations': {'gateway.envoyproxy.io/unique-auth': 'public'},
         'grafana.route.main.parentRefs': [{'name': gateway['name'], 'namespace': gateway['namespace']}],
@@ -53,8 +50,8 @@ def monitoring_ready(cfg, deps, jobs, dashboards):
     ready_http('grafana-ready', url, links=[(grafana_url(cfg), 'Grafana')]).register(cfg, 'monitoring', deps)
     local_resource(
         'monitoring-ready',
-        cmd='make --no-print-directory sandbox/monitoring-check MONITORING_JOBS="%s" MONITORING_DASHBOARDS="%s" GRAFANA_PATH=%s' % (
-            ' '.join(jobs), ' '.join(dashboards), GRAFANA_PATH),
+        cmd='make --no-print-directory sandbox/monitoring-check MONITORING_JOBS="%s" MONITORING_DASHBOARDS="%s"' % (
+            ' '.join(jobs), ' '.join(dashboards)),
         dir=cfg.repo,
         deps=[cfg.repo + '/dev/tools/monitoring-check'],
         resource_deps=['grafana-ready'],

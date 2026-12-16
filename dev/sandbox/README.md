@@ -97,7 +97,7 @@ The defaults are in `config/settings.env`.
 | `MONITORING` | `on` adds the [monitoring stage](#monitoring), `off` (default) leaves it out; on the next `make sandbox/up` (switching it off leaves an installed stack until `make sandbox/down`) |
 | `FORWARDER` | `on` (default) carries the host ports through the forwarder, `off` (Linux only) dials the LB IP directly, see [Ingress](#ingress) |
 | `SANDBOX_METRICS_NODE_PORT`, `SANDBOX_METRICS_HOST_PORT` | the NodePort of the gateway's metrics (status) port on worker 1 and the host port the kind config maps to it, at `make sandbox/cluster` only |
-| `SANDBOX_HOST_SERVICES`, `SANDBOX_HOST_WEB`, `SANDBOX_HOST_IDP`, `SANDBOX_HOST_DOCS` | the label of each test host under `SANDBOX_DOMAIN`; every label must differ |
+| `SANDBOX_HOST_SERVICES`, `SANDBOX_HOST_WEB`, `SANDBOX_HOST_IDP`, `SANDBOX_HOST_DOCS`, `SANDBOX_HOST_GRAFANA` | the label of each test host under `SANDBOX_DOMAIN`; every label must differ |
 | `GATEWAY_REF`, `SANDBOX_CA_SECRET` | the Gateway (`<namespace>/<name>`) the routes attach to and the Secret of the sandbox CA, each defined once |
 | `CILIUM_CHART_REPO`, `CERT_MANAGER_CHART_REPO`, `KONG_CHART_REPO`, `CHART_REGISTRY` | where each chart comes from, next to its version; `make policy/repo` keeps them in step with the Renovate comment |
 
@@ -155,7 +155,7 @@ Measured on macOS Docker Desktop (arm64, one control plane, two workers, two gat
 
 The pages a person opens in a browser are links in the Tilt UI (`make sandbox/up`, at `http://localhost:<SANDBOX_TILT_PORT>`, 10351 by
 default). They appear on the resources `idp-ready` and `apps-ready`, and `grafana-ready` with [monitoring](#monitoring), once
-those are green. They use the hosts `app`, `api` and `id` under `SANDBOX_DOMAIN`, and the host port the sandbox
+those are green. They use the hosts `app`, `api`, `id` and `grafana` under `SANDBOX_DOMAIN`, and the host port the sandbox
 resolved. The URLs below are the defaults on port
 443; when the forwarder falls back to `FORWARDER_FALLBACK_HTTPS_PORT`, the port is part of every URL, as in the Tilt links.
 The sandbox certificates are its own. Open each host once in a new tab and accept the warning. Or run `make sandbox/ca`
@@ -190,7 +190,7 @@ Authorization Code and PKCE.
 
 - read the issuer and the key set location the mock publishes
 
-**Grafana**: `https://app.127.0.0.1.nip.io/grafana/` (`grafana-ready`, `MONITORING=on` with the Envoy Gateway module).
+**Grafana**: `https://grafana.127.0.0.1.nip.io/` (`grafana-ready`, `MONITORING=on` with the Envoy Gateway module).
 
 - read the dashboards of the umbrella chart and of Envoy Gateway's control plane and proxies, see [Monitoring](#monitoring)
 
@@ -237,7 +237,7 @@ release can create monitors, whose CRDs the stage installs. It is off by default
 Envoy Gateway module and the short suite. The stack took about 0.85 GiB of that, well inside the 12 GB
 Docker needs.
 
-Grafana is served by the sandbox Gateway under `/grafana/` on the web host, like the other pages of
+Grafana is served by the sandbox Gateway on its own host, `SANDBOX_HOST_GRAFANA`, like the other pages of
 [Links in the Tilt UI](#links-in-the-tilt-ui). Anyone who reaches it reads the dashboards without signing in; the user
 `admin` with the dummy password of `monitoring/values-kube-prometheus-stack.yaml` may change them. Both exist for the
 local sandbox only. The Grafana sidecar loads every ConfigMap labelled `grafana_dashboard: "1"`, in any namespace.

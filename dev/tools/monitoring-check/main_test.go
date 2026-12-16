@@ -73,7 +73,7 @@ func fakeGetter(answers map[string]string) getter {
 
 func testConfig() config {
 	return config{
-		namespace: "system", release: "stack", grafanaPath: "/grafana/",
+		namespace: "system", release: "stack",
 		jobs: []string{"authz"}, dashboards: []string{"authz"},
 		timeout: time.Second, interval: time.Millisecond,
 	}
@@ -81,7 +81,7 @@ func testConfig() config {
 
 const (
 	prometheusPath = "/api/v1/namespaces/system/services/http:stack-prometheus:http-web/proxy/api/v1/query?query=up"
-	grafanaPath    = "/api/v1/namespaces/system/services/http:stack-grafana:http-web/proxy/grafana/api/search?type=dash-db"
+	grafanaPath    = "/api/v1/namespaces/system/services/http:stack-grafana:http-web/proxy/api/search?type=dash-db"
 )
 
 func TestCheck(t *testing.T) {

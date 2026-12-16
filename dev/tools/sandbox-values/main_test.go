@@ -28,7 +28,7 @@ const chartYAML = "gateway:\n" +
 func testEnv(overrides map[string]string) func(string) string {
 	env := map[string]string{
 		"SANDBOX_DOMAIN": "example.test", "SANDBOX_HOST_SERVICES": "api", "SANDBOX_HOST_WEB": "app", "SANDBOX_HOST_IDP": "id", "SANDBOX_HOST_DOCS": "docs",
-		"LB_IP": "172.30.255.200", "LB_IP_ALT": "172.30.255.201", "TICKET_REDIS": "single",
+		"SANDBOX_HOST_GRAFANA": "grafana", "LB_IP": "172.30.255.200", "LB_IP_ALT": "172.30.255.201", "TICKET_REDIS": "single",
 	}
 	for k, v := range overrides {
 		env[k] = v
@@ -52,7 +52,7 @@ func TestBuild(t *testing.T) {
 	}
 	want := `{"gateway":{"name":"main-gateway","namespace":"system"},` +
 		`"ca":{"namespace":"cert-manager","secretName":"sandbox-ca"},` +
-		`"hosts":{"services":"api","web":"web1","idp":"id","docs":"docs"},` +
+		`"hosts":{"services":"api","web":"web1","idp":"id","docs":"docs","grafana":"grafana"},` +
 		`"idp":{"name":"zitadel","namespace":"system","port":8080,"projectID":"000000000000000001","issuer":"https://id.example.test"},` +
 		`"apiKeyValidator":{"name":"api-key-validator","namespace":"apps","port":8088},` +
 		`"ticketRedis":{"name":"redis-replication-master","namespace":"cache","port":6379,"topology":"single"},` +
@@ -165,6 +165,7 @@ func TestBuildErrors(t *testing.T) {
 		{name: "host not a label", env: map[string]string{"SANDBOX_HOST_IDP": "a.b"}, want: "SANDBOX_HOST_IDP"},
 		{name: "host unset", env: map[string]string{"SANDBOX_HOST_DOCS": ""}, want: "SANDBOX_HOST_DOCS"},
 		{name: "hosts equal", env: map[string]string{"SANDBOX_HOST_WEB": "api"}, want: "own label"},
+		{name: "grafana host unset", env: map[string]string{"SANDBOX_HOST_GRAFANA": ""}, want: "SANDBOX_HOST_GRAFANA"},
 		{name: "domain unset", env: map[string]string{"SANDBOX_DOMAIN": ""}, want: "SANDBOX_DOMAIN"},
 		{name: "unknown ticket store topology", env: map[string]string{"TICKET_REDIS": "sentinel"}, want: `TICKET_REDIS "sentinel" is none of single, replication, cluster`},
 		{name: "cluster without its name", env: map[string]string{"TICKET_REDIS": "cluster"}, want: "needs clusterName and clusterSize"},
