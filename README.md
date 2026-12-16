@@ -40,7 +40,7 @@ A local sandbox runs both gateways with dummy backends and tests that the behavi
 - [What the sandbox has shown](docs/reference/evidence.md)
 - [Decision records](docs/decisions/README.md)
 
-## Try it in five minutes
+## Try it locally
 
 The sandbox is a local kind cluster that runs the gateway with dummy backends. It needs Docker, runs on macOS and Linux
 (amd64 and arm64), and installs the CLIs it needs into `.tools/bin` instead of your machine. The
