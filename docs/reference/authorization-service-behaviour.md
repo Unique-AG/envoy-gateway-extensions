@@ -65,12 +65,13 @@ always succeeds at the gRPC level, so Envoy always applies the service's answer.
 | --- | --- | --- |
 | Accepted | request goes on | backend answers |
 | Missing, duplicate, malformed, expired or refused credential | 401 | `{"message":"Unauthorized"}` |
-| Key set or API key validator unreachable, slow or answering an unexpected status | 403 | `{"message":"Forbidden"}` |
+| API key validator unreachable, slow or answering a 5xx | 401 | `{"message":"Unauthorized"}` |
+| Key set unreachable, slow or answering an unexpected status | 403 | `{"message":"Forbidden"}` |
 | Ticket store unreachable on mint or redeem | 503 | `{"message":"Service Unavailable"}` |
 
 - Refusals are JSON with `cache-control: no-store`.
 - A refusal never carries the reason or any part of the credential. The reason goes to the metrics and the debug log.
-- A dependency outage answers 403, not 503, so a client cannot tell it from a refusal and retry into it.
+- A dependency outage answers 401 or 403, not 503, so a client cannot tell it from a refusal and retry into it.
 - Only the ticket store answers 503, because a browser retries the WebSocket ticket flow on its own.
 
 On an accepted request the service sets the identity headers. It removes every client copy of them, and
@@ -249,8 +250,9 @@ The query carries the caller's key, so `apiKey.validatorUrl` must be https unles
 validator's answer is read like this:
 
 - 200 accepts the key
-- 401 and 403 refuse the key (401)
-- any other status, a timeout or a redirect is an outage (403)
+- any other status below 500 refuses the key (401): the validator answers 422 for a wrong key and 404 for an app
+  without a key
+- a 5xx, a timeout or a transport error is an outage, answered 401 as well but counted as one
 
 The `roles` field of a 200 answer becomes `x-user-roles`:
 
@@ -310,8 +312,8 @@ It keeps a contract that does not depend on the gateway in front of it:
 - Tickets work across both gateways when they share the store, the key prefix, the record layout and the ticket record
   secret ([WebSocket tickets](#websocket-tickets)). The bounds of `ticket.ttl` are the same, so both can share one
   setting.
-- A dependency outage answers 403, and a ticket store outage 503, as the [end-to-end suite](../../test/e2e/README.md)
-  expects. The reasons stay out of the body.
+- An API key validator outage answers 401, like a refused key. A key-set outage answers 403, a ticket store outage
+  503. The reasons stay out of the body.
 - The ticket mint is a direct answer of the authorization service (status 200), so it needs a route but no backend.
 - An empty or missing roles claim sets no `x-user-roles` header rather than an empty one, and the roles are sorted.
 - A ticket record that names a consumer is refused: this service has no consumers.

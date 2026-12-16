@@ -95,7 +95,8 @@ extAuth:
   # Time the service has to decide; a proxy that cannot get an answer in time denies the request with statusOnError.
   # A Check takes at most the service's longest dependency timeout (extAuthz.config timeouts.dependency, 2s by
   # default, or apiKey.timeout), and the render fails unless this is longer: a slow identity provider or API
-  # key validator is then refused by the service with its own 403, and the client cannot tell the outage from a refusal.
+  # key validator is then refused by the service with its own 401 or 403, and the client cannot tell the outage from a
+  # refusal.
   timeout: 3s
   # Answered to the client when the service cannot be reached or does not answer: never a pass-through.
   failOpen: false

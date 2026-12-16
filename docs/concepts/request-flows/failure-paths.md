@@ -9,7 +9,8 @@ It never reaches the backend unchecked.
 >
 > - A request the service cannot decide is refused. Nothing is let through unchecked.
 > - The service down or too slow: the client gets 503 from the proxy.
-> - The API key validator or the key set down: the client gets 403, like any refusal.
+> - The API key validator down: the client gets 401, like a rejected key.
+> - The key set down: the client gets 403.
 > - The ticket store down: ticket requests get 503; all other requests work as usual.
 
 ![Sequences of five failures: service unreachable, service too slow, a dependency down, the ticket store down, and the key set down with the key cached](img/failure-paths.svg)
@@ -20,7 +21,7 @@ It never reaches the backend unchecked.
 | --- | --- | --- |
 | Service unreachable | 503 from the proxy, at once, on every route | no |
 | Service too slow | 503 from the proxy after 3 s | no |
-| API key validator down or answering an error | 403 `{"message":"Forbidden"}`, at once or after 2 s | no |
+| API key validator down or answering a 5xx | 401 `{"message":"Unauthorized"}`, at once or after 2 s | no |
 | Key set down, and the token's key not cached | 403 `{"message":"Forbidden"}`, at once or after 2 s | no |
 | Key set down, and the token's key cached | the backend's answer | yes |
 | Ticket store down, ticket mint or redeem | 503 `{"message":"Service Unavailable"}` | no |
@@ -32,8 +33,10 @@ Why each row looks the way it does:
   every request is checked. The chart allows no setting that lets requests through instead.
 - **Service too slow.** The proxy waits 3 s, then answers 503. The service gives up on a slow dependency sooner, so this
   means the service itself is stuck.
-- **API key validator or key set down.** The service answers 403, the same as for a bad credential. A client cannot
-  tell an outage from a refusal, so it does not retry into the outage.
+- **API key validator down.** The service answers 401, the same as for a rejected key. A client cannot tell the outage
+  from a refusal, so it does not retry into it.
+- **Key set down.** The service answers 403, the same as for a token with an unexpected algorithm. A bad token gets
+  401.
 - **Key cached.** The service keeps the keys it already has when a fetch fails. Tokens signed with those keys still
   pass.
 - **Ticket store down.** This is the one outage answered with 503, because a browser retries the WebSocket ticket flow
@@ -73,7 +76,7 @@ Each dependency error counts once per refused request, not once per outage.
 
 ## Measured in the sandbox
 
-- A stopped identity provider or API key validator: 403 within 20 ms. One that does not answer: 403 after 2 s.
+- A stopped identity provider or API key validator: refused within 20 ms. One that does not answer: refused after 2 s.
 - One ticket store primary paused: 10 of 24 mints answered 503 after 2 s, the other 14 answered 200.
 - A rolling restart of the service, or a deleted pod, under load: no request failed.
 

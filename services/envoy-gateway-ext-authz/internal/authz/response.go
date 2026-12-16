@@ -46,8 +46,14 @@ func Unauthorized(reason string) Decision {
 	return Decision{status: http.StatusUnauthorized, body: bodyUnauthorized, outcome: outcomeDenied, reason: reason}
 }
 
-// Forbidden refuses a request whose credential a dependency could not decide; 403 keeps it apart from a credential
-// that was refused (401).
+// UnauthorizedOutage refuses a request whose credential a dependency could not decide with the same 401 as a refused
+// credential, as the API-key plugin of Kong does; it is counted as unavailable.
+func UnauthorizedOutage(reason string) Decision {
+	return Decision{status: http.StatusUnauthorized, body: bodyUnauthorized, outcome: outcomeUnavailable, reason: reason}
+}
+
+// Forbidden refuses a request whose credential a dependency could not decide with 403, as Kong's JWT plugin answers a
+// key-set outage.
 func Forbidden(reason string) Decision {
 	return Decision{status: http.StatusForbidden, body: bodyForbidden, outcome: outcomeUnavailable, reason: reason}
 }

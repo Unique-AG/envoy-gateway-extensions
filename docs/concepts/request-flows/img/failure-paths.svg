@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 1398" width="1020" height="1398" role="img">
   <title>Failure paths: what a client gets when a part is down</title>
-  <desc>Five sequences. When the proxy cannot reach the service, or the service does not answer within extAuth.timeout (3 s), the proxy answers 503 itself. When the API key validator or an uncached key set cannot be reached, the service answers 403 within its dependency timeout. When the ticket store fails, a ticket mint or redeem gets 503. When the key-set endpoint is down but the token's key is cached, the request is allowed and reaches the backend.</desc>
+  <desc>Five sequences. When the proxy cannot reach the service, or the service does not answer within extAuth.timeout (3 s), the proxy answers 503 itself. When the API key validator cannot be reached, the service answers 401 within its dependency timeout, and 403 for an uncached key set. When the ticket store fails, a ticket mint or redeem gets 503. When the key-set endpoint is down but the token's key is cached, the request is allowed and reaches the backend.</desc>
   <style>
     text { font-family: system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; fill: #1f2937; font-size: 13px; }
     .bg { fill: #ffffff; stroke: #d0d7de; }
@@ -102,11 +102,11 @@
   <text x="528" y="678" class="s l">answer within 2 s</text>
   <line class="deny" x1="498" y1="744" x2="312" y2="744" marker-end="url(#d)"/>
   <circle class="dnum" cx="510" cy="744" r="9"/><text class="numt" x="510" y="748" text-anchor="middle">11</text>
-  <text x="328" y="718" class="red l">403 {"message":</text>
-  <text x="328" y="734" class="s l">"Forbidden"}</text>
+  <text x="328" y="718" class="red l">401 (validator) or</text>
+  <text x="328" y="734" class="s l">403 (key set), JSON</text>
   <line class="deny" x1="298" y1="784" x2="112" y2="784" marker-end="url(#d)"/>
   <circle class="dnum" cx="310" cy="784" r="9"/><text class="numt" x="310" y="788" text-anchor="middle">12</text>
-  <text x="128" y="774" class="red l">403, the same body</text>
+  <text x="128" y="774" class="red l">the same status and body</text>
   <line class="frame" x1="30.0" y1="822" x2="790.0" y2="822"/>
   <rect x="30.0" y="811" width="130.24" height="20" rx="3" fill="#f3f4f6" stroke="#9ca3af"/>
   <text x="38.0" y="826" class="h s">Ticket store down</text>

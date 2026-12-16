@@ -184,6 +184,9 @@ and the skip message names it.
 - Rejections (T-02, T-07, T-11, T-12) accept 401 or 403 and log the status each
   case got. They require a short generic body that neither names the reason nor
   echoes the credential. And they require that the backend was not reached.
+- T-11 and T-12 require 401 for a key the API key validator refuses. The sandbox
+  validator answers such a key with 422, and an app without a key with 404, as the
+  real one does.
 - Ticket minting (T-07) needs a JWT. The allowed Origin is enforced when the
   ticket is redeemed. T-08 refuses each of these with 401: a disallowed or missing Origin, a replay, an unknown
   ticket and a ticket older than its 20 s lifetime.

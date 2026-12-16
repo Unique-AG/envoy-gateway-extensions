@@ -114,11 +114,11 @@ func TestEnvoy(t *testing.T) {
 		}
 	})
 
-	t.Run("API key validator down answers 403 without reaching the backend", func(t *testing.T) {
+	t.Run("API key validator down answers 401 without reaching the backend", func(t *testing.T) {
 		g.validator.SetStatus(http.StatusServiceUnavailable)
 		t.Cleanup(func() { g.validator.SetStatus(0) })
 		got := g.do(t, http.MethodGet, "/api-key/echo", apiKeyHeaders("authorization", "Bearer valid-key"))
-		expectRefused(t, g, got, http.StatusForbidden, forbidden)
+		expectRefused(t, g, got, http.StatusUnauthorized, unauthorized)
 	})
 
 	t.Run("service stopped gives the proxy's fail-closed answer", func(t *testing.T) {

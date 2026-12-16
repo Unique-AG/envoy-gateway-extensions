@@ -44,12 +44,23 @@ func keyCases(env *sandbox.Env, r *sandbox.Recorder, send func(key string, h htt
 			r.Errorf("%s: backend got x-user-roles %q, want none", c.name, echo.Values("x-user-roles"))
 		}
 	}
-	for _, c := range []struct{ name, key string }{
-		{"unknown key", sandbox.APIKeyUnknown},
-		{"revoked key", sandbox.APIKeyRevoked},
-		{"key of another company", sandbox.APIKeyOtherCompany},
+	// The validator answers 422 for a wrong key and 404 for an app without one; the gateway answers 401 for each.
+	noKeyApp := sandbox.APIKeyHeader("")
+	noKeyApp.Set("X-App-Id", sandbox.APIKeyAppWithoutKey)
+	for _, c := range []struct {
+		name, key string
+		header    http.Header
+	}{
+		{"unknown key", sandbox.APIKeyUnknown, sandbox.APIKeyHeader("")},
+		{"revoked key", sandbox.APIKeyRevoked, sandbox.APIKeyHeader("")},
+		{"key of another company", sandbox.APIKeyOtherCompany, sandbox.APIKeyHeader("")},
+		{"app without a key", sandbox.APIKeyValid, noKeyApp},
 	} {
-		sandbox.ExpectRejected(r, c.name, send(c.key, sandbox.APIKeyHeader("")), c.key)
+		resp := send(c.key, c.header)
+		sandbox.ExpectRejected(r, c.name, resp, c.key)
+		if resp.Status != http.StatusUnauthorized {
+			r.Errorf("%s: want 401 for a key the validator refuses, got %d", c.name, resp.Status)
+		}
 	}
 	noApp := sandbox.APIKeyHeader("")
 	noApp.Del("X-App-Id")

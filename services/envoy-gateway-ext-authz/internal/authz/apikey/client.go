@@ -13,9 +13,10 @@ import (
 )
 
 var (
-	// ErrRejected means the API key validator refused the key.
+	// ErrRejected means the API key validator refused the key: it answered a status other than 200 below 500.
 	ErrRejected = errors.New("API key rejected")
-	// ErrUnavailable means the API key validator gave no usable answer, so the key could not be decided.
+	// ErrUnavailable means the API key validator could not be reached or failed with a 5xx, so the key could not be
+	// decided.
 	ErrUnavailable = errors.New("API key validator unavailable")
 )
 
@@ -60,8 +61,8 @@ func NewClient(baseURL string, timeout time.Duration, client *http.Client, allow
 	return &Client{endpoint: u.String() + "/api-keys/validate", timeout: timeout, http: &c}, nil
 }
 
-// Validate asks about q. It returns an error wrapping ErrRejected for 401 or 403 and ErrUnavailable for a transport
-// error, a timeout or any other status. Errors never contain the key.
+// Validate asks about q. It returns an error wrapping ErrUnavailable for a transport error, a timeout or a 5xx, and
+// ErrRejected for any other status than 200. Errors never contain the key.
 func (c *Client) Validate(ctx context.Context, q Query) (Answer, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
@@ -84,13 +85,14 @@ func (c *Client) Validate(ctx context.Context, q Query) (Answer, error) {
 		return Answer{}, fmt.Errorf("call the API key validator: %w: %w", ErrUnavailable, err)
 	}
 	defer resp.Body.Close()
-	switch resp.StatusCode {
-	case http.StatusOK:
-	// Any other 4xx, such as a wrong URL (404) or a malformed call (400), says nothing about the key.
-	case http.StatusUnauthorized, http.StatusForbidden:
-		return Answer{}, fmt.Errorf("API key validator answered %d: %w", resp.StatusCode, ErrRejected)
-	default:
+	// The validator answers 422 for a wrong key and 404 for an app without one; like the Kong plugin it replaces, every
+	// answer but 200 refuses the key. Only a 5xx is the validator's own failure.
+	switch {
+	case resp.StatusCode == http.StatusOK:
+	case resp.StatusCode >= http.StatusInternalServerError:
 		return Answer{}, fmt.Errorf("API key validator answered %d: %w", resp.StatusCode, ErrUnavailable)
+	default:
+		return Answer{}, fmt.Errorf("API key validator answered %d: %w", resp.StatusCode, ErrRejected)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswerBytes))
 	if err != nil {

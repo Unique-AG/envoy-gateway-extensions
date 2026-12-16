@@ -290,7 +290,11 @@ type ValidatorKey struct {
 	Revoked   bool
 }
 
-// APIKeyValidator answers GET /api-keys/validate like the API key validator.
+// AppWithoutKey is an app the fake API key validator knows no key for: it answers 404, as the real one does.
+const AppWithoutKey = "app-without-key"
+
+// APIKeyValidator answers GET /api-keys/validate like the API key validator: 422 for a wrong key, 404 for an app
+// without a key, never 401 or 403.
 type APIKeyValidator struct {
 	server *httptest.Server
 	keys   map[string]ValidatorKey
@@ -343,9 +347,13 @@ func (a *APIKeyValidator) serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"message":"bad request"}`, http.StatusBadRequest)
 		return
 	}
+	if q.Get("app-id") == AppWithoutKey {
+		http.Error(w, `{"message":"Not Found"}`, http.StatusNotFound)
+		return
+	}
 	k, ok := a.keys[q.Get("api-key")]
 	if !ok || k.Revoked || k.CompanyID != q.Get("company-id") {
-		http.Error(w, `{"message":"Unauthorized"}`, http.StatusUnauthorized)
+		http.Error(w, `{"message":"Unprocessable Entity"}`, http.StatusUnprocessableEntity)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

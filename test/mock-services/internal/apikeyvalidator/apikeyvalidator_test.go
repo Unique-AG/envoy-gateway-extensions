@@ -25,12 +25,13 @@ func TestValidate(t *testing.T) {
 	}{
 		{"valid key", "company-id=sandbox-company&app-id=sandbox-app&api-key=sandbox-valid-key", 200, `{"roles":["api.read","api.write"]}`},
 		{"valid key with user", "company-id=sandbox-company&app-id=sandbox-app&user-id=u1&api-key=sandbox-valid-key", 200, `{"roles":["api.read","api.write"]}`},
-		{"revoked key", "company-id=sandbox-company&app-id=sandbox-app&api-key=sandbox-revoked-key", 401, ""},
-		{"key of another company", "company-id=sandbox-company&app-id=sandbox-app&api-key=sandbox-other-company-key", 401, ""},
+		{"revoked key", "company-id=sandbox-company&app-id=sandbox-app&api-key=sandbox-revoked-key", 422, ""},
+		{"key of another company", "company-id=sandbox-company&app-id=sandbox-app&api-key=sandbox-other-company-key", 422, ""},
 		{"other company's own key", "company-id=sandbox-other-company&app-id=sandbox-app&api-key=sandbox-other-company-key", 200, `{"roles":["api.read"]}`},
 		{"key without roles", "company-id=sandbox-company&app-id=sandbox-app&api-key=sandbox-no-roles-key", 200, `{}`},
 		{"key with unusable roles", "company-id=sandbox-company&app-id=sandbox-app&api-key=sandbox-unusable-roles-key", 200, `{"roles":{"api.read":true}}`},
-		{"unknown key", "company-id=sandbox-company&app-id=sandbox-app&api-key=nope", 401, ""},
+		{"unknown key", "company-id=sandbox-company&app-id=sandbox-app&api-key=nope", 422, ""},
+		{"app without a key", "company-id=sandbox-company&app-id=sandbox-app-without-key&api-key=sandbox-valid-key", 404, ""},
 		{"missing api key", "company-id=sandbox-company&app-id=sandbox-app", 400, ""},
 	}
 	for _, tc := range cases {

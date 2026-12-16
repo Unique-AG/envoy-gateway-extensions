@@ -55,9 +55,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// validate answers 200 with the key's roles (no roles field for a key without them), or 401 for an unknown, revoked or
-// differently bound key. company-id, app-id and api-key are required; user-id is optional and, like app-id, not checked
-// against the key.
+// AppWithoutKey is an app no key is installed for.
+const AppWithoutKey = "sandbox-app-without-key"
+
+// validate answers like the real API key validator: 200 with the key's roles (no roles field for a key without them),
+// 404 for AppWithoutKey, and 422 for an unknown, revoked or differently bound key; never 401 or 403. company-id, app-id
+// and api-key are required; user-id is optional and, like any other app-id, not checked against the key.
 func (s *Server) validate(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	companyID, appID, apiKey := query.Get("company-id"), query.Get("app-id"), query.Get("api-key")
@@ -65,9 +68,13 @@ func (s *Server) validate(w http.ResponseWriter, r *http.Request) {
 		httpjson.Write(w, http.StatusBadRequest, map[string]string{"message": "company-id, app-id and api-key are required"})
 		return
 	}
+	if appID == AppWithoutKey {
+		httpjson.Write(w, http.StatusNotFound, map[string]string{"message": "API key not found"})
+		return
+	}
 	key, ok := s.keys[apiKey]
 	if !ok || key.Revoked || key.CompanyID != companyID {
-		httpjson.Write(w, http.StatusUnauthorized, map[string]string{"message": "Unauthorized"})
+		httpjson.Write(w, http.StatusUnprocessableEntity, map[string]string{"message": "Invalid API key"})
 		return
 	}
 	answer := map[string]json.RawMessage{}

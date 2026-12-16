@@ -169,7 +169,6 @@ func TestAPIKeyOutages(t *testing.T) {
 		{"API key validator stopped", func(h *fakeEnv) { h.validator.Close() }},
 		{"API key validator black-holed", func(h *fakeEnv) { h.validator.SetDelay(5 * time.Second) }},
 		{"API key validator failing", func(h *fakeEnv) { h.validator.SetStatus(http.StatusServiceUnavailable) }},
-		{"API key validator not found", func(h *fakeEnv) { h.validator.SetStatus(http.StatusNotFound) }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -177,12 +176,44 @@ func TestAPIKeyOutages(t *testing.T) {
 			h := newFakeEnv(t)
 			c.setup(h)
 			start := time.Now()
-			testutil.ExpectRefused(t, testutil.Check(t, h.apiKey, apiKeyRequest("outage-key")), http.StatusForbidden, "outage-key")
+			// 401 like the Kong plugin, which refuses a key it could not check like a wrong one.
+			testutil.ExpectRefused(t, testutil.Check(t, h.apiKey, apiKeyRequest("outage-key")), http.StatusUnauthorized, "outage-key")
 			if took := time.Since(start); took > 2*time.Second {
 				t.Errorf("refused after %s, want the dependency timeout", took)
 			}
 			if got := h.counter(t, "ext_authz_dependency_errors_total", map[string]string{"dependency": "api_key_validator"}); got != 1 {
 				t.Errorf("API key validator errors %v, want 1", got)
+			}
+		})
+	}
+}
+
+// TestAPIKeyValidatorRefusals covers the real validator's answers for a wrong key (422) and an app without a key (404),
+// and a status no validator should answer: each refuses the key, counted as a denial and not as a dependency error.
+func TestAPIKeyValidatorRefusals(t *testing.T) {
+	t.Parallel()
+	appWithoutKey := apiKeyRequest("valid-key")
+	appWithoutKey.Headers["x-app-id"] = fakes.AppWithoutKey
+	cases := []struct {
+		name  string
+		setup func(*fakeEnv)
+		r     req
+	}{
+		{"wrong key", func(*fakeEnv) {}, apiKeyRequest("unknown-key")},
+		{"app without a key", func(*fakeEnv) {}, appWithoutKey},
+		{"bad request", func(h *fakeEnv) { h.validator.SetStatus(http.StatusBadRequest) }, apiKeyRequest("valid-key")},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			h := newFakeEnv(t)
+			c.setup(h)
+			testutil.ExpectRefused(t, testutil.Check(t, h.apiKey, c.r), http.StatusUnauthorized, "")
+			if got := h.counter(t, "ext_authz_dependency_errors_total", map[string]string{"dependency": "api_key_validator"}); got != 0 {
+				t.Errorf("API key validator errors %v, want 0", got)
+			}
+			if got := h.counter(t, "ext_authz_denials_total", map[string]string{"mode": "api_key", "reason": "api_key_rejected"}); got != 1 {
+				t.Errorf("api_key_rejected denials %v, want 1", got)
 			}
 		})
 	}

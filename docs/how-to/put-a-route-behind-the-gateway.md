@@ -99,9 +99,9 @@ before the request reaches your backend. The client gets `401` and `{"message":"
 - with two different keys
 - without `x-app-id` or `x-company-id`
 - with a key the validator rejects
+- while the validator is down or too slow
 
-When the validator is down or too slow, the client gets `403` and `{"message":"Forbidden"}`
-([API-key mode](../concepts/request-flows/api-key.md)).
+See [API-key mode](../concepts/request-flows/api-key.md) for every refusal.
 
 ### `public`
 

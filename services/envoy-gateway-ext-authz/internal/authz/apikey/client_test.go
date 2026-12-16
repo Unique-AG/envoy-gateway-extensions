@@ -34,21 +34,27 @@ func TestValidate(t *testing.T) {
 		wantErr   error
 		wantRoles string
 		unusable  bool
+		noApp     bool // the app has no key
 	}{
-		{"valid key with roles", "valid-key", "example-company", nil, "api.read,api.write", false},
-		{"key without roles", "no-roles-key", "example-company", nil, "", false},
-		{"key with roles of an unusable shape", "unusable-roles-key", "example-company", nil, "", true},
-		{"key with roles as a string", "string-roles-key", "example-company", nil, "api.read", false},
-		{"unknown key", "unknown-key", "example-company", ErrRejected, "", false},
-		{"revoked key", "revoked-key", "example-company", ErrRejected, "", false},
-		{"key of another company", "other-company-key", "example-company", ErrRejected, "", false},
-		{"validator refuses the request as malformed", "valid-key", "", ErrUnavailable, "", false},
+		{"valid key with roles", "valid-key", "example-company", nil, "api.read,api.write", false, false},
+		{"key without roles", "no-roles-key", "example-company", nil, "", false, false},
+		{"key with roles of an unusable shape", "unusable-roles-key", "example-company", nil, "", true, false},
+		{"key with roles as a string", "string-roles-key", "example-company", nil, "api.read", false, false},
+		{"unknown key", "unknown-key", "example-company", ErrRejected, "", false, false},
+		{"app without a key", "valid-key", "example-company", ErrRejected, "", false, true},
+		{"revoked key", "revoked-key", "example-company", ErrRejected, "", false, false},
+		{"key of another company", "other-company-key", "example-company", ErrRejected, "", false, false},
+		{"validator refuses the request as malformed", "valid-key", "", ErrRejected, "", false, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
+			app := "example-app"
+			if c.noApp {
+				app = fakes.AppWithoutKey
+			}
 			got, err := newClient(t, validator.URL()+"/", time.Second).Validate(t.Context(),
-				Query{APIKey: c.key, CompanyID: c.company, AppID: "example-app"})
+				Query{APIKey: c.key, CompanyID: c.company, AppID: app})
 			if !errors.Is(err, c.wantErr) || (c.wantErr == nil && err != nil) {
 				t.Fatalf("error %v, want %v", err, c.wantErr)
 			}
@@ -85,13 +91,8 @@ func TestValidateOutages(t *testing.T) {
 		setup func(*fakes.APIKeyValidator)
 	}{
 		{"server error", func(r *fakes.APIKeyValidator) { r.SetStatus(http.StatusInternalServerError) }},
-		{"rate limited", func(r *fakes.APIKeyValidator) { r.SetStatus(http.StatusTooManyRequests) }},
-		{"request timeout", func(r *fakes.APIKeyValidator) { r.SetStatus(http.StatusRequestTimeout) }},
-		{"redirect", func(r *fakes.APIKeyValidator) { r.SetStatus(http.StatusFound) }},
-		{"bad request", func(r *fakes.APIKeyValidator) { r.SetStatus(http.StatusBadRequest) }},
-		{"wrong validator URL", func(r *fakes.APIKeyValidator) { r.SetStatus(http.StatusNotFound) }},
-		{"method not allowed", func(r *fakes.APIKeyValidator) { r.SetStatus(http.StatusMethodNotAllowed) }},
-		{"gone", func(r *fakes.APIKeyValidator) { r.SetStatus(http.StatusGone) }},
+		{"bad gateway", func(r *fakes.APIKeyValidator) { r.SetStatus(http.StatusBadGateway) }},
+		{"unavailable", func(r *fakes.APIKeyValidator) { r.SetStatus(http.StatusServiceUnavailable) }},
 		{"stopped", func(r *fakes.APIKeyValidator) { r.Close() }},
 		{"black-holed", func(r *fakes.APIKeyValidator) { r.SetDelay(5 * time.Second) }},
 	}
@@ -118,7 +119,12 @@ func TestValidateOutages(t *testing.T) {
 func TestValidateRejections(t *testing.T) {
 	t.Parallel()
 	query := Query{APIKey: validKey, CompanyID: "example-company", AppID: "example-app"}
-	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+	// Every answer but 200 below 500 refuses the key, as the Kong plugin does; the real validator answers 422 and 404.
+	for _, status := range []int{
+		http.StatusNoContent, http.StatusFound, http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden,
+		http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusRequestTimeout, http.StatusGone,
+		http.StatusUnprocessableEntity, http.StatusTooManyRequests,
+	} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
 			t.Parallel()
 			validator := fakes.NewAPIKeyValidator(t)

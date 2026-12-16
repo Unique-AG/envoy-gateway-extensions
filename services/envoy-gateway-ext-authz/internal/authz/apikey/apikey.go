@@ -61,7 +61,7 @@ func (a *Decider) Decide(ctx context.Context, r authz.Request) authz.Decision {
 	case err != nil:
 		a.o.Metrics.DependencyError(metrics.DependencyAPIKeyValidator)
 		a.o.Log.Warn("API key validator unavailable", "error", err)
-		return authz.Forbidden(reasonValidatorUnavailable)
+		return authz.UnauthorizedOutage(reasonValidatorUnavailable)
 	}
 	if got.RolesUnusable || !authz.HeaderSafe(got.Roles) {
 		a.o.Log.Warn("API key validator answered roles of an unusable shape; x-user-roles left unset")

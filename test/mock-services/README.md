@@ -99,17 +99,19 @@ Variants:
 ## api-key-validator
 
 `GET /api-keys/validate?company-id=&app-id=[&user-id=]&api-key=` answers 200 with the key's `roles` as
-the fixture has them (left out when it has none), or 401. The keys are the committed fixture `internal/apikeyvalidator/keys.json`:
+the fixture has them (left out when it has none). Like the real validator it never answers 401 or 403: a refused key
+gets 422, and the app `sandbox-app-without-key` gets 404 for any key. The keys are the committed fixture
+`internal/apikeyvalidator/keys.json`:
 
 | Key | Company | Result |
 | --- | --- | --- |
 | `sandbox-valid-key` | `sandbox-company` | 200, roles `api.read`, `api.write` |
-| `sandbox-revoked-key` | `sandbox-company` | 401 |
-| `sandbox-other-company-key` | `sandbox-other-company` | 401 for any other company |
+| `sandbox-revoked-key` | `sandbox-company` | 422 |
+| `sandbox-other-company-key` | `sandbox-other-company` | 422 for any other company |
 | `sandbox-no-roles-key` | `sandbox-company` | 200 `{}` |
 | `sandbox-unusable-roles-key` | `sandbox-company` | 200, `roles` an object instead of a list |
 
-Any other key gives 401; a missing parameter gives 400.
+Any other key gives 422; a missing parameter gives 400.
 
 ## webclient
 

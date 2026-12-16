@@ -170,13 +170,15 @@ const (
 
 // API-key fixture of the API key validator mock service.
 const (
-	APIKeyCompany      = "sandbox-company"
-	APIKeyApp          = "sandbox-app"
-	APIKeyValid        = "sandbox-valid-key"
-	APIKeyRevoked      = "sandbox-revoked-key"
-	APIKeyOtherCompany = "sandbox-other-company-key"
-	APIKeyUnknown      = "sandbox-unknown-key"
-	APIKeyRolesHeader  = "api.read,api.write"
+	APIKeyCompany = "sandbox-company"
+	APIKeyApp     = "sandbox-app"
+	// APIKeyAppWithoutKey is an app the validator knows no key for: it answers 404, a wrong key 422.
+	APIKeyAppWithoutKey = "sandbox-app-without-key"
+	APIKeyValid         = "sandbox-valid-key"
+	APIKeyRevoked       = "sandbox-revoked-key"
+	APIKeyOtherCompany  = "sandbox-other-company-key"
+	APIKeyUnknown       = "sandbox-unknown-key"
+	APIKeyRolesHeader   = "api.read,api.write"
 	// Valid keys whose answer carries no roles, or roles in a shape the gateway cannot use: x-user-roles stays unset.
 	APIKeyNoRoles       = "sandbox-no-roles-key"
 	APIKeyUnusableRoles = "sandbox-unusable-roles-key"
