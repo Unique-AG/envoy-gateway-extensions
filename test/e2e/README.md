@@ -36,7 +36,7 @@ The module has two test levels:
 | `gatewaywide` | T-23 to T-26, T-41, T-46 | probes, client IP, metrics, network policy of the backends and of the authorization service, the latency cost of authentication |
 | `bypass` | T-43 | header and path tricks on every route family |
 | `nodelevel` | T-27, T-28, T-34 to T-38, T-47 | key rotation, unreachable dependencies, cross-node traffic, replica spread, restart, pod kill, drain, restart of the authorization service under load |
-| `authmode` | T-50, T-51 | the auth mode a route chooses with an annotation of its own: the mode follows the annotation, and an unknown value is refused |
+| `authmode` | T-50, T-51, T-57 | the auth mode a route chooses with an annotation of its own: the mode follows the annotation, an unknown value is refused, and a GRPCRoute is decided like an HTTPRoute |
 | `coexistence` | T-39, T-40 | two gateways side by side: the same identity on both, tickets across them, the traffic shift and its rollback |
 | `kindconfig` | | the kind config chart of the sandbox |
 | `internal/sandbox` | | environment, dial path, CA, readiness wait, known findings, backend contract |
@@ -112,10 +112,11 @@ provider and the node-level disruptions.
 | `GATEWAY_TICKET_REDIS_PODS` | with the topology | label selector of the store's pods, listed in every namespace; the suite runs `redis-cli` in them through the API server, which must authenticate on its own (`REDISCLI_AUTH`) |
 | `E2E_READY_TIMEOUT` | no | readiness wait and reconnect limit, default 90 s |
 | `GATEWAY_PRIMARY_ADDR`, `GATEWAY_SECONDARY_ADDR` | with `coexistence` | `host:port` that reaches only the primary or only the secondary gateway (T-39, T-40) |
-| `GATEWAY_ROUTE_MODE_ANNOTATION` | no | the annotation key a route chooses its auth mode with (`jwt`, `api-key`, `public`, `blocked`); unset skips T-50 and T-51, for a gateway that reads no such annotation |
+| `GATEWAY_ROUTE_MODE_ANNOTATION` | no | the annotation key a route chooses its auth mode with (`jwt`, `api-key`, `public`, `blocked`); unset skips T-50, T-51 and T-57, for a gateway that reads no such annotation |
 | `GATEWAY_API_KEY_QUERY_STRIPPED` | no | `true` when the gateway removes the `apiKey` query parameter before the backend, `false` when it forwards it; unset skips T-53, for a gateway that cannot remove it; `make` sets it from `API_KEY_STRIP_QUERY` (default `true`) for the Envoy Gateway module and for the combined module, where T-53 dials the secondary gateway |
 | `GATEWAY_STRICT_IDENTITY` | no | `true` when the gateway refuses with 401 a token without the company claims (T-54) and a key request with an empty `x-user-id` or a repeated `x-app-id` or `x-company-id` (T-55); unset or `false` skips both, for a gateway that passes or fails them; the Envoy Gateway module's `e2e.env` sets it |
-| `GATEWAY_ROUTE_PARENT` | no | `namespace/name` of the Gateway the routes of T-50 and T-51 attach to; `make` sets it to the sandbox Gateway |
+| `GATEWAY_ROUTE_PARENT` | no | `namespace/name` of the Gateway the routes of T-50, T-51 and T-57 attach to; `make` sets it to the sandbox Gateway |
+| `GATEWAY_GRPC_ROUTES` | no | `true` when the gateway decides a GRPCRoute like an HTTPRoute; unset or `false` skips T-57; the Envoy Gateway module's `e2e.env` sets it |
 | `GATEWAY_SHIFT_COMMAND` | no | command, split on spaces, that moves new connections on the default dial path; the suite appends `<primary>/<secondary>` in percent (T-40) |
 
 Without `GATEWAY_CA_SECRET` or `GATEWAY_CA_FILE` the system roots verify the
@@ -290,6 +291,10 @@ and the skip message names it.
   - a typo
   - `api_key`
   - the empty value
+- T-57 creates a GRPCRoute on a host of the wildcard listener to the echo app's gRPC health service and calls it over
+  TLS. Without an annotation a call without credentials must end with `UNAUTHENTICATED` and a valid token with `OK`,
+  the user's `x-user-id` echoed back. Annotated `blocked`, a valid token must end with `PERMISSION_DENIED`; annotated
+  `public`, a call without credentials must succeed and a client's `x-user-id` must not reach the backend.
 - T-54 and T-55 require 401 and that the backend was not reached. T-54 uses the mock's `no-company` token. T-55 sends
   the valid key with an empty `x-user-id`, with `x-app-id` twice and with `x-company-id` twice.
 - T-53 sends the key in the query, in the query and the header, and in the header only. Other parameters come in

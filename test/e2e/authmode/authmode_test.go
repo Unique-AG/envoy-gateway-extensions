@@ -43,7 +43,7 @@ func newFixture(r *sandbox.Recorder, env *sandbox.Env, route sandbox.TestRoute) 
 // annotate sets the mode annotation of the route, or removes it when value is nil.
 func (f *fixture) annotate(value *string) {
 	f.r.Helper()
-	sandbox.AnnotateRoute(f.r, f.client, f.route.Namespace, f.route.Name, f.key, value)
+	sandbox.AnnotateRoute(f.r, f.client, f.route, f.key, value)
 }
 
 // send sends a GET with header to the route.

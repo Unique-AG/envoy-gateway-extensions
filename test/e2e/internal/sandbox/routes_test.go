@@ -38,6 +38,16 @@ func TestTestRouteObject(t *testing.T) {
 			route:   TestRoute{Namespace: "apps", Name: "t4", Parent: "system/gw", Backend: "echo", RedirectHost: "x"},
 			wantErr: "either a backend or a redirect",
 		},
+		{
+			name:  "gRPC backend",
+			route: TestRoute{Namespace: "apps", Name: "t6", Host: "t6.wild.example.test", Parent: "system/gw", Backend: "echo", BackendPort: 80, GRPC: true},
+			want:  "route-grpc.yaml",
+		},
+		{
+			name:    "gRPC redirect",
+			route:   TestRoute{Namespace: "apps", Name: "t7", Parent: "system/gw", Backend: "echo", RedirectHost: "x", GRPC: true},
+			wantErr: "needs a backend and no redirect host",
+		},
 		{name: "parent without namespace", route: TestRoute{Namespace: "apps", Name: "t5", Parent: "gw", Backend: "echo"}, wantErr: "parent"},
 	}
 	for _, c := range cases {

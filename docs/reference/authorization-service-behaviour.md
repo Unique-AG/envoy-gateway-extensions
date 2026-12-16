@@ -24,6 +24,9 @@ metadata:
 Envoy Gateway forwards only annotations whose key starts with `gateway.envoyproxy.io/`, so the key needs that prefix.
 Labels never reach the service. The prefix belongs to Envoy Gateway: check its own route annotations on every upgrade.
 
+A GRPCRoute chooses its mode with the same annotation and gets the same decision. A refusal ends the call with
+`UNAUTHENTICATED` for 401 and `PERMISSION_DENIED` for 403.
+
 Any route may choose any of the four modes. Kubernetes RBAC on HTTPRoutes decides who may edit a route, and so choose
 its mode. The rules fail closed:
 

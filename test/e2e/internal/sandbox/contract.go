@@ -90,6 +90,10 @@ const (
 	EchoServicePort  = 80
 )
 
+// GRPCEchoPrefix names the response header in which the echo app's gRPC health service returns each x- header of a call
+// (GRPCEchoPrefix of the backend in test/mock-services).
+const GRPCEchoPrefix = "echo-"
+
 // WildcardHost is a host of the Gateway's wildcard listener, *.wild.<domain>.
 func WildcardHost(domain, label string) string { return label + ".wild." + domain }
 

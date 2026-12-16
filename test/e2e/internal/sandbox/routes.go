@@ -14,11 +14,14 @@ import (
 	"k8s.io/client-go/dynamic"
 )
 
-// HTTPRoutes is the Gateway API resource of the routes a test creates.
-var HTTPRoutes = schema.GroupVersionResource{Group: "gateway.networking.k8s.io", Version: "v1", Resource: "httproutes"}
+// HTTPRoutes and GRPCRoutes are the Gateway API resources of the routes a test creates.
+var (
+	HTTPRoutes = schema.GroupVersionResource{Group: "gateway.networking.k8s.io", Version: "v1", Resource: "httproutes"}
+	GRPCRoutes = schema.GroupVersionResource{Group: "gateway.networking.k8s.io", Version: "v1", Resource: "grpcroutes"}
+)
 
 // TestRoute is an HTTPRoute a test creates and deletes: one rule for every path, to Backend on BackendPort or, with no
-// Backend, a 301 to https://RedirectHost/.
+// Backend, a 301 to https://RedirectHost/. With GRPC it is a GRPCRoute whose one rule sends every call to Backend.
 type TestRoute struct {
 	Namespace, Name, Host string
 	Parent                string // namespace/name of the Gateway
@@ -26,6 +29,15 @@ type TestRoute struct {
 	Backend               string
 	BackendPort           int64
 	RedirectHost          string
+	GRPC                  bool
+}
+
+// resource is the Gateway API resource of the route.
+func (tr TestRoute) resource() schema.GroupVersionResource {
+	if tr.GRPC {
+		return GRPCRoutes
+	}
+	return HTTPRoutes
 }
 
 // Object returns the route as the API server takes it.
@@ -35,7 +47,13 @@ func (tr TestRoute) Object() (*unstructured.Unstructured, error) {
 		return nil, fmt.Errorf("route %s/%s parent: %w", tr.Namespace, tr.Name, err)
 	}
 	rule := map[string]any{"matches": []any{map[string]any{"path": map[string]any{"type": "PathPrefix", "value": "/"}}}}
+	kind := "HTTPRoute"
 	switch {
+	case tr.GRPC && (tr.Backend == "" || tr.RedirectHost != ""):
+		return nil, fmt.Errorf("gRPC route %s/%s needs a backend and no redirect host", tr.Namespace, tr.Name)
+	case tr.GRPC:
+		kind = "GRPCRoute"
+		rule = map[string]any{"backendRefs": []any{map[string]any{"name": tr.Backend, "port": tr.BackendPort}}}
 	case tr.Backend != "" && tr.RedirectHost == "":
 		rule["backendRefs"] = []any{map[string]any{"name": tr.Backend, "port": tr.BackendPort}}
 	case tr.Backend == "" && tr.RedirectHost != "":
@@ -55,7 +73,7 @@ func (tr TestRoute) Object() (*unstructured.Unstructured, error) {
 	}
 	return &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": HTTPRoutes.Group + "/" + HTTPRoutes.Version,
-		"kind":       "HTTPRoute",
+		"kind":       kind,
 		"metadata":   metadata,
 		"spec": map[string]any{
 			"parentRefs": []any{map[string]any{"group": HTTPRoutes.Group, "kind": "Gateway", "namespace": parentNamespace, "name": parentName}},
@@ -73,7 +91,7 @@ func CreateRoute(r *Recorder, client dynamic.Interface, tr TestRoute) {
 	if err != nil {
 		r.Fatalf("%v", err)
 	}
-	routes := client.Resource(HTTPRoutes).Namespace(tr.Namespace)
+	routes := client.Resource(tr.resource()).Namespace(tr.Namespace)
 	if err := deleteRoute(r.Context(), routes, tr.Name); err != nil {
 		r.Fatalf("delete the leftover route %s/%s: %v", tr.Namespace, tr.Name, err)
 	}
@@ -110,13 +128,13 @@ func AnnotationPatch(key string, value *string) ([]byte, error) {
 }
 
 // AnnotateRoute sets the annotation key of the route to value, or removes it when value is nil.
-func AnnotateRoute(r *Recorder, client dynamic.Interface, namespace, name, key string, value *string) {
+func AnnotateRoute(r *Recorder, client dynamic.Interface, tr TestRoute, key string, value *string) {
 	r.Helper()
 	patch, err := AnnotationPatch(key, value)
 	if err != nil {
 		r.Fatalf("%v", err)
 	}
-	if _, err := client.Resource(HTTPRoutes).Namespace(namespace).Patch(r.Context(), name, types.MergePatchType, patch, metav1.PatchOptions{}); err != nil {
-		r.Fatalf("annotate route %s/%s: %v", namespace, name, err)
+	if _, err := client.Resource(tr.resource()).Namespace(tr.Namespace).Patch(r.Context(), tr.Name, types.MergePatchType, patch, metav1.PatchOptions{}); err != nil {
+		r.Fatalf("annotate route %s/%s: %v", tr.Namespace, tr.Name, err)
 	}
 }

@@ -67,6 +67,8 @@ type Config struct {
 	// StrictIdentity is GATEWAY_STRICT_IDENTITY=true: the gateway refuses an identity with a part missing, empty or
 	// repeated, where the gateway it replaces passed or failed it; false or unset skips T-54 and T-55.
 	StrictIdentity bool
+	// GRPCRoutes is GATEWAY_GRPC_ROUTES=true: the gateway decides a GRPCRoute like an HTTPRoute; false or unset skips T-57.
+	GRPCRoutes bool
 }
 
 // RouteModes says how a route chooses its auth mode with an annotation of its own, for the tests that create routes.
@@ -213,11 +215,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	}
 	cfg.RouteModes = loadRouteModes(getenv)
 	errs = append(errs, validateQueryStripped(cfg.APIKeyQueryStripped)...)
-	if strict, err := boolEnv(getenv, "GATEWAY_STRICT_IDENTITY"); err != nil {
-		errs = append(errs, err)
-	} else {
-		cfg.StrictIdentity = strict
-	}
+	errs = append(errs, loadSwitches(getenv, &cfg)...)
 	for name, value := range map[string]string{
 		"GATEWAY_WORKLOAD": cfg.Workload, "GATEWAY_AUTHZ_SERVICE": cfg.Authz.Service, "GATEWAY_AUTHZ_WORKLOAD": cfg.Authz.Workload,
 		"GATEWAY_ROUTE_PARENT": cfg.RouteModes.Parent,
@@ -272,6 +270,19 @@ func soakDuration(getenv func(string) string) (time.Duration, error) {
 }
 
 // boolEnv reads name as true or false; unset is false.
+// loadSwitches reads the true-or-false variables of the optional tests into cfg.
+func loadSwitches(getenv func(string) string, cfg *Config) []error {
+	var errs []error
+	for name, field := range map[string]*bool{"GATEWAY_STRICT_IDENTITY": &cfg.StrictIdentity, "GATEWAY_GRPC_ROUTES": &cfg.GRPCRoutes} {
+		v, err := boolEnv(getenv, name)
+		if err != nil {
+			errs = append(errs, err)
+		}
+		*field = v
+	}
+	return errs
+}
+
 func boolEnv(getenv func(string) string, name string) (bool, error) {
 	switch v := strings.TrimSpace(getenv(name)); v {
 	case "", "false":

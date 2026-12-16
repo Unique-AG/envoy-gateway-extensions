@@ -350,33 +350,39 @@ func TestLoadConfigAPIKeyQueryStripped(t *testing.T) {
 	}
 }
 
-func TestLoadConfigStrictIdentity(t *testing.T) {
+func TestLoadConfigSwitches(t *testing.T) {
 	t.Parallel()
+	switches := map[string]func(Config) bool{
+		"GATEWAY_STRICT_IDENTITY": func(c Config) bool { return c.StrictIdentity },
+		"GATEWAY_GRPC_ROUTES":     func(c Config) bool { return c.GRPCRoutes },
+	}
 	cases := []struct {
-		name, value, wantErr string
-		want                 bool
+		name, value string
+		want, err   bool
 	}{
 		{name: "unset"},
 		{name: "true", value: "true", want: true},
 		{name: "false", value: "false"},
-		{name: "another word", value: "yes", wantErr: "GATEWAY_STRICT_IDENTITY"},
+		{name: "another word", value: "yes", err: true},
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			cfg, err := LoadConfig(env(map[string]string{"GATEWAY_DOMAIN": "example.test", "GATEWAY_STRICT_IDENTITY": c.value}))
-			if c.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), c.wantErr) {
-					t.Fatalf("err %v, want %q", err, c.wantErr)
+	for variable, get := range switches {
+		for _, c := range cases {
+			t.Run(variable+" "+c.name, func(t *testing.T) {
+				t.Parallel()
+				cfg, err := LoadConfig(env(map[string]string{"GATEWAY_DOMAIN": "example.test", variable: c.value}))
+				if c.err {
+					if err == nil || !strings.Contains(err.Error(), variable) {
+						t.Fatalf("err %v, want one naming %s", err, variable)
+					}
+					return
 				}
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			if cfg.StrictIdentity != c.want {
-				t.Fatalf("got %t, want %t", cfg.StrictIdentity, c.want)
-			}
-		})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if get(cfg) != c.want {
+					t.Fatalf("got %t, want %t", get(cfg), c.want)
+				}
+			})
+		}
 	}
 }

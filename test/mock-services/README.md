@@ -61,6 +61,7 @@ Header names are Go's canonical form (`X-User-Id`), `Host` included.
 | `PUT /upload` | 200 `{"bytes":N}`; 413 above `MOCK_UPLOAD_LIMIT` (the body is read to the end either way) |
 | `GET /metrics` | 200 `sandbox-backend-metrics-reached`: reaching it means the gateway's block route failed |
 | `GET /probe` | 200 |
+| gRPC `grpc.health.v1.Health/Check` | `SERVING`, over HTTP/2 without TLS on the same port; each `x-` header of the call comes back as the response header `echo-<name>`, so a test sees the identity the gateway added |
 
 ## idp
 

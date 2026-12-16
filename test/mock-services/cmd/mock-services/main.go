@@ -57,6 +57,12 @@ func run() error {
 	if hooks, ok := handler.(connHooks); ok {
 		srv.ConnContext, srv.ConnState = hooks.ConnContext, hooks.ConnState
 	}
+	// A gateway sends the gRPC calls of a GRPCRoute to the backend over HTTP/2 without TLS.
+	if _, ok := handler.(*backend.Server); ok {
+		srv.Protocols = new(http.Protocols)
+		srv.Protocols.SetHTTP1(true)
+		srv.Protocols.SetUnencryptedHTTP2(true)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	var lc net.ListenConfig
