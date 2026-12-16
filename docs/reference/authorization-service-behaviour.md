@@ -183,7 +183,8 @@ A browser cannot send an `Authorization` header with a WebSocket upgrade. It tra
 single-use ticket and puts that in the upgrade URL. Tickets are on when `ticket.redisAddr` or
 `ticket.redisClusterNodes` is set.
 
-- **Mint**: a `POST` whose path ends in `ticket.mintPathSuffix`, with a valid token. The service answers it itself,
+- **Mint**: a `POST` whose path is one of `ticket.mintPaths` or ends in one of `ticket.mintPathSuffixes`, with a
+  valid token. The service answers it itself,
   with status 200 and `{"ticket":"<ticket>","expires_in":<seconds>}`. It never reaches a backend. The ticket is 32
   random bytes, base64url without padding.
 - **Redeem**: a request with a `ticket` query parameter is decided by the ticket alone, never by a token next to it.

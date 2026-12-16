@@ -42,7 +42,8 @@ and the chart its values schema. The [audience](authorization-service-behaviour.
 | `ticket.allowPlaintext` | `false` | talk to the ticket store without TLS, for a trusted network only |
 | `ticket.ttl` | `20s` | ticket lifetime, whole seconds from 5s to 60s |
 | `ticket.allowedOrigins` | none | Origin values a ticket may be redeemed from; unset, any Origin |
-| `ticket.mintPathSuffix` | none | path suffix of the POST that mints a ticket (required with tickets) |
+| `ticket.mintPaths` | none | exact paths of the POST that mints a ticket |
+| `ticket.mintPathSuffixes` | none | path suffixes of the POST that mints a ticket; tickets need a path or a suffix |
 | `ticket.redeemPaths` | none | exact paths of WebSocket upgrades that redeem a ticket |
 | `ticket.redeemPathSuffixes` | none | path suffixes of WebSocket upgrades that redeem a ticket; tickets need a path or a suffix |
 | `ticket.keyPrefix` | `ws_ticket:` | prefix of the ticket store keys, equal to that of every other ticket issuer on the same store |

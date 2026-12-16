@@ -229,6 +229,19 @@ func TestTickets(t *testing.T) {
 	})
 }
 
+// A POST mints on an exact mint path as on a suffix; an exact path is matched whole.
+func TestExactMintPath(t *testing.T) {
+	t.Parallel()
+	h := newFakeEnv(t)
+	tok := h.idp.Token(t, fakes.Claims("example-user-1"))
+	got := testutil.Check(t, h.jwt, req{Method: http.MethodPost, Path: exactMintPath, Headers: testutil.Bearer(tok)})
+	if got.Allowed || got.Status != http.StatusOK || !strings.Contains(got.Body, `"ticket"`) {
+		t.Errorf("exact mint path: allowed %t status %d %s, want a ticket", got.Allowed, got.Status, got.Body)
+	}
+	longer := req{Method: http.MethodPost, Path: exactMintPath + "/more", Headers: testutil.Bearer(tok)}
+	testutil.ExpectAllowed(t, testutil.Check(t, h.jwt, longer), exampleIdentity)
+}
+
 func TestTicketsOff(t *testing.T) {
 	t.Parallel()
 	h := newFakeEnv(t, withoutTickets)

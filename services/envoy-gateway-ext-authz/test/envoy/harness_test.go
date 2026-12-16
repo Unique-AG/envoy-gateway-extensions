@@ -178,7 +178,7 @@ func (g *gateway) serveService(t *testing.T, stripQueryKey bool) int {
 		ProjectID: fakes.ProjectID,
 		Tickets: &jwt.Tickets{
 			Service:            wsticket.New(wsticket.Config{Secret: []byte("record-secret-of-the-envoy-tests"), TTL: 20 * time.Second, KeyPrefix: "ws_ticket:"}, store),
-			MintPathSuffix:     "/auth/ticket",
+			MintPathSuffixes:   []string{"/auth/ticket"},
 			RedeemPathSuffixes: []string{"/graphql"},
 			AllowedOrigins:     []string{allowedOrigin},
 		},

@@ -149,7 +149,8 @@ type Ticket struct {
 	AllowPlaintext     bool     `json:"allowPlaintext" default:"false" doc:"talk to the ticket store without TLS, for a trusted network only"`
 	TTL                Duration `json:"ttl" default:"20s" doc:"ticket lifetime, whole seconds from 5s to 60s"`
 	AllowedOrigins     []string `json:"allowedOrigins" doc:"Origin values a ticket may be redeemed from; unset, any Origin"`
-	MintPathSuffix     string   `json:"mintPathSuffix" format:"path" doc:"path suffix of the POST that mints a ticket (required with tickets)"`
+	MintPaths          []string `json:"mintPaths" format:"path" doc:"exact paths of the POST that mints a ticket"`
+	MintPathSuffixes   []string `json:"mintPathSuffixes" format:"path" doc:"path suffixes of the POST that mints a ticket; tickets need a path or a suffix"`
 	RedeemPaths        []string `json:"redeemPaths" format:"path" doc:"exact paths of WebSocket upgrades that redeem a ticket"`
 	RedeemPathSuffixes []string `json:"redeemPathSuffixes" format:"path" doc:"path suffixes of WebSocket upgrades that redeem a ticket; tickets need a path or a suffix"`
 	KeyPrefix          string   `json:"keyPrefix" default:"ws_ticket:" doc:"prefix of the ticket store keys, equal to that of every other ticket issuer on the same store"`
@@ -183,7 +184,7 @@ func (APIKey) schemaRules() []map[string]any {
 	return []map[string]any{httpsUnlessPlaintext("validatorUrl")}
 }
 
-// With a ticket store, tickets need the mint suffix and a redeem path or suffix. A cluster replaces the single address
+// With a ticket store, tickets need a mint path or suffix and a redeem path or suffix. A cluster replaces the single address
 // and has database 0 only.
 func (Ticket) schemaRules() []map[string]any {
 	nonEmpty := func(key string) map[string]any {
@@ -193,10 +194,10 @@ func (Ticket) schemaRules() []map[string]any {
 	cluster := nonEmpty("redisClusterNodes")
 	return []map[string]any{{
 		"if": map[string]any{"anyOf": []any{single, cluster}},
-		"then": map[string]any{
-			"required": []string{"mintPathSuffix"},
-			"anyOf":    []any{nonEmpty("redeemPaths"), nonEmpty("redeemPathSuffixes")},
-		},
+		"then": map[string]any{"allOf": []any{
+			map[string]any{"anyOf": []any{nonEmpty("mintPaths"), nonEmpty("mintPathSuffixes")}},
+			map[string]any{"anyOf": []any{nonEmpty("redeemPaths"), nonEmpty("redeemPathSuffixes")}},
+		}},
 	}, {
 		"if":   cluster,
 		"then": map[string]any{"properties": map[string]any{"redisAddr": map[string]any{"const": ""}, "redisDb": map[string]any{"const": 0}}},

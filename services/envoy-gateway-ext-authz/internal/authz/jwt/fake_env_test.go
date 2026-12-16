@@ -20,6 +20,7 @@ import (
 const (
 	allowedOrigin = "https://app.example.test"
 	mintPath      = "/example-api/auth/ticket"
+	exactMintPath = "/tickets"
 	graphQLPath   = "/example-api/graphql"
 	echoPath      = "/example-api/echo/t"
 )
@@ -72,7 +73,8 @@ func newFakeEnv(t *testing.T, opts ...fakeEnvOption) *fakeEnv {
 	if !hc.noTickets {
 		jwtOpts.Tickets = &Tickets{
 			Service:            wsticket.New(wsticket.Config{Secret: recordSecret, TTL: 20 * time.Second, KeyPrefix: "ws_ticket:"}, h.store),
-			MintPathSuffix:     "/auth/ticket",
+			MintPaths:          []string{exactMintPath},
+			MintPathSuffixes:   []string{"/auth/ticket"},
 			RedeemPaths:        []string{"/browser-bridge/ws"},
 			RedeemPathSuffixes: []string{"/graphql"},
 			AllowedOrigins:     []string{allowedOrigin},

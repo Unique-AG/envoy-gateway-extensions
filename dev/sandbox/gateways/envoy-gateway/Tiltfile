@@ -27,7 +27,7 @@ def _authz_config(cfg):
     ticket = {
         'allowPlaintext': True,
         'allowedOrigins': ['https://' + cfg.hosts.web] + s['browserOrigins'],
-        'mintPathSuffix': '/auth/ticket',
+        'mintPathSuffixes': ['/auth/ticket'],
         'redeemPaths': ['/browser-bridge/ws', '/speech/ws/'],
         'redeemPathSuffixes': ['/graphql'],
     }

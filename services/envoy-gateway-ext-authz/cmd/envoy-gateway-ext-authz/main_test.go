@@ -154,7 +154,7 @@ func TestServe(t *testing.T) {
 		"ticket:\n"+
 		"  redisAddr: "+redis.Addr()+"\n"+
 		"  allowPlaintext: true\n"+
-		"  mintPathSuffix: /auth/ticket\n"+
+		"  mintPathSuffixes: [/auth/ticket]\n"+
 		"  redeemPathSuffixes: [/graphql]\n"), func(k string) string {
 		return map[string]string{config.EnvTicketRecordSecret: strings.Repeat("r", 32)}[k]
 	})

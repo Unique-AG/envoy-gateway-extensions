@@ -296,30 +296,55 @@
                 ]
               },
               "then": {
-                "anyOf": [
+                "allOf": [
                   {
-                    "properties": {
-                      "redeemPaths": {
-                        "minItems": 1
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "mintPaths": {
+                            "minItems": 1
+                          }
+                        },
+                        "required": [
+                          "mintPaths"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "mintPathSuffixes": {
+                            "minItems": 1
+                          }
+                        },
+                        "required": [
+                          "mintPathSuffixes"
+                        ]
                       }
-                    },
-                    "required": [
-                      "redeemPaths"
                     ]
                   },
                   {
-                    "properties": {
-                      "redeemPathSuffixes": {
-                        "minItems": 1
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "redeemPaths": {
+                            "minItems": 1
+                          }
+                        },
+                        "required": [
+                          "redeemPaths"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "redeemPathSuffixes": {
+                            "minItems": 1
+                          }
+                        },
+                        "required": [
+                          "redeemPathSuffixes"
+                        ]
                       }
-                    },
-                    "required": [
-                      "redeemPathSuffixes"
                     ]
                   }
-                ],
-                "required": [
-                  "mintPathSuffix"
                 ]
               }
             },
@@ -366,10 +391,23 @@
               "description": "prefix of the ticket store keys, equal to that of every other ticket issuer on the same store",
               "type": "string"
             },
-            "mintPathSuffix": {
-              "description": "path suffix of the POST that mints a ticket (required with tickets)",
-              "pattern": "^/",
-              "type": "string"
+            "mintPathSuffixes": {
+              "description": "path suffixes of the POST that mints a ticket; tickets need a path or a suffix",
+              "items": {
+                "minLength": 1,
+                "pattern": "^/",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "mintPaths": {
+              "description": "exact paths of the POST that mints a ticket",
+              "items": {
+                "minLength": 1,
+                "pattern": "^/",
+                "type": "string"
+              },
+              "type": "array"
             },
             "redeemPathSuffixes": {
               "description": "path suffixes of WebSocket upgrades that redeem a ticket; tickets need a path or a suffix",

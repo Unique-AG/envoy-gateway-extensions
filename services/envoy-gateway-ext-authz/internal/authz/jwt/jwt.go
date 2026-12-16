@@ -44,7 +44,8 @@ type Options struct {
 // Tickets configure the WebSocket tickets of the JWT mode; nil turns them off.
 type Tickets struct {
 	Service            *wsticket.Service
-	MintPathSuffix     string
+	MintPaths          []string
+	MintPathSuffixes   []string
 	RedeemPaths        []string
 	RedeemPathSuffixes []string
 	AllowedOrigins     []string // empty: any Origin
@@ -64,7 +65,7 @@ func New(o Options) *Decider {
 // Decide implements authz.Decider.
 func (j *Decider) Decide(ctx context.Context, r authz.Request) authz.Decision {
 	if t := j.o.Tickets; t != nil {
-		if r.Method() == http.MethodPost && strings.HasSuffix(r.Path(), t.MintPathSuffix) {
+		if r.Method() == http.MethodPost && matchesPath(r.Path(), t.MintPaths, t.MintPathSuffixes) {
 			return j.mint(ctx, r)
 		}
 		// A request that presents a ticket is decided by the ticket alone, never by a token next to it.
@@ -249,11 +250,14 @@ func (j *Decider) mint(ctx context.Context, r authz.Request) authz.Decision {
 
 // redeem lets a WebSocket upgrade on a ticket path through with the identity the ticket was minted for, and removes
 // the ticket from the query so the backend never sees it.
+// matchesPath reports whether path is one of exact or ends in one of suffixes.
+func matchesPath(path string, exact, suffixes []string) bool {
+	return slices.Contains(exact, path) || slices.ContainsFunc(suffixes, func(s string) bool { return strings.HasSuffix(path, s) })
+}
+
 func (j *Decider) redeem(ctx context.Context, r authz.Request, values []string) authz.Decision {
 	t := j.o.Tickets
-	if !slices.Contains(t.RedeemPaths, r.Path()) && !slices.ContainsFunc(t.RedeemPathSuffixes, func(s string) bool {
-		return strings.HasSuffix(r.Path(), s)
-	}) {
+	if !matchesPath(r.Path(), t.RedeemPaths, t.RedeemPathSuffixes) {
 		return authz.Unauthorized(reasonTicketPath)
 	}
 	if !r.HasToken("upgrade", "websocket") || !r.HasToken("connection", "upgrade") {

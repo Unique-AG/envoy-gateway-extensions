@@ -14,7 +14,7 @@ extAuthz:
       redisDb: 7
       redisCaFile: /etc/envoy-gateway-ext-authz-redis-ca/ca.crt
       allowedOrigins: [https://app.example.com]
-      mintPathSuffix: /auth/ticket
+      mintPathSuffixes: [/auth/ticket]
       redeemPaths: [/browser-bridge/ws]
       redeemPathSuffixes: [/graphql]
   secrets:

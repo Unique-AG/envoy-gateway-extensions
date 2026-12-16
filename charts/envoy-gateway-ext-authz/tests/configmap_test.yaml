@@ -121,7 +121,7 @@ tests:
     set:
       config.ticket.redisClusterNodes: [redis-0.redis:6379, redis-1.redis:6379]
       config.ticket.redisUsername: tickets
-      config.ticket.mintPathSuffix: /auth/ticket
+      config.ticket.mintPathSuffixes: [/auth/ticket]
       config.ticket.redeemPaths: [/ws]
       secrets.ticketRecordSecret.name: ticket-record
     asserts:
@@ -135,7 +135,8 @@ tests:
               issuer: https://idp.example.com
               jwksUrl: https://idp.example.com/oauth/v2/keys
             ticket:
-              mintPathSuffix: /auth/ticket
+              mintPathSuffixes:
+              - /auth/ticket
               redeemPaths:
               - /ws
               redisAddr: ""

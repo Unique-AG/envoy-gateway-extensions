@@ -212,7 +212,8 @@ func newService(cfg config.Config, log *slog.Logger) (*service, error) {
 			Service: wsticket.New(wsticket.Config{
 				Secret: []byte(cfg.Secrets.TicketRecordSecret), TTL: cfg.Ticket.TTL.D(), KeyPrefix: cfg.Ticket.KeyPrefix,
 			}, store),
-			MintPathSuffix:     cfg.Ticket.MintPathSuffix,
+			MintPaths:          cfg.Ticket.MintPaths,
+			MintPathSuffixes:   cfg.Ticket.MintPathSuffixes,
 			RedeemPaths:        cfg.Ticket.RedeemPaths,
 			RedeemPathSuffixes: cfg.Ticket.RedeemPathSuffixes,
 			AllowedOrigins:     cfg.Ticket.AllowedOrigins,

@@ -109,7 +109,7 @@ tests:
     values: [../ci/values-lint.yaml]
     set:
       config.ticket.redisAddr: redis:6379
-      config.ticket.mintPathSuffix: /auth/ticket
+      config.ticket.mintPathSuffixes: [/auth/ticket]
       config.ticket.redeemPaths: [/ws]
     asserts:
       - failedTemplate:
@@ -120,7 +120,7 @@ tests:
     values: [../ci/values-lint.yaml]
     set:
       config.ticket.redisAddr: redis:6379
-      config.ticket.mintPathSuffix: /auth/ticket
+      config.ticket.mintPathSuffixes: [/auth/ticket]
       config.ticket.redeemPaths: [/ws]
       secrets.ticketRecordSecret.name: ticket-record
     asserts:
@@ -129,7 +129,7 @@ tests:
     values: [../ci/values-lint.yaml]
     set:
       config.ticket.redisClusterNodes: [redis-0.redis:6379]
-      config.ticket.mintPathSuffix: /auth/ticket
+      config.ticket.mintPathSuffixes: [/auth/ticket]
       config.ticket.redeemPaths: [/ws]
     asserts:
       - failedTemplate:
@@ -139,7 +139,7 @@ tests:
     set:
       config.ticket.redisClusterNodes: [redis-0.redis:6379, redis-1.redis:6379, redis-2.redis:6379]
       config.ticket.redisUsername: tickets
-      config.ticket.mintPathSuffix: /auth/ticket
+      config.ticket.mintPathSuffixes: [/auth/ticket]
       config.ticket.redeemPaths: [/ws]
       secrets.ticketRecordSecret.name: ticket-record
     asserts:
@@ -149,7 +149,7 @@ tests:
     set:
       config.ticket.redisAddr: redis:6379
       config.ticket.redisClusterNodes: [redis-0.redis:6379]
-      config.ticket.mintPathSuffix: /auth/ticket
+      config.ticket.mintPathSuffixes: [/auth/ticket]
       config.ticket.redeemPaths: [/ws]
       secrets.ticketRecordSecret.name: ticket-record
     asserts:
@@ -160,7 +160,7 @@ tests:
     set:
       config.ticket.redisClusterNodes: [redis-0.redis:6379]
       config.ticket.redisDb: 7
-      config.ticket.mintPathSuffix: /auth/ticket
+      config.ticket.mintPathSuffixes: [/auth/ticket]
       config.ticket.redeemPaths: [/ws]
       secrets.ticketRecordSecret.name: ticket-record
     asserts:
