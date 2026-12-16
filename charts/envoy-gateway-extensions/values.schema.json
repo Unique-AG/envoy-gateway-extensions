@@ -438,7 +438,11 @@
           "type": "boolean"
         },
         "requestTimeout": {
-          "description": "Time a backend has for the whole answer.",
+          "description": "Time a backend has for the whole answer; 0s is none.",
+          "$ref": "#/definitions/duration"
+        },
+        "streamIdleTimeout": {
+          "description": "Time a request may go without a byte in either direction.",
           "$ref": "#/definitions/duration"
         },
         "connectTimeout": {
@@ -450,7 +454,7 @@
           "$ref": "#/definitions/duration"
         },
         "routes": {
-          "description": "Routes that need other timeouts, each with a name, an optional namespace, the names of its routes and an optional `requestTimeout` and `streamIdleTimeout`.",
+          "description": "Routes that need other timeouts, each with a name, an optional namespace, the names of its routes, an optional `sectionName` of one rule in them and an optional `requestTimeout` and `streamIdleTimeout`.",
           "type": "array",
           "items": {
             "type": "object",
@@ -466,6 +470,10 @@
               },
               "namespace": {
                 "type": "string"
+              },
+              "sectionName": {
+                "type": "string",
+                "minLength": 1
               },
               "routes": {
                 "type": "array",

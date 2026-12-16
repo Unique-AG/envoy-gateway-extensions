@@ -242,6 +242,9 @@ and the skip message names it.
   for the headers the browser apps send, among them `x-app-id`, `traceparent` and
   `mcp-session-id`; each must be named in `Access-Control-Allow-Headers` or covered
   by `*`, and `authorization` must be named.
+- T-16 needs about 2.5 minutes. On the default route it requires: an event stream of 144 s that keeps
+  sending arrives whole; a stream that falls silent for 75 s after its first event ends 55 to 70 s after it;
+  a 120 s upload that keeps sending gets 200; and the 75 s POST gets 504 55 to 70 s after it was sent.
 - T-17 relies on the sandbox backend resetting a keep-alive connection reused
   after 75 s idle (`MOCK_IDLE_TIMEOUT` of the services): a gateway that keeps
   idle upstream connections longer answers 502.

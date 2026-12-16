@@ -12,13 +12,15 @@ spec:
   timeout:
     http:
       requestTimeout: {{ $b.requestTimeout }}
+      streamIdleTimeout: {{ $b.streamIdleTimeout }}
       connectionIdleTimeout: {{ $b.upstreamIdleTimeout }}
     tcp:
       connectTimeout: {{ $b.connectTimeout }}
 {{- end }}
 {{- range $b.routes }}
 ---
-# A route policy replaces the Gateway's, so the connection timeouts are written again.
+# A route policy replaces the Gateway's, so every timeout is written again: a missing requestTimeout is Envoy's 15 s, and
+# a missing streamIdleTimeout with requestTimeout 0s is no limit at all.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: BackendTrafficPolicy
 metadata:
@@ -31,9 +33,7 @@ spec:
   timeout:
     http:
       requestTimeout: {{ default $b.requestTimeout .requestTimeout }}
-      {{- with .streamIdleTimeout }}
-      streamIdleTimeout: {{ . }}
-      {{- end }}
+      streamIdleTimeout: {{ default $b.streamIdleTimeout .streamIdleTimeout }}
       connectionIdleTimeout: {{ $b.upstreamIdleTimeout }}
     tcp:
       connectTimeout: {{ $b.connectTimeout }}

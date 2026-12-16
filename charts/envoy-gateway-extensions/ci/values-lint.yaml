@@ -81,7 +81,7 @@ clientTraffic:
 backendTraffic:
   routes:
     # Long model calls and event streams.
-    - {name: stream, namespace: apps, routes: [stream], requestTimeout: 3600s, streamIdleTimeout: 3600s}
+    - {name: stream, namespace: apps, routes: [stream], requestTimeout: 0s, streamIdleTimeout: 3600s}
     # Answers that take up to 90 s.
     - {name: slow-answers, namespace: apps, routes: [slow-answers], requestTimeout: 90s}
     # Streams that stay silent for up to 120 s.

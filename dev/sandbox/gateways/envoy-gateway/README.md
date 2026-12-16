@@ -89,6 +89,7 @@ The application charts render their routes with annotations for prefix stripping
 | Release | What the file changes | Why |
 | --- | --- | --- |
 | `sandbox-echo`, `sandbox-stream` | the default route and the block route become `extraRoutes` with the same names; the default route strips its prefix with a `URLRewrite` filter | Envoy Gateway applies no annotation; without the filter the backend receives `/sandbox-echo/echo/...` and answers 404 |
+| `sandbox-echo` | the WebSocket path gets an `extraRoute` of its own | its idle sockets get a longer idle timeout than the rest of the echo route, which a policy can target only on a route or a named rule |
 | `sandbox-web` | the default route becomes an `extraRoute` that removes the `Upgrade` header with a filter, and carries the root redirect as a rule of its own | the chart's route relies on an annotation to strip the `Upgrade` header (see T-22 under [Known findings](#e2e-tests)); the chart's root route takes no annotation, and an extra route cannot redirect without a rule of its own |
 | all four, `sandbox-echo-v2` included | every route outside the JWT mode carries the annotation `gateway.envoyproxy.io/unique-auth` (`api-key`, `public` or `blocked`): an extra route in `annotations`, a route of the chart in `extraAnnotations` | the application chooses the mode, as the umbrella chart's [Annotate your HTTPRoute](../../../../charts/envoy-gateway-extensions/README.md#annotate-your-httproute) describes; a route without it stays JWT |
 

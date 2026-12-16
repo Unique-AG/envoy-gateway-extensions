@@ -11,9 +11,9 @@ extAuthz:
   networkPolicy:
     flavor: cilium
 
-# The echo routes carry WebSockets that stay open without traffic for more than 15 minutes, while a 75 s call still ends at
-# the 60 s default; the stream route takes hour-long calls and silences.
+# The echo WebSocket path has a route of its own, so its sockets stay open without traffic beyond 15 minutes while a 75 s
+# silence on the rest of the echo route still ends at the Gateway's 60 s; the stream route takes hour-long silences.
 backendTraffic:
   routes:
-    - {name: sandbox-echo, namespace: apps, routes: [sandbox-echo-default], streamIdleTimeout: 20m}
-    - {name: sandbox-stream, namespace: apps, routes: [sandbox-stream-default], requestTimeout: 3600s, streamIdleTimeout: 3600s}
+    - {name: sandbox-echo-ws, namespace: apps, routes: [sandbox-echo-ws], streamIdleTimeout: 20m}
+    - {name: sandbox-stream, namespace: apps, routes: [sandbox-stream-default], streamIdleTimeout: 3600s}

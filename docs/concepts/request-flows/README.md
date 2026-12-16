@@ -29,7 +29,8 @@ The numbers match the stages inside the proxy in the diagram.
 3. **Decide.** The proxy asks the service about every request, on every route. The service reads the route's
    [mode](../../reference/glossary.md#mode) from an annotation on the route. A route without the annotation is in JWT
    mode. The service then lets the request go on, or answers the client with a status and a body.
-4. **Route.** The route picks the backend. Timeouts apply: 60 s per request by default.
+4. **Route.** The route picks the backend. A request has no total time limit, but 60 s without a byte in either
+   direction end it.
 
 When the service cannot be reached or does not answer in 3 s, the proxy answers 503. It never lets the request through
 unchecked. [Failure paths](failure-paths.md) has every case.
@@ -43,7 +44,7 @@ What each Envoy Gateway resource of the [gateway chart](../../../charts/envoy-ga
 | SecurityPolicy | the Gateway | the Check to the service with the route's metadata, and CORS |
 | Annotation `gateway.envoyproxy.io/unique-auth` | the team's HTTPRoute | the mode: `jwt` (or none), `api-key`, `public` or `blocked` |
 | ClientTrafficPolicy | the Gateway | header removal, client address handling, header size limit (128 KiB) |
-| BackendTrafficPolicy | the Gateway, or one route | request (60 s), connect (10 s) and idle (60 s) timeouts |
+| BackendTrafficPolicy | the Gateway, or one route or rule | no total limit, 60 s without a byte, connect (10 s) and upstream keep-alive (60 s) timeouts |
 
 - If the route metadata arrives in an unexpected shape, the service refuses with 403.
 - Without allowed origins in the chart, no CORS filter is rendered.

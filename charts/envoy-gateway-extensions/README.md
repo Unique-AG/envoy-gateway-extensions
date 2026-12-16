@@ -178,19 +178,28 @@ The sandbox shows both scrapes and the dashboard in its [monitoring stage](../..
 
 ## Timeouts per route
 
+By default a request has no total time limit, and 60 s without a byte in either direction end it:
+
+- A backend that sends nothing for 60 s before it answers gets the client a 504.
+- A stream that falls silent for 60 s after its first bytes is cut.
+- A client that stops its upload for 60 s gets a 408.
+- A stream that keeps sending is never cut, however long it runs.
+
 A route that needs other times gets an entry in `backendTraffic.routes`:
 
-- `requestTimeout`: the time for the whole answer; `0s` for none.
-- `streamIdleTimeout`: the time without a byte in either direction.
+- `requestTimeout`: the time for the whole answer; `0s` for none. Unset, the Gateway's.
+- `streamIdleTimeout`: the time without a byte in either direction. Unset, the Gateway's.
+- `sectionName`: optional, the name of one rule in each of the entry's routes, for a WebSocket path that shares a route.
 
 What fits each kind of traffic:
 
 | Traffic | `requestTimeout` | `streamIdleTimeout` |
 | --- | --- | --- |
-| very long calls and event streams | the longest call | the longest call |
-| answers that take a minute and a half | a little above the longest answer | the default |
-| streams that stay silent for minutes | `0s` | longer than the longest silence |
-| WebSockets that stay open without traffic | `0s` | longer than the idle time to support |
+| answers that must not take longer than a set time | a little above the longest answer | the default |
+| streams that stay silent for minutes | the default | longer than the longest silence |
+| WebSockets that stay open without traffic | the default | longer than the idle time to support |
+
+A team's HTTPRoute `timeouts.request` wins over `requestTimeout`; the idle time still applies.
 
 `ci/values-lint.yaml` has an example of each.
 

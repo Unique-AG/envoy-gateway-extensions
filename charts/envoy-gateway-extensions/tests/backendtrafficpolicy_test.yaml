@@ -1,0 +1,54 @@
+# No total limit, 60 s without a byte ends a request; a route policy replaces the Gateway's, so it repeats every timeout.
+suite: backendtrafficpolicy
+templates:
+  - backendtrafficpolicy.yaml
+values: [../ci/values-lint.yaml]
+tests:
+  - it: writes no total limit and a 60 s idle limit on the Gateway, with requestTimeout always present
+    set:
+      backendTraffic.routes: []
+    asserts:
+      - hasDocuments: {count: 1}
+      - equal:
+          path: spec.timeout
+          value:
+            http: {requestTimeout: 0s, streamIdleTimeout: 60s, connectionIdleTimeout: 60s}
+            tcp: {connectTimeout: 10s}
+  - it: lets a route entry fall back to the Gateway's times
+    set:
+      backendTraffic.routes:
+        - {name: plain, namespace: apps, routes: [plain-default]}
+    asserts:
+      - hasDocuments: {count: 2}
+      - equal:
+          path: spec.timeout
+          value:
+            http: {requestTimeout: 0s, streamIdleTimeout: 60s, connectionIdleTimeout: 60s}
+            tcp: {connectTimeout: 10s}
+        documentIndex: 1
+  - it: writes a route entry's own times
+    set:
+      backendTraffic.routes:
+        - {name: stream, namespace: apps, routes: [stream-default], requestTimeout: 0s, streamIdleTimeout: 3600s}
+    asserts:
+      - equal: {path: spec.timeout.http.requestTimeout, value: 0s}
+        documentIndex: 1
+      - equal: {path: spec.timeout.http.streamIdleTimeout, value: 3600s}
+        documentIndex: 1
+      - equal:
+          path: spec.targetRefs
+          value: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: stream-default}]
+        documentIndex: 1
+  - it: targets one named rule of each route with sectionName
+    set:
+      backendTraffic.routes:
+        - {name: ws, namespace: apps, routes: [a, b], sectionName: websocket, streamIdleTimeout: 20m}
+    asserts:
+      - equal:
+          path: spec.targetRefs
+          value:
+            - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: a, sectionName: websocket}
+            - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: b, sectionName: websocket}
+        documentIndex: 1
+      - equal: {path: spec.timeout.http.streamIdleTimeout, value: 20m}
+        documentIndex: 1

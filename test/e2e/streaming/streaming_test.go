@@ -3,7 +3,9 @@
 package streaming
 
 import (
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -47,8 +49,8 @@ func TestT15IncrementalStreaming(t *testing.T) {
 	})
 }
 
-// T-16: the streaming route allows long answers and long silences; the
-// default route still ends a 75 s call with 504.
+// T-16: the default route has no total limit but ends 60 s without a byte: a stream that keeps sending outlives the
+// 60 s, a silence ends it, and a 75 s call gets 504 at about 60 s. The streaming route allows long answers and silences.
 func TestT16LongCalls(t *testing.T) {
 	sandbox.Long(t)
 	env := sandbox.Get(t)
@@ -85,19 +87,119 @@ func TestT16LongCalls(t *testing.T) {
 		wg.Go(func() {
 			// POST, like the chat calls: a gateway retries a timed-out GET on another target, which turns the
 			// 60 s timeout into several minutes before the 504.
+			start := time.Now()
 			resp, err := env.Do(r.Context(), sandbox.Request{
 				Method: http.MethodPost, Host: host, Path: sandbox.EchoSlowPath + "?seconds=75",
 				Header: sandbox.Bearer(token), Timeout: 3 * time.Minute,
 			})
+			took := time.Since(start)
 			switch {
 			case err != nil:
 				r.Errorf("75 s call on %s: %v", sandbox.EchoApp, err)
 			case resp.Status != http.StatusGatewayTimeout:
 				r.Errorf("75 s call on %s: status %d, want 504 from the default timeout", sandbox.EchoApp, resp.Status)
+			case !idleCut(took):
+				r.Errorf("75 s call on %s: 504 after %s, want it after %s to %s", sandbox.EchoApp, took.Round(time.Second), idleCutMin, idleCutMax)
 			}
 		})
+		wg.Go(func() { activeStream(r, env, token) })
+		wg.Go(func() { silenceAfterHeaders(r, env, token) })
+		wg.Go(func() { pacedUpload(r, env, token) })
 		wg.Wait()
 	})
+}
+
+// The window in which the default route's 60 s idle timeout must end a silent request.
+const idleCutMin, idleCutMax = 55 * time.Second, 70 * time.Second
+
+func idleCut(d time.Duration) bool { return d >= idleCutMin && d <= idleCutMax }
+
+// activeStream reads an event stream on the default route for 144 s, more than twice the idle timeout: every event
+// must arrive, so the route has no total limit.
+func activeStream(r *sandbox.Recorder, env *sandbox.Env, token string) {
+	const events, gap = 12, 12 * time.Second
+	stream, err := env.OpenSSE(r.Context(), env.Cfg.Hosts.Services,
+		fmt.Sprintf("%s?events=%d&gap=%d", sandbox.EchoSSEPath, events, int(gap/time.Second)), sandbox.Bearer(token))
+	if err != nil {
+		r.Errorf("opening the active stream on %s: %v", sandbox.EchoApp, err)
+		return
+	}
+	defer stream.Close()
+	for i := 1; i <= events; i++ {
+		if _, err := stream.Next(gap + 15*time.Second); err != nil {
+			r.Errorf("active stream on %s, event %d of %d (%s apart): %v", sandbox.EchoApp, i, events, gap, err)
+			return
+		}
+	}
+}
+
+// silenceAfterHeaders opens a stream on the default route whose second event comes 75 s after the first: the gateway
+// must end the stream about 60 s after the first event, and the second must not arrive.
+func silenceAfterHeaders(r *sandbox.Recorder, env *sandbox.Env, token string) {
+	stream, err := env.OpenSSE(r.Context(), env.Cfg.Hosts.Services, sandbox.EchoSSEPath+"?events=2&gap=75", sandbox.Bearer(token))
+	if err != nil {
+		r.Errorf("opening the stream that falls silent on %s: %v", sandbox.EchoApp, err)
+		return
+	}
+	defer stream.Close()
+	first, err := stream.Next(30 * time.Second)
+	if err != nil {
+		r.Errorf("stream that falls silent on %s, first event: %v", sandbox.EchoApp, err)
+		return
+	}
+	if _, err := stream.Next(2 * time.Minute); err == nil {
+		r.Errorf("stream that falls silent on %s: the event after 75 s of silence arrived, want the stream cut", sandbox.EchoApp)
+	} else if took := time.Since(first.Received); !idleCut(took) {
+		r.Errorf("stream that falls silent on %s: ended %s after the first event (%v), want after %s to %s",
+			sandbox.EchoApp, took.Round(time.Second), err, idleCutMin, idleCutMax)
+	}
+}
+
+// pacedUpload sends a body on the default route over 120 s, a chunk every half second: an upload that keeps sending
+// must not be cut by the idle timeout.
+func pacedUpload(r *sandbox.Recorder, env *sandbox.Env, token string) {
+	const chunks, chunk, gap = 240, 64 << 10, 500 * time.Millisecond
+	body := &pacedReader{left: chunks, chunk: make([]byte, chunk), gap: gap}
+	resp, err := env.Do(r.Context(), sandbox.Request{
+		Method: http.MethodPut, Host: env.Cfg.Hosts.Services, Path: sandbox.EchoUploadPath,
+		Header: sandbox.Bearer(token), Body: body, Timeout: 4 * time.Minute,
+	})
+	switch {
+	case err != nil:
+		r.Errorf("120 s upload on %s: %v", sandbox.EchoApp, err)
+	case resp.Status != http.StatusOK:
+		r.Errorf("120 s upload on %s: status %d %s, want 200", sandbox.EchoApp, resp.Status, sandbox.Snippet(resp.Body))
+	default:
+		var got sandbox.UploadResult
+		if err := json.Unmarshal(resp.Body, &got); err != nil || got.Bytes != chunks*chunk {
+			r.Errorf("120 s upload on %s: backend got %s, want %d bytes", sandbox.EchoApp, sandbox.Snippet(resp.Body), chunks*chunk)
+		}
+	}
+}
+
+// pacedReader yields left chunks, the first at once and each further one after gap.
+type pacedReader struct {
+	left, sent int
+	chunk      []byte
+	gap        time.Duration
+	pending    []byte
+}
+
+func (p *pacedReader) Read(b []byte) (int, error) {
+	if len(p.pending) == 0 {
+		if p.left == 0 {
+			return 0, io.EOF
+		}
+		if p.sent > 0 {
+			time.Sleep(p.gap)
+		}
+		p.left--
+		p.sent++
+		p.pending = p.chunk
+	}
+	n := copy(b, p.pending)
+	p.pending = p.pending[n:]
+	return n, nil
 }
 
 // T-17: no request after a long idle phase goes out on an upstream connection the backend has given up. The sandbox

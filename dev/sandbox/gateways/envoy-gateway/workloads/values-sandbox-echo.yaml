@@ -31,6 +31,25 @@ extraRoutes:
           path:
             type: ReplacePrefixMatch
             replacePrefixMatch: /
+  # The WebSocket path as a route of its own, which a timeout policy can target alone. A named rule of the default route
+  # would do the same, but the chart's extra rules cannot write the Service port as a number.
+  ws:
+    enabled: true
+    hostnames:
+      - "{{ .Values.routes.hostname }}"
+    parentRefs:
+      - group: gateway.networking.k8s.io
+        kind: Gateway
+    matches:
+      - path:
+          type: PathPrefix
+          value: /sandbox-echo/ws
+    filters:
+      - type: URLRewrite
+        urlRewrite:
+          path:
+            type: ReplacePrefixMatch
+            replacePrefixMatch: /ws
   block:
     enabled: true
     annotations: {gateway.envoyproxy.io/unique-auth: blocked}

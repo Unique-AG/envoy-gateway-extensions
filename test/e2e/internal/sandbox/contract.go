@@ -29,6 +29,8 @@ const (
 	TicketMintPath = "/sandbox-echo/auth/ticket"
 	WSEchoPath     = "/sandbox-echo/ws/echo"
 	EchoSlowPath   = "/sandbox-echo/slow"
+	EchoSSEPath    = "/sandbox-echo/sse"
+	EchoUploadPath = "/sandbox-echo/upload"
 	BlockedPath    = "/sandbox-echo/metrics"
 	EchoProbePath  = "/sandbox-echo/probe"
 

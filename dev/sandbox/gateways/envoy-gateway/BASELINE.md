@@ -25,7 +25,7 @@ tests that depend on the lease holder's pod are skipped there, as for every gate
 | T-13 versioned routes | pass | `/public` kept by the rewrite; `x-api-version: 2026-03-01` selects `sandbox-echo-v2` |
 | T-14 routes without auth | pass | status, headers and body unchanged; HEAD on the scoped path answers 404 |
 | T-15 incremental streaming | pass | five events arrive 2 s apart (13 ms, 2.0 s, 4.0 s, 6.0 s, 8.0 s) |
-| T-16 long calls | pass | 90 s answer and 120 s silence on `sandbox-stream`; 75 s call on `sandbox-echo` ends at the 60 s default |
+| T-16 long calls | pass | 90 s answer and 120 s silence on `sandbox-stream`; 75 s call on `sandbox-echo` ends at the 60 s default. Measured before the idle-timeout default; the default-route stream, silence and upload parts are not measured here yet |
 | T-17 upstream keep-alive | pass | no 502 after 80 s idle against a backend that resets connections idle for more than 75 s (`upstreamIdleTimeout` is 60 s) |
 | T-18 large upload | pass | 500 MiB passes, 520 MiB gets the app's 413 |
 | T-19 large headers | pass | a 100 KiB header reaches the backend (`maxRequestHeaderLimit` 128 KiB) |

@@ -49,7 +49,7 @@ NodePort ingress, not the one the sandbox uses.
 
 | Test | Kong | Envoy Gateway with the service |
 | --- | --- | --- |
-| T-10 idle WebSocket | closed after 60 s, Kong's default read timeout | open beyond 15 minutes, up to the route's `streamIdleTimeout` |
+| T-10 idle WebSocket | closed after 60 s, Kong's default read timeout | open beyond 15 minutes on a route with a longer `streamIdleTimeout`; closed after 60 s on any other |
 | T-41 latency of the JWT check, p50 / p99 | +0.18 ms / +0.25 ms | +0.80 ms / +1.93 ms against a route that skipped the service; +0.11 ms / -0.07 ms against a public `Check` |
 | T-42 header of 140 KiB | 400 | 431 |
 | T-47 restart of the authorization under load | not applicable: the plugins run inside the gateway | no failed request in a rolling restart or a deleted pod |

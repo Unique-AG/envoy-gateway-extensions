@@ -158,13 +158,17 @@ clientTraffic:
   # Allow, DropHeader or RejectRequest for a header whose name contains an underscore.
   withUnderscoresAction: DropHeader
 
-# Timeouts towards the backends. A route that needs other times is listed as {name, namespace, routes, requestTimeout,
-# streamIdleTimeout}: requestTimeout is the time for the whole answer (0s: none, for streams and WebSockets) and
-# streamIdleTimeout the time without a byte in either direction.
+# Timeouts towards the backends. A route that needs other times is listed as {name, namespace, routes, sectionName,
+# requestTimeout, streamIdleTimeout}; sectionName limits the entry to the rule of that name in each route. A team's
+# HTTPRoute timeouts.request still wins over requestTimeout, but not over streamIdleTimeout.
 backendTraffic:
   # The BackendTrafficPolicy on the Gateway, off for the same reason as clientTraffic.enabled; the route entries stay.
   enabled: true
-  requestTimeout: 60s
+  # Time for the whole answer; 0s is none, so a stream that keeps sending is never cut.
+  requestTimeout: 0s
+  # Time without a byte in either direction: 504 while the backend has not answered, a cut stream after that, 408 for a
+  # client that stops its upload.
+  streamIdleTimeout: 60s
   connectTimeout: 10s
   # Shorter than the idle timeout of the backends' keep-alive, so the proxy never reuses a connection a backend has
   # closed.

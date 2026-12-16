@@ -107,10 +107,11 @@ The BackendTrafficPolicy: timeouts towards the backends.
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `backendTraffic.enabled` | boolean | `true` | Create the Gateway's policy. The per-route entries stay either way. |
-| `backendTraffic.requestTimeout` | string | `"60s"` | Time a backend has for the whole answer. |
+| `backendTraffic.requestTimeout` | string | `"0s"` | Time a backend has for the whole answer; 0s is none. |
+| `backendTraffic.streamIdleTimeout` | string | `"60s"` | Time a request may go without a byte in either direction. |
 | `backendTraffic.connectTimeout` | string | `"10s"` | Time to open a connection to a backend. |
 | `backendTraffic.upstreamIdleTimeout` | string | `"60s"` | How long an idle connection to a backend stays open. Keep it shorter than the backend's keep-alive. |
-| `backendTraffic.routes` | array of objects | `[]` | Routes that need other timeouts, each with a name, an optional namespace, the names of its routes and an optional `requestTimeout` and `streamIdleTimeout`. |
+| `backendTraffic.routes` | array of objects | `[]` | Routes that need other timeouts, each with a name, an optional namespace, the names of its routes, an optional `sectionName` of one rule in them and an optional `requestTimeout` and `streamIdleTimeout`. |
 
 ## grafana
 
