@@ -9,8 +9,8 @@ can refuse the request.
 > - The proxy removes headers a client could fake.
 > - Then it asks the authorization service about the request: a [Check](../../reference/glossary.md#check).
 > - The service lets the request go on with a verified identity, or answers the client itself.
-> - A client sees 401 for a missing or refused credential, 403 for a blocked route or an outage of a dependency, and
->   503 when the service cannot be reached.
+> - A client sees 401 for a missing or refused credential or an API key validator outage, 403 for a blocked route or
+>   a key-set outage, and 503 when the service or the ticket store cannot be reached.
 
 To put your route behind the gateway, follow [Put your route behind the gateway](../../how-to/put-a-route-behind-the-gateway.md).
 Why the service decides and the gateway only attaches is in

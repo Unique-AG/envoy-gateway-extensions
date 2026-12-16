@@ -81,7 +81,8 @@ BackendTrafficPolicy on the Gateway switches the chart's off. The per-route Back
 - **Fail closed.** When the service cannot be reached or does not answer in time, the client gets 503. No setting lets
   requests through unchecked: `extAuth.failOpen` can only be `false`.
 - **The service answers first.** The render fails unless `extAuth.timeout` is longer than the service's dependency
-  timeouts. So the service refuses a slow dependency with 403 before the proxy gives up.
+  timeouts. So the service refuses a slow dependency itself, with 401 for the API key validator and 403 for the key set,
+  before the proxy gives up.
 - **Every route calls the service.** The one SecurityPolicy on the Gateway applies to every route. The service reads
   the route's mode from its metadata. Do not add a SecurityPolicy to a single route: it replaces the Gateway's, and the
   route is then not checked at all.
