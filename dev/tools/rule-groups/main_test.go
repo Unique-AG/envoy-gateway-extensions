@@ -1,29 +1,17 @@
 package main
 
 import (
+	_ "embed"
 	"strings"
 	"testing"
 )
 
-const ruleDoc = `apiVersion: monitoring.coreos.com/v1
-kind: PrometheusRule
-metadata:
-  name: a
-spec:
-  groups:
-    - name: refusals
-      rules:
-        - alert: Many
-          expr: sum(x) > 1
-`
-
-const deploymentDoc = `apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: a
-spec:
-  replicas: 1
-`
+var (
+	//go:embed testdata/rule.yaml
+	ruleDoc string
+	//go:embed testdata/deployment.yaml
+	deploymentDoc string
+)
 
 func TestRuleGroups(t *testing.T) {
 	t.Parallel()
