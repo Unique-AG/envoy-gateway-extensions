@@ -113,6 +113,9 @@ BackendTrafficPolicy on the Gateway switches the chart's off. The per-route Back
   removed early.
 - With `clientTraffic.trustedHops: 0`, a client's `X-Forwarded-For` and `X-Real-IP` are removed too. The leftmost
   entry a backend sees is then the peer's address.
+- Set `clientTraffic.trustedHops` for each environment to the number of proxies in front of the gateway, such as 1
+  behind one load balancer that adds `X-Forwarded-For`. With 0 behind such a proxy, every request seems to come from
+  the proxy's address; with too many, a client can choose its own address.
 
 </details>
 
