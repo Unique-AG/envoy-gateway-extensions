@@ -164,10 +164,6 @@ func newService(cfg config.Config, log *slog.Logger) (*service, error) {
 			"connection", c[0], "setting", c[1])
 	}
 	log.Info("accepted token algorithms", "algorithms", cfg.JWT.Algorithms, "setting", "jwt.algorithms")
-	if cfg.JWT.Audience == "" {
-		log.Warn("jwt.audience is not set: every token the issuer signs is accepted, also one issued for another client",
-			"setting", "jwt.audience")
-	}
 	dep := cfg.Timeouts.Dependency.D()
 	client := &http.Client{Transport: &http.Transport{
 		DialContext:           (&net.Dialer{Timeout: dep, KeepAlive: 30 * time.Second}).DialContext,
@@ -184,7 +180,7 @@ func newService(cfg config.Config, log *slog.Logger) (*service, error) {
 		Common: common,
 		Verifier: jwt.NewVerifier(jwt.VerifierConfig{
 			Issuer: cfg.JWT.Issuer, Algorithms: cfg.JWT.Algorithms, Audience: cfg.JWT.Audience, URL: cfg.JWT.JWKSURL,
-			HostHeader: cfg.JWT.JWKSHostHeader, Leeway: cfg.JWT.AllowedSkew.D(), RefetchGrace: cfg.JWT.RefetchGrace.D(),
+			HostHeader: cfg.JWT.JWKSHostHeader, RefetchGrace: cfg.JWT.RefetchGrace.D(),
 			Timeout: dep, Client: client, AllowPlaintext: cfg.JWT.AllowPlaintext,
 		}),
 		ProjectID: cfg.JWT.ProjectID,

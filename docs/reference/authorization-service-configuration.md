@@ -21,9 +21,8 @@ and the chart its values schema. The [audience](authorization-service-behaviour.
 | `jwt.jwksUrl` | required | https URL of the identity provider's key set (http only with jwt.allowPlaintext) |
 | `jwt.allowPlaintext` | `false` | allow an http key-set URL, for a trusted network only |
 | `jwt.jwksHostHeader` | none | host sent in the Forwarded header (host=...) of the key-set request |
-| `jwt.audience` | none | required aud claim; unset, any token of the issuer passes and a warning is logged at start |
+| `jwt.audience` | none | required aud claim; unset, any token of the issuer passes |
 | `jwt.algorithms` | `RS256` | accepted signature algorithms (alg) of the tokens; add one only when the identity provider signs with it |
-| `jwt.allowedSkew` | `0s` | clock skew allowed for exp and nbf |
 | `jwt.refetchGrace` | `10s` | minimum age of the cached key set before an unknown key ID fetches it again |
 | `jwt.projectId` | none | replaces {projectId} in jwt.claims.roles; unset, a roles claim with the placeholder gives no roles header |
 | `jwt.claims.userId` | `sub` | claim of x-user-id, a string every token must carry |

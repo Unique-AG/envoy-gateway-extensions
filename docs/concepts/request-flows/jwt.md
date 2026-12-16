@@ -57,7 +57,7 @@ The token itself reaches the backend unchanged.
 - A claim that is missing, or is not a string, leaves its header unset. The header is then removed.
 - The service replaces any value a client sent in these headers, and removes `x-service-id`.
 - The same token in the header and the query counts once. Two different tokens are refused.
-- The allowed algorithms default to RS256. Clock skew defaults to 0 s.
+- The allowed algorithms default to RS256. No clock skew is allowed for `exp` and `nbf`.
 - The service fetches the key set when it has none, when it is an hour old, or when a token names an unknown key. It
   fetches at most once per 10 s, and keeps the cached keys when a fetch fails.
 - The configuration keys are in the [service's configuration reference](../../reference/authorization-service-configuration.md).

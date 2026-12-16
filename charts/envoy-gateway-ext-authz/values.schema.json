@@ -160,14 +160,8 @@
               "description": "allow an http key-set URL, for a trusted network only",
               "type": "boolean"
             },
-            "allowedSkew": {
-              "default": "0s",
-              "description": "clock skew allowed for exp and nbf",
-              "pattern": "^\\+?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)$",
-              "type": "string"
-            },
             "audience": {
-              "description": "required aud claim; unset, any token of the issuer passes and a warning is logged at start",
+              "description": "required aud claim; unset, any token of the issuer passes",
               "type": "string"
             },
             "claims": {

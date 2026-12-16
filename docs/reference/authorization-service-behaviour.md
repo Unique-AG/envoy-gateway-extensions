@@ -102,7 +102,7 @@ one distinct token, else 401. The token must pass these checks:
 - its `alg` is one of `jwt.algorithms` (RS256 unless set, see [Algorithms](#algorithms))
 - it is signed by a key of the key set at `jwt.jwksUrl` that fits that algorithm
 - it is issued by `jwt.issuer`
-- it is within `exp` and `nbf` (with `jwt.allowedSkew`)
+- it is within `exp` and `nbf`, with no clock skew
 - when `jwt.audience` is set, it is for that audience
 
 The `token` query parameter stays in the request.
@@ -172,8 +172,7 @@ Set `jwt.audience` to the audience the identity provider writes into the tokens 
 gateway. Without it, the service accepts every token the issuer signs. ID tokens, and tokens for any other client of the
 same identity provider, then pass on the protected routes.
 
-The check is optional only so that a deployment that never checked the audience keeps working. The service logs a
-warning at start while it is not set.
+The check is optional, and off by default, so that a deployment that never checked the audience keeps working.
 
 ### WebSocket tickets
 

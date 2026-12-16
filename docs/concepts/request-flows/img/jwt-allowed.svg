@@ -80,7 +80,7 @@
   <text x="548" y="388" class="l">key set, cached</text>
   <path class="req" d="M530 428 h26 v36 h-24" marker-end="url(#a)"/>
   <circle class="num" cx="516" cy="428" r="9"/><text class="numt" x="516" y="432" text-anchor="middle">7</text>
-  <text x="564" y="432" class="s l">signature; exp, nbf with jwt.allowedSkew;</text>
+  <text x="564" y="432" class="s l">signature; exp and nbf, no clock skew;</text>
   <text x="564" y="450" class="s l">aud when jwt.audience is set; claims to identity</text>
   <line class="resp" x1="518" y1="514" x2="322" y2="514" marker-end="url(#a)"/>
   <circle class="num" cx="530" cy="514" r="9"/><text class="numt" x="530" y="518" text-anchor="middle">8</text>

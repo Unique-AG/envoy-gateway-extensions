@@ -32,7 +32,6 @@ const full = "jwt:\n" +
 	"  jwksHostHeader: idp.example.test\n" +
 	"  audience: \"000000000000000001\"\n" +
 	"  algorithms: [RS256, ES256]\n" +
-	"  allowedSkew: 30s\n" +
 	"  refetchGrace: 15s\n" +
 	"  projectId: \"000000000000000001\"\n" +
 	"  allowPlaintext: true\n" +
@@ -156,7 +155,7 @@ func TestParseFull(t *testing.T) {
 	if !slices.Equal(c.Ticket.RedeemPaths, []string{"/browser-bridge/ws", "/speech/ws/"}) || c.Ticket.MintPathSuffix != "/auth/ticket" {
 		t.Errorf("ticket paths %+v", c.Ticket)
 	}
-	if c.APIKey.Timeout.D() != 1500*time.Millisecond || c.JWT.AllowedSkew.D() != 30*time.Second || c.JWT.ProjectID != "000000000000000001" {
+	if c.APIKey.Timeout.D() != 1500*time.Millisecond || c.JWT.ProjectID != "000000000000000001" {
 		t.Errorf("settings %+v %+v", c.APIKey, c.JWT)
 	}
 	if !c.JWT.AllowPlaintext || !c.APIKey.AllowPlaintext || !c.Ticket.AllowPlaintext {

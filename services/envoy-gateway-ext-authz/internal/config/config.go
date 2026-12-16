@@ -106,9 +106,8 @@ type JWT struct {
 	JWKSURL        string   `json:"jwksUrl" required:"true" format:"url" doc:"https URL of the identity provider's key set (http only with jwt.allowPlaintext)"`
 	AllowPlaintext bool     `json:"allowPlaintext" default:"false" doc:"allow an http key-set URL, for a trusted network only"`
 	JWKSHostHeader string   `json:"jwksHostHeader" doc:"host sent in the Forwarded header (host=...) of the key-set request"`
-	Audience       string   `json:"audience" doc:"required aud claim; unset, any token of the issuer passes and a warning is logged at start"`
+	Audience       string   `json:"audience" doc:"required aud claim; unset, any token of the issuer passes"`
 	Algorithms     []string `json:"algorithms" default:"RS256" enum:"ES256 ES384 ES512 RS256 RS384 RS512" minItems:"1" doc:"accepted signature algorithms (alg) of the tokens; add one only when the identity provider signs with it"`
-	AllowedSkew    Duration `json:"allowedSkew" default:"0s" doc:"clock skew allowed for exp and nbf"`
 	RefetchGrace   Duration `json:"refetchGrace" default:"10s" doc:"minimum age of the cached key set before an unknown key ID fetches it again"`
 	ProjectID      string   `json:"projectId" doc:"replaces {projectId} in jwt.claims.roles; unset, a roles claim with the placeholder gives no roles header"`
 	Claims         Claims   `json:"claims" doc:"the token claims of the identity; the headers they fill are fixed"`

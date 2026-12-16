@@ -34,7 +34,7 @@ What to set, and why:
   travel unencrypted. Opt out only on a trusted, isolated network or in the local sandbox. The service logs a warning
   for each connection without TLS.
 - **Audience.** Set `config.jwt.audience` to the audience of the applications behind the gateway. Without it, any token
-  the issuer signs passes, even one for another client. The service logs a warning while it is not set.
+  the issuer signs passes, even one for another client. It is off by default.
 - **Algorithms.** `config.jwt.algorithms` defaults to RS256. Change it only when the identity provider signs with
   another algorithm ([algorithms](../../docs/reference/authorization-service-behaviour.md#algorithms)).
 - **Claims.** `config.jwt.claims` defaults to Zitadel's claim names. Change it when the tokens carry the identity under

@@ -82,7 +82,6 @@ type VerifierConfig struct {
 	Audience     string   // empty: not checked
 	URL          string
 	HostHeader   string // sent as Forwarded: host=<value>, empty: not sent
-	Leeway       time.Duration
 	RefetchGrace time.Duration
 	Timeout      time.Duration // of one key-set request
 	// AllowPlaintext permits an http URL. Without TLS anyone on the path could swap in a key of their own.
@@ -118,7 +117,6 @@ func NewVerifier(cfg VerifierConfig) *Verifier {
 	opts := []golangjwt.ParserOption{
 		golangjwt.WithValidMethods(cfg.Algorithms),
 		golangjwt.WithIssuer(cfg.Issuer),
-		golangjwt.WithLeeway(cfg.Leeway),
 		golangjwt.WithExpirationRequired(),
 		golangjwt.WithTimeFunc(cfg.now),
 	}
