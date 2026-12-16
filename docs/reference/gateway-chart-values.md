@@ -99,6 +99,7 @@ The ClientTrafficPolicy: rules for the connection of the client.
 | `clientTraffic.trustedHops` | integer | `0` | How many proxies in front of this one add to `X-Forwarded-For`. With 0 the client is the peer of the connection. |
 | `clientTraffic.maxRequestHeaderLimit` | string or integer | `"128Ki"` | Largest size of the request headers together. |
 | `clientTraffic.withUnderscoresAction` | string | `"DropHeader"` | What to do with a request header whose name contains an underscore. One of `Allow`, `DropHeader` or `RejectRequest`. |
+| `clientTraffic.strictTransportSecurity` | string | `"max-age=31536000; includeSubDomains"` | The `Strict-Transport-Security` value set on every answer; empty sets none. |
 
 ## backendTraffic
 

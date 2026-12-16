@@ -30,7 +30,7 @@ The module has two test levels:
 | `jwt` | T-01 to T-06, T-54 | identity headers from a JWT, and a token without the company claims |
 | `ticket` | T-07 to T-10, T-45, T-48, T-49 | single-use WebSocket tickets, GraphQL subscriptions, the Socket.IO polling start, the ticket store's replication and cluster |
 | `apikey` | T-11 to T-13, T-53, T-55 | API keys, versioned routes, the key in the query at the backend, and empty or repeated identity headers |
-| `noauth` | T-14, T-20 to T-22, T-44 | scoped routes, web apps, CORS, block list, redirects, the opt-out routes |
+| `noauth` | T-14, T-20 to T-22, T-44, T-56 | scoped routes, web apps, CORS, block list, redirects, the opt-out routes, `Strict-Transport-Security` on every answer |
 | `streaming` | T-15 to T-17 | SSE, long calls, upstream keep-alive |
 | `limits` | T-18, T-19, T-42 | upload and header size, the limits actually reached, the opt-in soak |
 | `gatewaywide` | T-23 to T-26, T-41, T-46 | probes, client IP, metrics, network policy of the backends and of the authorization service, the latency cost of authentication |

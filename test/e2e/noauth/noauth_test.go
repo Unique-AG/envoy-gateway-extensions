@@ -1,5 +1,6 @@
 // Package noauth tests routes without authentication: scoped routes, web
-// apps, CORS, block lists, redirects and opt-out routes (T-14, T-20 to T-22, T-44).
+// apps, CORS, block lists, redirects and opt-out routes (T-14, T-20 to T-22, T-44), and the
+// Strict-Transport-Security header on every answer (T-56).
 package noauth
 
 import (
@@ -321,6 +322,36 @@ func TestT44OptOutRoutes(t *testing.T) {
 			resp := env.MustDo(r, sandbox.Request{Host: other.host, Path: other.path})
 			if sandbox.ReachedBackend(resp) {
 				r.Errorf("%s reached the backend: %d %s", other.name, resp.Status, sandbox.Snippet(resp.Body))
+			}
+		}
+	})
+}
+
+// T-56: every answer carries Strict-Transport-Security, the gateway's own refusals, its answer for an unknown path and
+// its preflight answers included, so a browser never falls back to plain HTTP after the first visit.
+func TestT56HSTSOnEveryAnswer(t *testing.T) {
+	env := sandbox.Get(t)
+	env.Run(t, "T-56", func(r *sandbox.Recorder) {
+		host := env.Cfg.Hosts.Services
+		cases := []struct {
+			name string
+			req  sandbox.Request
+		}{
+			{"backend answer", sandbox.Request{Host: host, Path: sandbox.EchoPath + "/t56", Header: sandbox.Bearer(env.ValidToken(r))}},
+			{"refused without a token", sandbox.Request{Host: host, Path: sandbox.EchoPath + "/t56"}},
+			{"blocked path", sandbox.Request{Host: host, Path: sandbox.BlockedPath}},
+			{"path no route serves", sandbox.Request{Host: host, Path: "/t56-no-such-route"}},
+			{"preflight", sandbox.Request{
+				Method: http.MethodOptions, Host: host, Path: sandbox.EchoPath + "/t56",
+				Header: http.Header{"Origin": {"https://" + env.Cfg.Hosts.Web}, "Access-Control-Request-Method": {http.MethodPost}},
+			}},
+		}
+		for _, c := range cases {
+			resp := env.MustDo(r, c.req)
+			got := resp.Header.Get("Strict-Transport-Security")
+			r.Logf("%s: %d, Strict-Transport-Security %q", c.name, resp.Status, got)
+			if !strings.HasPrefix(got, "max-age=") || strings.HasPrefix(got, "max-age=0") {
+				r.Errorf("%s: Strict-Transport-Security %q, want a max-age above 0", c.name, got)
 			}
 		}
 	})

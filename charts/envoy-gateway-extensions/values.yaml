@@ -157,6 +157,9 @@ clientTraffic:
   maxRequestHeaderLimit: 128Ki
   # Allow, DropHeader or RejectRequest for a header whose name contains an underscore.
   withUnderscoresAction: DropHeader
+  # The Strict-Transport-Security value the proxy sets on every answer, its own refusals and preflight answers included;
+  # empty sets none.
+  strictTransportSecurity: "max-age=31536000; includeSubDomains"
 
 # Timeouts towards the backends. A route that needs other times is listed as {name, namespace, routes, sectionName,
 # requestTimeout, streamIdleTimeout}; sectionName limits the entry to the rule of that name in each route. A team's

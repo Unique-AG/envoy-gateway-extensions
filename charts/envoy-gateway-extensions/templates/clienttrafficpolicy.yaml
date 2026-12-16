@@ -18,6 +18,12 @@ spec:
     earlyRequestHeaders:
       remove:
         {{- toYaml $remove | nindent 8 }}
+    {{- with $c.strictTransportSecurity }}
+    lateResponseHeaders:
+      set:
+        - name: Strict-Transport-Security
+          value: {{ . | quote }}
+    {{- end }}
     maxRequestHeaderLimit: {{ $c.maxRequestHeaderLimit }}
     withUnderscoresAction: {{ $c.withUnderscoresAction }}
   clientIPDetection:

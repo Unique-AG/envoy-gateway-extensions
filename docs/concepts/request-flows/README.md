@@ -47,6 +47,8 @@ What each Envoy Gateway resource of the [gateway chart](../../../charts/envoy-ga
 | BackendTrafficPolicy | the Gateway, or one route or rule | no total limit, 60 s without a byte, connect (10 s) and upstream keep-alive (60 s) timeouts |
 
 - If the route metadata arrives in an unexpected shape, the service refuses with 403.
+- Every answer carries `Strict-Transport-Security`, also the proxy's own refusals and preflight answers. A browser
+  then never falls back to plain HTTP for the host.
 - Without allowed origins in the chart, no CORS filter is rendered.
 - An allowed origin may send any request header. `Authorization` is named next to the wildcard, because a browser
   never lets `*` cover it. Credentials stay off, and a browser caches the preflight answer for 1 h.
