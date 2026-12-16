@@ -16,6 +16,8 @@ version: 1
 # Markdown files below docs/ that stay in the repository and are not part of the site; pages link them on GitHub.
 unpublished:
   - docs/decisions/0003-claude-code-instructions-over-enforced-checks.md
+  - docs/decisions/0005-two-gateways-side-by-side-without-a-bridge.md
+  - docs/concepts/request-flows/kong-comparison.md
 
 # A folder of published pages that has no README.md page gets its title here.
 sections:
@@ -99,12 +101,6 @@ pages:
     order: 7
     summary: What a client gets when the service, a dependency or the ticket store is down, and the signal
     watches: [charts/envoy-gateway-extensions, services/envoy-gateway-ext-authz]
-  - path: docs/concepts/request-flows/kong-comparison.md
-    audience: operators
-    kind: concept
-    order: 8
-    summary: The default of each gateway, how a route gets its mode and the measured differences
-    watches: [dev/sandbox/gateways/kong, dev/sandbox/gateways/envoy-gateway]
 
   - path: docs/reference/glossary.md
     audience: application-teams
@@ -127,7 +123,7 @@ pages:
     audience: contributors
     kind: reference
     order: 4
-    summary: What the sandbox shows about replacing Kong, and what it cannot show
+    summary: What the sandbox shows, and what it cannot show
     watches: [test/e2e, dev/sandbox/gateways]
   - path: docs/reference/versioning.md
     audience: operators
@@ -174,13 +170,6 @@ pages:
     summary: Why the service decides every request and the Envoy Gateway resources only attach, strip, limit and answer
     linkTitle: "0004 The service decides, the gateway attaches"
     watches: [services/envoy-gateway-ext-authz, charts/envoy-gateway-extensions]
-  - path: docs/decisions/0005-two-gateways-side-by-side-without-a-bridge.md
-    audience: contributors
-    kind: decision
-    order: 5
-    summary: Why the old and the new gateway run side by side with a shared ticket store and no bridge
-    linkTitle: "0005 Two gateways side by side"
-    watches: [dev/sandbox/gateways/combined]
   - path: docs/decisions/0006-ship-a-service-module-a-service-chart-and-an-umbrella-chart.md
     audience: contributors
     kind: decision
@@ -263,13 +252,6 @@ pages:
     summary: The controller, the proxy fleet and the umbrella chart in the sandbox, and the known gaps
     title: "Gateway module: Envoy Gateway"
     watches: [dev/sandbox/gateways/envoy-gateway]
-  - path: dev/sandbox/gateways/combined/README.md
-    audience: contributors
-    kind: reference
-    order: 2
-    summary: Kong and Envoy Gateway side by side, and the traffic shift
-    title: "Gateway module: both side by side"
-    watches: [dev/sandbox/gateways/combined]
   - path: test/e2e/README.md
     audience: contributors
     kind: reference

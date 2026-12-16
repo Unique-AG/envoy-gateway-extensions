@@ -1,15 +1,22 @@
 # Sandbox platform
 
-What every gateway module needs, whatever the CNI and the gateway: the kind cluster, the Gateway API CRDs, the
-namespaces, the dummy Secrets, the sandbox CA with the listener certificates, the in-cluster names of the sandbox domain
-and the forwarder.
+What every gateway module needs, whatever the CNI and the gateway:
+
+- the kind cluster
+- the Gateway API CRDs
+- the namespaces
+- the dummy Secrets
+- the sandbox CA with the listener certificates
+- the in-cluster names of the sandbox domain
+- the forwarder
+
 This folder holds the data; the stage is `platform()` in [`platform.star`](platform.star), which installs the
 resources below and returns `certs-ready`.
 
 | Path | Content |
 | --- | --- |
 | `kind/` | Helm chart that renders the kind config (one control-plane, two workers, the metrics host port, the CNI's networking block) |
-| `base/` | Helm chart of the namespaces, the dummy Secrets (dummy values under the names, namespaces and keys the Kong configuration and Redis read, not secrets), the CA issuers and one Certificate per listener of the `sandbox` object |
+| `base/` | Helm chart of the namespaces, the dummy Secrets (dummy values under the names, namespaces and keys the gateway configuration and Redis read, not secrets), the CA issuers and one Certificate per listener of the `sandbox` object |
 | `certs/` | values of the cert-manager chart |
 | `forwarder/` | chart of the Envoy config of the forwarder, rendered by `make sandbox/forwarder/config` |
 | `dns/` | the Job that checks the in-cluster names ([Hostnames](#hostnames)) |

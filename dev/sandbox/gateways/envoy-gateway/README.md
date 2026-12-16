@@ -74,12 +74,11 @@ EXTENSIONS_SOURCE=registry EXTENSIONS_CHART_VERSION=0.1.0 GATEWAY=envoy-gateway 
 | the proxy Deployment and Service named by the `EnvoyProxy` (`envoyProxy.deploymentName`, `envoyProxy.service.name`) | The suite and the sandbox's in-cluster DNS rule refer to fixed names; the controller would otherwise derive them from the Gateway |
 | the address from `LB_IP` as the annotation `lbipam.cilium.io/ips` on the proxy Service | the one address the forwarder and Cilium agree on |
 | the controller: one replica, required node affinity to worker 1 | the node-level tests never disrupt worker 1; a drain that evicts the controller together with a backend pod would measure the controller's restart |
-| `envoy-gateway-ext-authz`: two replicas | the replacement for the plugins has to survive one pod; T-47 restarts it under load |
+| `envoy-gateway-ext-authz`: two replicas | the authorization has to survive the loss of one pod; T-47 restarts it under load |
 
 ## Workloads
 
-The application charts render their routes with the annotations of another gateway for prefix stripping and checks,
-which Envoy Gateway does not read. A gateway module may add values to a release of the workloads stage with
+The application charts render their routes with annotations for prefix stripping and checks that Envoy Gateway does not read. A gateway module may add values to a release of the workloads stage with
 `workloads/values-<release>.yaml`; this module uses it for four releases:
 
 | Release | What the file changes | Why |
@@ -171,7 +170,7 @@ What the sandbox has in common with a deployment of the charts and what it does 
 `GATEWAY_AUTHZ_WORKLOAD` for the tests of the envoy-gateway-ext-authz service (T-46 probes its network policy, T-47
 restarts it under load; the Tiltfile fails when any of these disagree with the names it installs) and the known
 findings. Each finding in `E2E_KNOWN_FINDINGS` has its reason next to
-it in `e2e.env` and here; the suite keeps asserting the secure behaviour, so another gateway still has to pass these
+it in `e2e.env` and here; the suite keeps asserting the secure behaviour, so any gateway still has to pass these
 tests. The measured result per test is in `BASELINE.md`.
 
 | Test | Known finding of the sandbox Envoy Gateway configuration | Reason |

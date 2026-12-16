@@ -6,10 +6,10 @@ Accepted
 
 ## Context
 
-The metrics test (T-25) has to prove that a gateway counts requests per route and counts its refusals. Kong and Envoy
-Gateway name their series differently, and the refusals of the new setup are counted by the service, not by the proxy.
-Renaming the service's metrics to imitate Kong's would make a dashboard look the same but would hide that a series means
-something else on another gateway.
+The metrics test (T-25) has to prove that a gateway counts requests per route and counts its refusals. Gateways
+name their series differently, and with Envoy Gateway the refusals are counted by the service, not by the proxy.
+Renaming the service's metrics to imitate another gateway's would make a dashboard look the same but would hide that a
+series means something else on another gateway.
 
 ## Decision
 
@@ -23,6 +23,6 @@ selected by the label the installation's dashboard sidecar watches.
 ## Consequences
 
 - A new gateway module declares its metric names in its `e2e.env`; the test itself does not change.
-- Dashboards and alerts written for Kong's series do not carry over; the shipped dashboard shows the service's decisions,
+- Dashboards and alerts written for another gateway's series do not carry over; the shipped dashboard shows the service's decisions,
   denials, latency and dependency errors.
 - The proxy's own series (per-route status codes and latency) stay those of the proxy.

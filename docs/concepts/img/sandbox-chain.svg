@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 580 540" width="580" height="540" role="img">
+  <title>The chain Tilt installs, from the CNI module to the E2E stage</title>
+  <desc>In order: the CNI module, the platform with the Gateway API CRDs, namespaces and certificates, the optional monitoring stage that a dashed path leads through when MONITORING is on, the gateway module, the identity provider module, the workloads and the E2E stage. Each stage starts when the one before it is ready.</desc>
+  <style>
+    text { font-family: system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; fill: #1f2937; font-size: 13px; }
+    .bg { fill: #ffffff; stroke: #d0d7de; }
+    .client { fill: #dbeafe; stroke: #1d4ed8; }
+    .proxy { fill: #ede9fe; stroke: #6d28d9; }
+    .service { fill: #d1fae5; stroke: #047857; }
+    .store { fill: #fef3c7; stroke: #b45309; }
+    .upstream { fill: #e5e7eb; stroke: #374151; }
+    .plane { fill: #f6f8fa; stroke: #6b7280; stroke-dasharray: 5 4; }
+    .zone { fill: none; stroke: #6b7280; stroke-width: 1.4; stroke-dasharray: 9 5; }
+    .box { stroke-width: 1.6; }
+    .req { stroke: #1f2937; stroke-width: 1.6; fill: none; }
+    .resp { stroke: #1f2937; stroke-width: 1.6; fill: none; stroke-dasharray: 6 4; }
+    .h { font-weight: 600; }
+    .s { font-size: 11.5px; fill: #374151; }
+    .x { font-size: 12px; fill: #4b5563; font-style: italic; }
+    .l { paint-order: stroke; stroke: #ffffff; stroke-width: 4px; stroke-linejoin: round; }
+    .mono { font-family: ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size: 11.5px; }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#1f2937"/>
+    </marker>
+  </defs>
+  <rect class="bg" x="0.5" y="0.5" width="579" height="539" rx="8"/>
+  <rect class="upstream box" x="130" y="20" width="200" height="42" rx="6"/>
+  <text x="230" y="46" class="h" text-anchor="middle">CNI module</text>
+  <rect class="upstream box" x="110" y="96" width="240" height="56" rx="6"/>
+  <text x="230" y="120" class="h" text-anchor="middle">Platform</text>
+  <text x="230" y="138" class="s" text-anchor="middle">CRDs, namespaces, certificates</text>
+  <rect class="plane box" x="380" y="170" width="180" height="56" rx="6"/>
+  <text x="470" y="194" class="h" text-anchor="middle">Monitoring</text>
+  <text x="470" y="212" class="s" text-anchor="middle">optional, MONITORING=on</text>
+  <rect class="proxy box" x="130" y="250" width="200" height="42" rx="6"/>
+  <text x="230" y="276" class="h" text-anchor="middle">Gateway module</text>
+  <rect class="store box" x="130" y="326" width="200" height="42" rx="6"/>
+  <text x="230" y="352" class="h" text-anchor="middle">IdP module</text>
+  <rect class="service box" x="130" y="402" width="200" height="42" rx="6"/>
+  <text x="230" y="428" class="h" text-anchor="middle">Workloads</text>
+  <rect class="plane box" x="130" y="478" width="200" height="42" rx="6"/>
+  <text x="230" y="504" class="h" text-anchor="middle">E2E stage</text>
+  <line class="req" x1="230" y1="62" x2="230" y2="94" marker-end="url(#a)"/>
+  <line class="req" x1="230" y1="152" x2="230" y2="248" marker-end="url(#a)"/>
+  <path class="resp" d="M350 130 H470 V168" marker-end="url(#a)"/>
+  <path class="resp" d="M470 226 V271 H332" marker-end="url(#a)"/>
+  <line class="req" x1="230" y1="292" x2="230" y2="324" marker-end="url(#a)"/>
+  <line class="req" x1="230" y1="368" x2="230" y2="400" marker-end="url(#a)"/>
+  <line class="req" x1="230" y1="444" x2="230" y2="476" marker-end="url(#a)"/>
+  <text x="30" y="205" class="x">each stage starts</text>
+  <text x="30" y="221" class="x">when the one before</text>
+  <text x="30" y="237" class="x">is ready</text>
+</svg>

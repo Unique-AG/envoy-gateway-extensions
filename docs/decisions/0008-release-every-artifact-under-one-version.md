@@ -12,9 +12,14 @@ chart only when someone raised its version by hand, so the three drifted apart a
 consumer could not tell which image a chart version was tested with, and a tag on an image could be added by a
 different run than the chart that refers to it.
 
-The options were one release-please package for the whole repository, three release-please packages kept on one
-version by its linked-versions plugin, a tag-driven run that computes the version without a release pull request, and
-the multi-service pattern other repositories of the same organisation use, which tags each service on its own. Three
+The options were:
+
+- one release-please package for the whole repository
+- three release-please packages kept on one version by its linked-versions plugin
+- a tag-driven run that computes the version without a release pull request
+- the multi-service pattern other repositories of the same organisation use, which tags each service on its own
+
+Three
 tags and changelogs for what is one release, placeholder versions in the committed charts, and a matrix built for many
 services each cost more than they give here.
 

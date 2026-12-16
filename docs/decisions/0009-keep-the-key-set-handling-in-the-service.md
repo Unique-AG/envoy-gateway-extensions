@@ -23,10 +23,12 @@ authentication path brings its own releases and supply chain to follow, for litt
 The native validation was assessed by reading the source of Envoy Gateway v1.10.1 and Envoy v1.40.2; none of it was run
 on a cluster.
 
-- Not available or not enforceable: an algorithm allow-list (only on Envoy's unreleased main branch, and not exposed by
-  Envoy Gateway), a minimum RSA key size, a size cap on the key set, a refresh when a token names an unknown key ID (the
-  keys refresh every `cacheDuration`, 300 s by default), and https only for the key-set URI (Envoy Gateway accepts an
-  http URI).
+- Not available or not enforceable:
+  - an algorithm allow-list (only on Envoy's unreleased main branch, and not exposed by Envoy Gateway)
+  - a minimum RSA key size
+  - a size cap on the key set
+  - a refresh when a token names an unknown key ID (the keys refresh every `cacheDuration`, 300 s by default)
+  - https only for the key-set URI (Envoy Gateway accepts an http URI)
 - `claimToHeaders` copies strings, numbers and booleans; an array or an object arrives as base64-encoded JSON, so the
   identity provider's roles object cannot become `x-user-roles` without a Lua script.
 - Envoy Gateway always forwards the verified token to the backend

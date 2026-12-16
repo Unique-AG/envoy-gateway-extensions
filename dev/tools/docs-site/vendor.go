@@ -19,14 +19,14 @@ import (
 	"time"
 )
 
-// maxPackage bounds a downloaded package; the largest (Mermaid) is a few megabytes.
+// maxPackage bounds a downloaded package; the largest (Font Awesome) is a few megabytes.
 const maxPackage = 64 << 20
 
 // npmRegistry is the only host packages are fetched from; a tarball link of the metadata must stay on it.
 const npmRegistry = "https://registry.npmjs.org"
 
 // vendored says which files of an npm package the site needs and where they go in the Hugo project: Docsy mounts
-// Bootstrap and Font Awesome from node_modules, and the site serves Mermaid and lunr itself from static/vendor, so no
+// Bootstrap and Font Awesome from node_modules, and the site serves lunr itself from static/vendor, so no
 // page requests a third-party host. Everything else in a package is left out.
 type vendored struct {
 	name    string
@@ -40,10 +40,6 @@ var vendoredPackages = []vendored{
 	{
 		name: "@fortawesome/fontawesome-free", dest: "node_modules/@fortawesome/fontawesome-free",
 		include: []string{"scss/", "webfonts/", "LICENSE.txt"},
-	},
-	{
-		name: "mermaid", dest: "static/vendor/mermaid", strip: "dist/",
-		include: []string{"dist/mermaid.esm.min.mjs", "dist/chunks/mermaid.esm.min/", "LICENSE"},
 	},
 	{name: "lunr", dest: "static/vendor/lunr", include: []string{"lunr.min.js", "LICENSE"}},
 }

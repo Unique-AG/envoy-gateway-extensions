@@ -63,7 +63,3 @@ params:
     sidebar_search_disable: true
     breadcrumb_disable: false
     navbar_logo: false
-  docsy:
-    plugins:
-      # Mermaid is served from this site (static/vendor), so the version is the pin of the vendoring step.
-      mermaid: {enable: true, version: 11.17.2}

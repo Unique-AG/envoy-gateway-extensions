@@ -26,9 +26,15 @@ Why the service decides and the gateway only attaches is in the
 
 The numbers match the stages inside the proxy in the diagram.
 
-1. **Early header removal.** The ClientTrafficPolicy on the Gateway removes `clientTraffic.removeRequestHeaders`
-   (`x-company-name`, `x-company-domain`, `x-user-roles`, `x-service-id`) from every request before routing, and, with
-   `clientTraffic.trustedHops: 0`, a client's `X-Forwarded-For` and `X-Real-IP`. The same policy refuses request headers
+1. **Early header removal.** The ClientTrafficPolicy on the Gateway removes `clientTraffic.removeRequestHeaders` from
+   every request before routing:
+   - `x-company-name`
+   - `x-company-domain`
+   - `x-user-roles`
+   - `x-service-id`
+   - a client's `X-Forwarded-For` and `X-Real-IP`, with `clientTraffic.trustedHops: 0`
+
+   The same policy refuses request headers
    above `clientTraffic.maxRequestHeaderLimit` (128 KiB, answered with 431 before any Check) and drops header names with
    an underscore. `x-user-id` and `x-company-id` stay, because the API-key mode reads them from the client;
    [header trust](header-trust.md) follows each header through every hop.
@@ -78,7 +84,6 @@ only when no answer arrives (see [failure paths](failure-paths.md)).
 | [Public and blocked routes](public-and-blocked.md) | routes without authentication and blocked routes, how a route's mode is found |
 | [Failure paths](failure-paths.md) | what a client gets when the service, a dependency or the ticket store is down, and the signal |
 | [Header trust](header-trust.md) | which headers the proxy removes, which the service sets, what each backend receives |
-| [Kong compared](kong-comparison.md) | the default of each gateway, how a route gets its mode, the measured differences |
 
 <details>
 <summary>Where this lives in the code</summary>

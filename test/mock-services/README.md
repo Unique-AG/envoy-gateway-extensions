@@ -67,13 +67,26 @@ Like a Zitadel instance chosen by host, the key set answers only requests for th
 | `POST /sandbox/token` | body `{variant, sub, companyId, companyName, companyDomain, roles, exp}`, all optional; answer `{"token": "<jwt>"}` |
 | `POST /sandbox/rotate-key` | signs with a new key from then on and keeps the replaced one published until the next rotation; answer `{"kid": "<new kid>"}` |
 
-Variants: `valid` (default), `expired`, `not-yet-valid`, `hs256-public-key` (HS256, the PEM
-public key as secret), `unknown-key` (RS256 by an unpublished key), `unknown-issuer`
-(correct signature, the sibling issuer described under `MOCK_IDP_ISSUER`). `exp` is an absolute unix time replacing the one-hour
-lifetime; `expired` and `not-yet-valid` ignore it. Claims: `iss`, `sub`, `aud`, `iat`,
-`nbf`, `exp`, `jti`, `urn:zitadel:iam:user:resourceowner:id|name|primary_domain` and, when
-`roles` is not empty, `urn:zitadel:iam:org:project:<project>:roles` as
-`{"<role>": {"<companyId>": "<companyDomain>"}}`.
+Variants:
+
+- `valid` (default)
+- `expired`
+- `not-yet-valid`
+- `hs256-public-key` (HS256, the PEM public key as secret)
+- `unknown-key` (RS256 by an unpublished key)
+- `unknown-issuer` (correct signature, the sibling issuer described under `MOCK_IDP_ISSUER`)
+
+`exp` is an absolute unix time replacing the one-hour lifetime; `expired` and `not-yet-valid` ignore it. The claims are:
+
+- `iss`
+- `sub`
+- `aud`
+- `iat`
+- `nbf`
+- `exp`
+- `jti`
+- `urn:zitadel:iam:user:resourceowner:id|name|primary_domain`
+- when `roles` is not empty, `urn:zitadel:iam:org:project:<project>:roles` as `{"<role>": {"<companyId>": "<companyDomain>"}}`
 
 ## api-key-validator
 
@@ -136,7 +149,10 @@ redirect URIs); a second run against the same instance writes nothing. It calls 
 ([`zitadel-go`](https://github.com/zitadel/zitadel-go)) over gRPC without TLS at the in-cluster address, presents the
 instance host as the authority and as the instance host header of every call, and authenticates with the token of the
 instance's first machine user, read from a file. A missing object (NotFound) is created, an existing one
-(AlreadyExists) is left alone. It then publishes, through the Kubernetes API of its own namespace, a
-ConfigMap with the issuer, project ID, client ID and scope, and a Secret with the client credentials of the machine
-users (a secret is created only once and kept afterwards). Last, it checks through the sandbox Gateway that discovery
+(AlreadyExists) is left alone. It then publishes, through the Kubernetes API of its own namespace:
+
+- a ConfigMap with the issuer, project ID, client ID and scope
+- a Secret with the client credentials of the machine users (a secret is created only once and kept afterwards)
+
+ Last, it checks through the sandbox Gateway that discovery
 names the configured issuer and that a client-credentials token carries it. A SIGTERM ends the run early with an error.

@@ -2,10 +2,10 @@
 
 # envoy-gateway-extensions
 
-Extensions for [Envoy Gateway](https://gateway.envoyproxy.io/) used by the Unique API gateway. The first one is an
-external authorization service written in Go that replaces the authentication plugins of Kong: it checks bearer tokens,
-API keys and WebSocket [tickets](docs/reference/glossary.md#ticket) for every request, and the Helm charts in this repository deploy it with Envoy Gateway.
-A local sandbox runs both gateways with dummy backends and tests that the behaviour stays the same.
+Extensions for [Envoy Gateway](https://gateway.envoyproxy.io/) used by the Unique API gateway, the replacement for the
+Kong solution. The first one is an external authorization service written in Go: it checks bearer tokens, API keys and
+WebSocket [tickets](docs/reference/glossary.md#ticket) for every request, and the Helm charts in this repository deploy
+it with Envoy Gateway. A local sandbox runs the gateway with dummy backends and tests its behaviour.
 
 > [!WARNING]
 > This repository is in early development. While the major version is 0, a breaking change raises the minor version
@@ -29,7 +29,6 @@ A local sandbox runs both gateways with dummy backends and tests that the behavi
 - [Deploy with the Helm charts](charts/envoy-gateway-extensions/README.md)
 - [Configure the authorization service](services/envoy-gateway-ext-authz/README.md)
 - [What a client sees when a part fails](docs/concepts/request-flows/failure-paths.md)
-- [Kong and Envoy Gateway compared](docs/concepts/request-flows/kong-comparison.md)
 - [Publish a release](docs/how-to/publish.md)
 
 **Contributors**: change the code, the charts or the docs.

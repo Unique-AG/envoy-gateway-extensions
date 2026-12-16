@@ -4,8 +4,8 @@ The external authorization service Envoy Gateway calls over gRPC (`envoy.service
 every request on the Gateway. It reads the auth mode the matched route names, authenticates the request by a bearer
 token (JWT mode, with single-use WebSocket tickets) or by an API key that the API key validator vouches for (API-key
 mode), lets a public route through without an identity or refuses a blocked one, and hands the backend the identity as
-request headers. It can run next to the gateway it replaces, against the same identity provider, API key validator and ticket
-store, during a migration ([Compatibility with the previous gateway](#compatibility-with-the-previous-gateway)).
+request headers. It can share the identity provider, the API key validator and the ticket store with another gateway
+([Contracts the service keeps](#contracts-the-service-keeps)).
 
 The image is built from `Dockerfile` with this directory as the build context: a static binary cross-compiled on the
 build platform, on a distroless base without a shell, running as user 65532 and fit for a read-only root filesystem.
@@ -103,11 +103,15 @@ except the user ID, without which the token is refused; a value with a control c
 ### JWT mode
 
 The token comes from `Authorization: Bearer <token>` (the scheme case-insensitive in its first letter) and from the
-`token` query parameter. The distinct values of both must be exactly one token, else 401. The token's `alg` must be
-one of `jwt.algorithms` (RS256 unless set, see [Algorithms](#algorithms)), and the token must be signed by a key of the
-key set at `jwt.jwksUrl` that fits that algorithm, issued by `jwt.issuer`, within `exp` and `nbf` (with
-`jwt.allowedSkew`) and, when `jwt.audience` is set, for that audience. The `token` query parameter stays in the
-request.
+`token` query parameter. The distinct values of both must be exactly one token, else 401. The token must pass these checks:
+
+- its `alg` is one of `jwt.algorithms` (RS256 unless set, see [Algorithms](#algorithms))
+- it is signed by a key of the key set at `jwt.jwksUrl` that fits that algorithm
+- it is issued by `jwt.issuer`
+- it is within `exp` and `nbf` (with `jwt.allowedSkew`)
+- when `jwt.audience` is set, it is for that audience
+
+The `token` query parameter stays in the request.
 
 The key set is fetched on the first request and cached. An unknown key ID fetches it again once the cached copy is older
 than `jwt.refetchGrace`, so a key rotation needs no restart; a copy older than an hour is fetched again in any case, so
@@ -175,19 +179,29 @@ single-use ticket and puts that in the upgrade URL. Tickets are on when `ticket.
   service itself, with status 200 and `{"ticket":"<ticket>","expires_in":<ticket.ttl in seconds>}`; it never reaches a
   backend. The ticket is 32 random bytes, base64url without padding.
 - **Redeem**: a request with a `ticket` query parameter is decided by the ticket alone, never by a token next to it.
-  The path must equal one of `ticket.redeemPaths` or end in one of `ticket.redeemPathSuffixes`, the request must be
-  a WebSocket upgrade (`Upgrade: websocket`, `Connection` containing `upgrade`), and, when `ticket.allowedOrigins` is
-  set, its single `Origin` must be one of them. The ticket is taken from the store in one atomic step, so it works
+  The request must meet all of these conditions:
+  - the path equals one of `ticket.redeemPaths` or ends in one of `ticket.redeemPathSuffixes`
+  - it is a WebSocket upgrade (`Upgrade: websocket`, `Connection` containing `upgrade`)
+  - when `ticket.allowedOrigins` is set, its single `Origin` is one of them
+
+  The ticket is taken from the store in one atomic step, so it works
   once. The request goes on with the identity of the minting token and without the `ticket` query parameter.
 
 The store is Redis. A ticket is stored under `<ticket.keyPrefix><hex SHA-256 of the ticket>` with
 `SET ... EX <ttl> NX` and redeemed with `GETDEL`, so the store never holds a usable ticket. The connection is TLS,
 verified for the host it dials against `ticket.redisCaFile` or the system roots, because it carries the
 store's password and the identities of the records; `ticket.allowPlaintext` turns TLS off. The value is
-`{"r":"<record>","m":"<MAC>"}`: the record is a JSON object with `user_id`, `company_id`, optional `company_name`,
-`company_domain` and `user_roles` (array of strings) and `exp` (Unix seconds); the MAC is the hex HMAC-SHA256, keyed
-with the ticket record secret, of `<hex SHA-256 of the ticket>.<record>`. A record with a bad MAC, past its `exp`,
-with a field of the wrong type or naming a consumer (`consumer_id`) is refused.
+`{"r":"<record>","m":"<MAC>"}`. The record is a JSON object with these fields:
+
+- `user_id`
+- `company_id`
+- `company_name`, optional
+- `company_domain`, optional
+- `user_roles`, optional, an array of strings
+- `exp`, in Unix seconds
+
+The MAC is the hex HMAC-SHA256, keyed with the ticket record secret, of `<hex SHA-256 of the ticket>.<record>`. A record
+with a bad MAC, past its `exp`, with a field of the wrong type or naming a consumer (`consumer_id`) is refused.
 
 #### Store topologies
 
@@ -217,25 +231,35 @@ Authorization: Bearer <ENVOY_GATEWAY_EXT_AUTHZ_API_KEY_VALIDATOR_TOKEN>    (only
 ```
 
 The query carries the caller's key, so `apiKey.validatorUrl` must be https unless `apiKey.allowPlaintext` is
-set. 200 accepts the key; 408 and 429 are an outage (403), any other 4xx refuses it (401); anything else, a timeout or a
-redirect is an outage (403). The `roles` field of a 200 answer becomes `x-user-roles`: a string as it is, an array of
-non-empty strings without commas joined with commas; missing, `null` or empty sets no header, and any other shape is
-logged and sets no header either.
+set. The validator's answer is read like this:
+
+- 200 accepts the key
+- 408 and 429 are an outage (403)
+- any other 4xx refuses the key (401)
+- anything else, a timeout or a redirect is an outage (403)
+
+The `roles` field of a 200 answer becomes `x-user-roles`: a string as it is, an array of non-empty strings without
+commas joined with commas; missing, `null` or empty sets no header, and any other shape is logged and sets no header
+either.
 
 The service accepts the key from the query and, by default, removes it there (`apiKey.stripQueryKey`), so the backend
 does not see it in its URL and its logs. An allowed request goes on without every `apiKey` parameter: the service sets
 the request target (`:path`) it sends on, leaving the path and the other parameters as the client wrote them, and
 drops a `?` that would end up empty. A key in the header leaves the target alone, and the switch touches no other mode
-and no refused request. This differs from Kong, which forwards the key: a backend that reads the key from its own
-query needs `apiKey.stripQueryKey: false`.
+and no refused request. A backend that reads the key from its own query needs `apiKey.stripQueryKey: false`.
 
 ### Transport security
 
 Every connection to a dependency is encrypted by default: the key set and the API key validator over https, the ticket
 store over TLS. Each has an opt-out, `jwt.allowPlaintext`, `apiKey.allowPlaintext` and `ticket.allowPlaintext`.
-A connection without TLS sends credentials and records unencrypted: the API keys and the API key validator token, the
-ticket store's password and the identities in the ticket records, and a key set that anyone on the path could replace
-with keys of their own. Use an opt-out only on a trusted, access-controlled network, such as a cluster whose pod traffic
+A connection without TLS sends these unencrypted:
+
+- the API keys and the API key validator token
+- the ticket store's password
+- the identities in the ticket records
+- a key set that anyone on the path could replace with keys of their own
+
+Use an opt-out only on a trusted, access-controlled network, such as a cluster whose pod traffic
 is otherwise protected or isolated by network policy, or a local development cluster; everywhere else TLS or an encrypted tunnel
 is required. At start the service logs a warning for each connection that runs without TLS, naming the connection and
 the key that allows it, never its address.
@@ -272,7 +296,7 @@ sections explain `jwt.audience` and the `allowPlaintext` keys.
 | `apiKey.validatorUrl` | required | https base URL of the API key validator (http only with apiKey.allowPlaintext) |
 | `apiKey.allowPlaintext` | `false` | allow an http API key validator URL, for a trusted network only |
 | `apiKey.timeout` | the value of `timeouts.dependency` | timeout of the API key validator call and of an API-key Check, at most 5s |
-| `apiKey.stripQueryKey` | `true` | remove the apiKey query parameter from an allowed request before it goes to the backend; false forwards it, as Kong does, so the backend sees the key in its URL |
+| `apiKey.stripQueryKey` | `true` | remove the apiKey query parameter from an allowed request before it goes to the backend; false forwards it, so the backend sees the key in its URL |
 | `ticket.redisAddr` | required, may be empty | host:port of a single Redis endpoint, such as the primary-following Service of a replication; empty, with no ticket.redisClusterNodes, turns WebSocket tickets off |
 | `ticket.redisClusterNodes` | none | host:port seed nodes of a Redis Cluster, used instead of ticket.redisAddr, which stays empty; a cluster has database 0 only |
 | `ticket.redisUsername` | none | ACL user of the ticket store; unset, the default user |
@@ -314,27 +338,24 @@ The `mode` label is the mode a request was decided in: a refusal for a mode the 
 that mode, and `invalid` labels a request whose route names no valid mode. The Go runtime and process metrics are
 exported as well.
 
-## Compatibility with the previous gateway
+## Contracts the service keeps
 
-The service replaces the authentication of the two Kong plugins that protected these routes before. Both gateways can
-run side by side against the same identity provider, API key validator and ticket store, so the service keeps the
-plugins' contract:
+The service can run next to another gateway against the same identity provider, API key validator and ticket store, so
+it keeps a contract that does not depend on the gateway in front of it:
 
 - The `Authorization` header is read with optional spaces and the scheme's first letter in either case, and a query
   parameter with a malformed escape keeps its raw text, so a credential in it still counts. The `token` query
   parameter stays in the request.
-- With the default `jwt.algorithms`, a token must be RS256 and signed by an RSA key, as the plugins required.
-- A ticket minted on one gateway is redeemed on the other: both use the same Redis store, the same key layout and
-  `ticket.keyPrefix`, the same commands, record layout and HMAC (see [WebSocket tickets](#websocket-tickets)), and the
-  same ticket record secret. The lifetime bounds of `ticket.ttl` are the plugin's, so both can share one setting.
-
-It differs from the plugins in these points:
-
+- With the default `jwt.algorithms`, a token must be RS256 and signed by an RSA key.
+- A ticket minted by another gateway is redeemed by this service, and the other way round, when both use the same Redis
+  store, the same key layout and `ticket.keyPrefix`, the same commands, record layout and HMAC (see
+  [WebSocket tickets](#websocket-tickets)), and the same ticket record secret. The lifetime bounds of `ticket.ttl` are
+  the same for both, so they can share one setting.
 - A dependency outage answers 403 and an outage of the ticket store 503, as the gateway's black-box suite expects
   ([test/e2e/README.md](../../test/e2e/README.md)); the reasons stay out of the body.
 - The ticket mint is a direct answer of the authorization service (status 200), so it needs a route but no backend.
 - An empty or missing roles claim sets no `x-user-roles` header rather than an empty one, and the roles are sorted.
-- A ticket record naming a Kong consumer is refused: this service has no consumers.
+- A ticket record that names a consumer is refused: this service has no consumers.
 
 ## Development
 
@@ -349,9 +370,16 @@ targets take `GO_MODULES=services/envoy-gateway-ext-authz` for the Go checks and
 ### Envoy in the loop
 
 `make test/envoy` runs the service in the test process behind one Envoy container, the proxy version the Envoy Gateway
-module runs, to prove what Envoy does with the service's answers: which headers reach the upstream, the mode each
-route's metadata selects, the fixed refusals, fail-closed when the service is down or slow, the WebSocket upgrade after
-a ticket redeem, and the requests Envoy refuses before a `Check`. The static bootstrap in `test/envoy/testdata/` copies
+module runs, to prove what Envoy does with the service's answers:
+
+- which headers reach the upstream
+- the mode each route's metadata selects
+- the fixed refusals
+- fail-closed when the service is down or slow
+- the WebSocket upgrade after a ticket redeem
+- the requests Envoy refuses before a `Check`
+
+The static bootstrap in `test/envoy/testdata/` copies
 what Envoy Gateway renders from the umbrella chart's SecurityPolicy and from the routes' annotations; its comments name
 the source of each setting, so a change to that policy changes it too.
 The identity provider, the API key validator and the upstream run in the test process as well.

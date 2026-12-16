@@ -9,24 +9,42 @@
 > - A client cannot choose its identity by sending a header: a fake copy is removed or replaced. On an API-key route the
 >   client does send `x-user-id` and `x-company-id`, and the validator has to accept them together with the key.
 
-A backend behind the gateway trusts the identity headers it receives: `x-user-id`, `x-company-id`, `x-company-name`,
-`x-company-domain` and `x-user-roles`, and `x-service-id` from internal callers. A client can send any of them, so two
-places make sure that what arrives is vouched for: the proxy removes a fixed list of headers from every request before
+A backend behind the gateway trusts the identity headers it receives:
+
+- `x-user-id`
+- `x-company-id`
+- `x-company-name`
+- `x-company-domain`
+- `x-user-roles`
+- `x-service-id`, from internal callers
+
+A client can send any of them, so two places make sure that what arrives is vouched for: the proxy removes a fixed list of headers from every request before
 routing, and the service, on every route, sets the identity headers it vouches for and removes the rest. A public
 route is a decision without an identity: the service removes them all.
 
 ![Header trust: the client is left of the trust boundary; the proxy's early removal applies on every route, the service's decision on every route sets the vouched headers on JWT, API-key and ticket routes and removes them all on public routes; a blocked route ends at the service](img/header-trust.svg)
 
-1. Early removal, on every route: the ClientTrafficPolicy on the Gateway removes `x-company-name`,
-   `x-company-domain`, `x-user-roles` and `x-service-id`, and with `clientTraffic.trustedHops: 0` also
-   `X-Forwarded-For` and `X-Real-IP`. It drops any header whose name contains an underscore
+1. Early removal, on every route: the ClientTrafficPolicy on the Gateway removes these headers:
+   - `x-company-name`
+   - `x-company-domain`
+   - `x-user-roles`
+   - `x-service-id`
+   - `X-Forwarded-For` and `X-Real-IP`, with `clientTraffic.trustedHops: 0`
+
+   It drops any header whose name contains an underscore
    (`withUnderscoresAction: DropHeader`), so `x_user_id` cannot stand in for `x-user-id`. `x-user-id` and
    `x-company-id` stay, because the API-key mode reads them from the client.
 2. The service's decision, on the JWT, API-key and ticket-redeem routes: it sets the identity headers of the decision,
    replacing any client value, and removes every identity header it does not set, together with `x-service-id`.
-3. On a route annotated `public` the service sets no identity and removes all six: `x-user-id`, `x-company-id`,
-   `x-company-name`, `x-company-domain`, `x-user-roles` and `x-service-id`. The last four are already gone before
-   routing; the first two are the reason the public route calls the service at all, because the early removal must keep
+3. On a route annotated `public` the service sets no identity and removes all six:
+   - `x-user-id`
+   - `x-company-id`
+   - `x-company-name`
+   - `x-company-domain`
+   - `x-user-roles`
+   - `x-service-id`
+
+   The last four are already gone before routing; the first two are the reason the public route calls the service at all, because the early removal must keep
    them for the API-key mode. No HTTPRoute needs a filter for them.
 4. A route annotated `blocked` is answered 403 by the service; no header reaches a backend.
 

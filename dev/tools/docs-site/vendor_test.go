@@ -34,10 +34,7 @@ func fakeRegistry(t *testing.T, version, corrupt string) (*httptest.Server, *int
 	contents := map[string]map[string]string{
 		"bootstrap":                     {"scss/a.scss": "a", "dist/js/bootstrap.bundle.js": "js", "LICENSE": "l", "other.txt": "skipped"},
 		"@fortawesome/fontawesome-free": {"scss/b.scss": "b", "webfonts/f.woff2": "f", "LICENSE.txt": "l"},
-		"mermaid": {
-			"dist/mermaid.esm.min.mjs": "m", "dist/chunks/mermaid.esm.min/c.mjs": "c", "dist/other.js": "skipped", "LICENSE": "l",
-		},
-		"lunr": {"lunr.min.js": "lunr", "LICENSE": "l"},
+		"lunr":                          {"lunr.min.js": "lunr", "LICENSE": "l"},
 	}
 	requests := 0
 	mux := http.NewServeMux()
@@ -63,7 +60,7 @@ func fakeRegistry(t *testing.T, version, corrupt string) (*httptest.Server, *int
 	return srv, &requests
 }
 
-var testPackages = []string{"bootstrap@1.2.3", "@fortawesome/fontawesome-free@1.2.3", "mermaid@1.2.3", "lunr@1.2.3"}
+var testPackages = []string{"bootstrap@1.2.3", "@fortawesome/fontawesome-free@1.2.3", "lunr@1.2.3"}
 
 func TestVendorInstallsTheWantedFilesOnce(t *testing.T) {
 	t.Parallel()
@@ -77,15 +74,13 @@ func TestVendorInstallsTheWantedFilesOnce(t *testing.T) {
 		"node_modules/bootstrap/scss/a.scss":                          "a",
 		"node_modules/bootstrap/dist/js/bootstrap.bundle.js":          "js",
 		"node_modules/@fortawesome/fontawesome-free/webfonts/f.woff2": "f",
-		"static/vendor/mermaid/mermaid.esm.min.mjs":                   "m",
-		"static/vendor/mermaid/chunks/mermaid.esm.min/c.mjs":          "c",
 		"static/vendor/lunr/lunr.min.js":                              "lunr",
 	} {
 		if got := readFile(t, filepath.Join(site, filepath.FromSlash(name))); got != want {
 			t.Errorf("%s = %q, want %q", name, got, want)
 		}
 	}
-	for _, skipped := range []string{"node_modules/bootstrap/other.txt", "static/vendor/mermaid/other.js"} {
+	for _, skipped := range []string{"node_modules/bootstrap/other.txt"} {
 		if _, err := filepath.Glob(filepath.Join(site, skipped)); err != nil {
 			t.Fatal(err)
 		}
@@ -112,9 +107,9 @@ func TestVendorRefusesWhatDoesNotVerify(t *testing.T) {
 	for name, pkgs := range map[string][]string{
 		"unversioned":  {"bootstrap"},
 		"bad version":  {"bootstrap@latest"},
-		"missing one":  testPackages[:3],
+		"missing one":  testPackages[:2],
 		"unknown one":  append([]string{"left-pad@1.0.0"}, testPackages...),
-		"not in index": {"bootstrap@9.9.9", "@fortawesome/fontawesome-free@1.2.3", "mermaid@1.2.3", "lunr@1.2.3"},
+		"not in index": {"bootstrap@9.9.9", "@fortawesome/fontawesome-free@1.2.3", "lunr@1.2.3"},
 	} {
 		if err := c.vendor(t.Context(), t.TempDir(), pkgs, io.Discard); err == nil {
 			t.Errorf("%s: vendor() = nil, want an error", name)

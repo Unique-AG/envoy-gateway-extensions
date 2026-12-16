@@ -107,7 +107,7 @@ the mint path and `?ticket=` are ordinary JWT requests that need a token. A Sock
 ticket without an upgrade, is refused with 401 at the gateway, and the same ticket then still opens the upgrade (T-45).
 
 A ticket minted through another gateway that shares the store, the key prefix and the record secret is redeemed here,
-and the other way round (T-39); the sandbox's combined module runs this.
+and the other way round (T-39).
 
 <details>
 <summary>Where this lives in the code</summary>

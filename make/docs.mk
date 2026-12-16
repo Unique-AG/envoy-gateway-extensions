@@ -14,15 +14,13 @@ DOCS_ENV := GOWORK=off CGO_ENABLED=0 GOMODCACHE=$(DOCS_CACHE)/gomod GOFLAGS=-mod
 	HUGO_CACHEDIR=$(DOCS_CACHE)/hugo
 
 # The theme is a Hugo module; it declares the Bootstrap and Font Awesome versions below in its package.json, so a
-# theme update moves them too. Mermaid and lunr are served from the site itself, not from a CDN.
+# theme update moves them too. lunr is served from the site itself, not from a CDN.
 # renovate: datasource=go depName=github.com/docsy/docsy/theme
 DOCSY_VERSION := v0.18.1
 # renovate: datasource=npm depName=bootstrap
 BOOTSTRAP_VERSION := 5.3.8
 # renovate: datasource=npm depName=@fortawesome/fontawesome-free
 FONTAWESOME_VERSION := 7.3.1
-# renovate: datasource=npm depName=mermaid
-MERMAID_VERSION := 11.17.2
 # renovate: datasource=npm depName=lunr
 LUNR_VERSION := 2.3.9
 
@@ -34,7 +32,7 @@ docs/tool: tools/install
 # Fails on a link that leads nowhere and on a Markdown file under docs/ that docs/site.yaml does not list.
 docs/stage: docs/tool ## Stage the pages of docs/site.yaml into the Hugo project under .tools/docs-site
 	$(DOCS_TOOL) vendor -site $(DOCS_SITE) -pkg bootstrap@$(BOOTSTRAP_VERSION) \
-		-pkg @fortawesome/fontawesome-free@$(FONTAWESOME_VERSION) -pkg mermaid@$(MERMAID_VERSION) -pkg lunr@$(LUNR_VERSION)
+		-pkg @fortawesome/fontawesome-free@$(FONTAWESOME_VERSION) -pkg lunr@$(LUNR_VERSION)
 	$(DOCS_TOOL) stage $(DOCS_STAGE_FLAGS)
 
 docs/build: docs/stage ## Build the site into .tools/docs-site/public

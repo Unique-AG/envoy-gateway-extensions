@@ -22,9 +22,14 @@ in with client credentials. Zitadel mints only valid tokens: the tests that need
    and its first machine user, whose token the chart writes to a Secret. Zitadel gets an HTTPRoute on the sandbox
    Gateway; the route of the login UI belongs to step 4.
 3. `zitadel-setup`: the Job `idp-setup`, a post-install and post-upgrade hook that runs the `idp-setup` role of the mock-services image
-   ([test/mock-services/README.md](../../../../test/mock-services/README.md#idp-setup)) with that token. It provisions
-   the organization, the project with its roles, the machine users, a human user and the browser client, every object by
-   a fixed ID. It then writes the ConfigMap and Secret the clients read, and checks through the gateway, inside the
+   ([test/mock-services/README.md](../../../../test/mock-services/README.md#idp-setup)) with that token. It provisions these objects, each by a fixed ID:
+   - the organization
+   - the project with its roles
+   - the machine users
+   - a human user
+   - the browser client
+
+   It then writes the ConfigMap and Secret the clients read, and checks through the gateway, inside the
    cluster, that discovery names the issuer the gateway accepts and that a token carries it. The Job fails the release
    when any of this fails.
 4. `sandbox-client`: two roles of the mock-services image. The sign-in page ([walkthrough](#browser-walkthrough)), the
@@ -56,7 +61,7 @@ sets `X-Zitadel-Public-Host` to the host and port of the sandbox issuer, which i
 instance by the host alone.
 
 The login UI needs more: a Next.js server action compares `X-Forwarded-Host` with the `Origin` of the browser and aborts
-when they differ, which they do whenever the browser port is not 443, because Kong sets the forwarded host without the
+when they differ, which they do whenever the browser port is not 443, because the gateway sets the forwarded host without the
 port and a route filter cannot override that. The login UI route is therefore served by the `login-proxy` role, which
 forwards every request with the host the browser dialled, port included, as `Host`, `X-Forwarded-Host` and
 `X-Zitadel-Public-Host`. Without it every sign-in submit fails with "Invalid Server Actions request".
@@ -88,9 +93,20 @@ A token for scripts: `make sandbox/idp-token` prints the access token of the mac
 `sandbox-user-1`) on stdout, for example `curl -k -H "Authorization: Bearer $(make -s sandbox/idp-token)"
 https://api.127.0.0.1.nip.io/sandbox-echo/echo`.
 
-What works: sign-in with Authorization Code and PKCE, the gateway's JWT checks with real tokens, the ticket flow and the
-WebSocket, sign-out. What does not: e-mail, SMTP, MFA and federation flows (none is configured), the real web apps of a
-deployment, API-key and impersonation checks. The page keeps its tokens in memory, so a reload signs you out of the page
+What works:
+
+- sign-in with Authorization Code and PKCE
+- the gateway's JWT checks with real tokens
+- the ticket flow and the WebSocket
+- sign-out
+
+What does not:
+
+- e-mail, SMTP, MFA and federation flows (none is configured)
+- the real web apps of a deployment
+- API-key and impersonation checks
+
+The page keeps its tokens in memory, so a reload signs you out of the page
 (not of Zitadel).
 
 ## Measured

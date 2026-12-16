@@ -51,19 +51,26 @@ Change the documentation in the same pull request as the behaviour it describes.
 - Facts about one component go in its README; a topic that spans components goes in a page under `docs/`.
 - A choice that is costly to reverse gets a [decision record](./docs/decisions/README.md), and the page it explains links to it.
 - Pages link to each other and to the READMEs instead of repeating them.
-- Diagrams are Mermaid blocks, which GitHub and the site render, so there is no image to regenerate. The request flows need more control over layout than Mermaid gives, so their diagrams are SVG files written by hand in the `img/` folder beside the pages: edit the file, there is no source to export from. `make policy/repo` checks that every SVG has a viewBox, a title and a description and nothing that loads or runs from outside the file; check a changed diagram in GitHub's light and dark theme.
+- Diagrams are SVG files written by hand in the `img/` folder beside the pages, in one style (the palette, fonts, boxes and arrows of the existing ones, a title and a description): edit the file, there is no source to export from, and keep a diagram narrow and top to bottom so it stays readable on a phone. `make policy/repo` checks that every SVG has a viewBox, a title and a description and nothing that loads or runs from outside the file; check a changed diagram in GitHub's light and dark theme.
 
 ### Publishing a page
 
 - The source stays plain GitHub Markdown: the first heading is the page title, links are relative and no front matter is needed. The site turns a link to a published page into a link of the site and a link to any other file into a link to that file on GitHub.
-- A page is published when [docs/site.yaml](./docs/site.yaml) has an entry for it (audience, kind, order, a one-line summary and the paths it describes). A Markdown file under `docs/` without an entry fails `make policy/repo`; a file elsewhere stays unpublished.
+- A page is published when [docs/site.yaml](./docs/site.yaml) has an entry for it, with:
+  - an audience
+  - a kind
+  - an order
+  - a one-line summary
+  - the paths it describes
+
+  A Markdown file under `docs/` without an entry fails `make policy/repo`; a file elsewhere stays unpublished.
 - The landing page, [docs/README.md](./docs/README.md), is written by hand: add a link to a new page there. `docs/INDEX.md` lists every page by audience and by kind from the same manifest for maintainers; it is not published, and `make policy/pins` regenerates it.
 
 ### Previewing the documentation
 
 The published pages are built into a site as they are. `make docs/serve` serves it on <http://localhost:1313> and rebuilds it when a page changes; `make docs/build` builds it into `.tools/docs-site/public`, and `make docs/check` also fails on a broken link or anchor, on a page that is not listed and on a request to another host (`make check` runs it). Make installs Hugo and Dart Sass into `.tools/bin` and fetches the theme and the front-end packages, so there is nothing to install by hand and no Node is needed.
 
-The site loads nothing from another host, in the build or in the browser: Mermaid and the search index are served from the site itself, and a remote image in a page is replaced by its text. The Hugo configuration and the few overrides of the theme are in `docs/hugo`, each override with its reason in its first line. The staging tool is `dev/tools/docs-site`, and the versions are pinned in `make/docs.mk`. A pull request that can change the site uploads the built site as the `docs-site` artifact; serve the unpacked folder with any static file server.
+The site loads nothing from another host, in the build or in the browser: the search index and its script are served from the site itself, and a remote image in a page is replaced by its text. The Hugo configuration and the few overrides of the theme are in `docs/hugo`, each override with its reason in its first line. The staging tool is `dev/tools/docs-site`, and the versions are pinned in `make/docs.mk`. A pull request that can change the site uploads the built site as the `docs-site` artifact; serve the unpacked folder with any static file server.
 
 ## Pull requests
 
@@ -131,8 +138,19 @@ retarget runs the check, and the merge queue checks the result again.
 
 ### End-to-end runs and labels
 
-A pull request that touches the sandbox, the mock services, the service, the charts, the suite, the `Makefile`, `make/` or the end-to-end workflow gets one
-short end-to-end run of the sandbox (one setup: Cilium announcing the LB IP, two workers). One label, set by anyone with
+A pull request gets one short end-to-end run of the sandbox (one setup: Cilium announcing the LB IP, two workers) when
+it touches:
+
+- the sandbox
+- the mock services
+- the service
+- the charts
+- the suite
+- the `Makefile`
+- `make/`
+- the end-to-end workflow
+
+One label, set by anyone with
 triage or write access, asks for more:
 
 | Label | Adds |

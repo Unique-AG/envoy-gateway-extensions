@@ -46,8 +46,14 @@ spec:
           port: 8080
 ```
 
-The parent Gateway, its namespace and the hostname are the ones the gateway team gives you. The values are `jwt`,
-`api-key`, `public` and `blocked`, in lower case. Any other value, a typo or an empty one included, is refused with 403
+The parent Gateway, its namespace and the hostname are the ones the gateway team gives you. The values, in lower case, are:
+
+- `jwt`
+- `api-key`
+- `public`
+- `blocked`
+
+Any other value, a typo or an empty one included, is refused with 403
 and never falls back to another mode. A change of the annotation takes effect as soon as Envoy Gateway has pushed the
 route again; nothing is restarted.
 
@@ -77,8 +83,14 @@ curl -i https://gateway.example.com/my-service/items \
   -H "Authorization: Bearer $TOKEN"
 ```
 
-The backend's answer comes back. Without a token, or with a token that is expired, signed by the wrong key or for
-another audience, the client gets `401` and `{"message":"Unauthorized"}`. If the identity provider's key set cannot be
+The backend's answer comes back. The client gets `401` and `{"message":"Unauthorized"}`:
+
+- without a token
+- with a token that is expired
+- with a token signed by the wrong key
+- with a token for another audience
+
+If the identity provider's key set cannot be
 reached and the token's key is not known yet, it gets `403` and `{"message":"Forbidden"}`
 ([JWT mode](../concepts/request-flows/jwt.md)).
 
@@ -90,8 +102,14 @@ curl -i https://gateway.example.com/my-service/items \
 ```
 
 The backend's answer comes back. The key can also be sent in the `apiKey` query parameter, which the gateway removes
-before the request reaches your backend. Without a key, with two different keys, without `x-app-id` or `x-company-id`,
-or with a key the validator rejects, the client gets `401` and `{"message":"Unauthorized"}`. When the validator is down
+before the request reaches your backend. The client gets `401` and `{"message":"Unauthorized"}`:
+
+- without a key
+- with two different keys
+- without `x-app-id` or `x-company-id`
+- with a key the validator rejects
+
+When the validator is down
 or too slow, it gets `403` and `{"message":"Forbidden"}` ([API-key mode](../concepts/request-flows/api-key.md)).
 
 ### `public`
@@ -119,8 +137,14 @@ blocked route: the response does not say why. The gateway team can see the reaso
 
 ## 5. What your backend receives
 
-On a `jwt` or `api-key` route the backend gets the identity of the caller as headers: `x-user-id`, `x-company-id`,
-`x-company-name`, `x-company-domain` and `x-user-roles` (on an API-key route `x-company-id`, `x-user-id` when the client
-sent one, and `x-user-roles`). A copy a client sends is removed or replaced, so the backend can trust them. On a
-`public` route it gets none of them. Which header comes from where, and what stays unchanged, is in
+On a `jwt` or `api-key` route the backend gets the identity of the caller as headers:
+
+- `x-user-id`
+- `x-company-id`
+- `x-company-name`
+- `x-company-domain`
+- `x-user-roles`
+
+On an API-key route these are `x-company-id`, `x-user-id` when the client sent one, and `x-user-roles`. A copy a client
+sends is removed or replaced, so the backend can trust them. On a `public` route it gets none of them. Which header comes from where, and what stays unchanged, is in
 [Header trust](../concepts/request-flows/header-trust.md).

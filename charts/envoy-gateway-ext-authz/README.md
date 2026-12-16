@@ -16,8 +16,15 @@ which also writes the policies that point the proxies at it. It works alone as w
 
 ## Contract with the service
 
-The chart exposes what the service fixes: one gRPC port for every auth mode, a metrics port, a health port, one
-configuration file and secrets in environment variables. `values.yaml` shows the ports; the keys of the configuration
+The chart exposes what the service fixes:
+
+- one gRPC port for every auth mode
+- a metrics port
+- a health port
+- one configuration file
+- secrets in environment variables
+
+`values.yaml` shows the ports; the keys of the configuration
 file are those of the service's
 [configuration reference](../../services/envoy-gateway-ext-authz/README.md#configuration), and nothing is renamed on
 the way.
@@ -37,8 +44,8 @@ the way.
   names; the service's [identity claims](../../services/envoy-gateway-ext-authz/README.md#identity-claims) section says
   how the roles claim and its `{projectId}` placeholder are read. The identity headers stay the same.
 - `config.apiKey.stripQueryKey` is on unless set to `false`: the service removes the `apiKey` query parameter from an
-  allowed API-key request, so the backend does not see the key in its URL or logs. Kong forwards it; a backend that
-  reads the key from the query needs `false`. The chart writes the key only when it is set, so the service's default
+  allowed API-key request, so the backend does not see the key in its URL or logs; a backend that reads the key from
+  the query needs `false`. The chart writes the key only when it is set, so the service's default
   applies; the service's [API key](../../services/envoy-gateway-ext-authz/README.md#api-key-mode) section says what
   the removal touches.
 - `config.routes.allowedModes` grants namespaces the modes besides `jwt` that their HTTPRoutes may choose with the
@@ -130,5 +137,13 @@ answer `extAuth.statusOnError`.
 
 ## Security context
 
-The pod runs as a non-root user with a read-only root file system, no capabilities, no privilege escalation and the
-runtime's default seccomp profile, and mounts no service account token. The service needs no writable path.
+The pod:
+
+- runs as a non-root user
+- has a read-only root file system
+- has no capabilities
+- allows no privilege escalation
+- uses the runtime's default seccomp profile
+- mounts no service account token
+
+The service needs no writable path.

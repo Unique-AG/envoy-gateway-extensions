@@ -20,8 +20,13 @@ after removing every identity header a client could have sent; a `blocked` route
 2. The proxy removes the spoofable headers before routing, as on every route (see [header trust](header-trust.md)),
    applies CORS, and sends a `Check` with the route's metadata.
 3. The service finds `public` in the route's annotations, checks that the route's namespace is granted it, and allows
-   the request without an identity: it removes `x-user-id`, `x-company-id`, `x-company-name`, `x-company-domain`,
-   `x-user-roles` and `x-service-id`, whatever the client sent.
+   the request without an identity. Whatever the client sent, it removes:
+   - `x-user-id`
+   - `x-company-id`
+   - `x-company-name`
+   - `x-company-domain`
+   - `x-user-roles`
+   - `x-service-id`
 4. The proxy forwards the request. A token, if the client sent one, reaches the backend as sent and is not verified.
 5. The backend answers, and the proxy passes the answer to the client unchanged.
 6. A client sends a request to a route annotated `blocked`, with or without a credential.

@@ -13,12 +13,12 @@ key itself: the API key [validator](../../reference/glossary.md#validator) does,
 > - A missing, incomplete or rejected key gets 401 `{"message":"Unauthorized"}`; when the validator cannot decide, the
 >   client gets 403 `{"message":"Forbidden"}`.
 
-One change from the previous gateway to know before you switch:
+The key can travel in the query, which has one consequence for your backend:
 
 > [!WARNING]
-> **The `apiKey` query parameter no longer reaches the backend.** The service removes it by default
-> (`apiKey.stripQueryKey`), so the key stays out of the backend's URL and logs. Kong forwards it. A backend that reads
-> the key from the query needs `apiKey.stripQueryKey: false`, set under `extAuthz.config.apiKey` of the gateway chart.
+> **The `apiKey` query parameter does not reach the backend.** The service removes it by default
+> (`apiKey.stripQueryKey`), so the key stays out of the backend's URL and logs. A backend that reads the key from the
+> query needs `apiKey.stripQueryKey: false`, set under `extAuthz.config.apiKey` of the gateway chart.
 
 ## Try it
 
@@ -66,9 +66,18 @@ found is on [public and blocked routes](public-and-blocked.md#how-a-routes-mode-
 6. A 200 accepts the key. Its `roles` field becomes `x-user-roles`: a string as it is, an array of non-empty strings
    without commas joined with commas. A missing, `null` or empty value, or any other shape, sets no roles header; the
    other shapes are logged as a warning.
-7. The service answers OK: it sets `x-company-id` and, when the client sent one, `x-user-id` to the values the
-   validator accepted, sets `x-user-roles` from the answer, and removes `x-company-name`, `x-company-domain`,
-   `x-service-id` and every identity header it does not set. With `apiKey.stripQueryKey` on (the default) and an `apiKey`
+7. The service answers OK. It sets these headers:
+   - `x-company-id`, to the value the validator accepted
+   - `x-user-id`, to the value the validator accepted, when the client sent one
+   - `x-user-roles`, from the answer
+
+   It removes these:
+   - `x-company-name`
+   - `x-company-domain`
+   - `x-service-id`
+   - every identity header it does not set
+
+   With `apiKey.stripQueryKey` on (the default) and an `apiKey`
    parameter in the query, it also sets the request target (`:path`) without every such parameter.
 8. The proxy forwards the request, with the target the service set.
 9. The backend answers.

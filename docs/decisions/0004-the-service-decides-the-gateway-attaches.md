@@ -6,36 +6,50 @@ Accepted
 
 ## Context
 
-Envoy Gateway can do part of what the Kong plugins do with its own resources: a SecurityPolicy can validate a JWT, a
+Envoy Gateway can do part of the authentication with its own resources: a SecurityPolicy can validate a JWT, a
 ClientTrafficPolicy can remove headers, a BackendTrafficPolicy sets timeouts. Splitting the authentication between those
 resources and a service would give two places to read for one answer, two places that can disagree, and behaviour that
-differs between a JWT route and an API-key route. The Kong plugins authenticate JWTs and API keys, strip the identity
-headers, mint and redeem WebSocket tickets and answer refusals with one body shape; a replacement has to keep all of
-it, and the identity provider and the API key validator stay the same during a migration.
+differs between a JWT route and an API-key route. The authentication has to:
+
+- cover JWTs and API keys
+- strip the identity headers
+- mint and redeem WebSocket tickets
+- answer refusals with one body shape
+
+The identity provider and the API key validator stay the same.
 
 The options were native JWT validation in the gateway plus a service for API keys and tickets, a service for everything,
-and a Wasm or Lua extension inside the proxy. A native JWT filter cannot refuse a request the way the plugins do (status,
-body, no reason given), cannot set the identity headers the backends expect, and leaves the ticket flow to a second
+and a Wasm or Lua extension inside the proxy. A native JWT filter cannot refuse a request with the contract's status and
+body and no reason given, cannot set the identity headers the backends expect, and leaves the ticket flow to a second
 component. An in-proxy extension ties the logic to the proxy's release and cannot be tested without it.
 [Decision 0009](0009-keep-the-key-set-handling-in-the-service.md) compares the native JWT validation in detail.
 
 ## Decision
 
 The Go service in `services/envoy-gateway-ext-authz` owns every authentication decision, over the gRPC `ext_authz`
-protocol: bearer tokens, API keys, WebSocket tickets, the identity headers it sets and the refusals it answers. Envoy
-Gateway's own resources never decide who a caller is. They only attach (a policy names a route or selects it by label, and
-names the service), strip (client copies of the headers only the service sets are removed before routing), limit (header
-sizes, timeouts, rate limits) and answer directly (a blocked route is denied by its own policy, without a call to the
-service).
+protocol:
+
+- bearer tokens
+- API keys
+- WebSocket tickets
+- the identity headers it sets
+- the refusals it answers
+
+Envoy Gateway's own resources never decide who a caller is. They only:
+
+- attach: a policy names a route or selects it by label, and names the service
+- strip: client copies of the headers only the service sets are removed before routing
+- limit: header sizes, timeouts, rate limits
+- answer directly: a blocked route is denied by its own policy, without a call to the service
 
 The mode of a route is chosen by the policy that applies to it, not by a setting in the service: the service listens on
 one port per mode, and the backend port a SecurityPolicy names is the mode. The policy on the Gateway names the JWT port,
 so a route that no label and no list names is protected. An application chart chooses another mode for its route with a
-label on the HTTPRoute, as it chose the gateway's plugins by annotation before, and the umbrella chart renders the
+label on the HTTPRoute, and the umbrella chart renders the
 policies: in each namespace it is given, one per mode that selects the routes by the label. A route in the API-key mode
 gets a policy with the API-key port, a route in the no-auth mode a policy without `extAuth`, and a blocked route a policy
 that denies every request. The umbrella chart's route lists, which name routes centrally, stay as a second input for the
-same policies during the migration. The extension is configured through the label and the umbrella chart, never by
+same policies. The extension is configured through the label and the umbrella chart, never by
 editing the service.
 
 ## Consequences

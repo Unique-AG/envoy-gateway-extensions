@@ -12,15 +12,7 @@ before publishing is enabled; those settings are not part of these pages.
   artifacts to a private staging path, the gate tests them there, and **promote** copies the tested digests to the
   public names. **Prune** deletes versions by retention.
 
-```mermaid
-flowchart LR
-  merge["a pull request merges to main"] --> snapshot["Snapshot workflow"]
-  merge --> rp["release-please updates<br/>the release pull request"]
-  rp -->|a maintainer merges it| release["Release workflow"]
-  snapshot --> publish["Publish pipeline<br/>plan, stage, scan, gate, promote"]
-  release --> publish
-  publish -->|release only| tag["tag vX.Y.Z and<br/>GitHub release"]
-```
+![How a merge to main becomes a published version: a snapshot workflow on every merge, a release workflow when a maintainer merges the release pull request, both calling the publish pipeline, and a tag and a GitHub release for releases only](img/publish-flow.svg)
 
 ## The pipeline
 
@@ -93,8 +85,14 @@ gh workflow disable release-please.yaml
 
 ### Trying a publication without publishing
 
-Run the `Publish` workflow by hand on `main`. A manual run is always a dry run: it skips the merge queue check, plans a
-snapshot version of its own, stages, scans and runs the gate for real, skips promotion and deletes its staged versions.
+Run the `Publish` workflow by hand on `main`. A manual run is always a dry run:
+
+- it skips the merge queue check
+- it plans a snapshot version of its own
+- it stages, scans and runs the gate for real
+- it skips promotion
+- it deletes its staged versions
+
 It never writes a public name, so it needs no approval in the `publish` environment and works before the first release.
 `DRY_RUN=true` with the make targets does the same locally; promotion and pruning then only report what they would do.
 

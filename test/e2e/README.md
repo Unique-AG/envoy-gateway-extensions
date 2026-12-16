@@ -1,10 +1,19 @@
 # Gateway e2e tests
 
 Black-box Go tests that send real requests through an API gateway and check what a
-replacement gateway must keep doing: identity headers from JWTs, WebSocket
-tickets, API keys, streaming, timeouts, size limits, CORS, block lists,
-metrics, the network policy contracts and behaviour across nodes during
-restarts, pod kills and drains.
+gateway must keep doing:
+
+- identity headers from JWTs
+- WebSocket tickets
+- API keys
+- streaming
+- timeouts
+- size limits
+- CORS
+- block lists
+- metrics
+- the network policy contracts
+- behaviour across nodes during restarts, pod kills and drains
 
 The suite knows nothing gateway-specific. It needs only environment
 variables, so the same `go test` runs against the kind sandbox or a managed cluster.
@@ -59,9 +68,9 @@ modules' `e2e.env`, so it matches the settings you pass it. Drop `-short` from b
 
 The node-level tests restart, kill and drain gateway and backend pods, so run
 them after the other packages and never in parallel with them (`go test ./...`
-runs packages concurrently). The full suite took 7 minutes against Kong; a
-gateway that keeps T-10's idle WebSocket open makes it about 20, because T-10
-then waits 15.5 minutes.
+runs packages concurrently). A gateway that closes T-10's idle WebSocket early finishes the full suite in
+about 7 minutes; one that keeps it open makes it about 20, because T-10 then waits
+15.5 minutes.
 
 `-short` skips the long tests; each says so in its skip message.
 
@@ -258,14 +267,18 @@ and the skip message names it.
   T-50 and T-51 route to the echo app in the namespace granted every mode; T-52 redirects in a namespace granted none,
   where only the JWT mode lets a request through. T-50 requires the backend of a public route to get no client copy of
   an identity header or `x-service-id`, and the gateway to answer the CORS preflight in every mode, blocked included.
-  T-51 tries another case, an old name, a typo, `api_key` and the empty value, each after the route was public, so
-  every 403 shows that value.
+  T-51 tries each of these values after the route was public, so every 403 shows that value:
+  - another case of a mode name
+  - an old name
+  - a typo
+  - `api_key`
+  - the empty value
 - T-53 sends the key in the query, in the query and the header, and in the header only, with other parameters in
   odd encodings, and requires the backend's query to hold the `apiKey` parameter exactly when
   `GATEWAY_API_KEY_QUERY_STRIPPED` is `false`, and every other parameter byte for byte as sent either way. The sandbox
   starts with the key removed, so that variant runs by default and the forwarding variant only after
-  `API_KEY_STRIP_QUERY=false`; the other one is logged as not run. Kong forwards the key and the variable is unset
-  there, so T-53 skips.
+  `API_KEY_STRIP_QUERY=false`; the other one is logged as not run. A gateway module that cannot remove the key leaves
+  the variable unset, so T-53 skips there.
 - T-10 sets a 2-minute token lifetime with the mock; a real identity provider sets its own, so the expiry during the
   idle phase is logged as not applicable there.
 
@@ -301,22 +314,26 @@ helper fails the test, and a unit test keeps this table equal to `MockIdPOnly` i
 
 ## Where the test catalogue and the measured behaviour differ
 
-- T-02: a token signed with HS256 using the public key is rejected with 401 or 403 depending on the gateway (Kong
-  answers 403 for it and 401 for the other bad tokens). The suite accepts both and logs the status of every case.
+- T-02: a token signed with HS256 using the public key is rejected with 401 or 403 depending on the gateway
+  (Envoy Gateway with the service answers 401). The suite accepts both and logs the status of every case.
 - T-07: minting a ticket needs only a JWT. The Origin is not checked at the mint; it is enforced when the ticket is
   redeemed at the WebSocket upgrade (T-08).
 
 ## Coexistence tests
 
-T-39 and T-40 need the capability `coexistence`: two gateways that serve every route side by side, as during a
-migration from one to the other. Without it both skip with a message that names it. Each gateway is reached on its
+T-39 and T-40 need the capability `coexistence`: two gateways that serve every route side by side. Without it both skip with a message that names it. Each gateway is reached on its
 own address (`GATEWAY_PRIMARY_ADDR`, `GATEWAY_SECONDARY_ADDR`); the default dial path is the one that moves.
 
 - T-39 sends the same JWT and the same API key to both gateways and requires the same identity headers at the
   backend from each. It then mints a WebSocket ticket on each gateway and redeems it on the other, which needs a
   ticket store both gateways share.
-- T-40 (long, and it needs `GATEWAY_SHIFT_COMMAND`, `E2E_KUBE_CONTEXT`, `GATEWAY_WORKLOAD` and `GATEWAY_POD_SELECTOR`)
-  keeps JWT, API-key, no-auth and WebSocket requests running, each on a new connection. It moves the default path
+- T-40 is long and needs these variables:
+  - `GATEWAY_SHIFT_COMMAND`
+  - `E2E_KUBE_CONTEXT`
+  - `GATEWAY_WORKLOAD`
+  - `GATEWAY_POD_SELECTOR`
+
+  It keeps JWT, API-key, no-auth and WebSocket requests running, each on a new connection. It moves the default path
   through 100/0, 50/50, 0/100 and back to 100/0, and holds each weight for 20 s. It tells the gateways apart by the
   address the backend sees: a pod of the primary, found by the selector, or else the secondary. It fails on any failed
   request. It also fails on a request that reaches the wrong gateway once a single-gateway weight is proven in force
@@ -326,14 +343,20 @@ own address (`GATEWAY_PRIMARY_ADDR`, `GATEWAY_SECONDARY_ADDR`); the default dial
 
 The shift places new connections only. A connection already open, a keep-alive client, a WebSocket or an SSE stream,
 stays on the gateway it was opened on through every weight. T-40 requires that: the streams opened on the primary still
-deliver at 0/100. A cutover is therefore complete only once the clients of the old gateway have reconnected. Rolling back
-does not move the connections opened on the new gateway either.
+deliver at 0/100. A shift is therefore complete only once the clients of the gateway being drained have reconnected. Rolling back
+does not move the connections opened on the other gateway either.
 
 ## Node-level tests
 
-T-34 to T-38 need `E2E_KUBE_CONTEXT`, `GATEWAY_WORKLOAD`,
-`GATEWAY_POD_SELECTOR`, at least 2 workers and at least 2 Ready gateway
-replicas; otherwise each skips with
+T-34 to T-38 need:
+
+- `E2E_KUBE_CONTEXT`
+- `GATEWAY_WORKLOAD`
+- `GATEWAY_POD_SELECTOR`
+- at least 2 workers
+- at least 2 Ready gateway replicas
+
+Otherwise each skips with
 `node-level: needs ≥ 2 workers and ≥ 2 gateway replicas, found N workers and M replicas (the sandbox has two workers; set GATEWAY_REPLICAS)`.
 
 - Worker 1 (label `sandbox.unique.test/ingress=true`) holds the metrics host

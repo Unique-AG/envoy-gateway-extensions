@@ -1,8 +1,15 @@
 # Gateway sandbox
 
-A kind cluster for testing a gateway black-box: a CNI, the Gateway API CRDs, cert-manager with a sandbox CA, a gateway
-configuration modelled on a typical production setup, an identity provider, then the workloads and the e2e tests. The Makefile only creates
-and deletes the cluster and calls Tilt; everything inside the cluster is declared in Tiltfiles as real
+A kind cluster for testing a gateway black-box. It holds:
+
+- a CNI
+- the Gateway API CRDs
+- cert-manager with a sandbox CA
+- a gateway configuration modelled on a typical production setup
+- an identity provider
+- the workloads and the e2e tests
+
+The Makefile only creates and deletes the cluster and calls Tilt; everything inside the cluster is declared in Tiltfiles as real
 `helm upgrade --install --wait` releases, in one strict chain:
 
 ```text
@@ -55,13 +62,25 @@ failing local resource; add `--output-snapshot-on-exit snapshot.json` to keep th
 
 ## Variables and precedence
 
-`config/settings.env` holds every switch, chart version, tool pin, and port or name the whole sandbox shares. The Makefile
+`config/settings.env` holds, for the whole sandbox:
+
+- every switch
+- every chart version
+- every tool pin
+- every port or name that is shared
+
+The Makefile
 includes and exports it; the `Tiltfile` reads it and passes it to every stage as `cfg`. No module hard-codes one of them;
 an image is pinned once, where it is used. Highest wins:
 
-1. A Tilt flag, for the switches only: `tilt up -- --gateway=kong`, or `tilt args -- --gateway=...` on a running session
-   (`--cni`, `--idp`, `--gateway`, `--depth`, `--monitoring`).
-2. A Make variable or an environment variable: `make sandbox/up GATEWAY=kong`, `make sandbox/up GATEWAY_REPLICAS=1`,
+1. A Tilt flag, for the switches only: `tilt up -- --gateway=envoy-gateway`, or `tilt args -- --gateway=...` on a running session.
+   The flags are:
+   - `--cni`
+   - `--idp`
+   - `--gateway`
+   - `--depth`
+   - `--monitoring`
+2. A Make variable or an environment variable: `make sandbox/up GATEWAY=envoy-gateway`, `make sandbox/up GATEWAY_REPLICAS=1`,
    `make sandbox/up FORWARDER=off`.
 3. The default in `config/settings.env`.
 
@@ -74,7 +93,7 @@ The defaults are in `config/settings.env`.
 | `E2E_DEPTH` | `short` skips the long tests (those that skip under `-short`), `full` adds them, among them the disruptive node-level tests, `off` stops after the workloads; applies to `make sandbox/e2e` only, `make sandbox/up` and `make sandbox/start` never run the tests (`tilt args -- --depth=short` on the running session adds them) |
 | `GATEWAY_REPLICAS` | capped at the two workers, on the next `make sandbox/up` |
 | `TICKET_REDIS` | the [ticket store](#ticket-store)'s topology, `single` (default), `replication` or `cluster`, on the next `make sandbox/up` for both gateway modules; switching it leaves the other topology's pods until `make sandbox/down` |
-| `API_KEY_STRIP_QUERY` | the Envoy Gateway module's `apiKey.stripQueryKey`: `true` (default, the service's default) removes the `apiKey` query parameter before the backend, `false` forwards it as Kong does; on the next `make sandbox/up`, and `make test/e2e` expects the same at the backend (T-53). Kong cannot remove it, so T-53 skips on the Kong module and runs against the Envoy Gateway side of a combined module |
+| `API_KEY_STRIP_QUERY` | the Envoy Gateway module's `apiKey.stripQueryKey`: `true` (default, the service's default) removes the `apiKey` query parameter before the backend, `false` forwards it; on the next `make sandbox/up`, and `make test/e2e` expects the same at the backend (T-53). A gateway module that cannot remove the parameter leaves the expectation unset, so T-53 skips there |
 | `MONITORING` | `on` adds the [monitoring stage](#monitoring), `off` (default) leaves it out; on the next `make sandbox/up` (switching it off leaves an installed stack until `make sandbox/down`) |
 | `FORWARDER` | `on` (default) carries the host ports through the forwarder, `off` (Linux only) dials the LB IP directly, see [Ingress](#ingress) |
 | `SANDBOX_METRICS_NODE_PORT`, `SANDBOX_METRICS_HOST_PORT` | the NodePort of the gateway's metrics (status) port on worker 1 and the host port the kind config maps to it, at `make sandbox/cluster` only |
@@ -111,7 +130,7 @@ The metrics host port mapping binds to 127.0.0.1 on worker 1 only. Gateway repli
 
 Cilium announces `LB_IP` for the gateway's LoadBalancer Service over L2 (`externalTrafficPolicy: Local`), so the
 gateway pod on the node that holds the announcement serves. Cilium does not take that policy into account when it picks the
-node, so a gateway module keeps a gateway pod on every worker (as the Kong module does). How the host reaches `LB_IP` depends on `FORWARDER`:
+node, so a gateway module keeps a gateway pod on every worker. How the host reaches `LB_IP` depends on `FORWARDER`:
 
 | | `FORWARDER=on` (default) | `FORWARDER=off` (Linux and CI) |
 | --- | --- | --- |
@@ -119,7 +138,7 @@ node, so a gateway module keeps a gateway pod on every worker (as the Kong modul
 | Host path | the forwarder port to the Envoy forwarder on the sandbox network, to the LB IP, to the gateway pod on the lease holder | the host dials the LB IP on the sandbox network directly |
 | Where it works | macOS and Linux (Docker's network is not routable from a macOS host) | Linux only |
 
-Measured on macOS Docker Desktop (arm64, one control-plane and two workers, Kong with two replicas): a gateway rolling
+Measured on macOS Docker Desktop (arm64, one control-plane and two workers, two gateway replicas): a gateway rolling
 restart has about 5 s of outage at the lease move, 2 to 7 lost requests of about 165; requests do not spread over the
 replicas (one serving pod, the other is a standby); the client address at the backend is the forwarder's (never the
 Mac's). The forwarder, its ports and the restart of a stopped sandbox are in
@@ -163,8 +182,7 @@ Authorization Code and PKCE.
 
 - read the issuer and the key set location the mock publishes
 
-**Grafana**: `https://app.127.0.0.1.nip.io/grafana/` (`grafana-ready`, `MONITORING=on` with the Envoy Gateway module, also
-as part of a combined module).
+**Grafana**: `https://app.127.0.0.1.nip.io/grafana/` (`grafana-ready`, `MONITORING=on` with the Envoy Gateway module).
 
 - read the dashboards of the umbrella chart and of Envoy Gateway's control plane and proxies, see [Monitoring](#monitoring)
 
@@ -181,8 +199,7 @@ curl -k -H "Authorization: Bearer $(make -s sandbox/idp-token)" https://api.127.
 
 ## Combined gateways
 
-A combined gateway module runs two gateway modules in one cluster, the way a migration runs the old and the new
-gateway side by side. Its `gateways.env` names them: `GATEWAY_PRIMARY` and `GATEWAY_SECONDARY`. Each has its own
+A combined gateway module runs two gateway modules in one cluster. Its `gateways.env` names them: `GATEWAY_PRIMARY` and `GATEWAY_SECONDARY`. Each has its own
 GatewayClass and Gateway. The primary takes `GATEWAY_REF` and `LB_IP`, as a single gateway does, and owns the
 in-cluster names, the metrics NodePort and the suite's default dial path. The secondary takes `GATEWAY_REF_ALT` and
 `LB_IP_ALT`. Its ready check is its own and it registers no DNS rule. Cilium announces both addresses for every module.
@@ -190,8 +207,7 @@ in-cluster names, the metrics NodePort and the suite's default dial path. The se
 Both gateways serve every route. Every release of a combined module runs a Helm post-renderer, built by
 `make sandbox/route-parents` into the Helm plugins under `.tools/`. It gives each HTTPRoute with a parent reference to
 `GATEWAY_REF` a copy of that reference to `GATEWAY_REF_ALT`. The charts stay unchanged, and the render that
-`make static/render` checks is the one that is installed. Annotations meant for one gateway are ignored by the other:
-Kong's plugins by Envoy Gateway, the auth mode of Envoy Gateway's routes by Kong. The post-renderer also sets
+`make static/render` checks is the one that is installed. Annotations meant for one gateway are ignored by the other. The post-renderer also sets
 annotations a module lists in `gateways.env` on routes whose chart cannot set them. A route whose behaviour lives only in
 such an annotation gets an overlay in the module's `workloads/`: one form both gateways understand, or one per gateway,
 marked with `sandbox.unique.test/only-gateway: primary` or `secondary` (the module README lists them).
@@ -223,11 +239,10 @@ What a gateway module adds with the stage on:
 
 | Module | Scrapes | Dashboards | Readiness |
 | --- | --- | --- | --- |
-| Envoy Gateway, also inside a combined module | the service's ServiceMonitor of the umbrella chart, with its metrics port open to this Prometheus; PodMonitors of the proxies (`/stats/prometheus`) and the controller | the umbrella chart's dashboard; the dashboards of Envoy Gateway's add-ons chart (control plane, proxies, clusters, resources), installed with every add-on off | `grafana-ready` proves Grafana through the host port, then `monitoring-ready` waits until the three scrape jobs are up and Grafana lists the umbrella dashboard and the control plane and proxy dashboards |
-| Kong | none | none | none: Prometheus holds only the stack's own scrapes |
+| Envoy Gateway | the service's ServiceMonitor of the umbrella chart, with its metrics port open to this Prometheus; PodMonitors of the proxies (`/stats/prometheus`) and the controller | the umbrella chart's dashboard; the dashboards of Envoy Gateway's add-ons chart (control plane, proxies, clusters, resources), installed with every add-on off | `grafana-ready` proves Grafana through the host port, then `monitoring-ready` waits until the three scrape jobs are up and Grafana lists the umbrella dashboard and the control plane and proxy dashboards |
 
-Kong is left out on purpose: the sandbox has no dashboard for it, and the Kong module's network policy already admits a
-Prometheus of this name, so a PodMonitor for its status port is the whole step once one is wanted.
+A gateway module that ships no monitors and no dashboards adds nothing and has no readiness gate: Prometheus then holds
+only the stack's own scrapes.
 
 ## Ticket store
 
@@ -310,7 +325,7 @@ adds its own set there, and its README names the set it uses.
 
 ### Adding a module
 
-Copy an existing module folder (`cp -R gateways/kong gateways/<name>`, `cni/cilium cni/<name>` or `idps/mock idps/<name>`), replace its values,
+Copy an existing module folder (`cp -R gateways/envoy-gateway gateways/<name>`, `cni/cilium cni/<name>` or `idps/mock idps/<name>`), replace its values,
 manifests and `README.md`, declare its releases in `setup` with the [function library](#function-library), add its
 version lines to `config/settings.env` (each with a `# renovate:` comment), then run
 `make sandbox/down && make sandbox/start GATEWAY=<name>` (`CNI=<name>` or `IDP=<name>`; `sandbox/start` creates the cluster with the same
@@ -341,12 +356,12 @@ workflow, and is named `Sandbox e2e · <scenario>`; the suite is not part of the
 
 | Scenario | Gateway module | Identity provider | Forwarder |
 | --- | --- | --- | --- |
-| `mock` | Kong | mock | off |
-| `zitadel` | Kong | the real Zitadel | off |
+| `mock` | `kong` | mock | off |
+| `zitadel` | `kong` | the real Zitadel | off |
 | `envoy-gateway` | Envoy Gateway with the service | mock | off |
 | `envoy-gateway-replication` | the same, with the `replication` [ticket store](#ticket-store) | mock | off |
 | `envoy-gateway-cluster` | the same, with the `cluster` ticket store | mock | off |
-| `combined` | both side by side ([Combined gateways](#combined-gateways)) | mock | on |
+| `combined` | two gateway modules in one cluster ([Combined gateways](#combined-gateways)) | mock | on |
 
 The combined scenario needs the forwarder, because the traffic shift is the forwarder's. It runs as a container on the
 runner.
@@ -359,9 +374,15 @@ runner.
 | push to `main` that changes the Go cache key, to save it | short | mock |
 | manual run (`gh workflow run sandbox-e2e.yaml -f tests=full -f idp=both -f gateways=all`) | input `tests` (`full` or `short`) | input `idp` (`both`, `mock` or `zitadel`) for the scenarios on the default gateway, input `gateways` (`all` adds the three `envoy-gateway` scenarios and `combined`, `default` leaves them out) |
 
-A pull request that changes the Zitadel module, the code that provisions it, the suite's token source or the workflow
-adds the Zitadel scenario to its mock scenario (`make sandbox/zitadel-changed BASE=origin/main` prints `true` or
-`false`), so the module is tested before the merge queue. A pull request that changes anything the `envoy-gateway` and
+A pull request that changes any of these adds the Zitadel scenario to its mock scenario:
+
+- the Zitadel module
+- the code that provisions it
+- the suite's token source
+- the workflow
+
+`make sandbox/zitadel-changed BASE=origin/main` prints `true` or `false`, so the module is tested before the merge
+queue. A pull request that changes anything the `envoy-gateway` and
 `combined` scenarios build or run, which is every path the sandbox depends on except the Zitadel module, adds those
 four scenarios (`make sandbox/envoy-changed BASE=origin/main`).
 

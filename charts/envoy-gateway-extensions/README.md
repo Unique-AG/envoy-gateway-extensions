@@ -80,8 +80,14 @@ reaches the controller through a reference:
   cannot be reached or does not answer within `extAuth.timeout`, the client gets `extAuth.statusOnError`. A Check
   takes at most the service's longest dependency timeout (`timeouts.dependency` or `apiKey.timeout` of
   `extAuthz.config`), and the render fails unless `extAuth.timeout` is longer, so a slow dependency is refused by the
-  service (403) before the proxy gives up. The chart reads these durations in every unit the service accepts (`ns`,
-  `us`, `ms`, `s`, `m`, `h`, compound as in `1m30s`) and fails the render on any other value.
+  service (403) before the proxy gives up. The chart reads these durations in every unit the service accepts, compound as in `1m30s`, and fails the render on
+  any other value. The units are:
+  - `ns`
+  - `us`
+  - `ms`
+  - `s`
+  - `m`
+  - `h`
 - **Failures on the way to the service.** `extAuth.backendSettings` is written into the `extAuth` as Envoy Gateway's
   `backendSettings`. By default a Check is retried once, and only when it never reached the service (connect failure,
   refused stream, reset before the request), so a ticket redemption is never replayed; Envoy Gateway ignores
@@ -101,7 +107,7 @@ reaches the controller through a reference:
   client cannot spoof those headers. The default is the identity headers the service sets, minus `x-user-id` and
   `x-company-id`, which the API-key mode reads from the client, plus `x-service-id`, the header of internal callers; the
   service README's [decisions](../../services/envoy-gateway-ext-authz/README.md#decisions) are the single source of the
-  header list. The service sets `x-company-name` and `x-company-domain` for parity with the Kong plugins and as labels for
+  header list. The service sets `x-company-name` and `x-company-domain` as labels for
   logs; no backend known to us reads them to authorize a request, so they are stripped early rather than kept as a
   contract with the backends. The service replaces or removes `x-user-id` and `x-company-id` on every request it
   accepts, on the JWT and the API-key routes, and removes them on public routes, so no HTTPRoute needs a filter of its
@@ -168,8 +174,14 @@ under the alias, so a missing endpoint or an unknown key there fails the install
 
 ## Dashboard
 
-`dashboards/envoy-gateway-ext-authz.json` shows the decisions, denials, check latency and dependency errors of the
-service and the request rate, status codes and latency of the proxy. It queries the service's own metrics and the
+`dashboards/envoy-gateway-ext-authz.json` shows, for the service:
+
+- the decisions
+- the denials
+- the check latency
+- the dependency errors
+
+and, for the proxy, the request rate, status codes and latency. It queries the service's own metrics and the
 proxy's Prometheus series, so the Prometheus behind the chosen data source has to scrape both. A Go test of the service
 module parses the JSON and fails on a service metric the service does not export.
 

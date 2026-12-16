@@ -32,7 +32,6 @@ their own files: Go modules, workflow actions, Dockerfile base images and image 
 | `DOCSY_VERSION` | go | `github.com/docsy/docsy/theme` | `make/docs.mk` |
 | `BOOTSTRAP_VERSION` | npm | `bootstrap` | `make/docs.mk` |
 | `FONTAWESOME_VERSION` | npm | `@fortawesome/fontawesome-free` | `make/docs.mk` |
-| `MERMAID_VERSION` | npm | `mermaid` | `make/docs.mk` |
 | `LUNR_VERSION` | npm | `lunr` | `make/docs.mk` |
 | `MARKDOWNLINT_IMAGE` | docker | `davidanson/markdownlint-cli2` | `make/policy.mk` |
 | `RENOVATE_IMAGE` | docker | `renovate/renovate` | `make/policy.mk` |

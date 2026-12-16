@@ -1,32 +1,17 @@
 # Sandbox architecture
 
 The sandbox is a local kind cluster that runs a gateway together with the mock services it needs, and a black-box suite
-that sends real requests through it. It answers one question: does a gateway still do what the current one does? The
-Kong module runs today's setup; the Envoy Gateway module, with the external authorization service of this
-repository, has to match it, and the combined module runs both side by side. This page explains how the parts fit; the
-component READMEs hold the details and are linked where a topic ends.
+that sends real requests through it. It answers one question: does a gateway behave as the suite's contract says? Every
+gateway module is held to the same contract; the Envoy Gateway module, with the external authorization service of this
+repository, is the one these pages describe, and a combined module runs two gateway modules in one cluster. This page
+explains how the parts fit; the component READMEs hold the details and are linked where a topic ends.
 
 Three words recur. [kind](https://kind.sigs.k8s.io/) runs a Kubernetes cluster in Docker containers on your machine;
 [Tilt](https://tilt.dev/) installs the stages of the sandbox one after the other and shows their state; a
 [module](../reference/glossary.md#sandbox-module) is a folder that installs one part of the cluster, such as the
 network plugin, the identity provider or the gateway.
 
-```mermaid
-flowchart TB
-    dev([Developer or CI])
-    dev -->|make sandbox/up or start| tilt[Tilt]
-    dev -->|make test/e2e| gotest[go test]
-    dev -->|make sandbox/cluster| cluster
-    tilt -->|helm upgrade --install| cluster
-    tilt --> e2e[E2E stage]
-    e2e -->|requests| gw
-    gotest -->|requests| gw
-    subgraph cluster [kind cluster on its own Docker network]
-        cni[CNI module] --> gw[Gateway module]
-        gw --> idp[IdP module]
-        idp --> apps[Workloads: mock services and apps]
-    end
-```
+![Sandbox architecture: a developer or CI starts Tilt and the suite, Tilt installs the CNI, gateway, identity provider and workloads into the kind cluster, and the suite sends requests to the gateway module](img/sandbox-architecture.svg)
 
 ## Why kind and Tilt
 
@@ -37,18 +22,20 @@ therefore means the whole chain works, not just that manifests were applied. The
 
 ## The chain
 
-```mermaid
-flowchart LR
-    cni[CNI module] --> platform[Platform: CRDs, namespaces, certificates] -.-> mon[Monitoring, optional]
-    platform --> gw[Gateway module]
-    mon -.-> gw
-    gw --> idp[IdP module] --> workloads --> e2e
-```
+![The chain Tilt installs: CNI module, platform, optional monitoring, gateway module, identity provider module, workloads and the E2E stage](img/sandbox-chain.svg)
 
 `dev/sandbox/Tiltfile` reads `dev/sandbox/config/settings.env`, runs the cluster guards and composes the stages in
-this order: the CNI module, the platform every gateway needs, the optional Prometheus and Grafana of `MONITORING=on`
-([Monitoring](../../dev/sandbox/README.md#monitoring)), the gateway module, the identity provider module, the workloads and the e2e stage. Both make and the
-`Tiltfile` take their settings from the same file, so `make test/e2e` computes the same e2e environment as the Tilt e2e
+this order:
+
+1. the CNI module
+2. the platform every gateway needs
+3. the optional Prometheus and Grafana of `MONITORING=on` ([Monitoring](../../dev/sandbox/README.md#monitoring))
+4. the gateway module
+5. the identity provider module
+6. the workloads
+7. the e2e stage
+
+Both make and the `Tiltfile` take their settings from the same file, so `make test/e2e` computes the same e2e environment as the Tilt e2e
 stage.
 
 ## Modules
@@ -65,10 +52,7 @@ in [module contract](../../dev/sandbox/README.md#module-contract); the steps to 
 Cilium announces the address of the gateway's `LoadBalancer` Service on the sandbox network, and the host reaches it
 over that address.
 
-```mermaid
-flowchart LR
-    h[Host 443] --> fwd[Envoy forwarder container] --> lb[LB IP announced by Cilium] --> g[Gateway pod on the lease holder]
-```
+![Ingress path: host, Envoy forwarder, load balancer address announced by Cilium, gateway pod on the lease holder](img/sandbox-ingress.svg)
 
 Docker Desktop's network is not routable from the host, so one Envoy container forwards the host ports to that
 address. With `FORWARDER=off` (Linux only) the host dials the address directly.
@@ -116,22 +100,22 @@ the suite proves the replication and the sharding inside the store (T-48, T-49).
 
 ## What an Envoy Gateway module provides
 
-A gateway module has the same obligations whatever it installs. The Kong module and the Envoy Gateway module are the
-working examples in `dev/sandbox/gateways/`; the table sets the Envoy Gateway module against Kong's.
+A gateway module has the same obligations whatever it installs. The Envoy Gateway module in
+`dev/sandbox/gateways/envoy-gateway/` is the working example.
 
-| Obligation | Kong module | Envoy Gateway module |
-| --- | --- | --- |
-| Entry point | `Tiltfile` with `setup(cfg, deps)`, built with `gateway_module()` of `dev/sandbox/lib/modules.star` | the same |
-| Ready means | the Gateway `GATEWAY_REF` is Programmed and answers HTTPS on the host port | the same, checked by a curl resource with retries |
-| In-cluster names | `service` of `gateway_module()` names Kong's proxy Service | the same, naming the Service its controller creates for the Gateway |
-| Gateway API CRDs | uses the ones `dev/sandbox/platform/platform.star` installs | the same, never its own |
-| Gateway class and data plane | `GatewayClass` `kong`; Kong's chart creates the proxy Service | its own `GatewayClass` and the Envoy Gateway chart; the Service shape is set through the controller's proxy configuration, because the controller creates the Service |
-| Service | a LoadBalancer pinned to the announced LB IP, as the [module contract](../../dev/sandbox/README.md#module-contract) defines it | the same result |
-| Replicas | `gateway_replicas` pods, one per worker | the same |
-| Listener Secrets | issued in `system` by the `listeners` of `dev/sandbox/platform/base/values.yaml` | the same; another Secret name means another entry there |
-| Behaviour under test | implemented by the `kong-plugins` chart against the mock services | implemented with the umbrella chart's Envoy Gateway resources and the external authorization service of `services/envoy-gateway-ext-authz` |
-| `e2e.env` | the keys of the module contract, with Kong's gaps listed and explained | the same keys, with its own gaps listed and explained, and the metric names it serves |
-| `README.md` and results | module resources, deviations from a production setup, known gaps, `BASELINE.md` | the same |
+| Obligation | Envoy Gateway module |
+| --- | --- |
+| Entry point | `Tiltfile` with `setup(cfg, deps)`, built with `gateway_module()` of `dev/sandbox/lib/modules.star` |
+| Ready means | the Gateway `GATEWAY_REF` is Programmed and answers HTTPS on the host port, checked by a curl resource with retries |
+| In-cluster names | `service` of `gateway_module()` names the Service its controller creates for the Gateway |
+| Gateway API CRDs | the ones `dev/sandbox/platform/platform.star` installs, never its own |
+| Gateway class and data plane | its own `GatewayClass` and the Envoy Gateway chart; the Service shape is set through the controller's proxy configuration, because the controller creates the Service |
+| Service | a LoadBalancer pinned to the announced LB IP, as the [module contract](../../dev/sandbox/README.md#module-contract) defines it |
+| Replicas | `gateway_replicas` pods, one per worker |
+| Listener Secrets | issued in `system` by the `listeners` of `dev/sandbox/platform/base/values.yaml`; another Secret name means another entry there |
+| Behaviour under test | implemented with the umbrella chart's Envoy Gateway resources and the external authorization service of `services/envoy-gateway-ext-authz` |
+| `e2e.env` | the keys of the module contract, with its own gaps listed and explained, and the metric names it serves |
+| `README.md` and results | module resources, deviations from a production setup, known gaps, `BASELINE.md` |
 
 Which behaviour belongs to the service and which to Envoy Gateway's own features is settled in
 [decision 0004](../decisions/0004-the-service-decides-the-gateway-attaches.md); how a route chooses its mode, with an
@@ -140,11 +124,9 @@ annotation on its HTTPRoute that the service reads under one SecurityPolicy, in
 verifies the tokens of the JWT mode itself, rather than Envoy Gateway's JWT validation, is in
 [decision 0009](../decisions/0009-keep-the-key-set-handling-in-the-service.md).
 
-## Two gateways side by side
+## Two gateways in one cluster
 
-The combined module runs the Kong and Envoy Gateway modules in one cluster, each with its own Gateway and address, and
-the forwarder places new connections between them by weight. Both serve every route, and both use one ticket store, so a
-ticket minted on one is redeemed on the other. The reasons are in
-[decision 0005](../decisions/0005-two-gateways-side-by-side-without-a-bridge.md); the mechanism is
-[Combined gateways](../../dev/sandbox/README.md#combined-gateways); what the setup has shown is in the
-[evidence](../reference/evidence.md).
+The combined module runs two gateway modules in one cluster, each with its own Gateway and address, and the forwarder
+places new connections between them by weight. Both serve every route, and both use one ticket store, so a ticket minted
+on one is redeemed on the other. The mechanism is [Combined gateways](../../dev/sandbox/README.md#combined-gateways);
+what the setup has shown is in the [evidence](../reference/evidence.md).

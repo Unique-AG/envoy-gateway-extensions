@@ -57,9 +57,15 @@ The configuration keys named below are in the service's
 7. The service checks the signature with a key that fits the algorithm, `exp` (required) and `nbf` with
    `jwt.allowedSkew` (0s), and the audience when `jwt.audience` is set. It reads the identity from the claims named by
    `jwt.claims`; the user ID claim is required.
-8. The service answers OK. It sets `x-user-id`, `x-company-id`, `x-company-name`, `x-company-domain` and `x-user-roles`
-   from the claims, replacing any client value, and removes every identity header it does not set, together with
-   `x-service-id`. A header it sets is never also in the remove list.
+8. The service answers OK. It sets these headers from the claims, replacing any client value:
+   - `x-user-id`
+   - `x-company-id`
+   - `x-company-name`
+   - `x-company-domain`
+   - `x-user-roles`
+
+   It removes every identity header it does not set, together with `x-service-id`. A header it sets is never also in the
+   remove list.
 9. The proxy forwards the request with those headers. The `Authorization` header and the `token` query parameter reach
    the backend unchanged: the service removes no credential in this mode.
 10. The backend answers.
@@ -123,9 +129,8 @@ What a client sees around a rotation:
 | Key set unreachable or failing, key not cached | 403 `{"message":"Forbidden"}` | `key_set_unavailable` | no |
 | Any other failure inside the service, a panic included | 403 | `internal_error` | no |
 
-Every refusal carries `content-type: application/json` and `cache-control: no-store`. The suite's own check accepts 401
-or 403 for a bad token, because Kong answers 403 for an HS256 token signed with the public key; this
-service answers 401 for all of them (T-02 in the
+Every refusal carries `content-type: application/json` and `cache-control: no-store`. The service answers 401 for every
+bad token, an HS256 token signed with the public key included (T-02 in the
 [Envoy Gateway results](../../../dev/sandbox/gateways/envoy-gateway/BASELINE.md)).
 
 <details>

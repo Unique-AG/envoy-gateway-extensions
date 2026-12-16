@@ -1,8 +1,14 @@
 # Versioning
 
-Every release carries one version, `X.Y.Z`, on everything it ships: the git tag `vX.Y.Z`, the GitHub release, the
-image `envoy-gateway-ext-authz` (tag `X.Y.Z`, without the `v`), and the charts `envoy-gateway-ext-authz` and
-`envoy-gateway-extensions` (`version` and `appVersion` both `X.Y.Z`). The umbrella chart depends on the service chart at
+Every release carries one version, `X.Y.Z`, on everything it ships:
+
+- the git tag `vX.Y.Z`
+- the GitHub release
+- the image `envoy-gateway-ext-authz` (tag `X.Y.Z`, without the `v`)
+- the chart `envoy-gateway-ext-authz` (`version` and `appVersion` both `X.Y.Z`)
+- the chart `envoy-gateway-extensions` (`version` and `appVersion` both `X.Y.Z`)
+
+The umbrella chart depends on the service chart at
 exactly `X.Y.Z`, and both charts pin the image by its digest. A consumer who knows one of these knows all of them. Why
 one version and not one per artifact is in [decision 0008](../decisions/0008-release-every-artifact-under-one-version.md).
 
@@ -55,8 +61,16 @@ Not part of the interface, so a change there never decides the version on its ow
 
 1. The author of a pull request picks the type of its title, which the squash merge turns into the commit on `main`:
    `fix` and `perf` for a fix, `feat` for a feature, and a `!` after the scope for a breaking change
-   (`feat(charts)!: rename the image values`). The types `docs`, `test`, `ci`, `chore`, `refactor`, `style` and
-   `build` cut no release on their own ([which types start a release](../how-to/publish.md#the-release-pull-request)).
+   (`feat(charts)!: rename the image values`). These types cut no release on their own:
+   - `docs`
+   - `test`
+   - `ci`
+   - `chore`
+   - `refactor`
+   - `style`
+   - `build`
+
+   See ([which types start a release](../how-to/publish.md#the-release-pull-request)).
 2. The reviewer checks the type against the table above; a breaking change also ends its pull request description with
    a `BREAKING CHANGE:` paragraph that says what a consumer must change. The squash commit carries the description, and
    release-please copies that paragraph into the release notes.
@@ -67,10 +81,14 @@ Not part of the interface, so a change there never decides the version on its ow
 
 ## Snapshot versions
 
-A snapshot is published from `main` without a tag and carries `X.Y.(Z+1)-dev.YYYYMMDD.N.gSHA`: the patch after the
-last release (before the first release the initial version, `0.1.0`), the UTC date, the run number of the workflow that
-publishes snapshots and the first seven hex digits of the commit, for example `0.2.1-dev.20261212.42.g3f9c2ab`. The
-image tag, both chart versions and both `appVersion` fields carry the same value.
+A snapshot is published from `main` without a tag and carries `X.Y.(Z+1)-dev.YYYYMMDD.N.gSHA`, which is made of:
+
+- the patch after the last release (before the first release the initial version, `0.1.0`)
+- the UTC date
+- the run number of the workflow that publishes snapshots
+- the first seven hex digits of the commit
+
+An example is `0.2.1-dev.20261212.42.g3f9c2ab`. The image tag, both chart versions and both `appVersion` fields carry the same value.
 
 - It is a SemVer 2.0.0 pre-release without build metadata, so Helm accepts it as a chart version and it is a valid OCI
   tag, which cannot hold a `+`.
