@@ -10,9 +10,10 @@ import (
 func siteRepo() map[string]string {
 	return map[string]string{
 		sitemanifest.File: "version: 1\npages:\n" +
-			"  - {path: docs/README.md, audience: contributors, kind: reference, order: 1, summary: Index}\n" +
+			"  - {path: docs/README.md, audience: contributors, kind: reference, order: 1, summary: Landing}\n" +
 			"  - {path: docs/guide.md, audience: contributors, kind: how-to, order: 2, summary: Do it}\n",
-		sitemanifest.Index: "# Documentation\n\n" + sitemanifest.IndexBegin + "\n" + sitemanifest.IndexEnd + "\n",
+		sitemanifest.Index: "# Documentation index\n\n" + sitemanifest.IndexBegin + "\n" + sitemanifest.IndexEnd + "\n",
+		"docs/README.md":   "# Documentation\n",
 		"docs/guide.md":    "# The guide\n\nText.\n",
 	}
 }
@@ -29,7 +30,7 @@ func TestSiteManifestRule(t *testing.T) {
 		{"an unlisted page", map[string]string{"docs/forgotten.md": "# Forgotten\n"}, "docs/forgotten.md: not in the manifest"},
 		{"a page without a title", map[string]string{"docs/guide.md": "No heading\n"}, "docs/guide.md has no level-1 heading"},
 		{"unknown keys", map[string]string{sitemanifest.File: "version: 1\nunknown: true\n"}, "unknown field"},
-		{"missing markers", map[string]string{sitemanifest.Index: "# Documentation\n"}, "are missing or out of order"},
+		{"missing markers", map[string]string{sitemanifest.Index: "# Documentation index\n"}, "are missing or out of order"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

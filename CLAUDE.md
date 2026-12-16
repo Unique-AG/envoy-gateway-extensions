@@ -64,7 +64,8 @@ Everything runs through make; nothing is installed globally. The sandbox CLIs co
 
 ## Docs map
 
-- [docs/README.md](docs/README.md): index of all documentation and the component READMEs, by audience and kind.
-- [CONTRIBUTING.md](CONTRIBUTING.md): pull requests, labels, workflow requirements, repository settings.
+- [docs/README.md](docs/README.md): where to start in the documentation, by audience; [docs/INDEX.md](docs/INDEX.md) lists every page by audience and kind.
+- [CONTRIBUTING.md](CONTRIBUTING.md): pull requests, labels, workflow requirements, documentation.
+- [.github/REPOSITORY_SETTINGS.md](.github/REPOSITORY_SETTINGS.md): the repository settings that are not files, for maintainers.
 - [dev/sandbox/README.md](dev/sandbox/README.md): module contract, settings, ingress, CI runs.
 - [test/e2e/README.md](test/e2e/README.md): test IDs, environment, known findings, node-level tests.

@@ -1,5 +1,5 @@
 // Package sitemanifest reads docs/site.yaml, the list of published pages. The staging tool builds the site from it and
-// repo-check keeps the generated index of docs/README.md in step with it, so both read the file the same way.
+// repo-check keeps the generated index of docs/INDEX.md in step with it, so both read the file the same way.
 package sitemanifest
 
 import (
@@ -13,10 +13,11 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
-// File is the manifest's path in the repository, and Index the file that carries the generated tables.
+// File is the manifest's path in the repository, and Index the file that carries the generated tables. Index is a
+// file for maintainers and is never published, so the manifest does not list it.
 const (
 	File  = "docs/site.yaml"
-	Index = "docs/README.md"
+	Index = "docs/INDEX.md"
 )
 
 // The generated tables of Index lie between these two lines.
@@ -121,7 +122,7 @@ func (m Manifest) Validate(r Repository) []string {
 		}
 	}
 	for _, name := range r.DocsMarkdown() {
-		if !listed[name] {
+		if !listed[name] && name != Index {
 			add("%s: not in the manifest; list it, or move it out of docs/", name)
 		}
 	}
@@ -196,10 +197,9 @@ func (m Manifest) Section(dir string) (Section, bool) {
 
 // RenderIndex returns the tables of the index, which belong between IndexBegin and IndexEnd: one table per
 // audience with its pages, then one line per kind, each in the order of the manifest (which is the reading order the
-// authors chose; "order" only places a page among its siblings in the navigation). title gives the title of a page;
-// the index lists itself nowhere.
+// authors chose; "order" only places a page among its siblings in the navigation). title gives the title of a page.
 func (m Manifest) RenderIndex(title func(page string) (string, error)) (string, error) {
-	pages := slices.DeleteFunc(slices.Clone(m.Pages), func(p Page) bool { return p.Path == Index })
+	pages := m.Pages
 	link := func(p Page) (string, error) {
 		t, err := title(p.Path)
 		if err != nil {

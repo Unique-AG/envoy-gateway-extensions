@@ -1,6 +1,7 @@
 # The pages published on the documentation site, and the only source of its navigation and of the tables in
-# docs/README.md between the site-index markers (make policy/pins regenerates them, make policy/repo fails while they are
-# stale). A Markdown file under docs/ that is not listed here fails the checks; elsewhere it stays unpublished.
+# docs/INDEX.md between the site-index markers (make policy/pins regenerates them, make policy/repo fails while they are
+# stale). The landing page docs/README.md is written by hand. A Markdown file under docs/ that is not listed here fails
+# the checks, except docs/INDEX.md, which is for maintainers and never published; elsewhere it stays unpublished.
 # Pages stay plain GitHub Markdown: the first heading is the title and links are relative.
 #
 # audience: application-teams | operators | contributors
@@ -27,19 +28,19 @@ pages:
     audience: contributors
     kind: concept
     order: 1
-    summary: What the repository is, its status and how to run the sandbox
+    summary: What the repository is, where to start by role and how to try the sandbox
     watches: [Makefile, dev/sandbox/config/settings.env]
   - path: CONTRIBUTING.md
     audience: contributors
     kind: how-to
     order: 2
-    summary: Propose a change, what CI checks and how reviews work
+    summary: Propose a change, what CI checks, how reviews work and how the documentation is kept
     watches: [.github/workflows, .github/pull_request_template.md]
   - path: docs/README.md
     audience: contributors
     kind: reference
     order: 3
-    summary: Index of the documentation, and where a page belongs
+    summary: Where to start, by audience, and the decision records
     watches: [docs/site.yaml]
 
   - path: docs/concepts/sandbox-architecture.md

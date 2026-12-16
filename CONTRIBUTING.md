@@ -10,13 +10,25 @@ Run `make check` before you push: it runs every check that needs no cluster, the
 
 A new Go module needs no change to a shared file. Create a directory with its `go.mod`, at most three levels deep (`services/<name>/`, `test/<name>/`, `dev/<name>/`), and add it to `go.work` unless it must stay outside the workspace, as `dev/tools/` does (`go.work` is for editors only: every per-module make target runs with `GOWORK=off`); when it needs more than the defaults, add a `module.mk` copied from [test/mock-services/module.mk](./test/mock-services/module.mk). Then run its checks in exactly one workflow: a module that belongs to a service gets a `Go (<name>)` job with the action `.github/actions/go-module` in that service's workflow (as `test/mock-services` in `mock-services.yaml`); any other module gets a copy of `.github/workflows/go-tools.yaml` with name `Go · <name>`, file `go-<name>.yaml` (`<name>` is the last segment of the module path), its own paths and `module: <module path>`. `make policy/repo` fails while a module has no workflow, has two, or a workflow names a module that does not exist.
 
-Do not lower a coverage floor or add a linter exclusion without a reason. A linter exclusion carries its reason in a comment next to it, in the linter's configuration or annotation.
+Do not lower a coverage floor or add a linter exclusion without a reason. A linter exclusion carries its reason in a comment next to it, in the linter's configuration or annotation. A coverage floor sits a few points below the measured value, so a change that drops tests fails while ordinary refactoring does not: raise a floor when coverage grows, and lower it only with a reason in the pull request. A module without a floor gets `COVER_FLOOR_DEFAULT` of `make/go.mk`.
 
-Change the documentation in the same pull request as the behaviour it describes. `make policy/repo` fails on a make target, path, link or anchor in any Markdown file that no longer exists, and on a stale [pins reference](./docs/reference/pins.md) or documentation index: run `make policy/pins` after you change a pin or the page list. The documentation is indexed in [docs/README.md](./docs/README.md). A choice that is costly to reverse gets a [decision record](./docs/decisions/README.md).
+The Go version and toolchain are pinned in each `go.mod`. Developer tools are pinned in `dev/tools/go.mod` and run through `go tool`, so nothing is installed globally; that module stays outside `go.work` and also holds the repository's own programs, which are linted and tested like every other module. The Helm charts under `charts/` have their own checks (`make charts/check`).
 
-### Previewing the documentation
+`make test/unit` reruns a failing test once and lists every rerun in its report, so a flaky test shows up instead of failing the run. The black-box tests of `test/e2e/` need the sandbox and are not unit tests (`make test/e2e`).
 
-The pages listed in [docs/site.yaml](./docs/site.yaml) are published as a site. `make docs/serve` serves it on <http://localhost:1313> and rebuilds it when a page changes; `make docs/build` builds it into `.tools/docs-site/public`, and `make docs/check` also fails on a broken link or anchor and on a request to another host (`make check` runs it). Make installs Hugo and Dart Sass into `.tools/bin` and fetches the theme and the front-end packages, so there is nothing to install by hand and no Node is needed. A page that is new, moved or renamed needs an entry in `docs/site.yaml`; [docs/README.md](./docs/README.md) says how the site is built and what it never loads. A pull request that can change the site uploads the built site as the `docs-site` artifact.
+### Repository layout
+
+The deliverables first, then their tests and the development environment:
+
+| Path | Holds |
+| --- | --- |
+| `services/` | the external authorization service ([services/envoy-gateway-ext-authz](./services/envoy-gateway-ext-authz/README.md)) |
+| `charts/` | the Helm charts that deploy it ([charts/envoy-gateway-extensions](./charts/envoy-gateway-extensions/README.md)) |
+| `test/e2e/` | the e2e suite: black-box tests of the gateway's behaviour |
+| `test/mock-services/` | the mock services the sandbox runs |
+| `dev/sandbox/` | the kind sandbox, its settings and its CNI and gateway modules |
+| `dev/tools/` | pinned developer tools and the repository's own programs |
+| `docs/` | concepts, reference pages and decision records |
 
 ### Running the sandbox
 
@@ -29,6 +41,29 @@ The pages listed in [docs/site.yaml](./docs/site.yaml) are published as a site. 
 ### What CI checks
 
 Every quality bar has a make target, and the workflows call those targets, so `make check` predicts the result. [docs/reference/checks.md](./docs/reference/checks.md) lists each bar with its target. The sandbox end-to-end run starts only when a path the sandbox depends on changed or a label asks for it.
+
+## Documentation
+
+Change the documentation in the same pull request as the behaviour it describes. `make policy/repo` fails on a make target, path, link or anchor in any Markdown file that no longer exists, and on a stale [pins reference](./docs/reference/pins.md) or documentation index: run `make policy/pins` after you change a pin or the page list.
+
+### Where a page belongs
+
+- Facts about one component go in its README; a topic that spans components goes in a page under `docs/`.
+- A choice that is costly to reverse gets a [decision record](./docs/decisions/README.md), and the page it explains links to it.
+- Pages link to each other and to the READMEs instead of repeating them.
+- Diagrams are Mermaid blocks, which GitHub and the site render, so there is no image to regenerate. The request flows need more control over layout than Mermaid gives, so their diagrams are SVG files written by hand in the `img/` folder beside the pages: edit the file, there is no source to export from. `make policy/repo` checks that every SVG has a viewBox, a title and a description and nothing that loads or runs from outside the file; check a changed diagram in GitHub's light and dark theme.
+
+### Publishing a page
+
+- The source stays plain GitHub Markdown: the first heading is the page title, links are relative and no front matter is needed. The site turns a link to a published page into a link of the site and a link to any other file into a link to that file on GitHub.
+- A page is published when [docs/site.yaml](./docs/site.yaml) has an entry for it (audience, kind, order, a one-line summary and the paths it describes). A Markdown file under `docs/` without an entry fails `make policy/repo`; a file elsewhere stays unpublished.
+- The landing page, [docs/README.md](./docs/README.md), is written by hand: add a link to a new page there. `docs/INDEX.md` lists every page by audience and by kind from the same manifest for maintainers; it is not published, and `make policy/pins` regenerates it.
+
+### Previewing the documentation
+
+The published pages are built into a site as they are. `make docs/serve` serves it on <http://localhost:1313> and rebuilds it when a page changes; `make docs/build` builds it into `.tools/docs-site/public`, and `make docs/check` also fails on a broken link or anchor, on a page that is not listed and on a request to another host (`make check` runs it). Make installs Hugo and Dart Sass into `.tools/bin` and fetches the theme and the front-end packages, so there is nothing to install by hand and no Node is needed.
+
+The site loads nothing from another host, in the build or in the browser: Mermaid and the search index are served from the site itself, and a remote image in a page is replaced by its text. The Hugo configuration and the few overrides of the theme are in `docs/hugo`, each override with its reason in its first line. The staging tool is `dev/tools/docs-site`, and the versions are pinned in `make/docs.mk`. A pull request that can change the site uploads the built site as the `docs-site` artifact; serve the unpacked folder with any static file server.
 
 ## Pull requests
 
@@ -129,25 +164,6 @@ The comment names the tag the SHA carries. `unique-ag/actions` tags each action 
 The `GitHub · Policies · Verify · Pinned Actions` workflow enforces this requirement.
 
 Set the top-level `permissions` to `contents: read` or less and grant more only to the job that needs it. Set `persist-credentials: false` on every checkout. Trigger on `pull_request` (and `merge_group` for the checks of the merge queue), never on `pull_request_target`. The end-to-end workflow must not read any secret: a merge group runs in the context of the base repository. Give every job a `timeout-minutes`. Set up Go through `.github/actions/go-setup`, so only runs on `main` save caches ([Caching](./docs/reference/checks.md#caching)). `actionlint` checks the workflows (`make static/workflows`).
-
-## Repository settings
-
-For maintainers with admin access. The merge queue, the required checks and the review rules are repository settings, not files:
-
-- Secret scanning with push protection is on. `make policy/secrets` runs gitleaks over the working tree, so a secret is caught before a push as well.
-- Label `e2e/tests-full` (colour `d93f0b`, description "Sandbox e2e: run the full suite, including the node-level disruption tests"). The label `e2e/setups-all` no longer has an effect: delete it from the repository.
-- In the ruleset of `main`: require a pull request with a review from a code owner (`.github/CODEOWNERS`).
-- In the same ruleset: turn on "Require merge queue" with merge method squash, build concurrency 2, group size 1 to 5, "Only merge non-failing pull requests", a minimum of 1 pull request and a status check timeout of 90 minutes.
-- In the same ruleset, require the checks `Sandbox e2e`, `gatekeeper`, `Repository policy` and `Pull request title`, each from GitHub Actions. The job `Repository policy` is the one of the `Repository · Policy` workflow, which runs on every pull request. `gatekeeper` waits for every other check that reports, so the path-filtered checks need not be required one by one. Do not require the scenario checks (`Sandbox e2e · <scenario>`, such as `Sandbox e2e · mock`): which scenarios run changes with the paths a pull request touches.
-- Without the queue the two labels still work on pull requests, but nothing runs the full suite on every merge; a manual run (`workflow_dispatch`) is then the only full run without labels.
-- Merging: allow squash merging only (no merge commits, no rebase merging), with the pull request title as the commit subject and the pull request description as its body. The title becomes the one commit on `main` that release-please reads, and a `BREAKING CHANGE:` paragraph in the description becomes its footer.
-- Publishing: the GitHub App, the environments `publish` (required reviewers, the gate before anything public) and `release` (the App's `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY`), the tag ruleset for `v*` and the package settings are set up in the order of [Maintainer setup](./docs/how-to/publish.md#maintainer-setup), before the publishing workflows reach `main`.
-
-## Claude Code
-
-Claude Code reads [CLAUDE.md](./CLAUDE.md) at the start of a session and the files of `.claude/rules/` only when it reads or edits a matching file. `.claude/settings.json` is the one shared setting: it denies a few destructive commands. `make policy/repo` keeps these files short and their shape fixed; the reasoning is in [decision 0003](./docs/decisions/0003-claude-code-instructions-over-enforced-checks.md).
-
-Keep personal files local: `CLAUDE.local.md` and `settings.local.json` in `.claude/` are git-ignored, and your own permissions and preferences belong there. A rule that a tool can check belongs in a make target and CI, not in these files.
 
 ## Dependencies
 

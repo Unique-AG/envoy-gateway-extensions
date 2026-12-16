@@ -66,7 +66,7 @@ image and charts installed from the staging registry, with the version and diges
 release gate; the queue check makes sure the gate's input comes from a tested commit.
 
 The queue's end-to-end run blocks a merge only when the ruleset requires its `Sandbox e2e` check (see
-[Repository settings](../../CONTRIBUTING.md#repository-settings)). When only `gatekeeper` is required it does not,
+[Repository settings](../../.github/REPOSITORY_SETTINGS.md)). When only `gatekeeper` is required it does not,
 because the gatekeeper ignores the end-to-end jobs: a commit can land while that run is still going, or after it
 failed. The publish check then waits for it and publishes nothing from a commit whose run failed, but the commit is on
 `main`. Making the end-to-end run block merges is a decision for the maintainers, in the ruleset or the gatekeeper's
@@ -231,7 +231,7 @@ publication, and the release pull request workflow fails until the App exists.
    uses this environment, so no other workflow or branch can read the key.
 4. Keep `main` on squash merges only, with the pull request title as the commit subject and the description as its
    body, the merge queue on squash, and `Pull request title` among the required checks (see
-   [Repository settings](../../CONTRIBUTING.md#repository-settings)): the title is what release-please reads, and the
+   [Repository settings](../../.github/REPOSITORY_SETTINGS.md)): the title is what release-please reads, and the
    release plan checks it.
 5. Add a tag ruleset for `v*` that blocks updating and deleting tags, so a published tag never moves. Leave creating
    tags allowed: the tag job creates them with `GITHUB_TOKEN`.

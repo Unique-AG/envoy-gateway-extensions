@@ -39,7 +39,7 @@ under `.github/workflows/`. The rules a contributor follows are in [CONTRIBUTING
 
 `make check` runs every target above that needs no cluster, image build or long run; its prerequisites in the root
 `Makefile` are the authoritative list. `make policy/pins` regenerates the [pins reference](pins.md) and the index of
-[docs/README.md](../README.md), which `make policy/repo` requires to be current.
+[docs/INDEX.md](../INDEX.md), which `make policy/repo` requires to be current.
 
 Every target is named `<domain>/<action>` and lives in `make/<domain>.mk`; the root `Makefile` holds the settings,
 `make help` and `make check`. `make help` lists the targets by domain from the `##` comment on each target line.
@@ -60,7 +60,7 @@ each check function states its rule. In short:
 | Shell scripts | a tracked file is a shell script (by name or by shebang) |
 | Chart sources and platforms | a `*_CHART_VERSION` pin has no `*_CHART_REPO` that its Renovate comment names, a workflow or action spells out a platform (`linux/amd64`) instead of taking it from `make image/meta`, or the Gateway reference of `GATEWAY_REF` is spelled out outside `settings.env` |
 | Pins reference | `docs/reference/pins.md` differs from what `make policy/pins` generates |
-| Documentation site manifest | `docs/site.yaml` lists a page that does not exist or lacks an audience or a kind, a Markdown file under `docs/` is not listed, or the index of `docs/README.md` differs from what `make policy/pins` generates |
+| Documentation site manifest | `docs/site.yaml` lists a page that does not exist or lacks an audience or a kind, a Markdown file under `docs/` is not listed, or the index of `docs/INDEX.md` differs from what `make policy/pins` generates |
 | Decision records | a record is misnumbered or lacks Status, Context, Decision or Consequences |
 | Workflow shape | a workflow breaks the requirements of [CONTRIBUTING.md](../../CONTRIBUTING.md#workflow-requirements) that actionlint does not check, or the `ignored` list of the gatekeeper differs from the job names of the end-to-end workflow |
 | Workflow names | a workflow file is not named after the kebab case of its `name:` |
@@ -86,7 +86,7 @@ and what each run starts are described in
 the [monitoring stage](../../dev/sandbox/README.md#monitoring), its scrapes and its dashboards are proven only by a
 local run with `MONITORING=on`, never in CI. What the checks have shown about the
 gateways is in the [evidence](evidence.md). The repository settings that make a check required are listed
-in [CONTRIBUTING.md](../../CONTRIBUTING.md#repository-settings).
+in [REPOSITORY_SETTINGS.md](../../.github/REPOSITORY_SETTINGS.md).
 
 ### Caching
 

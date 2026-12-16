@@ -28,6 +28,15 @@ exits with a message naming the variable that is missing or malformed. The sandb
 
 Every serving role also answers `GET /healthz`. After SIGTERM the server keeps answering for 3 s before it closes its listener, so a gateway that has not yet dropped the pod from its targets does not hit a refused connection when a drain or a deploy stops it; it then exits only after the requests in flight finished (at most 5 s more).
 
+## Image
+
+Publishing the image to `ghcr.io/unique-ag/mock-services` is off: the job in `.github/workflows/mock-services.yaml` is
+disabled in the file itself, and enabling it takes a commit. Once enabled it runs on pushes to `main`, pushes one
+multi-platform image (the Go binary cross-compiled without emulation), tags it with a timestamp and the commit, and
+attaches provenance and an SPDX SBOM as signed attestations to the digest of the multi-platform index. `make image/meta`
+prints the image name, platforms and registry the workflow uses (`IMAGE_REGISTRY`, `MOCK_SERVICES_IMAGE` and
+`IMAGE_PLATFORMS`).
+
 ## backend
 
 All endpoints answer the same under `/` and under each prefix of `MOCK_ROUTE_PREFIXES`.

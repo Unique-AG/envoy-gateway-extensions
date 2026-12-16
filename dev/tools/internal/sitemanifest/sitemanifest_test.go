@@ -22,7 +22,7 @@ sections:
 - {path: dev, title: Development, order: 20}
 pages:
 - {path: README.md, audience: contributors, kind: concept, order: 10, summary: What it is}
-- {path: docs/README.md, audience: contributors, kind: reference, order: 20, summary: The index}
+- {path: docs/README.md, audience: contributors, kind: reference, order: 20, summary: The landing page}
 - {path: docs/concepts/flow.md, audience: operators, kind: concept, order: 30, summary: How a request flows, watches: [dev/sandbox]}
 - {path: dev/sandbox/README.md, audience: contributors, kind: reference, order: 40, summary: The sandbox}
 `
@@ -38,7 +38,7 @@ func parse(t *testing.T, text string) Manifest {
 
 var allFiles = fakeRepo{
 	files: []string{"README.md", "docs/README.md", "docs/concepts/flow.md", "dev/sandbox/README.md", "dev/sandbox"},
-	docs:  []string{"docs/README.md", "docs/concepts/flow.md"},
+	docs:  []string{"docs/README.md", "docs/concepts/flow.md", Index},
 }
 
 func TestParseRejectsUnknownKeys(t *testing.T) {
@@ -50,7 +50,8 @@ func TestParseRejectsUnknownKeys(t *testing.T) {
 
 func TestValidateAcceptsAValidManifest(t *testing.T) {
 	t.Parallel()
-	// docs/concepts has no README and no section, so the valid manifest above must list one.
+	// docs/concepts has no README and no section, so the valid manifest above must list one. The generated index of
+	// maintainers is under docs/ without being listed, and that is fine.
 	m := parse(t, valid)
 	got := m.Validate(allFiles)
 	want := "directory docs/concepts holds pages but has neither a README.md page nor a sections entry"
@@ -120,15 +121,15 @@ func TestRenderIndex(t *testing.T) {
 	for _, want := range []string{
 		"### Operators\n\n| Page | Kind | What it covers |\n| --- | --- | --- |\n| [Title of docs/concepts/flow.md](concepts/flow.md) | concept | How a request flows |\n",
 		"### Contributors",
-		"| [Title of README.md](../README.md) | concept | What it is |\n| [Title of dev/sandbox/README.md](../dev/sandbox/README.md) | reference | The sandbox |\n",
+		"| [Title of README.md](../README.md) | concept | What it is |\n| [Title of docs/README.md](README.md) | reference | The landing page |\n| [Title of dev/sandbox/README.md](../dev/sandbox/README.md) | reference | The sandbox |\n",
 		"| Concepts (explain) | [Title of README.md](../README.md), [Title of docs/concepts/flow.md](concepts/flow.md) |\n",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("index lacks %q:\n%s", want, got)
 		}
 	}
-	if strings.Contains(got, "The index") || strings.Contains(got, "Application teams") || strings.Contains(got, "Tutorials") {
-		t.Errorf("index lists itself or an empty group:\n%s", got)
+	if strings.Contains(got, "Application teams") || strings.Contains(got, "Tutorials") {
+		t.Errorf("index lists an empty group:\n%s", got)
 	}
 }
 
