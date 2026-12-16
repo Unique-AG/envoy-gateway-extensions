@@ -47,4 +47,4 @@ A finding is a measured gap that the module lists with its reason. Only a docume
 | How much load can the setup carry? | Not answerable on kind | The test client shares one laptop's CPU with the gateway. The numbers show behaviour, not capacity. |
 | Can traffic be switched between gateways in a real environment? | Not answerable on kind | The sandbox switches with a forwarder. A real switch has its own health probes and draining. |
 | Do other networks and certificate chains work? | Not answerable on kind | The sandbox has one network and one certificate authority. |
-| What does operational monitoring look like? | Not answerable on kind | The dashboard and metric names are tested. Alert rules belong to the environment that runs the gateway. |
+| What does operational monitoring look like? | Not answerable on kind | The dashboard, the metric names and the service chart's optional alert rules (off by default) are tested. Thresholds that fit real traffic belong to the environment that runs the gateway. |
