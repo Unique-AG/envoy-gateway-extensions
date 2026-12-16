@@ -181,7 +181,6 @@ func TestEnvoy(t *testing.T) {
 	for _, c := range []struct{ name, path string }{
 		{"blocked route", "/blocked/echo"},
 		{"misspelt mode", "/misspelt/echo"},
-		{"mode the namespace is not granted", "/ungranted/echo"},
 	} {
 		t.Run(c.name+" is refused by the service", func(t *testing.T) {
 			expectRefused(t, g, g.do(t, http.MethodGet, c.path, apiKeyHeaders("authorization", "Bearer "+token)), http.StatusForbidden, forbidden)

@@ -13,12 +13,6 @@ with the status and body for the client. See [Request flows](../concepts/request
 Envoy's external authorization filter and the gRPC API it speaks. The proxy asks a separate service about every request
 and applies the answer; here the service is the [authorization service](../../services/envoy-gateway-ext-authz/README.md).
 
-## Grant
-
-The permission of a namespace to use a [mode](#mode) other than `jwt` on its routes. The gateway team sets the grants in
-the service's configuration (`routes.allowedModes`). A route that asks for a mode its namespace is not granted is refused
-with 403.
-
 ## Key set (JWKS)
 
 The public keys an identity provider publishes at a URL. The service fetches them, keeps them for a while and checks a
@@ -27,8 +21,7 @@ token's signature with the key the token names.
 ## Mode
 
 How a route is treated by the gateway: `jwt` (the default), `api-key`, `public` or `blocked`. The team chooses it with
-the annotation `gateway.envoyproxy.io/unique-auth` on its HTTPRoute, within the modes its namespace is
-[granted](#grant). See [Put your route behind the gateway](../how-to/put-a-route-behind-the-gateway.md).
+the annotation `gateway.envoyproxy.io/unique-auth` on its HTTPRoute. See [Put your route behind the gateway](../how-to/put-a-route-behind-the-gateway.md).
 
 ## Sandbox module
 

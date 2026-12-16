@@ -5,7 +5,7 @@ load('../../lib/derive.star', 'capped_replicas')
 load('../../lib/images.star', 'build_envoy_gateway_ext_authz')
 load('../../lib/modules.star', 'gateway_module')
 load('../../lib/resources.star', 'module_path', 'release')
-load('../../monitoring/monitoring.star', 'grafana_route', 'monitoring_ready', 'prometheus_selector')
+load('../../monitoring/monitoring.star', 'monitoring_ready', 'prometheus_selector')
 
 # The names the releases below and e2e.env, a plain file, share: the GatewayClass, the Deployment and the Service of the
 # proxy fleet (fixed in the EnvoyProxy, because the suite and the sandbox's in-cluster DNS rule refer to them) and the
@@ -19,9 +19,9 @@ EXTENSIONS_CHART = 'envoy-gateway-extensions'
 # With MONITORING=on: the dashboards the monitoring stage's readiness check expects by UID, the umbrella chart's and
 # those of the add-ons chart for the control plane and the proxies.
 DASHBOARDS = ['envoy-gateway-ext-authz', 'bdn8lriao7myoa', 'heHhNSFf6Na8vIZWRs8H']
-def _authz_config(cfg, grants):
+def _authz_config(cfg):
     """The configuration file of the envoy-gateway-ext-authz service: the identity provider, the API key validator and the
-    ticket store of the sandbox object, and the route mode grants."""
+    ticket store of the sandbox object."""
     s = cfg.sandbox
     idp, validator, redis = s['idp'], s['apiKeyValidator'], s['ticketRedis']
     ticket = {
@@ -58,7 +58,6 @@ def _authz_config(cfg, grants):
         },
         'apiKey': api_key,
         'ticket': ticket,
-        'routes': {'allowedModes': grants},
     }
 
 def _authz_egress(cfg):
@@ -91,19 +90,6 @@ def _monitoring(cfg):
         'extAuthz.networkPolicy.metrics.fromEndpoints': [{'matchLabels': prometheus_selector(cfg)}],
     }
 
-def _grants(cfg, values):
-    """The route mode grants of the values files, with Grafana's namespace granted public with MONITORING=on. The
-    Tiltfile writes the configuration file whole, so the grants of the values files are read here."""
-    grants = {}
-    for v in values:
-        config = (decode_yaml(read_file(module_path(cfg.module_dir, v))).get('extAuthz') or {}).get('config') or {}
-        grants.update((config.get('routes') or {}).get('allowedModes') or {})
-    if cfg.monitoring:
-        namespace = grafana_route(cfg)['namespace']
-        if 'public' not in grants.get(namespace, []):
-            grants[namespace] = grants.get(namespace, []) + ['public']
-    return grants
-
 def _source(cfg):
     """Where the umbrella chart and the service image come from (EXTENSIONS_SOURCE): None for this checkout, which Tilt
     builds, or the published chart to install, whose image is pinned by digest."""
@@ -132,7 +118,7 @@ def _extensions(cfg, namespace, replicas, values, source):
     gateway = cfg.sandbox['gateway']
     image = cfg.pin('ENVOY_GATEWAY_EXT_AUTHZ_IMAGE')
     set_json = {
-        'extAuthz.config': _authz_config(cfg, _grants(cfg, values)),
+        'extAuthz.config': _authz_config(cfg),
         'extAuthz.networkPolicy.egress': _authz_egress(cfg),
         'extAuth.cors.allowOrigins': _cors_origins(cfg),
     }

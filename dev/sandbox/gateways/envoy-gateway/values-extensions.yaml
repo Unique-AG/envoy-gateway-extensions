@@ -1,7 +1,6 @@
-# Values of the umbrella chart (charts/envoy-gateway-extensions) for the sandbox: the secrets the service reads, the
-# namespaces whose routes may leave the JWT mode, and the timeouts of the routes that need other ones. What the sandbox
-# object decides (endpoints, hosts, origins, the Gateway) the Tiltfile adds, and values-extensions-kind.yaml holds the
-# kind changes.
+# Values of the umbrella chart (charts/envoy-gateway-extensions) for the sandbox: the secrets the service reads and the
+# timeouts of the routes that need other ones. What the sandbox object decides (endpoints, hosts, origins, the
+# Gateway) the Tiltfile adds, and values-extensions-kind.yaml holds the kind changes.
 
 extAuthz:
   secrets:
@@ -11,17 +10,6 @@ extAuthz:
     ticketRecordSecret: {name: ws-ticket-record-secret, key: secret}
   networkPolicy:
     flavor: cilium
-  # Every route chooses its mode with the annotation gateway.envoyproxy.io/unique-auth; a route without it stays JWT.
-  # The applications in apps use every mode; the identity providers (the mock's route in system, Zitadel's in idp) and
-  # the docs redirect in ops answer without credentials. The namespace default is granted nothing, so the suite can
-  # show a refused mode there. The Tiltfile adds Grafana's namespace with MONITORING=on.
-  config:
-    routes:
-      allowedModes:
-        apps: [api-key, public, blocked]
-        system: [public]
-        idp: [public]
-        ops: [public]
 
 # The echo routes carry WebSockets that stay open without traffic for more than 15 minutes, while a 75 s call still ends at
 # the 60 s default; the stream route takes hour-long calls and silences.

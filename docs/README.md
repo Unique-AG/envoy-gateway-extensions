@@ -12,8 +12,8 @@ matches what you do.
 
 ## For application teams
 
-- [Put your route behind the gateway](how-to/put-a-route-behind-the-gateway.md): pick a mode, annotate the HTTPRoute,
-  get the namespace granted and test it with curl.
+- [Put your route behind the gateway](how-to/put-a-route-behind-the-gateway.md): pick a mode, annotate the HTTPRoute
+  and test it with curl.
 - [JWT mode](concepts/request-flows/jwt.md): send a bearer token and what the refusals mean.
 - [API-key mode](concepts/request-flows/api-key.md): send an API key and which roles it answers.
 - [WebSocket tickets](concepts/request-flows/websocket-ticket.md): trade a token for a single-use ticket for the upgrade.

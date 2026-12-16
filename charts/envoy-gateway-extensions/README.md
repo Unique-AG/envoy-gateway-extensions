@@ -59,7 +59,6 @@ its switch leaves it to them.
 | BackendTrafficPolicy on the Gateway | platform or gateway team | created | `backendTraffic.enabled` |
 | SecurityPolicy on the Gateway | gateway team | created | none: it is the point of the chart |
 | Mode of a route | application team, with the annotation on its HTTPRoute | JWT: a route without the annotation is checked as JWT | the annotation `gateway.envoyproxy.io/unique-auth` |
-| Modes a namespace may choose | gateway team: which namespaces may leave JWT | none: every route is checked as JWT | `extAuthz.config.routes.allowedModes` |
 | ReferenceGrant | owner of the release namespace | only for a Gateway in another namespace | follows `gateway.namespace` |
 | Service, its Deployment and the objects around it | gateway team | created | the service chart's own values |
 
@@ -141,17 +140,13 @@ refusal with its reason. In short, it fails closed:
 
 - A value outside the four, also a typo, another case or an empty value, is refused with 403; it never falls back to a
   mode.
-- A mode besides `jwt` is allowed only in the namespaces `extAuthz.config.routes.allowedModes` grants it to, for
-  example `{apps: [api-key, public]}`; everywhere else the route is refused with 403. Empty (the default), every route
-  is checked as JWT.
 - A change of the annotation takes effect when Envoy Gateway has pushed the route again, without a change to this chart
   or a restart of the service.
 
 The annotation is part of the HTTPRoute, so whoever may edit a team's HTTPRoutes chooses their mode: the Kubernetes RBAC
-on HTTPRoutes is the trust boundary, and the grant map limits what a namespace can choose. A team must not attach a
-SecurityPolicy of its own to a route: it replaces the Gateway's, and the route is then not checked by the service at
-all. Envoy Gateway lists such routes in the condition `Overridden` of the Gateway's policy; restrict SecurityPolicies
-to the gateway team with RBAC or an admission policy.
+on HTTPRoutes is the trust boundary. A team must not attach a SecurityPolicy of its own to a route: it replaces the
+Gateway's, and the route is then not checked by the service at all. Envoy Gateway lists such routes in the condition
+`Overridden` of the Gateway's policy; restrict SecurityPolicies to the gateway team with RBAC or an admission policy.
 [Decision 0010](../../docs/decisions/0010-choose-the-auth-mode-by-an-annotation-on-the-teams-httproute.md) records why
 the mode is an annotation under one policy.
 
@@ -159,7 +154,7 @@ the mode is an annotation under one policy.
 
 | Value | Purpose |
 | --- | --- |
-| `extAuthz` | the values of the service chart (the dependency `envoy-gateway-ext-authz` under a lowerCamelCase alias), for example `config` (set `config.jwt.audience`, see its README, and grant the route modes in `config.routes.allowedModes`), `secrets` and `networkPolicy` |
+| `extAuthz` | the values of the service chart (the dependency `envoy-gateway-ext-authz` under a lowerCamelCase alias), for example `config` (set `config.jwt.audience`, see its README), `secrets` and `networkPolicy` |
 | `gatewayClass` | `create`, the class name the Gateway uses and the controller that serves it |
 | `envoyProxy` | `create`, replicas or autoscaling, the Service (name, type, annotations), the Deployment's name and update strategy, pod labels, affinity, resources, shutdown |
 | `gateway` | `create` and `listeners`, or the name and namespace of the Gateway the policies attach to |
@@ -215,8 +210,8 @@ A route that needs other times is a `backendTraffic.routes` entry with `requestT
 - Backends admit the proxies by the labels Envoy Gateway sets on its pods (`app.kubernetes.io/component=proxy`,
   `app.kubernetes.io/managed-by=envoy-gateway`, in the namespace of the proxies) or by `envoyProxy.podLabels`.
   `app.kubernetes.io/name` of the proxy pods is fixed by the controller.
-- Anything specific to one environment (an address for the load balancer, the grants of the route modes, metrics
-  exposure) belongs to the values of that environment, not to the chart.
+- Anything specific to one environment (an address for the load balancer, metrics exposure) belongs to the values of
+  that environment, not to the chart.
 
 ## Checks
 

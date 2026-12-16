@@ -48,15 +48,14 @@ key carries Envoy Gateway's prefix and the service reads `unique-auth` from
 `attributes.route_metadata_context.filter_metadata["envoy-gateway"].resources[0].annotations`. Labels never reach the
 service. The prefix belongs to Envoy Gateway: check its own route annotations on every upgrade.
 
-A namespace may use `api-key`, `public` and `blocked` only when `routes.allowedModes` grants them to it; `jwt` needs
-no grant, so a configuration without grants allows the JWT mode alone. The rules fail closed:
+Any route may choose any of the four modes. Who may edit a route, and so choose its mode, is for the Kubernetes RBAC
+on HTTPRoutes to decide. The rules fail closed:
 
 | Route metadata | Status | Reason (`ext_authz_denials_total`) |
 | --- | --- | --- |
 | none, or a route without the annotation | JWT mode | |
 | a value that is not one of the four, in another case, with blanks or empty | 403 | `invalid_route_mode` |
 | more than one route, no route, or a field of another type than Envoy Gateway writes | 403 | `invalid_route_metadata` |
-| a mode the route's namespace is not granted | 403 | `mode_not_granted` |
 | `blocked` | 403 | `route_blocked` |
 
 A refusal of the routing never falls back to a weaker mode, nor silently to the JWT mode. Its body is the fixed
@@ -296,7 +295,7 @@ sections explain `jwt.audience` and the `allowPlaintext` keys.
 | `apiKey.validatorUrl` | required | https base URL of the API key validator (http only with apiKey.allowPlaintext) |
 | `apiKey.allowPlaintext` | `false` | allow an http API key validator URL, for a trusted network only |
 | `apiKey.timeout` | the value of `timeouts.dependency` | timeout of the API key validator call and of an API-key Check, at most 5s |
-| `apiKey.stripQueryKey` | `true` | remove the apiKey query parameter from an allowed request before it goes to the backend; false forwards it, so the backend sees the key in its URL |
+| `apiKey.stripQueryKey` | `true` | remove the apiKey query parameter from an allowed request before it goes to the backend; false forwards it, as Kong does, so the backend sees the key in its URL |
 | `ticket.redisAddr` | required, may be empty | host:port of a single Redis endpoint, such as the primary-following Service of a replication; empty, with no ticket.redisClusterNodes, turns WebSocket tickets off |
 | `ticket.redisClusterNodes` | none | host:port seed nodes of a Redis Cluster, used instead of ticket.redisAddr, which stays empty; a cluster has database 0 only |
 | `ticket.redisUsername` | none | ACL user of the ticket store; unset, the default user |
@@ -309,7 +308,6 @@ sections explain `jwt.audience` and the `allowPlaintext` keys.
 | `ticket.redeemPaths` | none | exact paths of WebSocket upgrades that redeem a ticket |
 | `ticket.redeemPathSuffixes` | none | path suffixes of WebSocket upgrades that redeem a ticket; tickets need a path or a suffix |
 | `ticket.keyPrefix` | `ws_ticket:` | prefix of the ticket store keys, equal to that of every other ticket issuer on the same store |
-| `routes.allowedModes` | none | route namespace to the modes besides jwt its routes may choose with the annotation gateway.envoyproxy.io/unique-auth; jwt is always allowed, and a route that chooses a mode its namespace is not granted is refused |
 | `timeouts.dependency` | `2s` | timeout of each key-set and ticket-store call and of a JWT-mode Check, at most 5s |
 | `log.level` | `info` | the lowest level logged |
 
@@ -330,13 +328,12 @@ No metric carries a credential, user or company.
 | Metric | Labels | Meaning |
 | --- | --- | --- |
 | `ext_authz_decisions_total` | `mode` (`jwt`, `api_key`, `public`, `blocked`, `invalid`), `outcome` (`allowed`, `denied`, `unavailable`, `ticket_minted`, `ticket_redeemed`) | Check decisions |
-| `ext_authz_denials_total` | `mode`, `reason` | refused requests by a fixed reason, such as `invalid_signature`, `key_set_unavailable` or `mode_not_granted` |
+| `ext_authz_denials_total` | `mode`, `reason` | refused requests by a fixed reason, such as `invalid_signature` or `key_set_unavailable` |
 | `ext_authz_check_duration_seconds` | `mode` | time to answer a Check |
 | `ext_authz_dependency_errors_total` | `dependency` (`key_set`, `api_key_validator`, `ticket_store`) | failed dependency calls |
 
-The `mode` label is the mode a request was decided in: a refusal for a mode the namespace is not granted counts under
-that mode, and `invalid` labels a request whose route names no valid mode. The Go runtime and process metrics are
-exported as well.
+The `mode` label is the mode a request was decided in, and `invalid` labels a request whose route names no valid mode.
+The Go runtime and process metrics are exported as well.
 
 ## Contracts the service keeps
 

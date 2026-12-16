@@ -1,13 +1,12 @@
 // Package authmode picks the auth mode of a request from the route it matched: the annotation its team sets on the
-// HTTPRoute, which Envoy Gateway passes to the service as route metadata, checked against the modes that route's
-// namespace is granted. A route without the annotation is decided in the JWT mode; anything unexpected is refused.
+// HTTPRoute, which Envoy Gateway passes to the service as route metadata. Any route may choose any mode; who may edit
+// a route is for Kubernetes RBAC to decide. A route without the annotation is decided in the JWT mode; anything
+// unexpected is refused.
 package authmode
 
 import (
 	"context"
-	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	corev3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
@@ -34,14 +33,10 @@ const (
 	Blocked = "blocked"
 )
 
-// Grantable lists the modes a namespace must be granted before its routes may choose them; JWT needs no grant.
-func Grantable() []string { return []string{APIKey, Public, Blocked} }
-
 // Refusal reasons of the routing itself, counted under the mode label they are decided in.
 const (
 	ReasonInvalidMode     = "invalid_route_mode"
 	ReasonInvalidMetadata = "invalid_route_metadata"
-	ReasonNotGranted      = "mode_not_granted"
 	ReasonBlocked         = "route_blocked"
 )
 
@@ -54,28 +49,17 @@ type Mode struct {
 // Options configure a Router.
 type Options struct {
 	JWT, APIKey Mode
-	// Grants maps a route namespace to the modes of Grantable its routes may choose.
-	Grants map[string][]string
 }
 
 // Router routes each request to the mode its route's annotation names.
 type Router struct {
-	modes  map[string]authz.Route // by annotation value
-	grants map[string][]string
+	modes map[string]authz.Route // by annotation value
 	// timeout bounds the Checks that call no dependency: public, blocked and the refusals of the routing.
 	timeout time.Duration
 }
 
-// New returns the Router of o; it fails on a grant of a mode outside Grantable.
-func New(o Options) (*Router, error) {
-	for ns, modes := range o.Grants {
-		for _, m := range modes {
-			if !slices.Contains(Grantable(), m) {
-				return nil, fmt.Errorf("namespace %s is granted %q: grant only %s, %s is always allowed",
-					ns, m, strings.Join(Grantable(), ", "), JWT)
-			}
-		}
-	}
+// New returns the Router of o.
+func New(o Options) *Router {
 	return &Router{
 		modes: map[string]authz.Route{
 			JWT:     {Mode: authz.ModeJWT, Decider: o.JWT.Decider, Timeout: o.JWT.Timeout},
@@ -83,13 +67,12 @@ func New(o Options) (*Router, error) {
 			Public:  {Mode: authz.ModePublic, Decider: allow{}, Timeout: o.JWT.Timeout},
 			Blocked: {Mode: authz.ModeBlocked, Decider: refuse(ReasonBlocked), Timeout: o.JWT.Timeout},
 		},
-		grants:  o.Grants,
 		timeout: o.JWT.Timeout,
-	}, nil
+	}
 }
 
-// Route picks the mode of r: JWT without route metadata or without the annotation, the annotated mode when the
-// route's namespace is granted it, and a refusal for anything else.
+// Route picks the mode of r: JWT without route metadata or without the annotation, the annotated mode, and a refusal
+// for anything else.
 func (rt *Router) Route(r authz.Request) authz.Route { return rt.route(r.RouteMetadata()) }
 
 func (rt *Router) route(md *corev3.Metadata) authz.Route {
@@ -100,12 +83,8 @@ func (rt *Router) route(md *corev3.Metadata) authz.Route {
 	if !t.annotated {
 		return rt.named(JWT, t)
 	}
-	route, known := rt.modes[t.mode]
-	switch {
-	case !known:
+	if _, known := rt.modes[t.mode]; !known {
 		return rt.refuse(authz.ModeInvalid, ReasonInvalidMode, t)
-	case t.mode != JWT && !slices.Contains(rt.grants[t.namespace], t.mode):
-		return rt.refuse(route.Mode, ReasonNotGranted, t)
 	}
 	return rt.named(t.mode, t)
 }

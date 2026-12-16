@@ -5,7 +5,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"strings"
 	"testing"
 	"time"
 
@@ -42,17 +41,13 @@ type fixture struct {
 	jwtLeft, apiKey chan time.Duration
 }
 
-func newFixture(t *testing.T, grants map[string][]string) fixture {
+func newFixture(t *testing.T) fixture {
 	t.Helper()
 	f := fixture{metrics: metrics.New(), jwtLeft: make(chan time.Duration, 1), apiKey: make(chan time.Duration, 1)}
-	r, err := New(Options{
+	r := New(Options{
 		JWT:    Mode{Decider: marker{"jwt-mode", f.jwtLeft}, Timeout: jwtTimeout},
 		APIKey: Mode{Decider: marker{"api-key-mode", f.apiKey}, Timeout: apiKeyTimeout},
-		Grants: grants,
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	common := authz.Common{Metrics: f.metrics, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), DependencyTimeout: time.Second}
 	f.client = testutil.ServeInMemory(t, authz.NewRouterServer(common, r))
 	return f
@@ -85,7 +80,6 @@ func resource(fields map[string]any) map[string]any {
 
 func TestRoute(t *testing.T) {
 	t.Parallel()
-	grants := map[string][]string{"apps": {APIKey, Public, Blocked}, "idp": {Public}}
 	type want struct {
 		user   string // the mode that decided; empty: no identity, or refused
 		mode   string // metrics label
@@ -113,12 +107,10 @@ func TestRoute(t *testing.T) {
 		{"route with other annotations only", route("apps", map[string]string{"owning-gateway-name": "g"}), jwtMode},
 		{"key in another case", route("apps", map[string]string{"UNIQUE-AUTH": "public"}), jwtMode},
 		{"jwt named", route("other", annotated(JWT)), jwtMode},
-		{"api-key granted", route("apps", annotated(APIKey)), apiKeyMode},
-		{"public granted", route("idp", annotated(Public)), want{mode: authz.ModePublic}},
-		{"blocked granted", route("apps", annotated(Blocked)), refused(authz.ModeBlocked, ReasonBlocked)},
-		{"api-key not granted", route("idp", annotated(APIKey)), refused(authz.ModeAPIKey, ReasonNotGranted)},
-		{"public in a namespace without grants", route("team", annotated(Public)), refused(authz.ModePublic, ReasonNotGranted)},
-		{"blocked not granted", route("idp", annotated(Blocked)), refused(authz.ModeBlocked, ReasonNotGranted)},
+		{"api-key named", route("apps", annotated(APIKey)), apiKeyMode},
+		{"public named", route("idp", annotated(Public)), want{mode: authz.ModePublic}},
+		{"blocked named", route("apps", annotated(Blocked)), refused(authz.ModeBlocked, ReasonBlocked)},
+		{"public in any namespace", route("team", annotated(Public)), want{mode: authz.ModePublic}},
 		{"misspelt", route("apps", annotated("pubic")), invalidMode},
 		{"upper case", route("apps", annotated("Public")), invalidMode},
 		{"blank around the value", route("apps", annotated(" public")), invalidMode},
@@ -142,7 +134,7 @@ func TestRoute(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			f := newFixture(t, grants)
+			f := newFixture(t)
 			got := testutil.Check(t, f.client, testutil.HTTPRequest{Path: "/x", Headers: testutil.SpoofAll(testutil.Bearer("t")), Route: c.route})
 			switch {
 			case c.want.reason != "":
@@ -178,7 +170,7 @@ func TestRoute(t *testing.T) {
 // to the key set's.
 func TestRouteTimeouts(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t, map[string][]string{"apps": {APIKey}})
+	f := newFixture(t)
 	testutil.Check(t, f.client, testutil.HTTPRequest{Path: "/x"})
 	if left := <-f.jwtLeft; left <= jwtTimeout-time.Second || left > jwtTimeout {
 		t.Errorf("a JWT Check has %s left, want just under %s", left, jwtTimeout)
@@ -189,26 +181,10 @@ func TestRouteTimeouts(t *testing.T) {
 	}
 }
 
-func TestNewRefusesUnknownGrants(t *testing.T) {
-	t.Parallel()
-	for _, mode := range []string{JWT, "none", "Public", ""} {
-		_, err := New(Options{Grants: map[string][]string{"apps": {Public, mode}}})
-		if err == nil || !strings.Contains(err.Error(), "namespace apps") {
-			t.Errorf("grant %q: %v, want an error naming the namespace", mode, err)
-		}
-	}
-	if _, err := New(Options{}); err != nil {
-		t.Errorf("no grants: %v", err)
-	}
-}
-
 // The debug log names the route a request was decided for, so a misspelt annotation can be found.
 func TestRouteName(t *testing.T) {
 	t.Parallel()
-	r, err := New(Options{JWT: Mode{Decider: marker{}, Timeout: time.Second}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := New(Options{JWT: Mode{Decider: marker{}, Timeout: time.Second}})
 	cases := []struct {
 		name            string
 		route           *corev3.Metadata
@@ -217,7 +193,6 @@ func TestRouteName(t *testing.T) {
 		{"no metadata", nil, "", ""},
 		{"default", testutil.RouteMetadata("apps", "echo", nil), "apps", "echo"},
 		{"misspelt", testutil.RouteMetadata("apps", "echo", annotated("pubic")), "apps", "echo"},
-		{"not granted", testutil.RouteMetadata("apps", "echo", annotated(Public)), "apps", "echo"},
 		{"two routes", metadata(map[string]any{"resources": []any{}}), "", ""},
 	}
 	for _, c := range cases {

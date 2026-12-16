@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 476" width="1000" height="476" role="img">
   <title>Kong and Envoy Gateway: how a route gets its authentication</title>
-  <desc>Side-by-side comparison. On Kong a route without a plugin annotation has no authentication, only the global CORS plugin and the x-service-id removal; JWT, API key and blocking each need an annotation, and the plugins run inside the gateway pods. With Envoy Gateway and the authorization service, a route nobody annotated is checked in the JWT mode; the annotation gateway.envoyproxy.io/unique-auth on its HTTPRoute switches it to api-key, public or blocked within its namespace's grants, and the decision runs in a separate service called over gRPC for every route.</desc>
+  <desc>Side-by-side comparison. On Kong a route without a plugin annotation has no authentication, only the global CORS plugin and the x-service-id removal; JWT, API key and blocking each need an annotation, and the plugins run inside the gateway pods. With Envoy Gateway and the authorization service, a route nobody annotated is checked in the JWT mode; the annotation gateway.envoyproxy.io/unique-auth on its HTTPRoute switches it to api-key, public or blocked, and the decision runs in a separate service called over gRPC for every route.</desc>
   <style>
     text { font-family: system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; fill: #1f2937; font-size: 13px; }
     .bg { fill: #ffffff; stroke: #d0d7de; }
@@ -62,8 +62,7 @@
   <rect class="client box" x="24" y="212" width="376" height="52" rx="6"/>
   <text x="38" y="243">annotation unique-app-repo-auth</text>
   <rect class="proxy box" x="600" y="212" width="376" height="52" rx="6"/>
-  <text x="614" y="234">annotation unique-auth: api-key</text>
-  <text x="614" y="252" class="s">in a namespace granted api-key</text>
+  <text x="614" y="243">annotation unique-auth: api-key</text>
   <line class="life" x1="404" y1="238" x2="420" y2="238"/>
   <line class="life" x1="580" y1="238" x2="596" y2="238"/>
   <text x="500" y="308" class="h s" text-anchor="middle">No authentication</text>

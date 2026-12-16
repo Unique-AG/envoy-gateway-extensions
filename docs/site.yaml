@@ -135,7 +135,7 @@ pages:
     audience: application-teams
     kind: how-to
     order: 1
-    summary: Pick a mode, annotate the HTTPRoute, get the namespace granted and test what a client and the backend see
+    summary: Pick a mode, annotate the HTTPRoute and test what a client and the backend see
     watches: [charts/envoy-gateway-extensions, services/envoy-gateway-ext-authz]
   - path: docs/how-to/publish.md
     audience: operators

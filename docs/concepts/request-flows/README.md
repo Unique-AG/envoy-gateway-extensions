@@ -67,9 +67,8 @@ on the gRPC port and take a pod that reports `NOT_SERVING` out within one interv
 | ClientTrafficPolicy | the Gateway | early header removal, client address handling, header size limit, underscore headers |
 | BackendTrafficPolicy | the Gateway, and HTTPRoutes of `backendTraffic.routes` | request, connect and upstream idle timeouts |
 
-A route takes its mode from its annotation, within the modes the service's `routes.allowedModes`
-[grants](../../reference/glossary.md#grant) its namespace; how a route's mode is found and what a typo or a missing
-grant answers is on [public and blocked routes](public-and-blocked.md). The service answers every `Check` with gRPC
+A route takes its mode from its annotation; how a route's mode is found and what a typo answers is on
+[public and blocked routes](public-and-blocked.md). The service answers every `Check` with gRPC
 status OK at the transport level, so the proxy always applies the service's answer; it applies its own `statusOnError`
 only when no answer arrives (see [failure paths](failure-paths.md)).
 

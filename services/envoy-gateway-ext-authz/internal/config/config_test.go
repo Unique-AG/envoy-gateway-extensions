@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/authmode"
 	"github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/authz/jwt"
 )
 
@@ -51,10 +50,6 @@ const full = "jwt:\n" +
 	"  redeemPathSuffixes: [/graphql]\n" +
 	"  keyPrefix: \"tickets:\"\n" +
 	"  allowPlaintext: true\n" +
-	"routes:\n" +
-	"  allowedModes:\n" +
-	"    apps: [api-key, public, blocked]\n" +
-	"    idp: [public]\n" +
 	"timeouts:\n" +
 	"  dependency: 1s\n" +
 	"log:\n" +
@@ -176,10 +171,6 @@ func TestParseFull(t *testing.T) {
 	if !slices.Equal(c.JWT.Algorithms, []string{"RS256", "ES256"}) {
 		t.Errorf("jwt.algorithms %q", c.JWT.Algorithms)
 	}
-	if len(c.Routes.AllowedModes) != 2 || !slices.Equal(c.Routes.AllowedModes["apps"], []string{"api-key", "public", "blocked"}) ||
-		!slices.Equal(c.Routes.AllowedModes["idp"], []string{"public"}) {
-		t.Errorf("routes.allowedModes %v", c.Routes.AllowedModes)
-	}
 }
 
 func TestParseCluster(t *testing.T) {
@@ -261,14 +252,7 @@ func TestParseErrors(t *testing.T) {
 		{"cluster node twice", clusterHead + "  redisClusterNodes: [redis-0:6379, redis-0:6379]\n" + clusterTail, "ticket.redisClusterNodes: items at 0 and 1 are equal", ticketSecret},
 		{"cluster without mint suffix", jwtOnly + validator + "ticket:\n  redisAddr: \"\"\n  redisClusterNodes: [r:1]\n  redeemPaths: [/ws]\n", "ticket: missing property 'mintPathSuffix'", ticketSecret},
 		{"cluster without secret", clusterTickets, EnvTicketRecordSecret, nil},
-		{"grant of an unknown mode", minimal + "routes:\n  allowedModes:\n    apps: [publik]\n", `routes.allowedModes.apps.0: value must be one of 'api-key', 'public', 'blocked', got "publik"`, nil},
-		{"grant of the renamed mode none", minimal + "routes:\n  allowedModes:\n    apps: [none]\n", `got "none"`, nil},
-		{"grant of jwt, which needs none", minimal + "routes:\n  allowedModes:\n    apps: [jwt]\n", `got "jwt"`, nil},
-		{"grant in another case", minimal + "routes:\n  allowedModes:\n    apps: [Public]\n", `got "Public"`, nil},
-		{"grant twice", minimal + "routes:\n  allowedModes:\n    apps: [public, public]\n", "routes.allowedModes.apps: items at 0 and 1 are equal", nil},
-		{"grant not a list", minimal + "routes:\n  allowedModes:\n    apps: public\n", "routes.allowedModes.apps: got string, want array", nil},
-		{"grant to a namespace that cannot exist", minimal + "routes:\n  allowedModes:\n    Apps_1: [public]\n", "routes.allowedModes: invalid propertyName 'Apps_1'", nil},
-		{"unknown routes key", minimal + "routes:\n  modes: {}\n", "routes: additional properties 'modes' not allowed", nil},
+		{"removed routes key", minimal + "routes:\n  allowedModes:\n    apps: [public]\n", "additional properties 'routes' not allowed", nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -352,22 +336,6 @@ func TestAlgorithmsMatchTheVerifier(t *testing.T) {
 	}
 	if err := jwt.CheckAlgorithms(strings.Fields(f.Tag.Get("default"))); err != nil {
 		t.Errorf("default: %v", err)
-	}
-}
-
-// The grantable modes are those the router routes to, so the configuration refuses every grant the router would
-// refuse at start.
-func TestAllowedModesMatchTheRouter(t *testing.T) {
-	t.Parallel()
-	f, ok := reflect.TypeFor[Routes]().FieldByName("AllowedModes")
-	if !ok {
-		t.Fatal("no AllowedModes field")
-	}
-	if enum := strings.Fields(f.Tag.Get("enum")); !slices.Equal(enum, authmode.Grantable()) {
-		t.Errorf("enum %q, the router grants %q", enum, authmode.Grantable())
-	}
-	if !strings.Contains(f.Tag.Get("doc"), "gateway.envoyproxy.io/"+authmode.AnnotationKey) {
-		t.Errorf("the doc does not name the annotation gateway.envoyproxy.io/%s", authmode.AnnotationKey)
 	}
 }
 

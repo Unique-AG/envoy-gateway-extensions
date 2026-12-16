@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 910 700" width="910" height="700" role="img">
   <title>Public and blocked routes</title>
-  <desc>Two sequences. On a route annotated public, the proxy removes the spoofable headers, applies CORS and sends a Check with the route's metadata; the service finds public, checks the namespace's grant and allows the request without an identity, removing x-user-id, x-company-id and every other identity header a client sent, and the proxy forwards it to the backend. On a route annotated blocked, the proxy sends the same Check and the service refuses it with 403 and {"message":"Forbidden"}; the backend is not reached.</desc>
+  <desc>Two sequences. On a route annotated public, the proxy removes the spoofable headers, applies CORS and sends a Check with the route's metadata; the service finds public and allows the request without an identity, removing x-user-id, x-company-id and every other identity header a client sent, and the proxy forwards it to the backend. On a route annotated blocked, the proxy sends the same Check and the service refuses it with 403 and {"message":"Forbidden"}; the backend is not reached.</desc>
   <style>
     text { font-family: system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; fill: #1f2937; font-size: 13px; }
     .bg { fill: #ffffff; stroke: #d0d7de; }
@@ -65,10 +65,9 @@
   <text x="358" y="200" class="s l">Check with the route's metadata</text>
   <path class="req" d="M570 240 h26 v40 h-24" marker-end="url(#a)"/>
   <circle class="num" cx="556" cy="240" r="9"/><text class="numt" x="556" y="244" text-anchor="middle">3</text>
-  <text x="604" y="244" class="s l">public, and granted to the route's</text>
-  <text x="604" y="260" class="s l">namespace: allow with no identity,</text>
-  <text x="604" y="276" class="s l">remove x-user-id, x-company-id and</text>
-  <text x="604" y="292" class="s l">every other identity header</text>
+  <text x="604" y="244" class="s l">public: allow with no identity,</text>
+  <text x="604" y="260" class="s l">remove x-user-id, x-company-id and</text>
+  <text x="604" y="276" class="s l">every other identity header</text>
   <line class="resp" x1="558" y1="316" x2="342" y2="316" marker-end="url(#a)"/>
   <circle class="num" cx="570" cy="316" r="9"/><text class="numt" x="570" y="320" text-anchor="middle">3</text>
   <text x="358" y="306" class="s l">OK, headers to remove</text>

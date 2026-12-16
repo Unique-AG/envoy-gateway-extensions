@@ -24,9 +24,9 @@ annotated otherwise.
 | --- | --- | --- |
 | A route nobody marked | no authentication: only the global plugins run, CORS and the removal of `x-service-id` | the JWT mode, from the Gateway's SecurityPolicy |
 | JWT | annotation `konghq.com/plugins: unique-jwt-auth` on the route | no mark needed |
-| API key | annotation `unique-app-repo-auth` | annotation `gateway.envoyproxy.io/unique-auth: api-key`, in a namespace granted `api-key` |
-| No authentication | no annotation | annotation `public`, in a namespace granted it: the service allows the request and removes the identity headers |
-| Blocked | annotation `unique-block-route`: a request termination with 403 and the message "This route is blocked." | annotation `blocked`, in a namespace granted it: 403 `{"message":"Forbidden"}` from the service |
+| API key | annotation `unique-app-repo-auth` | annotation `gateway.envoyproxy.io/unique-auth: api-key` |
+| No authentication | no annotation | annotation `public`: the service allows the request and removes the identity headers |
+| Blocked | annotation `unique-block-route`: a request termination with 403 and the message "This route is blocked." | annotation `blocked`: 403 `{"message":"Forbidden"}` from the service |
 | WebSocket tickets | inside `unique-jwt-auth`, with the same redeem paths and mint suffix as the sandbox's service | the service in the JWT mode ([WebSocket tickets](websocket-ticket.md)) |
 | The `apiKey` query parameter | forwarded to the backend | removed by default (`apiKey.stripQueryKey`); see the warning below |
 | Where the decision runs | Lua plugins inside each gateway pod | a separate service, one gRPC [Check](../../reference/glossary.md#check) per request ([overview](README.md)) |
@@ -38,8 +38,7 @@ annotated otherwise.
 > back.
 
 A forgotten annotation on Kong leaves a route open; on Envoy Gateway a forgotten annotation leaves the route in the JWT
-mode, and a misspelled one or a mode the namespace is not [granted](../../reference/glossary.md#grant) is refused with
-403, so each mistake fails closed. How a route's mode is found on the Envoy side is on
+mode, and a misspelled one is refused with 403, so each mistake fails closed. How a route's mode is found on the Envoy side is on
 [public and blocked routes](public-and-blocked.md).
 
 ## Measured differences

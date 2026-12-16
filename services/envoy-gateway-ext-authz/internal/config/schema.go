@@ -114,15 +114,11 @@ func valueSchema(f reflect.StructField) map[string]any {
 		s["type"] = "integer"
 	case f.Type.Kind() == reflect.Slice:
 		s = listSchema(f.Tag)
-	case f.Type.Kind() == reflect.Map:
-		names := map[string]any{}
-		formatSchema(names, f.Tag.Get("keyFormat"))
-		s = map[string]any{"type": "object", "propertyNames": names, "additionalProperties": listSchema(f.Tag)}
 	}
 	if doc := f.Tag.Get("doc"); doc != "" {
 		s["description"] = doc
 	}
-	if enum := f.Tag.Get("enum"); enum != "" && f.Type.Kind() != reflect.Slice && f.Type.Kind() != reflect.Map {
+	if enum := f.Tag.Get("enum"); enum != "" && f.Type.Kind() != reflect.Slice {
 		s["enum"] = strings.Fields(enum)
 	}
 	if v, err := strconv.Atoi(f.Tag.Get("minimum")); err == nil {
@@ -134,7 +130,7 @@ func valueSchema(f reflect.StructField) map[string]any {
 	return s
 }
 
-// listSchema is the schema of a list of strings, the value of a list key or of each key of a map.
+// listSchema is the schema of a list of strings, the value of a list key.
 func listSchema(tag reflect.StructTag) map[string]any {
 	items := map[string]any{"type": "string", "minLength": 1}
 	formatSchema(items, tag.Get("format"))
@@ -160,8 +156,6 @@ func formatSchema(s map[string]any, format string) {
 		s["pattern"] = `^([^:/\s]+:[0-9]{1,5})?$`
 	case "path":
 		s["pattern"] = "^/"
-	case "namespace":
-		s["pattern"] = `^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`
 	}
 }
 

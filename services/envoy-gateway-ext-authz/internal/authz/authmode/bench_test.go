@@ -26,25 +26,19 @@ func benchRoutes() []struct {
 		{"no_annotation", testutil.RouteMetadata("apps", "sandbox-echo-default", nil)},
 		{"api_key", testutil.RouteMetadata("apps", "sandbox-echo-versioned", annotated(APIKey))},
 		{"public", testutil.RouteMetadata("apps", "sandbox-echo-probe", annotated(Public))},
-		{"not_granted", testutil.RouteMetadata("team", "r", annotated(Public))},
 		{"misspelt", testutil.RouteMetadata("apps", "r", annotated("pubic"))},
 	}
 }
 
 func benchRouter(b *testing.B) *Router {
 	b.Helper()
-	r, err := New(Options{
+	return New(Options{
 		JWT:    Mode{Decider: refuse("x"), Timeout: time.Second},
 		APIKey: Mode{Decider: refuse("x"), Timeout: time.Second},
-		Grants: map[string][]string{"apps": {APIKey, Public, Blocked}, "idp": {Public}, "ops": {Public}, "system": {Public}},
 	})
-	if err != nil {
-		b.Fatal(err)
-	}
-	return r
 }
 
-// BenchmarkRoute is the cost the routing adds to every Check: reading the route metadata and checking the grant.
+// BenchmarkRoute is the cost the routing adds to every Check: reading the route metadata.
 func BenchmarkRoute(b *testing.B) {
 	r := benchRouter(b)
 	for _, c := range benchRoutes() {

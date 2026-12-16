@@ -20,7 +20,7 @@ them: the Gateway belongs to the platform that runs the gateway.
 | `e2e.env` | the e2e keys of this gateway and its known findings, each with its reason |
 | `values-envoy-gateway.yaml` | values of the controller chart: images, no CRDs, one proxy fleet in the Gateway's namespace |
 | `values-envoy-gateway-kind.yaml` | the kind changes of the controller release |
-| `values-extensions.yaml` | values of the umbrella chart: secrets, the namespaces granted the route modes besides JWT, the route timeouts |
+| `values-extensions.yaml` | values of the umbrella chart: secrets, the route timeouts |
 | `values-extensions-kind.yaml` | the kind changes of the umbrella release |
 | `values-gateway-addons.yaml` | with `MONITORING=on`: values of Envoy Gateway's add-ons chart that keep only its Grafana dashboards |
 | `workloads/` | values the workloads stage adds to a release for this gateway ([Workloads](#workloads)) |
@@ -88,10 +88,9 @@ The application charts render their routes with annotations for prefix stripping
 | all four, `sandbox-echo-v2` included | every route outside the JWT mode carries the annotation `gateway.envoyproxy.io/unique-auth` (`api-key`, `public` or `blocked`): an extra route in `annotations`, a route of the chart in `extraAnnotations` | the application chooses the mode, as the umbrella chart's [Annotate your HTTPRoute](../../../../charts/envoy-gateway-extensions/README.md#annotate-your-httproute) describes; a route without it stays JWT |
 
 The routes of the other namespaces carry the annotation where they are rendered: the mock services' routes, Zitadel's,
-Grafana's and the docs redirect. `values-extensions.yaml` grants `apps` every mode and the other namespaces of those
-routes `public`; `default` is granted nothing, which the route mode tests use. The service removes a client's
-`x-user-id` and `x-company-id` on the public routes, so no route needs a filter for them. The stage sets the sandbox
-Gateway as the first parent reference of every extra route a file lists.
+Grafana's and the docs redirect. The service removes a client's `x-user-id` and `x-company-id` on the public routes, so
+no route needs a filter for them. The stage sets the sandbox Gateway as the first parent reference of every extra
+route a file lists.
 
 The backends admit this module's proxies by two labels the controller sets on them in `system`,
 `app.kubernetes.io/managed-by=envoy-gateway` and `app.kubernetes.io/component=proxy`; the controller fixes
@@ -103,7 +102,7 @@ The backends admit this module's proxies by two labels the controller sets on th
 | Base source | Base setting | Changed for kind and why |
 | --- | --- | --- |
 | `values-envoy-gateway.yaml` (chart `gateway-helm`) | public images, each pinned to its upstream multi-arch index digest; no pull secret; `crds.enabled: false`; one proxy fleet per Gateway in the Gateway's namespace | `values-envoy-gateway-kind.yaml`: one controller on worker 1 (see [Placement and ingress](#placement-and-ingress)); everything else unchanged |
-| `values-extensions.yaml` (umbrella chart) | the namespaces granted the route modes besides JWT, timeouts of the routes that need other ones, the secrets the service reads | `values-extensions-kind.yaml`: placement and update strategy of the proxies, small resource requests |
+| `values-extensions.yaml` (umbrella chart) | timeouts of the routes that need other ones, the secrets the service reads | `values-extensions-kind.yaml`: placement and update strategy of the proxies, small resource requests |
 | Secret `ws-ticket-record-secret` | read by the service | From `dummySecrets` of `dev/sandbox/platform/base/values.yaml`: namespace `system`, key `secret`, dummy value, the platform stage's Secret shared by every gateway module, so a ticket record stays valid on any gateway |
 | Secret `redis-replication-auth` | read by the service | From `dummySecrets`, the platform stage's Secret shared by every gateway module |
 | listener Secrets `*-gateway-tls` | referenced by the Gateway listeners | `listeners` of `dev/sandbox/platform/base/values.yaml`: one Certificate per listener from the sandbox CA |

@@ -14,7 +14,7 @@ import (
 
 // FuzzRoute routes arbitrary route metadata, written as the JSON of the envoy-gateway filter metadata: never a panic,
 // a mode label of the fixed set, and a mode other than JWT or a refusal only when the single route's annotation names
-// exactly that mode and its namespace is granted it.
+// exactly that mode.
 func FuzzRoute(f *testing.F) {
 	f.Add(`{"resources":[{"kind":"HTTPRoute","namespace":"apps","name":"r","annotations":{"unique-auth":"public"}}]}`)
 	f.Add(`{"resources":[{"kind":"HTTPRoute","namespace":"idp","name":"r","annotations":{"unique-auth":"api-key"}}]}`)
@@ -23,14 +23,10 @@ func FuzzRoute(f *testing.F) {
 	f.Add(`{"resources":[{},{}]}`)
 	f.Add(`{"resources":"x"}`)
 	f.Add(`{}`)
-	r, err := New(Options{
+	r := New(Options{
 		JWT:    Mode{Decider: refuse("jwt"), Timeout: time.Second},
 		APIKey: Mode{Decider: refuse("api-key"), Timeout: time.Second},
-		Grants: map[string][]string{"apps": {APIKey, Public, Blocked}},
 	})
-	if err != nil {
-		f.Fatal(err)
-	}
 	labels := []string{authz.ModeJWT, authz.ModeAPIKey, authz.ModePublic, authz.ModeBlocked, authz.ModeInvalid}
 	f.Fuzz(func(t *testing.T, doc string) {
 		var eg map[string]any
@@ -58,9 +54,6 @@ func FuzzRoute(f *testing.F) {
 		want := map[string]string{authz.ModeAPIKey: APIKey, authz.ModePublic: Public, authz.ModeBlocked: Blocked}[got.Mode]
 		if annotations[AnnotationKey] != want {
 			t.Fatalf("mode %s from %s, whose annotation is %v", got.Mode, doc, annotations[AnnotationKey])
-		}
-		if _, refused := got.Decider.(refuse); !refused && route["namespace"] != "apps" {
-			t.Fatalf("mode %s allowed in namespace %v, which is not granted it: %s", got.Mode, route["namespace"], doc)
 		}
 	})
 }

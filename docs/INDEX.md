@@ -20,7 +20,7 @@ entry in `docs/site.yaml` (audience, kind, order, summary and the paths it descr
 | [Public and blocked routes](concepts/request-flows/public-and-blocked.md) | concept | Routes without authentication, blocked routes and how a route's mode is found |
 | [Header trust](concepts/request-flows/header-trust.md) | concept | Which headers the proxy removes, which the service sets and what each backend receives |
 | [Glossary](reference/glossary.md) | reference | The terms the documentation uses for the gateway, the authorization service and the sandbox |
-| [Put your route behind the gateway](how-to/put-a-route-behind-the-gateway.md) | how-to | Pick a mode, annotate the HTTPRoute, get the namespace granted and test what a client and the backend see |
+| [Put your route behind the gateway](how-to/put-a-route-behind-the-gateway.md) | how-to | Pick a mode, annotate the HTTPRoute and test what a client and the backend see |
 
 ### Operators
 

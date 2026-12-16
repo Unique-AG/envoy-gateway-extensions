@@ -17,10 +17,6 @@ extAuthz:
       mintPathSuffix: /auth/ticket
       redeemPaths: [/browser-bridge/ws]
       redeemPathSuffixes: [/graphql]
-    routes:
-      allowedModes:
-        apps: [api-key, public, blocked]
-        web: [public]
   secrets:
     redisPassword: {name: envoy-gateway-ext-authz-redis, key: password}
     apiKeyValidatorToken: {name: envoy-gateway-ext-authz-api-key-validator, key: token}

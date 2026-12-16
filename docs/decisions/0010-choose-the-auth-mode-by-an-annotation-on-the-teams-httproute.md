@@ -34,20 +34,18 @@ The rules fail closed and never fall back to a weaker mode:
 
 - no route metadata, or a route without the annotation: the JWT mode;
 - a value outside the four, in another case or empty: 403, reason `invalid_route_mode`;
-- more than one route, no route, or fields of another shape: 403, reason `invalid_route_metadata`;
-- a mode the route's namespace is not granted: 403, reason `mode_not_granted`.
+- more than one route, no route, or fields of another shape: 403, reason `invalid_route_metadata`.
 
-The service's configuration `routes.allowedModes` grants `api-key`, `public` and `blocked` per namespace; `jwt` needs no
-grant, an empty map allows the JWT mode alone, and an unknown mode name stops the service at start. A public route is a
-`Check` that the service allows after removing every identity header it vouches for and `x-service-id`; a blocked route
-is a `Check` it refuses with the fixed 403.
+A public route is a `Check` that the service allows after removing every identity header it vouches for and
+`x-service-id`; a blocked route is a `Check` it refuses with the fixed 403.
 
 ## Consequences
 
-- The trust boundary is the Kubernetes RBAC on HTTPRoutes: whoever may edit a team's HTTPRoute chooses its mode, within
-  the modes the gateway team granted its namespace. A SecurityPolicy that targets a route still replaces the Gateway's
-  and leaves the route unchecked; Envoy Gateway lists such routes in the condition `Overridden` of the Gateway's
-  policy, and only the gateway team should be allowed to create SecurityPolicies.
+- The trust boundary is the Kubernetes RBAC on HTTPRoutes: whoever may edit a team's HTTPRoute chooses its mode. No
+  per-namespace restriction exists on purpose, because the application runs in a few trusted namespaces. A
+  SecurityPolicy that targets a route still replaces the Gateway's and leaves the route unchecked; Envoy Gateway lists
+  such routes in the condition `Overridden` of the Gateway's policy, and only the gateway team should be allowed to
+  create SecurityPolicies.
 - One CORS block and one set of settings, because no route policy replaces the Gateway's; the ReferenceGrant is needed
   only when the Gateway lives outside the release namespace.
 - Every request calls the service, public and blocked ones included: one gRPC round trip more on those routes, and a

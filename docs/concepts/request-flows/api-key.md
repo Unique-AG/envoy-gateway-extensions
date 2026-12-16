@@ -1,8 +1,7 @@
 # API-key mode
 
-A route enters this mode with the annotation `gateway.envoyproxy.io/unique-auth: api-key` on its HTTPRoute, in a
-namespace the gateway team has [granted](../../reference/glossary.md#grant) `api-key`. The service does not judge the
-key itself: the API key [validator](../../reference/glossary.md#validator) does, and also answers the key's roles.
+A route enters this mode with the annotation `gateway.envoyproxy.io/unique-auth: api-key` on its HTTPRoute. The service
+does not judge the key itself: the API key [validator](../../reference/glossary.md#validator) does, and also answers the key's roles.
 
 > [!TIP]
 > **In short**
@@ -54,7 +53,7 @@ found is on [public and blocked routes](public-and-blocked.md#how-a-routes-mode-
    inputs of the key check, so the early removal must leave them
    ([overview, hop 1](README.md#the-hops)).
 3. The proxy sends a `Check` with the route's metadata to port 9001; the service finds `api-key` in the route's
-   annotations and that the route's namespace is granted it.
+   annotations.
 4. The service collects the distinct keys of the header and the query: none or two different ones are refused, the same
    key twice counts once. The request must carry exactly one `x-app-id`, exactly one `x-company-id` and at most one
    `x-user-id`, each non-empty and without a comma.
@@ -125,9 +124,8 @@ each one also counts in `ext_authz_dependency_errors_total{dependency="api_key_v
 <summary>Where this lives in the code</summary>
 
 - The choice of the mode: the routing in
-  [`authmode.go`](../../../services/envoy-gateway-ext-authz/internal/authz/authmode/authmode.go) and the grants in
-  `extAuthz.config.routes.allowedModes` of the umbrella chart; the early removal
-  that keeps `x-user-id` and `x-company-id` in [`values.yaml`](../../../charts/envoy-gateway-extensions/values.yaml)
+  [`authmode.go`](../../../services/envoy-gateway-ext-authz/internal/authz/authmode/authmode.go); the early removal that
+  keeps `x-user-id` and `x-company-id` in [`values.yaml`](../../../charts/envoy-gateway-extensions/values.yaml)
   (`clientTraffic.removeRequestHeaders`).
 - The decision: [`apikey.go`](../../../services/envoy-gateway-ext-authz/internal/authz/apikey/apikey.go) (credentials,
   required headers, headers set), [`client.go`](../../../services/envoy-gateway-ext-authz/internal/authz/apikey/client.go)

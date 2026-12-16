@@ -1,8 +1,8 @@
 # Put your route behind the gateway
 
 For application teams that want a service reachable through the gateway. Every route is checked by the gateway's
-authorization service; you choose how with one annotation on your HTTPRoute, ask the gateway team to allow it for your
-namespace, and test it with `curl`. The sections follow that order.
+authorization service; you choose how with one annotation on your HTTPRoute and test it with `curl`. The sections
+follow that order.
 
 ## 1. Pick a mode
 
@@ -61,16 +61,7 @@ route again; nothing is restarted.
 > Do not attach a SecurityPolicy of your own to the route. It replaces the gateway's policy for that route, and the
 > authorization service then never checks it.
 
-## 3. Get the namespace granted
-
-The `jwt` mode needs nothing. `api-key`, `public` and `blocked` work only in a namespace the gateway team has
-[granted](../reference/glossary.md#grant) that mode. The gateway team keeps the grants in the configuration of the
-authorization service (`extAuthz.config.routes.allowedModes` in the values of the
-[gateway chart](../../charts/envoy-gateway-extensions/README.md#annotate-your-httproute)), for example
-`{apps: [api-key, public]}`. Ask them for the mode in your namespace before you annotate; with no grant, the client gets
-403 for every request to the route.
-
-## 4. Test it
+## 3. Test it
 
 Replace the host and the path with yours. Every refusal of the gateway has `content-type: application/json` and
 `cache-control: no-store`; the examples show the status and the body. The answers come from the authorization
@@ -131,11 +122,10 @@ The client gets `403` and `{"message":"Forbidden"}`, with or without a credentia
 
 ### A mode that is refused
 
-A typo in the annotation, or a mode the namespace is not granted, answers `403` and `{"message":"Forbidden"}` like a
-blocked route: the response does not say why. The gateway team can see the reason (`invalid_route_mode` or
-`mode_not_granted`) in the service's metrics and debug log.
+A typo in the annotation answers `403` and `{"message":"Forbidden"}` like a blocked route: the response does not say
+why. The gateway team can see the reason (`invalid_route_mode`) in the service's metrics and debug log.
 
-## 5. What your backend receives
+## 4. What your backend receives
 
 On a `jwt` or `api-key` route the backend gets the identity of the caller as headers:
 

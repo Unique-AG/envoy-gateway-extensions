@@ -144,17 +144,6 @@ static_resources:
                             envoy.filters.http.ext_authz/securitypolicy/system/envoy-gateway-extensions-gateway:
                               "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
                               check_settings: {}
-                        - match: { path_separated_prefix: /ungranted }
-                          route: *upstream
-                          metadata:
-                            filter_metadata:
-                              envoy-gateway:
-                                resources: [{ kind: HTTPRoute, namespace: default, name: ungranted, annotations: { unique-auth: public } }]
-                                policies: [{ kind: BackendTrafficPolicy, namespace: system, name: envoy-gateway-extensions }]
-                          typed_per_filter_config:
-                            envoy.filters.http.ext_authz/securitypolicy/system/envoy-gateway-extensions-gateway:
-                              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
-                              check_settings: {}
                         - match: { path_separated_prefix: /stopped }
                           route: *upstream
                           metadata:

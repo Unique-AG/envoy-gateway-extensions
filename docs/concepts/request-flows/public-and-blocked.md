@@ -11,16 +11,15 @@ after removing every identity header a client could have sent; a `blocked` route
 > - For application teams whose route needs no login (`public`) or must stay shut (`blocked`).
 > - The gateway still asks the service about these routes. A public route is let through with every identity header a
 >   client sent removed; a blocked route is refused whatever the client sends.
-> - A client sees 403 on a blocked route, and also when the annotation has a typo or the namespace may not use the mode.
->   A public route has no refusals of its own.
+> - A client sees 403 on a blocked route, and also when the annotation has a typo. A public route has no refusals of
+>   its own.
 
 ![Sequence of a public route, allowed by the service without an identity and forwarded with the client's identity headers removed, and of a blocked route, refused 403 by the service](img/public-and-blocked.svg)
 
 1. A client sends a request to a route annotated `public`, with or without a token.
 2. The proxy removes the spoofable headers before routing, as on every route (see [header trust](header-trust.md)),
    applies CORS, and sends a `Check` with the route's metadata.
-3. The service finds `public` in the route's annotations, checks that the route's namespace is granted it, and allows
-   the request without an identity. Whatever the client sent, it removes:
+3. The service finds `public` in the route's annotations and allows the request without an identity. Whatever the client sent, it removes:
    - `x-user-id`
    - `x-company-id`
    - `x-company-name`
@@ -40,14 +39,12 @@ after removing every identity header a client could have sent; a `blocked` route
 | --- | --- | --- |
 | no Envoy Gateway metadata at all, or a route without the annotation | the JWT mode | |
 | `jwt` | the JWT mode | |
-| `api-key`, `public` or `blocked`, granted to the route's namespace | that mode | |
-| `api-key`, `public` or `blocked`, not granted to the route's namespace | 403 `{"message":"Forbidden"}` | `mode_not_granted` |
+| `api-key`, `public` or `blocked` | that mode | |
 | any other value: a typo, another case, an empty value | 403 `{"message":"Forbidden"}` | `invalid_route_mode` |
 | the metadata is there but names more than one route or none, or its fields have another shape | 403 `{"message":"Forbidden"}` | `invalid_route_metadata` |
 
-The annotation is set by the application's chart on its own HTTPRoute; the grants are the service's configuration
-`routes.allowedModes`, set by the gateway team in the umbrella chart (`extAuthz.config.routes.allowedModes`). Nothing
-falls back to a weaker mode, and a typo is refused instead of silently checked as JWT. A change of the annotation takes
+The annotation is set by the application's chart on its own HTTPRoute. Any route may choose any mode. Nothing falls
+back to a weaker mode, and a typo is refused instead of silently checked as JWT. A change of the annotation takes
 effect once Envoy Gateway has pushed the route again. [Put your route behind the gateway](../../how-to/put-a-route-behind-the-gateway.md) shows how a team annotates its
 HTTPRoute, and the gateway chart's [Annotate your HTTPRoute](../../../charts/envoy-gateway-extensions/README.md#annotate-your-httproute)
 says what remains the trust boundary; [decision 0010](../../decisions/0010-choose-the-auth-mode-by-an-annotation-on-the-teams-httproute.md)
@@ -79,15 +76,14 @@ Both modes count in the service's metrics: `ext_authz_decisions_total{mode="publ
 <summary>Where this lives in the code</summary>
 
 - The policy: [`securitypolicies.yaml`](../../../charts/envoy-gateway-extensions/templates/securitypolicies.yaml)
-  (`includeRouteMetadata`, one CORS block) and the grants in
-  [`values.yaml`](../../../charts/envoy-gateway-extensions/values.yaml) (`extAuthz.config.routes.allowedModes`).
+  (`includeRouteMetadata`, one CORS block).
 - The routing: [`authmode.go`](../../../services/envoy-gateway-ext-authz/internal/authz/authmode/authmode.go), with
   its unit and fuzz tests next to it.
-- Through a real Envoy: the public, blocked, misspelt and ungranted routes in
+- Through a real Envoy: the public, blocked and misspelt routes in
   [`envoy_test.go`](../../../services/envoy-gateway-ext-authz/test/envoy/envoy_test.go).
 - Through the sandbox: the routes without authentication (T-14), CORS (T-20) and the block list (T-21) in
-  [`noauth_test.go`](../../../test/e2e/noauth/noauth_test.go); a mode changed at runtime, a misspelt mode and a missing
-  grant (T-50 to T-52) in [`authmode_test.go`](../../../test/e2e/authmode/authmode_test.go); the path forms of T-43 in
+  [`noauth_test.go`](../../../test/e2e/noauth/noauth_test.go); a mode changed at runtime and a misspelt mode
+  (T-50 and T-51) in [`authmode_test.go`](../../../test/e2e/authmode/authmode_test.go); the path forms of T-43 in
   [`bypass_test.go`](../../../test/e2e/bypass/bypass_test.go).
 
 </details>

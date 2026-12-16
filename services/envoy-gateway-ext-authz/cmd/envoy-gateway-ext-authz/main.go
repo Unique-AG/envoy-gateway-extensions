@@ -231,15 +231,10 @@ func newService(cfg config.Config, log *slog.Logger) (*service, error) {
 		return nil, fmt.Errorf("set up the API-key mode: %w", err)
 	}
 	apiOpts.Client = c
-	router, err := authmode.New(authmode.Options{
+	router := authmode.New(authmode.Options{
 		JWT:    authmode.Mode{Decider: jwt.New(jwtOpts), Timeout: dep},
 		APIKey: authmode.Mode{Decider: apikey.New(apiOpts), Timeout: apiOpts.DependencyTimeout},
-		Grants: cfg.Routes.AllowedModes,
 	})
-	if err != nil {
-		return nil, fmt.Errorf("set up the route modes: %w", err)
-	}
-	log.Info("route mode grants", "allowedModes", cfg.Routes.AllowedModes, "setting", "routes.allowedModes")
 	s.authz = authz.NewRouterServer(common, router)
 	return s, nil
 }

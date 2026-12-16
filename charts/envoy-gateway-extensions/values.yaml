@@ -90,8 +90,7 @@ gateway:
 
 # The authorization decision: one SecurityPolicy on the Gateway sends every request with its route's metadata to the
 # service, which reads the auth mode from the annotation gateway.envoyproxy.io/unique-auth of the HTTPRoute (README,
-# Annotate your HTTPRoute). The namespaces that may choose a mode besides jwt are granted in
-# extAuthz.config.routes.allowedModes.
+# Annotate your HTTPRoute). Any route may choose any mode.
 extAuth:
   # Time the service has to decide; a proxy that cannot get an answer in time denies the request with statusOnError.
   # A Check takes at most the service's longest dependency timeout (extAuthz.config timeouts.dependency, 2s by

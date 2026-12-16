@@ -157,7 +157,7 @@ func hostNetwork() bool {
 	return runtime.GOOS == "linux"
 }
 
-// serveService runs the service's gRPC port, wired as the binary wires it with the bootstrap's grants, and returns it.
+// serveService runs the service's gRPC port, wired as the binary wires it, and returns it.
 func (g *gateway) serveService(t *testing.T, stripQueryKey bool) int {
 	t.Helper()
 	transport := &http.Transport{}
@@ -187,15 +187,10 @@ func (g *gateway) serveService(t *testing.T, stripQueryKey bool) int {
 	if err != nil {
 		t.Fatal(err)
 	}
-	router, err := authmode.New(authmode.Options{
+	router := authmode.New(authmode.Options{
 		JWT:    authmode.Mode{Decider: jwtMode, Timeout: dependencyTimeout},
 		APIKey: authmode.Mode{Decider: apikey.New(apikey.Options{Common: common, Client: validator, StripQueryKey: stripQueryKey}), Timeout: dependencyTimeout},
-		// The bootstrap's routes in default are granted nothing.
-		Grants: map[string][]string{"apps": authmode.Grantable()},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	return g.serveGRPC(t, authz.NewRouterServer(common, router))
 }
 

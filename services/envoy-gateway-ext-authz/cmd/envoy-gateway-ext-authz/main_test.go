@@ -155,10 +155,7 @@ func TestServe(t *testing.T) {
 		"  redisAddr: "+redis.Addr()+"\n"+
 		"  allowPlaintext: true\n"+
 		"  mintPathSuffix: /auth/ticket\n"+
-		"  redeemPathSuffixes: [/graphql]\n"+
-		"routes:\n"+
-		"  allowedModes:\n"+
-		"    apps: [api-key]\n"), func(k string) string {
+		"  redeemPathSuffixes: [/graphql]\n"), func(k string) string {
 		return map[string]string{config.EnvTicketRecordSecret: strings.Repeat("r", 32)}[k]
 	})
 	if err != nil {
@@ -182,7 +179,7 @@ func TestServe(t *testing.T) {
 	if err != nil || hr.GetStatus() != healthv1.HealthCheckResponse_SERVING {
 		t.Errorf("gRPC health: %v %v", hr, err)
 	}
-	// Without route metadata the JWT mode decides, with the annotation and the grant the API-key mode.
+	// Without route metadata the JWT mode decides, with the annotation the API-key mode.
 	for _, route := range []*corev3.Metadata{nil, testutil.RouteMetadata("apps", "r", map[string]string{"unique-auth": "api-key"})} {
 		resp, err := authv3.NewAuthorizationClient(conn).Check(t.Context(), testutil.HTTPRequest{Path: "/x", Route: route}.Proto())
 		if err != nil || resp.GetDeniedResponse().GetStatus().GetCode() != http.StatusUnauthorized {

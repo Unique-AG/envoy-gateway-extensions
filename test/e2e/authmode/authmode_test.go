@@ -1,6 +1,5 @@
-// Package authmode tests the auth mode a route chooses with an annotation of its own (T-50 to T-52): the mode follows
-// the annotation while the route lives, a value outside the known modes is refused, and so is a mode the route's
-// namespace is not granted. Each test creates its own HTTPRoute on the wildcard listener and deletes it at the end.
+// Package authmode tests the auth mode a route chooses with an annotation of its own (T-50 and T-51): the mode follows
+// the annotation while the route lives, and a value outside the known modes is refused. Each test creates its own HTTPRoute on the wildcard listener and deletes it at the end.
 package authmode
 
 import (
@@ -100,7 +99,7 @@ func TestT50ModeFollowsTheAnnotation(t *testing.T) {
 	env := sandbox.Get(t)
 	env.Run(t, "T-50", func(r *sandbox.Recorder) {
 		f := newFixture(r, env, sandbox.TestRoute{
-			Namespace: sandbox.GrantedNamespace, Name: "e2e-t50", Host: sandbox.WildcardHost(env.Cfg.Domain, "e2e-t50"),
+			Namespace: sandbox.RouteNamespace, Name: "e2e-t50", Host: sandbox.WildcardHost(env.Cfg.Domain, "e2e-t50"),
 			Backend: sandbox.EchoApp, BackendPort: sandbox.EchoServicePort,
 		})
 		bearer := sandbox.Bearer(f.token)
@@ -148,7 +147,7 @@ func TestT51UnknownModeRefused(t *testing.T) {
 	env := sandbox.Get(t)
 	env.Run(t, "T-51", func(r *sandbox.Recorder) {
 		f := newFixture(r, env, sandbox.TestRoute{
-			Namespace: sandbox.GrantedNamespace, Name: "e2e-t51", Host: sandbox.WildcardHost(env.Cfg.Domain, "e2e-t51"),
+			Namespace: sandbox.RouteNamespace, Name: "e2e-t51", Host: sandbox.WildcardHost(env.Cfg.Domain, "e2e-t51"),
 			Backend: sandbox.EchoApp, BackendPort: sandbox.EchoServicePort,
 			Annotations: map[string]string{env.Cfg.RouteModes.Annotation: sandbox.RouteModePublic},
 		})
@@ -161,30 +160,5 @@ func TestT51UnknownModeRefused(t *testing.T) {
 			f.refused("'"+value+"', a valid token", sandbox.Bearer(f.token))
 			f.refused("'"+value+"', a valid API key", sandbox.APIKeyHeader(sandbox.APIKeyValid))
 		}
-	})
-}
-
-// T-52: a mode besides JWT is refused with 403 on a route whose namespace is not granted it, while JWT still works
-// there.
-func TestT52ModeNotGrantedRefused(t *testing.T) {
-	env := sandbox.Get(t)
-	env.Run(t, "T-52", func(r *sandbox.Recorder) {
-		// The namespace has no backend of the sandbox, so the route redirects: a 301 shows the request passed.
-		f := newFixture(r, env, sandbox.TestRoute{
-			Namespace: sandbox.UngrantedNamespace, Name: "e2e-t52", Host: sandbox.WildcardHost(env.Cfg.Domain, "e2e-t52"),
-			RedirectHost: env.Cfg.Hosts.Docs,
-		})
-		bearer := sandbox.Bearer(f.token)
-		for _, mode := range []string{sandbox.RouteModePublic, sandbox.RouteModeAPIKey, sandbox.RouteModeBlocked} {
-			f.annotate(nil)
-			f.await("without an annotation, a valid token", bearer, http.StatusMovedPermanently)
-			sandbox.ExpectRejected(r, "without an annotation, a request without credentials", f.send(nil), "")
-			f.annotate(ptr(mode))
-			f.await(mode+" not granted, a valid token", bearer, http.StatusForbidden)
-			f.refused(mode+" not granted, a request without credentials", nil)
-			f.refused(mode+" not granted, a valid API key", sandbox.APIKeyHeader(sandbox.APIKeyValid))
-		}
-		f.annotate(ptr(sandbox.RouteModeJWT))
-		f.await("jwt, which needs no grant, a valid token", bearer, http.StatusMovedPermanently)
 	})
 }

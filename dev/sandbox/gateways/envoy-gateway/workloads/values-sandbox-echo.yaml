@@ -1,7 +1,7 @@
 # The chart's routes rely on gateway annotations to strip the path prefix and to attach the gateway's checks, which
 # Envoy Gateway does not read. Here the default route strips it with a filter, and the block list is a route of its
 # own, both under the names the chart gives them. Every route outside the JWT mode chooses its mode with the annotation
-# the service reads (values-extensions.yaml grants the modes to apps); the default route has none and stays JWT.
+# the service reads; the default route has none and stays JWT.
 routes:
   paths:
     default:

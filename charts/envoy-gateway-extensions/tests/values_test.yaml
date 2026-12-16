@@ -76,31 +76,10 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "at '/config/ticket/redisAddr': value must be ''"
-  - it: grants namespaces the route modes besides jwt
+  - it: refuses the removed per-namespace mode grant
     values: [../ci/values-lint.yaml]
     set:
-      extAuthz.config.routes.allowedModes: {apps: [api-key, public, blocked], idp: [public]}
-    asserts:
-      - isKind: {of: SecurityPolicy}
-  - it: refuses a route mode the service does not know
-    values: [../ci/values-lint.yaml]
-    set:
-      extAuthz.config.routes.allowedModes: {apps: [none]}
+      extAuthz.config.routes.allowedModes: {apps: [public]}
     asserts:
       - failedTemplate:
-          errorPattern: "extAuthz:\\n- at '/config/routes/allowedModes/apps/0': value must be one of 'api-key', 'public', 'blocked'"
-  - it: refuses granting jwt, which every route may choose
-    values: [../ci/values-lint.yaml]
-    set:
-      extAuthz.config.routes.allowedModes: {apps: [jwt]}
-    asserts:
-      - failedTemplate:
-          errorPattern: "at '/config/routes/allowedModes/apps/0': value must be one of"
-  # Helm reports a wrong location for a refused key name, so only the name and the pattern are matched.
-  - it: refuses a grant to a name that is no namespace
-    values: [../ci/values-lint.yaml]
-    set:
-      extAuthz.config.routes.allowedModes: {Apps_1: [public]}
-    asserts:
-      - failedTemplate:
-          errorPattern: "invalid propertyName 'Apps_1'\\n  - at '': 'Apps_1' does not match pattern"
+          errorPattern: "additional properties 'routes' not allowed"

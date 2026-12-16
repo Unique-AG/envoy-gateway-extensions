@@ -24,12 +24,6 @@ tests:
           value: [{group: "", kind: Service, name: egx-envoy-gateway-ext-authz, namespace: gateway-system, port: 9001}]
       - equal: {path: spec.extAuth.failOpen, value: false}
       - equal: {path: spec.extAuth.statusOnError, value: 503}
-  - it: renders the same policy whatever namespaces are granted other modes, since the service enforces the grants
-    set:
-      extAuthz.config.routes.allowedModes: {}
-    asserts:
-      - hasDocuments: {count: 1}
-      - equal: {path: spec.extAuth.includeRouteMetadata, value: true}
   - it: follows the service port and name of the service chart
     set:
       extAuthz.service.grpcPort: 7001
