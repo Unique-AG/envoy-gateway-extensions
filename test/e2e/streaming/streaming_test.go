@@ -99,7 +99,7 @@ func TestT16LongCalls(t *testing.T) {
 			case resp.Status != http.StatusGatewayTimeout:
 				r.Errorf("75 s call on %s: status %d, want 504 from the default timeout", sandbox.EchoApp, resp.Status)
 			case !idleCut(took):
-				r.Errorf("75 s call on %s: 504 after %s, want it after %s to %s", sandbox.EchoApp, took.Round(time.Second), idleCutMin, idleCutMax)
+				r.Errorf("75 s call on %s: 504 after %s, want it after %s to %s", sandbox.EchoApp, took.Round(time.Second), idleCutEarliest, idleCutLatest)
 			}
 		})
 		wg.Go(func() { activeStream(r, env, token) })
@@ -110,9 +110,9 @@ func TestT16LongCalls(t *testing.T) {
 }
 
 // The window in which the default route's 60 s idle timeout must end a silent request.
-const idleCutMin, idleCutMax = 55 * time.Second, 70 * time.Second
+const idleCutEarliest, idleCutLatest = 55 * time.Second, 70 * time.Second
 
-func idleCut(d time.Duration) bool { return d >= idleCutMin && d <= idleCutMax }
+func idleCut(d time.Duration) bool { return d >= idleCutEarliest && d <= idleCutLatest }
 
 // activeStream reads an event stream on the default route for 144 s, more than twice the idle timeout: every event
 // must arrive, so the route has no total limit.
@@ -151,7 +151,7 @@ func silenceAfterHeaders(r *sandbox.Recorder, env *sandbox.Env, token string) {
 		r.Errorf("stream that falls silent on %s: the event after 75 s of silence arrived, want the stream cut", sandbox.EchoApp)
 	} else if took := time.Since(first.Received); !idleCut(took) {
 		r.Errorf("stream that falls silent on %s: ended %s after the first event (%v), want after %s to %s",
-			sandbox.EchoApp, took.Round(time.Second), err, idleCutMin, idleCutMax)
+			sandbox.EchoApp, took.Round(time.Second), err, idleCutEarliest, idleCutLatest)
 	}
 }
 
