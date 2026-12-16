@@ -1,4 +1,4 @@
-[![License: Apache 2.0](docs/img/license.svg)](LICENSE)
+[![License: Apache 2.0](docs/img/license-badge.svg)](LICENSE)
 
 # envoy-gateway-extensions
 
