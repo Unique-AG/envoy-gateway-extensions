@@ -10,7 +10,8 @@ returns the key's roles.
 > - For callers that authenticate with an API key, such as another service or an integration.
 > - The service sends the key, the app ID and the company ID to the validator.
 > - When the validator accepts, the request goes on with the company, the user (if sent) and the roles as headers.
-> - A missing or rejected key gets 401. When the validator cannot be reached, the client gets 403.
+> - A missing or rejected key gets 401. When the validator cannot be reached or answers anything but 200, 401 or 403,
+>   the client gets 403.
 
 ## Try it
 
@@ -77,8 +78,8 @@ A refused request never reaches the backend. The answer never says why, and neve
 | No key | 401 | `missing_credential` |
 | Two different keys | 401 | `multiple_credentials` |
 | `x-app-id` or `x-company-id` missing or repeated, `x-user-id` empty or repeated | 401 | `missing_required_headers` |
-| The validator rejects the key: unknown, revoked or another company's | 401 | `api_key_rejected` |
-| The validator is down, too slow, or answers 408, 429, 5xx or a redirect | 403 | `api_key_validator_unavailable` |
+| The validator rejects the key (401 or 403): unknown, revoked or another company's | 401 | `api_key_rejected` |
+| The validator is down, too slow, or answers any status but 200, 401 and 403 | 403 | `api_key_validator_unavailable` |
 
 A 401 body is `{"message":"Unauthorized"}`, a 403 body `{"message":"Forbidden"}`. An outage answers 403, not 503, so
 a client cannot tell it from a refusal and does not retry into it. [Failure paths](failure-paths.md) has the timing.

@@ -19,7 +19,7 @@ metadata:
 | `jwt`, or no annotation | checks the bearer token or WebSocket ticket ([JWT mode](#jwt-mode)) |
 | `api-key` | checks the API key ([API-key mode](#api-key-mode)) |
 | `public` | lets the request through without an identity, removing every client copy of the headers it vouches for |
-| `blocked` | refuses every request with 403 |
+| `blocked` | refuses every request that matches the route with 403 ([limit](#what-blocked-does-not-cover)) |
 
 Envoy Gateway forwards only annotations whose key starts with `gateway.envoyproxy.io/`, so the key needs that prefix.
 Labels never reach the service. The prefix belongs to Envoy Gateway: check its own route annotations on every upgrade.
@@ -39,6 +39,14 @@ and the debug log names the route. The metadata comes from the proxy's configura
 still parses it as unchecked input. [Decision 0010](../decisions/0010-choose-the-auth-mode-by-an-annotation-on-the-teams-httproute.md)
 records why the mode is an annotation.
 
+### What `blocked` does not cover
+
+The service refuses a request only when Envoy Gateway matched it to the blocked route. Envoy matches the path as the
+client wrote it. A path with a matrix parameter (`;x=1`) or a percent-encoded character such as `%23` may match no
+blocked route. It then falls to the next route, usually the JWT catch-all, and a valid token reaches the backend.
+The chart sets no path normalisation. The backend must refuse a path that must never be served. The
+[Envoy Gateway test results](../../dev/sandbox/gateways/envoy-gateway/BASELINE.md) list this as a known finding.
+
 <details><summary>Details</summary>
 
 The service reads `unique-auth` from
@@ -57,7 +65,7 @@ always succeeds at the gRPC level, so Envoy always applies the service's answer.
 | --- | --- | --- |
 | Accepted | request goes on | backend answers |
 | Missing, duplicate, malformed, expired or refused credential | 401 | `{"message":"Unauthorized"}` |
-| Key set or API key validator unreachable, slow or answering 5xx | 403 | `{"message":"Forbidden"}` |
+| Key set or API key validator unreachable, slow or answering an unexpected status | 403 | `{"message":"Forbidden"}` |
 | Ticket store unreachable on mint or redeem | 503 | `{"message":"Service Unavailable"}` |
 
 - Refusals are JSON with `cache-control: no-store`.
@@ -102,8 +110,9 @@ The key set is fetched on the first request and cached.
 
 - An unknown key ID fetches it again once the cached copy is older than `jwt.refetchGrace`. A key rotation needs no
   restart.
-- A copy older than an hour is fetched again in any case, so a withdrawn key stops passing.
-- A failed fetch keeps the cached keys.
+- A copy older than an hour is fetched again in any case, so a withdrawn key stops passing at the next successful
+  fetch. While the key set cannot be fetched, the cached keys keep passing, a withdrawn one included: this keeps the
+  gateway available during an identity provider outage.
 - The key set must come over https: anyone who could change a plaintext answer could sign their own tokens.
   `jwt.allowPlaintext` permits `http`, for a network nobody else can read or write.
 
@@ -241,9 +250,8 @@ The query carries the caller's key, so `apiKey.validatorUrl` must be https unles
 validator's answer is read like this:
 
 - 200 accepts the key
-- 408 and 429 are an outage (403)
-- any other 4xx refuses the key (401)
-- anything else, a timeout or a redirect is an outage (403)
+- 401 and 403 refuse the key (401)
+- any other status, a timeout or a redirect is an outage (403)
 
 The `roles` field of a 200 answer becomes `x-user-roles`:
 

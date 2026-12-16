@@ -93,6 +93,11 @@ subject is the release title, and `vX.Y.Z` does not exist yet. The job `Tag and 
 the merge commit and the GitHub release, with `GITHUB_TOKEN`. It checks that the tag matches the version the artifacts
 carry.
 
+The release plan reads the last commit of the push to `main`. The merge queue must therefore build groups of one pull
+request ([Repository settings](REPOSITORY_SETTINGS.md)). In a larger group the release merge can sit before the last
+commit. The `Release` run then starts, the plan fails and nothing is published. A rerun checks out the same commit and
+fails the same way.
+
 ## Try a publication without publishing
 
 Run the `Publish` workflow by hand on `main`. A manual run is always a dry run:
@@ -128,5 +133,6 @@ and enabling the workflow again restores the schedule.
 | A version is public on another digest | Nothing is copied. For a release, treat the version as burned (below). A snapshot is replaced by the next one. |
 | The merge queue check fails | Rerun the failed queue jobs, or wait for a run still going. Then rerun the failed jobs of the publish run. A commit that did not land through the queue is never published; the next queued change publishes both. There is no switch to skip the check. |
 | The scan finds a vulnerability | Nothing is promoted. Merge the fix with a `fix` title. |
+| The release `Plan` fails with "did not change the manifest" or "is not the release pull request title" | The release merge is not the last commit of its push, usually because the queue built a group of more than one pull request. Nothing is public and no tag exists. Set the maximum group size of the queue to 1. Rerunning the run does not help, because it checks out the same commit. Treat the version as burned (next row). |
 | A release is stopped or its version is burned | Remove the label `autorelease: pending` from the merged release pull request, then merge the fix with a `fix` title. The next release pull request proposes the next patch version. |
 | Promotion passed but the tag job failed | The artifacts are public. Rerun the failed job to create the tag and the GitHub release. |

@@ -326,7 +326,7 @@ pages:
     audience: contributors
     kind: decision
     order: 4
-    summary: Why the service decides every request and the Envoy Gateway resources only attach, strip, limit and answer
+    summary: Why the service decides every request and the Envoy Gateway resources only attach, strip and limit
     linkTitle: "0004 The service decides, the gateway attaches"
     watches: [services/envoy-gateway-ext-authz, charts/envoy-gateway-extensions]
   - path: docs/decisions/0006-ship-a-service-module-a-service-chart-and-an-umbrella-chart.md

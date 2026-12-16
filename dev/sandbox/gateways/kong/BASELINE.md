@@ -5,10 +5,10 @@ chart `ingress` 0.24.0, Cilium 1.20.4), `make test/e2e` on the topology of 1 con
 replicas, Docker Desktop on macOS, arm64. A passing test means Kong keeps the behaviour a replacement
 gateway must keep; a known finding is a measured gap, listed in `e2e.env` with its reason (see `README.md`).
 
-Every result below was taken on the NodePort ingress, which was the sandbox's default then and no longer exists: the
-only ingress today is Cilium L2 with a forwarder (the [Ingress](../../README.md#ingress) section of the sandbox README). The numbers were
-not recorded again since. The tests that do not depend on the ingress run unchanged on L2; four checks are skipped there
-(see the rows of T-35 to T-38), so their results below describe the NodePort ingress only.
+Every result below was taken on a NodePort ingress. The sandbox's ingress is described in the
+[Ingress](../../README.md#ingress) section of its README. The numbers have not been taken again on it. The tests that
+do not depend on the ingress run unchanged; four checks are skipped there (see the rows of T-35 to T-38), so their
+results below describe the NodePort ingress only.
 
 | Test | Result | Ingress | Measured |
 | --- | --- | --- | --- |

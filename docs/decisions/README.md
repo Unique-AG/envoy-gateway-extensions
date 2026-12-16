@@ -8,7 +8,7 @@ an accident.
 | --- | --- | --- |
 | [0001](0001-record-decisions.md) | Record decisions in the repository | Accepted |
 | [0002](0002-sandbox-on-kind-and-tilt-with-modules.md) | Build the sandbox on kind and Tilt with pluggable modules | Accepted |
-| [0004](0004-the-service-decides-the-gateway-attaches.md) | The service decides every request; Envoy Gateway resources attach, strip, limit and answer | Accepted |
+| [0004](0004-the-service-decides-the-gateway-attaches.md) | The service decides every request; Envoy Gateway resources attach, strip and limit | Accepted |
 | [0006](0006-ship-a-service-module-a-service-chart-and-an-umbrella-chart.md) | Ship the service as a module and a chart, wrapped by an umbrella chart, with the controller installed separately | Accepted |
 | [0007](0007-keep-the-services-metric-names-and-read-each-gateways-names-from-its-module.md) | Keep the service's own metric names; the suite reads each gateway's names from its module | Accepted |
 | [0008](0008-release-every-artifact-under-one-version.md) | Release every artifact under one version, staged and tested before it is public | Accepted |

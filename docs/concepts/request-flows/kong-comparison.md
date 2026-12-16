@@ -44,8 +44,8 @@ mode, and a misspelled one is refused with 403, so each mistake fails closed. Ho
 ## Measured differences
 
 Every number comes from the results files of the two modules, taken on one laptop in a kind cluster; they show the
-order of magnitude, not production figures ([evidence](../../reference/evidence.md)). Kong's rows were taken on an
-ingress the sandbox no longer has.
+order of magnitude, not production figures ([evidence](../../reference/evidence.md)). Kong's rows were taken on a
+NodePort ingress, not the one the sandbox uses.
 
 | Test | Kong | Envoy Gateway with the service |
 | --- | --- | --- |

@@ -28,7 +28,8 @@ release-please reads the titles of the merged pull requests. It keeps one pull r
 3. The release workflow builds, scans and tests the artifacts, then publishes them.
 4. It asks a reviewer twice: once to publish the artifacts, once to create the tag and the GitHub release.
 
-The release merge publishes no snapshot.
+The release merge publishes no snapshot. If the release run stops at its plan, nothing was published. See the
+[publishing notes](../../.github/PUBLISHING.md#when-a-publication-fails).
 
 ## Change the proposed version
 

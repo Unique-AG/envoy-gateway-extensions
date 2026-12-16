@@ -1,7 +1,8 @@
 # Put your route behind the gateway
 
 Make your service reachable through the gateway in three steps: pick a mode, annotate your HTTPRoute, test it with
-`curl`. The gateway checks every request of the route in the mode you pick.
+`curl`. The gateway checks every request of the route in the mode you pick. A last section says what your backend
+receives.
 
 ## 1. Pick a mode
 
@@ -12,10 +13,16 @@ A [mode](../reference/glossary.md#mode) says how the gateway treats the requests
 | `jwt` (the default) | needs one valid token from the identity provider | your clients are people or services with a token |
 | `api-key` | needs an API key that the API key validator accepts | your callers are other services or integrations |
 | `public` | lets every request through, without identity headers | the route must work without credentials |
-| `blocked` | refuses every request with 403 | the path must not be reachable through the gateway |
+| `blocked` | refuses every request that matches the route with 403 | the route's own paths must not be reachable through the gateway |
 
 A route without the annotation is in `jwt` mode. You only annotate to leave the default. A browser that opens a
 WebSocket trades its token for a [ticket](../concepts/request-flows/websocket-ticket.md).
+
+> [!WARNING]
+> **`blocked` is not a guarantee that a path is unreachable.** It refuses a request only when the request matches your
+> route. A path with a matrix parameter (`;x=1`) or a percent-encoded character (`%23`) may not match. It then falls to
+> the gateway's JWT catch-all route, and a valid token reaches your backend. If a path must never be served, make the
+> backend refuse it as well. See [public and blocked routes](../concepts/request-flows/public-and-blocked.md).
 
 ## 2. Annotate the HTTPRoute
 
@@ -113,12 +120,15 @@ curl -i https://gateway.example.com/my-service/internal
 
 The client gets `403` and `{"message":"Forbidden"}`, with or without a credential. The backend is not reached.
 
+This holds for paths that match the route. A path with a matrix parameter or a percent-encoded character may not match
+it (see the warning in [1. Pick a mode](#1-pick-a-mode)).
+
 ### A mode that is refused
 
 A typo in the annotation answers `403` and `{"message":"Forbidden"}`, like a blocked route. The answer does not say
 why. The gateway team sees the reason in the service's metrics and debug log.
 
-## 4. What your backend receives
+## What your backend receives
 
 On a `jwt` or `api-key` route the backend gets the identity of the caller as headers:
 

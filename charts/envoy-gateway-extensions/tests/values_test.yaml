@@ -76,10 +76,10 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "at '/config/ticket/redisAddr': value must be ''"
-  - it: refuses the removed per-namespace mode grant
+  - it: refuses an unknown routes key
     values: [../ci/values-lint.yaml]
     set:
-      extAuthz.config.routes.allowedModes: {apps: [public]}
+      extAuthz.config.routes.unknown: true
     asserts:
       - failedTemplate:
           errorPattern: "additional properties 'routes' not allowed"

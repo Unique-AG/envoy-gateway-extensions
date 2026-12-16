@@ -252,7 +252,7 @@ func TestParseErrors(t *testing.T) {
 		{"cluster node twice", clusterHead + "  redisClusterNodes: [redis-0:6379, redis-0:6379]\n" + clusterTail, "ticket.redisClusterNodes: items at 0 and 1 are equal", ticketSecret},
 		{"cluster without mint suffix", jwtOnly + validator + "ticket:\n  redisAddr: \"\"\n  redisClusterNodes: [r:1]\n  redeemPaths: [/ws]\n", "ticket: missing property 'mintPathSuffix'", ticketSecret},
 		{"cluster without secret", clusterTickets, EnvTicketRecordSecret, nil},
-		{"removed routes key", minimal + "routes:\n  allowedModes:\n    apps: [public]\n", "additional properties 'routes' not allowed", nil},
+		{"unknown routes key", minimal + "routes:\n  unknown: true\n", "additional properties 'routes' not allowed", nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
