@@ -82,6 +82,12 @@ func TestT14RoutesWithoutAuth(t *testing.T) {
 	})
 }
 
+// corsRequestHeaders are the headers the browser apps send cross-origin: identity, chunked upload, tracing and MCP.
+var corsRequestHeaders = []string{
+	"authorization", "content-type", "x-app-id", "x-company-id", "x-user-id",
+	"x-chunk-index", "x-chunk-sha256", "traceparent", "mcp-session-id",
+}
+
 // T-20: CORS preflights answer allowed origins only.
 func TestT20CORSPreflight(t *testing.T) {
 	env := sandbox.Get(t)
@@ -92,7 +98,7 @@ func TestT20CORSPreflight(t *testing.T) {
 				Header: http.Header{
 					"Origin":                         {origin},
 					"Access-Control-Request-Method":  {http.MethodPost},
-					"Access-Control-Request-Headers": {"authorization,content-type"},
+					"Access-Control-Request-Headers": {strings.Join(corsRequestHeaders, ",")},
 				},
 			})
 		}
@@ -114,9 +120,9 @@ func TestT20CORSPreflight(t *testing.T) {
 		if got := resp.Header.Get("Access-Control-Allow-Credentials"); strings.EqualFold(strings.TrimSpace(got), "true") {
 			r.Errorf("allowed origin: Access-Control-Allow-Credentials %q, want absent or not true", got)
 		}
-		// Named, not *: a wildcard does not cover Authorization.
-		if got := resp.Header.Get("Access-Control-Allow-Headers"); !listsAll(got, "authorization", "content-type") {
-			r.Errorf("allowed origin: Access-Control-Allow-Headers %q, want the requested authorization and content-type", got)
+		// A wildcard covers every requested header but Authorization, which must be named.
+		if got := resp.Header.Get("Access-Control-Allow-Headers"); !allowsHeaders(got, corsRequestHeaders...) {
+			r.Errorf("allowed origin: Access-Control-Allow-Headers %q, want each of %v named or covered by *", got, corsRequestHeaders)
 		}
 
 		resp = preflight("https://evil.example")
@@ -199,14 +205,15 @@ func TestT22UpgradeRemovedOnFrontends(t *testing.T) {
 	})
 }
 
-// listsAll reports whether the comma-separated list names every one of names, case-insensitively.
-func listsAll(list string, names ...string) bool {
+// allowsHeaders reports whether an Access-Control-Allow-Headers value lets a browser send names without credentials:
+// each is named, or covered by *, which never covers authorization.
+func allowsHeaders(list string, names ...string) bool {
 	have := map[string]bool{}
 	for _, item := range strings.Split(list, ",") {
 		have[strings.ToLower(strings.TrimSpace(item))] = true
 	}
 	for _, name := range names {
-		if !have[name] {
+		if !have[name] && (name == "authorization" || !have["*"]) {
 			return false
 		}
 	}

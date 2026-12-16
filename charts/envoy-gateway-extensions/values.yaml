@@ -130,7 +130,8 @@ extAuth:
   cors:
     allowOrigins: []
     allowMethods: [GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS]
-    allowHeaders: [Authorization, Content-Type, Accept, X-API-Key]
+    # A browser does not let * cover Authorization, so it is named.
+    allowHeaders: ["*", Authorization]
     exposeHeaders: []
     allowCredentials: false
     maxAge: 1h

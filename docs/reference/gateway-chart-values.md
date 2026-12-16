@@ -83,7 +83,7 @@ The SecurityPolicy that sends every request, with its route's metadata, to the a
 | `extAuth.backendSettings` | object | long, see the [chart defaults](../../charts/envoy-gateway-extensions/values.yaml) | Envoy Gateway's backendSettings of the extAuth gRPC connection, written as they are; the CRD checks the fields. |
 | `extAuth.cors.allowOrigins` | array of strings | `[]` | Origins the proxy answers a preflight request for. Without any, no CORS filter is added. |
 | `extAuth.cors.allowMethods` | array of strings | long, see the [chart defaults](../../charts/envoy-gateway-extensions/values.yaml) | Methods a cross-origin request may use. |
-| `extAuth.cors.allowHeaders` | array of strings | long, see the [chart defaults](../../charts/envoy-gateway-extensions/values.yaml) | Request headers a cross-origin request may carry. |
+| `extAuth.cors.allowHeaders` | array of strings | `["*","Authorization"]` | Request headers a cross-origin request may carry. |
 | `extAuth.cors.exposeHeaders` | array of strings | `[]` | Response headers a browser may read. |
 | `extAuth.cors.allowCredentials` | boolean | `false` | Whether a browser may send credentials in a cross-origin request. |
 | `extAuth.cors.maxAge` | string | `"1h"` | How long a browser may cache the answer to a preflight request. |

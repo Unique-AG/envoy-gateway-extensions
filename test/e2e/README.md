@@ -238,8 +238,10 @@ and the skip message names it.
   backend.
 - T-14 requires that DELETE, PUT and the CORS preflight on the scoped path do
   not reach the backend and that the preflight gets the CORS answer; HEAD is
-  logged only. T-20 requires `Access-Control-Allow-Credentials` not `true` and
-  the requested headers in `Access-Control-Allow-Headers`.
+  logged only. T-20 requires `Access-Control-Allow-Credentials` not `true`. It asks
+  for the headers the browser apps send, among them `x-app-id`, `traceparent` and
+  `mcp-session-id`; each must be named in `Access-Control-Allow-Headers` or covered
+  by `*`, and `authorization` must be named.
 - T-17 relies on the sandbox backend resetting a keep-alive connection reused
   after 75 s idle (`MOCK_IDLE_TIMEOUT` of the services): a gateway that keeps
   idle upstream connections longer answers 502.

@@ -82,7 +82,7 @@ tests:
           value:
             allowOrigins: [https://app.example.com, "https://*.apps.example.com"]
             allowMethods: [GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS]
-            allowHeaders: [Authorization, Content-Type, Accept, X-API-Key]
+            allowHeaders: ["*", Authorization]
             exposeHeaders: [X-Request-Id]
             allowCredentials: false
             maxAge: 1h

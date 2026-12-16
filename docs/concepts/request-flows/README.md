@@ -47,6 +47,8 @@ What each Envoy Gateway resource of the [gateway chart](../../../charts/envoy-ga
 
 - If the route metadata arrives in an unexpected shape, the service refuses with 403.
 - Without allowed origins in the chart, no CORS filter is rendered.
+- An allowed origin may send any request header. `Authorization` is named next to the wildcard, because a browser
+  never lets `*` cover it. Credentials stay off, and a browser caches the preflight answer for 1 h.
 - The service listens on one gRPC port, 9001, for every mode. The
   [authorization service](../../reference/authorization-service.md) page lists all its ports.
 - The proxies probe the service's health and take a pod that reports not serving out of rotation.
