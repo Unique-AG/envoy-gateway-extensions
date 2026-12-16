@@ -62,7 +62,7 @@ func env(values map[string]string) func(string) string {
 // recordSecret is the shortest record secret the service accepts.
 var recordSecret = strings.Repeat("r", minTicketRecordSecret)
 
-var ticketSecret = map[string]string{EnvTicketRecordSecret: recordSecret, EnvRedisPassword: "pw", EnvAPIKeyValidatorToken: "tok"}
+var ticketSecret = map[string]string{EnvTicketRecordSecret: recordSecret, EnvRedisPassword: "pw"}
 
 func TestParseDefaults(t *testing.T) {
 	t.Parallel()
@@ -162,7 +162,7 @@ func TestParseFull(t *testing.T) {
 	if !c.JWT.AllowPlaintext || !c.APIKey.AllowPlaintext || !c.Ticket.AllowPlaintext {
 		t.Errorf("allowPlaintext not read: %t %t %t", c.JWT.AllowPlaintext, c.APIKey.AllowPlaintext, c.Ticket.AllowPlaintext)
 	}
-	if c.Secrets != (Secrets{RedisPassword: "pw", APIKeyValidatorToken: "tok", TicketRecordSecret: recordSecret}) {
+	if c.Secrets != (Secrets{RedisPassword: "pw", TicketRecordSecret: recordSecret}) {
 		t.Errorf("secrets not read from the environment")
 	}
 	if c.LogLevel() != slog.LevelDebug {

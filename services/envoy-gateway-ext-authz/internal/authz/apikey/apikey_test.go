@@ -38,7 +38,7 @@ func newFakeEnvWith(t *testing.T, o Options) *fakeEnv {
 	h := &fakeEnv{validator: fakes.NewAPIKeyValidator(t), metrics: metrics.New()}
 	common := authz.Common{Metrics: h.metrics, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), DependencyTimeout: 300 * time.Millisecond}
 	o.Common = common
-	c, err := NewClient(h.validator.URL(), "", common.DependencyTimeout, &http.Client{}, true)
+	c, err := NewClient(h.validator.URL(), common.DependencyTimeout, &http.Client{}, true)
 	if err != nil {
 		t.Fatal(err)
 	}

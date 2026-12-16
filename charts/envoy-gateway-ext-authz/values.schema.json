@@ -793,25 +793,6 @@
       "additionalProperties": false,
       "description": "Names of existing Secrets that hold the service's secrets. A secret is never a value.",
       "properties": {
-        "apiKeyValidatorToken": {
-          "additionalProperties": false,
-          "properties": {
-            "key": {
-              "description": "Key of that Secret that holds the value.",
-              "minLength": 1,
-              "type": "string"
-            },
-            "name": {
-              "description": "Name of the existing Secret that holds the token the API key validator call carries. Empty passes none to the pod.",
-              "type": "string"
-            }
-          },
-          "required": [
-            "name",
-            "key"
-          ],
-          "type": "object"
-        },
         "redisPassword": {
           "additionalProperties": false,
           "properties": {

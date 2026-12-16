@@ -75,13 +75,13 @@ tests:
   - it: passes only the secrets that name a Secret
     template: deployment.yaml
     set:
-      secrets.apiKeyValidatorToken.name: api-key-validator
+      secrets.redisPassword.name: redis
     asserts:
       - equal:
           path: spec.template.spec.containers[0].env
           value:
-            - name: ENVOY_GATEWAY_EXT_AUTHZ_API_KEY_VALIDATOR_TOKEN
-              valueFrom: {secretKeyRef: {name: api-key-validator, key: token}}
+            - name: ENVOY_GATEWAY_EXT_AUTHZ_REDIS_PASSWORD
+              valueFrom: {secretKeyRef: {name: redis, key: password}}
   - it: sets no environment without secrets
     template: deployment.yaml
     asserts:

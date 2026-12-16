@@ -243,7 +243,6 @@ then asks the API key validator:
 ```text
 GET <apiKey.validatorUrl>/api-keys/validate?company-id=<x-company-id>&app-id=<x-app-id>&api-key=<key>[&user-id=<x-user-id>]
 Accept: application/json
-Authorization: Bearer <ENVOY_GATEWAY_EXT_AUTHZ_API_KEY_VALIDATOR_TOKEN>    (only when set)
 ```
 
 The query carries the caller's key, so `apiKey.validatorUrl` must be https unless `apiKey.allowPlaintext` is set. The
@@ -277,7 +276,7 @@ Every connection to a dependency is encrypted by default: the key set and the AP
 ticket store over TLS. Each has an opt-out: `jwt.allowPlaintext`, `apiKey.allowPlaintext` and `ticket.allowPlaintext`.
 A connection without TLS sends these unencrypted:
 
-- the API keys and the API key validator token
+- the API keys
 - the ticket store's password
 - the identities in the ticket records
 - a key set that anyone on the path could replace with keys of their own

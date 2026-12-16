@@ -29,7 +29,7 @@ func BenchmarkCheck(b *testing.B) {
 		b.Run(c.name, func(b *testing.B) {
 			v := fakes.NewAPIKeyValidator(b)
 			common := authz.Common{Metrics: metrics.New(), Log: slog.New(slog.NewTextHandler(io.Discard, nil)), DependencyTimeout: time.Second}
-			client, err := NewClient(v.URL(), "", time.Second, v.InProcessClient(), true)
+			client, err := NewClient(v.URL(), time.Second, v.InProcessClient(), true)
 			if err != nil {
 				b.Fatal(err)
 			}

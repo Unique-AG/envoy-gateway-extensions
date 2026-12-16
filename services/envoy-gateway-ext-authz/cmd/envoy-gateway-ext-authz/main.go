@@ -225,8 +225,7 @@ func newService(cfg config.Config, log *slog.Logger) (*service, error) {
 	apiOpts := apikey.Options{Common: common, StripQueryKey: cfg.APIKey.StripQueryKey}
 	// The API key validator is the API-key mode's only dependency, so its timeout bounds the Check.
 	apiOpts.DependencyTimeout = cfg.APIKey.Timeout.D()
-	c, err := apikey.NewClient(cfg.APIKey.ValidatorURL, cfg.Secrets.APIKeyValidatorToken, cfg.APIKey.Timeout.D(), client,
-		cfg.APIKey.AllowPlaintext)
+	c, err := apikey.NewClient(cfg.APIKey.ValidatorURL, cfg.APIKey.Timeout.D(), client, cfg.APIKey.AllowPlaintext)
 	if err != nil {
 		return nil, fmt.Errorf("set up the API-key mode: %w", err)
 	}

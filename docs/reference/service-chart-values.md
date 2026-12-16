@@ -71,8 +71,6 @@ Names of existing Secrets that hold the service's secrets. A secret is never a v
 | --- | --- | --- | --- |
 | `secrets.redisPassword.name` | string | `""` | Name of the existing Secret that holds the ticket store's password. Empty passes none to the pod. |
 | `secrets.redisPassword.key` | string | `"password"` | Key of that Secret that holds the value. |
-| `secrets.apiKeyValidatorToken.name` | string | `""` | Name of the existing Secret that holds the token the API key validator call carries. Empty passes none to the pod. |
-| `secrets.apiKeyValidatorToken.key` | string | `"token"` | Key of that Secret that holds the value. |
 | `secrets.ticketRecordSecret.name` | string | `""` | Name of the existing Secret that holds the HMAC key of the ticket records, at least 32 bytes and required while tickets are on. Empty passes none to the pod. |
 | `secrets.ticketRecordSecret.key` | string | `"secret"` | Key of that Secret that holds the value. |
 

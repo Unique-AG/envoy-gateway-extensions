@@ -55,7 +55,6 @@ Secrets come from the environment only, never from the file:
 | Variable | Meaning |
 | --- | --- |
 | `ENVOY_GATEWAY_EXT_AUTHZ_REDIS_PASSWORD` | password of the ticket store (optional) |
-| `ENVOY_GATEWAY_EXT_AUTHZ_API_KEY_VALIDATOR_TOKEN` | bearer token sent to the API key validator (optional) |
 | `ENVOY_GATEWAY_EXT_AUTHZ_TICKET_RECORD_SECRET` | HMAC key of the ticket records, equal to that of every other ticket issuer on the same store; required with tickets, at least 32 bytes |
 
 <!-- End of the generated part. -->

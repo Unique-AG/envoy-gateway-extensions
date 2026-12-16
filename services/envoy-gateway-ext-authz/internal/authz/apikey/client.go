@@ -25,7 +25,6 @@ const maxAnswerBytes = 64 << 10
 // GET <base>/api-keys/validate. It is safe for concurrent use.
 type Client struct {
 	endpoint string
-	token    string
 	timeout  time.Duration
 	http     *http.Client
 }
@@ -46,10 +45,9 @@ type Answer struct {
 	RolesUnusable bool
 }
 
-// NewClient returns a client for the API key validator at baseURL; token, when set, goes out as a bearer token. Redirects are
-// not followed, so a key never travels to another host. baseURL must be https unless allowPlaintext is set: every call
-// carries the caller's API key.
-func NewClient(baseURL, token string, timeout time.Duration, client *http.Client, allowPlaintext bool) (*Client, error) {
+// NewClient returns a client for the API key validator at baseURL. Redirects are not followed, so a key never
+// travels to another host. baseURL must be https unless allowPlaintext is set: every call carries the caller's API key.
+func NewClient(baseURL string, timeout time.Duration, client *http.Client, allowPlaintext bool) (*Client, error) {
 	u, err := url.Parse(strings.TrimSuffix(baseURL, "/"))
 	if err != nil {
 		return nil, fmt.Errorf("parse the API key validator URL: %w", err)
@@ -59,7 +57,7 @@ func NewClient(baseURL, token string, timeout time.Duration, client *http.Client
 	}
 	c := *client
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &Client{endpoint: u.String() + "/api-keys/validate", token: token, timeout: timeout, http: &c}, nil
+	return &Client{endpoint: u.String() + "/api-keys/validate", timeout: timeout, http: &c}, nil
 }
 
 // Validate asks about q. It returns an error wrapping ErrRejected for 401 or 403 and ErrUnavailable for a transport
@@ -76,9 +74,6 @@ func (c *Client) Validate(ctx context.Context, q Query) (Answer, error) {
 		return Answer{}, fmt.Errorf("build the API key validator request: %w", ErrUnavailable)
 	}
 	req.Header.Set("Accept", "application/json")
-	if c.token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.token)
-	}
 	resp, err := c.http.Do(req)
 	if err != nil {
 		// The url.Error would carry the key in the query; only its cause is kept.

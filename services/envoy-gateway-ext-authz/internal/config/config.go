@@ -21,9 +21,8 @@ import (
 
 // Environment variables that carry the secrets; the file never holds one.
 const (
-	EnvRedisPassword        = "ENVOY_GATEWAY_EXT_AUTHZ_REDIS_PASSWORD"
-	EnvAPIKeyValidatorToken = "ENVOY_GATEWAY_EXT_AUTHZ_API_KEY_VALIDATOR_TOKEN"
-	EnvTicketRecordSecret   = "ENVOY_GATEWAY_EXT_AUTHZ_TICKET_RECORD_SECRET"
+	EnvRedisPassword      = "ENVOY_GATEWAY_EXT_AUTHZ_REDIS_PASSWORD"
+	EnvTicketRecordSecret = "ENVOY_GATEWAY_EXT_AUTHZ_TICKET_RECORD_SECRET"
 )
 
 // EnvVar documents one environment variable.
@@ -35,7 +34,6 @@ type EnvVar struct {
 func Environment() []EnvVar {
 	return []EnvVar{
 		{EnvRedisPassword, "password of the ticket store (optional)"},
-		{EnvAPIKeyValidatorToken, "bearer token sent to the API key validator (optional)"},
 		{EnvTicketRecordSecret, fmt.Sprintf("HMAC key of the ticket records, equal to that of every other ticket issuer on the same store; "+
 			"required with tickets, at least %d bytes", minTicketRecordSecret)},
 	}
@@ -217,9 +215,8 @@ func httpsUnlessPlaintext(key string) map[string]any {
 
 // Secrets come from the environment only.
 type Secrets struct {
-	RedisPassword        string
-	APIKeyValidatorToken string
-	TicketRecordSecret   string
+	RedisPassword      string
+	TicketRecordSecret string
 }
 
 // TicketsEnabled reports whether tickets are minted and redeemed.
@@ -254,9 +251,8 @@ func Parse(data []byte, getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("parse the configuration: %w", err)
 	}
 	c.Secrets = Secrets{
-		RedisPassword:        getenv(EnvRedisPassword),
-		APIKeyValidatorToken: getenv(EnvAPIKeyValidatorToken),
-		TicketRecordSecret:   getenv(EnvTicketRecordSecret),
+		RedisPassword:      getenv(EnvRedisPassword),
+		TicketRecordSecret: getenv(EnvTicketRecordSecret),
 	}
 	set, err := keysSet(data)
 	if err != nil {

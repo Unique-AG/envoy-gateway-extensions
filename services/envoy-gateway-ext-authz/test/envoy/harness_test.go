@@ -183,7 +183,7 @@ func (g *gateway) serveService(t *testing.T, stripQueryKey bool) int {
 			AllowedOrigins:     []string{allowedOrigin},
 		},
 	})
-	validator, err := apikey.NewClient(g.validator.URL(), "", dependencyTimeout, client, true)
+	validator, err := apikey.NewClient(g.validator.URL(), dependencyTimeout, client, true)
 	if err != nil {
 		t.Fatal(err)
 	}

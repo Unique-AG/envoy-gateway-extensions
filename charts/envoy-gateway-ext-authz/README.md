@@ -67,7 +67,7 @@ are the ones to look at first:
 | Value | Purpose |
 | --- | --- |
 | `config` | the service's configuration; an install must set the keys the service requires |
-| `secrets` | references to existing Secrets for the Redis password, the API key validator token and the ticket record secret |
+| `secrets` | references to existing Secrets for the Redis password and the ticket record secret |
 | `extraVolumes`, `extraVolumeMounts` | files the configuration points to, such as the CA of the ticket store's TLS certificate |
 | `replicaCount`, `autoscaling` | two replicas by default; with autoscaling on, the replicas follow CPU |
 | `topologySpreadConstraints`, `affinity` | spread over nodes and prefer different nodes; see [Placement](#placement) |

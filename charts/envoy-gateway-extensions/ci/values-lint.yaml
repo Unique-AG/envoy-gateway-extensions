@@ -19,7 +19,6 @@ extAuthz:
       redeemPathSuffixes: [/graphql]
   secrets:
     redisPassword: {name: envoy-gateway-ext-authz-redis, key: password}
-    apiKeyValidatorToken: {name: envoy-gateway-ext-authz-api-key-validator, key: token}
     ticketRecordSecret: {name: envoy-gateway-ext-authz-ticket-record, key: secret}
   extraVolumes:
     - name: redis-ca

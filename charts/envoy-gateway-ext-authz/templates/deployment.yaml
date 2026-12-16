@@ -64,7 +64,6 @@ spec:
               containerPort: {{ .Values.service.healthPort }}
           {{- $env := list }}
           {{- $env = append $env (include "envoy-gateway-ext-authz.secretEnv" (dict "env" "ENVOY_GATEWAY_EXT_AUTHZ_REDIS_PASSWORD" "ref" .Values.secrets.redisPassword)) }}
-          {{- $env = append $env (include "envoy-gateway-ext-authz.secretEnv" (dict "env" "ENVOY_GATEWAY_EXT_AUTHZ_API_KEY_VALIDATOR_TOKEN" "ref" .Values.secrets.apiKeyValidatorToken)) }}
           {{- $env = append $env (include "envoy-gateway-ext-authz.secretEnv" (dict "env" "ENVOY_GATEWAY_EXT_AUTHZ_TICKET_RECORD_SECRET" "ref" .Values.secrets.ticketRecordSecret)) }}
           {{- $env = compact $env }}
           {{- if $env }}

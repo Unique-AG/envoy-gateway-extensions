@@ -61,7 +61,7 @@ Each value must be non-empty and contain no comma. The same key in the header an
 
 - The service calls the validator with `GET <validator URL>/api-keys/validate` and the company ID, app ID, key and
   user ID as query parameters.
-- It sends a bearer token when one is configured. It follows no redirect, so the key never goes to another host.
+- It follows no redirect, so the key never goes to another host.
 - The call ends after 2 s by default.
 - The roles can be a string or an array of strings. Any other shape sets no roles header and logs a warning.
 - The key is removed from the query without decoding the rest. A key name sent percent-encoded is removed too.
