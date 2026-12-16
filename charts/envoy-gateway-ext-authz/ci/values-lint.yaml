@@ -7,3 +7,6 @@ config:
     validatorUrl: https://api-key-validator.apps.svc.cluster.local:8443
   ticket:
     redisAddr: ""
+# On here, so the render and schema checks see the alert rules.
+prometheusRule:
+  enabled: true

@@ -17,6 +17,43 @@
       "propertyNames": {
         "pattern": "^[a-z][a-zA-Z0-9]*$"
       }
+    },
+    "alertRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "severity",
+        "threshold",
+        "interval",
+        "for"
+      ],
+      "properties": {
+        "enabled": {
+          "description": "Render the alert.",
+          "type": "boolean"
+        },
+        "severity": {
+          "description": "The severity label of the alert.",
+          "type": "string",
+          "minLength": 1
+        },
+        "threshold": {
+          "description": "Refusals within interval above which the alert fires.",
+          "type": "number",
+          "minimum": 0
+        },
+        "interval": {
+          "description": "The window the refusals are counted in.",
+          "type": "string",
+          "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$"
+        },
+        "for": {
+          "description": "How long the condition must hold before the alert fires.",
+          "type": "string",
+          "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$"
+        }
+      }
     }
   },
   "properties": {
@@ -330,6 +367,52 @@
           "$ref": "#/definitions/stringMap"
         }
       }
+    },
+    "prometheusRule": {
+      "additionalProperties": false,
+      "description": "Alert rules on the refusal counters. They need the Prometheus Operator CRDs.",
+      "properties": {
+        "enabled": {
+          "description": "Create the PrometheusRule.",
+          "type": "boolean"
+        },
+        "labels": {
+          "$ref": "#/definitions/stringMap",
+          "description": "Labels of the PrometheusRule and of every alert, for the Prometheus that selects on them."
+        },
+        "rules": {
+          "additionalProperties": false,
+          "description": "The alerts, each with enabled, severity, threshold, interval and for.",
+          "type": "object",
+          "properties": {
+            "ExtAuthzJwtDisallowedIssuer": {
+              "$ref": "#/definitions/alertRule"
+            },
+            "ExtAuthzJwtUnexpectedAlgorithm": {
+              "$ref": "#/definitions/alertRule"
+            },
+            "ExtAuthzJwtMalformedToken": {
+              "$ref": "#/definitions/alertRule"
+            },
+            "ExtAuthzJwtMultipleCredentials": {
+              "$ref": "#/definitions/alertRule"
+            },
+            "ExtAuthzJwtInvalidClaims": {
+              "$ref": "#/definitions/alertRule"
+            },
+            "ExtAuthzApiKeyRejected": {
+              "$ref": "#/definitions/alertRule"
+            },
+            "ExtAuthzApiKeyMultipleCredentials": {
+              "$ref": "#/definitions/alertRule"
+            },
+            "ExtAuthzApiKeyMissingHeaders": {
+              "$ref": "#/definitions/alertRule"
+            }
+          }
+        }
+      },
+      "type": "object"
     },
     "networkPolicy": {
       "description": "A network policy that admits only the proxy pods on the gRPC port and limits the egress.",

@@ -75,6 +75,7 @@ are the ones to look at first:
 | `shutdownDelay`, `terminationGracePeriodSeconds`, `minReadySeconds` | a stopping pod keeps answering for a while, so the proxies leave it first; a new pod counts as available only after `minReadySeconds`, so a rollout does not stop the next old pod too early |
 | `networkPolicy` | which flavour (`kubernetes` or `cilium`), which pods may call the service, and the egress to the identity provider, the API key validator and Redis |
 | `serviceMonitor` | off by default, because it needs the Prometheus Operator CRDs |
+| `prometheusRule` | alert rules on the refusals of one reason, such as tokens of an untrusted issuer; off by default for the same reason, each rule with its own threshold, window and wait (`make charts/alerts` tests them) |
 | `image` | repository and tag, or a digest, which wins over the tag; a published chart sets the digest of its release's image |
 
 ## Placement

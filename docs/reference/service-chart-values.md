@@ -105,6 +105,55 @@ A Prometheus Operator ServiceMonitor for the metrics port. It needs the Promethe
 | `serviceMonitor.interval` | string | `"30s"` | Scrape interval. |
 | `serviceMonitor.labels` | map of strings | `{}` | Labels of the ServiceMonitor, for the Prometheus that selects on them. |
 
+## prometheusRule
+
+Alert rules on the refusal counters. They need the Prometheus Operator CRDs.
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `prometheusRule.enabled` | boolean | `false` | Create the PrometheusRule. |
+| `prometheusRule.labels` | map of strings | `{}` | Labels of the PrometheusRule and of every alert, for the Prometheus that selects on them. |
+| `prometheusRule.rules.ExtAuthzJwtDisallowedIssuer.enabled` | boolean | `true` | Render the alert. |
+| `prometheusRule.rules.ExtAuthzJwtDisallowedIssuer.severity` | string | `"warning"` | The severity label of the alert. |
+| `prometheusRule.rules.ExtAuthzJwtDisallowedIssuer.threshold` | number | `15` | Refusals within interval above which the alert fires. |
+| `prometheusRule.rules.ExtAuthzJwtDisallowedIssuer.interval` | string | `"15m"` | The window the refusals are counted in. |
+| `prometheusRule.rules.ExtAuthzJwtDisallowedIssuer.for` | string | `"5m"` | How long the condition must hold before the alert fires. |
+| `prometheusRule.rules.ExtAuthzJwtUnexpectedAlgorithm.enabled` | boolean | `true` | Render the alert. |
+| `prometheusRule.rules.ExtAuthzJwtUnexpectedAlgorithm.severity` | string | `"critical"` | The severity label of the alert. |
+| `prometheusRule.rules.ExtAuthzJwtUnexpectedAlgorithm.threshold` | number | `3` | Refusals within interval above which the alert fires. |
+| `prometheusRule.rules.ExtAuthzJwtUnexpectedAlgorithm.interval` | string | `"15m"` | The window the refusals are counted in. |
+| `prometheusRule.rules.ExtAuthzJwtUnexpectedAlgorithm.for` | string | `"0m"` | How long the condition must hold before the alert fires. |
+| `prometheusRule.rules.ExtAuthzJwtMalformedToken.enabled` | boolean | `true` | Render the alert. |
+| `prometheusRule.rules.ExtAuthzJwtMalformedToken.severity` | string | `"warning"` | The severity label of the alert. |
+| `prometheusRule.rules.ExtAuthzJwtMalformedToken.threshold` | number | `50` | Refusals within interval above which the alert fires. |
+| `prometheusRule.rules.ExtAuthzJwtMalformedToken.interval` | string | `"15m"` | The window the refusals are counted in. |
+| `prometheusRule.rules.ExtAuthzJwtMalformedToken.for` | string | `"10m"` | How long the condition must hold before the alert fires. |
+| `prometheusRule.rules.ExtAuthzJwtMultipleCredentials.enabled` | boolean | `true` | Render the alert. |
+| `prometheusRule.rules.ExtAuthzJwtMultipleCredentials.severity` | string | `"warning"` | The severity label of the alert. |
+| `prometheusRule.rules.ExtAuthzJwtMultipleCredentials.threshold` | number | `10` | Refusals within interval above which the alert fires. |
+| `prometheusRule.rules.ExtAuthzJwtMultipleCredentials.interval` | string | `"15m"` | The window the refusals are counted in. |
+| `prometheusRule.rules.ExtAuthzJwtMultipleCredentials.for` | string | `"5m"` | How long the condition must hold before the alert fires. |
+| `prometheusRule.rules.ExtAuthzJwtInvalidClaims.enabled` | boolean | `false` | Render the alert. |
+| `prometheusRule.rules.ExtAuthzJwtInvalidClaims.severity` | string | `"warning"` | The severity label of the alert. |
+| `prometheusRule.rules.ExtAuthzJwtInvalidClaims.threshold` | number | `2` | Refusals within interval above which the alert fires. |
+| `prometheusRule.rules.ExtAuthzJwtInvalidClaims.interval` | string | `"5m"` | The window the refusals are counted in. |
+| `prometheusRule.rules.ExtAuthzJwtInvalidClaims.for` | string | `"0m"` | How long the condition must hold before the alert fires. |
+| `prometheusRule.rules.ExtAuthzApiKeyRejected.enabled` | boolean | `true` | Render the alert. |
+| `prometheusRule.rules.ExtAuthzApiKeyRejected.severity` | string | `"warning"` | The severity label of the alert. |
+| `prometheusRule.rules.ExtAuthzApiKeyRejected.threshold` | number | `250` | Refusals within interval above which the alert fires. |
+| `prometheusRule.rules.ExtAuthzApiKeyRejected.interval` | string | `"15m"` | The window the refusals are counted in. |
+| `prometheusRule.rules.ExtAuthzApiKeyRejected.for` | string | `"10m"` | How long the condition must hold before the alert fires. |
+| `prometheusRule.rules.ExtAuthzApiKeyMultipleCredentials.enabled` | boolean | `true` | Render the alert. |
+| `prometheusRule.rules.ExtAuthzApiKeyMultipleCredentials.severity` | string | `"warning"` | The severity label of the alert. |
+| `prometheusRule.rules.ExtAuthzApiKeyMultipleCredentials.threshold` | number | `10` | Refusals within interval above which the alert fires. |
+| `prometheusRule.rules.ExtAuthzApiKeyMultipleCredentials.interval` | string | `"15m"` | The window the refusals are counted in. |
+| `prometheusRule.rules.ExtAuthzApiKeyMultipleCredentials.for` | string | `"5m"` | How long the condition must hold before the alert fires. |
+| `prometheusRule.rules.ExtAuthzApiKeyMissingHeaders.enabled` | boolean | `true` | Render the alert. |
+| `prometheusRule.rules.ExtAuthzApiKeyMissingHeaders.severity` | string | `"warning"` | The severity label of the alert. |
+| `prometheusRule.rules.ExtAuthzApiKeyMissingHeaders.threshold` | number | `50` | Refusals within interval above which the alert fires. |
+| `prometheusRule.rules.ExtAuthzApiKeyMissingHeaders.interval` | string | `"15m"` | The window the refusals are counted in. |
+| `prometheusRule.rules.ExtAuthzApiKeyMissingHeaders.for` | string | `"5m"` | How long the condition must hold before the alert fires. |
+
 ## networkPolicy
 
 A network policy that admits only the proxy pods on the gRPC port and limits the egress.

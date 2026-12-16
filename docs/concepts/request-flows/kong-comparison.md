@@ -41,6 +41,46 @@ A forgotten annotation on Kong leaves a route open; on Envoy Gateway a forgotten
 mode, and a misspelled one is refused with 403, so each mistake fails closed. How a route's mode is found on the Envoy side is on
 [public and blocked routes](public-and-blocked.md).
 
+## Requests the two gateways answer differently
+
+| Request | Kong | Envoy Gateway with the service |
+| --- | --- | --- |
+| Verified token without the company claims, or without `sub` | 500, read from the plugin's source, not run | 401 |
+| API key with two `x-app-id` headers | 500 | 401 |
+| API key with an empty `x-user-id` | served as a request without a user | 401 |
+| Upload that pauses for 60 s | timed by a separate upload timeout of 60 s; not measured | 408 `stream timeout` |
+| Backend silent for 60 s before its headers | 504 with Kong's own message | 504 `stream timeout` |
+
+The proxy's access log marks both timeouts with the flag `SI`, the stream idle timeout.
+
+## Metrics and alerts
+
+Dashboards and alerts written for Kong's counters go silent after the move. The service counts every refusal in
+`ext_authz_denials_total`, with the mode and a fixed reason. Kong counts only the refusals its plugins log as
+warnings. The service chart ships alert rules with Kong's default thresholds and waits; they are off until
+`prometheusRule.enabled` is set ([service chart values](../../reference/service-chart-values.md)).
+
+<details><summary>Details: Kong's reasons and the service's reasons</summary>
+
+| Kong plugin and reason | Service mode and reason | Alert of the service chart |
+| --- | --- | --- |
+| JWT, `disallowed_issuer` | `jwt`, `disallowed_issuer` | `ExtAuthzJwtDisallowedIssuer` |
+| JWT, `unexpected_algorithm` | `jwt`, `unexpected_algorithm` | `ExtAuthzJwtUnexpectedAlgorithm` |
+| JWT, `malformed_jwt` | `jwt`, `malformed_token` | `ExtAuthzJwtMalformedToken` |
+| JWT, `multiple_tokens` | `jwt`, `multiple_credentials` | `ExtAuthzJwtMultipleCredentials` |
+| JWT, `claims_validation_failed`, `token_expired` | `jwt`, `invalid_claims` | `ExtAuthzJwtInvalidClaims`, off by default as on Kong |
+| JWT, `max_expiration_exceeded` | none: the service sets no upper bound on a token's lifetime | none |
+| JWT or API key, `unrecognizable_token_type` | `missing_credential`: a credential of another scheme is ignored | none, the reason also counts requests without any credential |
+| API key, `api_key_validation_failed` | `api_key`, `api_key_rejected` | `ExtAuthzApiKeyRejected` |
+| API key, `multiple_tokens` | `api_key`, `multiple_credentials` | `ExtAuthzApiKeyMultipleCredentials` |
+| API key, `missing_required_headers` | `api_key`, `missing_required_headers` | `ExtAuthzApiKeyMissingHeaders` |
+
+The service also counts reasons Kong has no counter for, such as `invalid_signature`, `unknown_key` and
+`key_set_unavailable`. The [authorization service behaviour](../../reference/authorization-service-behaviour.md#metrics)
+lists the metrics.
+
+</details>
+
 ## Measured differences
 
 Every number comes from the results files of the two modules, taken on one laptop in a kind cluster; they show the

@@ -1,0 +1,65 @@
+# promtool cases of the refusal alerts as the chart renders them with ci/values-lint.yaml (`make charts/alerts`):
+# a rule fires above its threshold once its wait is over, stays quiet below it and counts only its own namespace.
+rule_files: [rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: an algorithm attack fires without a wait and only in its own namespace
+    interval: 1m
+    input_series:
+      - series: 'ext_authz_denials_total{namespace="gateway-system",mode="jwt",reason="unexpected_algorithm",pod="a"}'
+        values: '0x5 0+1x20'
+      - series: 'ext_authz_denials_total{namespace="other",mode="jwt",reason="unexpected_algorithm",pod="a"}'
+        values: '0+10x30'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ExtAuthzJwtUnexpectedAlgorithm
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: ExtAuthzJwtUnexpectedAlgorithm
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: "More than 3 refusals for unexpected_algorithm in 15m"
+              description: "Tokens of the trusted issuer signed with an algorithm that is not allowed were refused. No client of the identity provider makes such a token: it is an algorithm confusion attempt."
+  - name: refusals of an untrusted issuer fire after the wait, summed over the pods
+    interval: 1m
+    input_series:
+      - series: 'ext_authz_denials_total{namespace="gateway-system",mode="jwt",reason="disallowed_issuer",pod="a"}'
+        values: '0+1x40'
+      - series: 'ext_authz_denials_total{namespace="gateway-system",mode="jwt",reason="disallowed_issuer",pod="b"}'
+        values: '0+1x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ExtAuthzJwtDisallowedIssuer
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: ExtAuthzJwtDisallowedIssuer
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "More than 15 refusals for disallowed_issuer in 15m"
+              description: "Tokens of an issuer that is not trusted were refused. Tokens pasted from another environment cause it; a high volume may be reconnaissance."
+  - name: rejected API keys fire above the threshold only
+    interval: 1m
+    input_series:
+      - series: 'ext_authz_denials_total{namespace="gateway-system",mode="api_key",reason="api_key_rejected",pod="a"}'
+        values: '0+10x60'
+      - series: 'ext_authz_denials_total{namespace="gateway-system",mode="jwt",reason="multiple_credentials",pod="a"}'
+        values: '0+1x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: ExtAuthzApiKeyRejected
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: ExtAuthzApiKeyMultipleCredentials
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: ExtAuthzJwtMultipleCredentials
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "More than 10 refusals for multiple_credentials in 15m"
+              description: "Requests carried two different tokens and were refused."

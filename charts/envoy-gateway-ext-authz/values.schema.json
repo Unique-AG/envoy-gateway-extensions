@@ -3,6 +3,43 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "additionalProperties": false,
   "definitions": {
+    "alertRule": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "description": "Render the alert.",
+          "type": "boolean"
+        },
+        "for": {
+          "description": "How long the condition must hold before the alert fires.",
+          "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$",
+          "type": "string"
+        },
+        "interval": {
+          "description": "The window the refusals are counted in.",
+          "pattern": "^[0-9]+(ms|s|m|h|d|w|y)$",
+          "type": "string"
+        },
+        "severity": {
+          "description": "The severity label of the alert.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "threshold": {
+          "description": "Refusals within interval above which the alert fires.",
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "enabled",
+        "severity",
+        "threshold",
+        "interval",
+        "for"
+      ],
+      "type": "object"
+    },
     "openObject": {
       "description": "A Kubernetes or Cilium object written as it is; its keys are lowerCamelCase.",
       "propertyNames": {
@@ -811,6 +848,52 @@
     "priorityClassName": {
       "description": "Priority class of the pods.",
       "type": "string"
+    },
+    "prometheusRule": {
+      "additionalProperties": false,
+      "description": "Alert rules on the refusal counters. They need the Prometheus Operator CRDs.",
+      "properties": {
+        "enabled": {
+          "description": "Create the PrometheusRule.",
+          "type": "boolean"
+        },
+        "labels": {
+          "$ref": "#/definitions/stringMap",
+          "description": "Labels of the PrometheusRule and of every alert, for the Prometheus that selects on them."
+        },
+        "rules": {
+          "additionalProperties": false,
+          "description": "The alerts, each with enabled, severity, threshold, interval and for.",
+          "properties": {
+            "ExtAuthzApiKeyMissingHeaders": {
+              "$ref": "#/definitions/alertRule"
+            },
+            "ExtAuthzApiKeyMultipleCredentials": {
+              "$ref": "#/definitions/alertRule"
+            },
+            "ExtAuthzApiKeyRejected": {
+              "$ref": "#/definitions/alertRule"
+            },
+            "ExtAuthzJwtDisallowedIssuer": {
+              "$ref": "#/definitions/alertRule"
+            },
+            "ExtAuthzJwtInvalidClaims": {
+              "$ref": "#/definitions/alertRule"
+            },
+            "ExtAuthzJwtMalformedToken": {
+              "$ref": "#/definitions/alertRule"
+            },
+            "ExtAuthzJwtMultipleCredentials": {
+              "$ref": "#/definitions/alertRule"
+            },
+            "ExtAuthzJwtUnexpectedAlgorithm": {
+              "$ref": "#/definitions/alertRule"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
     },
     "replicaCount": {
       "description": "Number of pods. The chart ignores it while autoscaling is on.",

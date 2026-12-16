@@ -107,6 +107,22 @@ serviceMonitor:
   interval: 30s
   labels: {}
 
+# Alert rules on ext_authz_denials_total of the release's namespace, with the thresholds of the gateway this one replaces;
+# they need the Prometheus Operator CRDs, so they are off by default. Each rule fires when more than threshold requests
+# were refused for its reason within interval, for the time in for. labels go on the PrometheusRule and every alert.
+prometheusRule:
+  enabled: false
+  labels: {}
+  rules:
+    ExtAuthzJwtDisallowedIssuer: {enabled: true, severity: warning, threshold: 15, interval: 15m, for: 5m}
+    ExtAuthzJwtUnexpectedAlgorithm: {enabled: true, severity: critical, threshold: 3, interval: 15m, for: 0m}
+    ExtAuthzJwtMalformedToken: {enabled: true, severity: warning, threshold: 50, interval: 15m, for: 10m}
+    ExtAuthzJwtMultipleCredentials: {enabled: true, severity: warning, threshold: 10, interval: 15m, for: 5m}
+    ExtAuthzJwtInvalidClaims: {enabled: false, severity: warning, threshold: 2, interval: 5m, for: 0m}
+    ExtAuthzApiKeyRejected: {enabled: true, severity: warning, threshold: 250, interval: 15m, for: 10m}
+    ExtAuthzApiKeyMultipleCredentials: {enabled: true, severity: warning, threshold: 10, interval: 15m, for: 5m}
+    ExtAuthzApiKeyMissingHeaders: {enabled: true, severity: warning, threshold: 50, interval: 15m, for: 5m}
+
 # Admits only the proxy pods on the gRPC ports and allows egress to the dependencies. flavor is kubernetes (the
 # networking.k8s.io NetworkPolicy) or cilium (a CiliumNetworkPolicy).
 networkPolicy:
