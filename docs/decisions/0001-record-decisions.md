@@ -7,7 +7,8 @@ Accepted
 ## Context
 
 The repository holds a sandbox, a black-box suite and, later, a service. Many choices in it are deliberate but not
-visible in the code: why the sandbox runs on kind, why a check is a make target, why a gap is a known finding. Pull
+visible in the code. Examples: why the sandbox runs on kind, why a check is a make target, why a gap is a known
+finding. Pull
 request discussions disappear into history, and a contributor who cannot see the reason either repeats the debate or
 undoes the choice.
 

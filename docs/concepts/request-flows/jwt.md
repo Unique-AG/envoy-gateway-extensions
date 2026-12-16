@@ -1,18 +1,18 @@
 # JWT mode
 
-The default for a route without the annotation `gateway.envoyproxy.io/unique-auth` or with the value `jwt`: the
-gateway asks the authorization service about each request, and the service lets it through only with exactly one valid
-token of the configured identity provider. The service verifies the token itself against the provider's published
-[key set](../../reference/glossary.md#key-set-jwks); why it does not leave that to Envoy Gateway is in the
-[decision record on key sets](../../decisions/0009-keep-the-key-set-handling-in-the-service.md).
+JWT mode is the default. A route without the annotation `gateway.envoyproxy.io/unique-auth`, or with the value `jwt`,
+uses it. A request passes only with exactly one valid token from the configured identity provider.
 
 > [!TIP]
 > **In short**
 >
-> - For application teams whose clients hold a token from the identity provider and whose route is in the default mode.
+> - The client sends a token from the identity provider.
 > - The service checks the token's signature and claims, then passes the user's identity to the backend as headers.
-> - A client with no token, a refused token or two different tokens gets 401 `{"message":"Unauthorized"}`; when the key
->   set cannot be fetched and the token's key is not cached, it gets 403.
+> - A missing or bad token gets 401 `{"message":"Unauthorized"}`.
+> - When the identity provider's keys cannot be fetched and the token's key is not cached, the client gets 403.
+
+The service checks the token itself, against the provider's published [key set](../../reference/glossary.md#key-set-jwks).
+Why it does not leave this to Envoy Gateway is in [decision 0009](../../decisions/0009-keep-the-key-set-handling-in-the-service.md).
 
 ## Try it
 
@@ -21,8 +21,8 @@ curl -i https://gateway.example.com/my-service/items \
   -H "Authorization: Bearer $TOKEN"
 ```
 
-The backend's answer comes back, and the backend sees `x-user-id`, `x-company-id` and the other identity headers taken from
-the token ([header trust](header-trust.md)). Without the header the client gets:
+The backend's answer comes back. The backend sees the user's identity in headers such as `x-user-id`
+([header trust](header-trust.md)). Without a token the client gets:
 
 ```text
 # status 401
@@ -32,126 +32,70 @@ cache-control: no-store
 {"message":"Unauthorized"}
 ```
 
-The configuration keys named below are in the service's
-[configuration reference](../../../services/envoy-gateway-ext-authz/README.md#configuration).
-
 ## Allowed request
 
 ![Sequence of an allowed JWT request: client, Envoy proxy, authorization service on port 9001, identity provider key set, backend, eleven numbered steps](img/jwt-allowed.svg)
 
-<details>
-<summary>The steps, with the configuration keys</summary>
+1. The client sends the token in the `Authorization: Bearer` header or in the `token` query parameter.
+2. The proxy removes headers a client could fake, then asks the service.
+3. The service checks the token: algorithm, issuer, signature, expiry and, if set, audience.
+4. The service sets the identity headers from the token's claims and answers OK.
+5. The proxy forwards the request to the backend, and passes the answer back.
 
-1. The client sends the token as `Authorization: Bearer <token>` (the scheme's first letter in either case) or in the
-   `token` query parameter.
-2. The proxy removes the spoofable headers before routing ([overview, hop 1](README.md#the-hops)).
-3. The proxy sends a `Check` to port 9001 with the method, path, headers and the metadata of the matched route; the
-   service reads the route's mode from it ([overview, hop 3](README.md#the-hops)).
-4. The service collects the distinct tokens of the header and the query: the same token twice counts once, two
-   different ones are refused. The token's `alg` must be one of `jwt.algorithms` (RS256 unless set), its `iss` must be
-   `jwt.issuer`, and its key is looked up by `kid` in the cached key set.
-5. The service fetches `jwt.jwksUrl` only when it holds no key set yet, when the key set is older than an hour, or when
-   the token names a key ID it does not know and the cached copy is older than `jwt.refetchGrace` (10s). One fetch runs
-   at a time, bounded by `timeouts.dependency` (2s), also when the request that started it is cancelled.
-6. The key set is cached; a failed fetch keeps the keys already cached.
-7. The service checks the signature with a key that fits the algorithm, `exp` (required) and `nbf` with
-   `jwt.allowedSkew` (0s), and the audience when `jwt.audience` is set. It reads the identity from the claims named by
-   `jwt.claims`; the user ID claim is required.
-8. The service answers OK. It sets these headers from the claims, replacing any client value:
-   - `x-user-id`
-   - `x-company-id`
-   - `x-company-name`
-   - `x-company-domain`
-   - `x-user-roles`
+The token itself reaches the backend unchanged.
 
-   It removes every identity header it does not set, together with `x-service-id`. A header it sets is never also in the
-   remove list.
-9. The proxy forwards the request with those headers. The `Authorization` header and the `token` query parameter reach
-   the backend unchanged: the service removes no credential in this mode.
-10. The backend answers.
-11. The proxy passes the answer back to the client.
+<details><summary>Details</summary>
+
+| Identity header | Comes from |
+| --- | --- |
+| `x-user-id` | the user ID claim; required |
+| `x-company-id` | the company ID claim |
+| `x-company-name` | the company name claim |
+| `x-company-domain` | the company domain claim |
+| `x-user-roles` | the roles claim: sorted, without repeats, comma-separated |
+
+- A claim that is missing, or is not a string, leaves its header unset. The header is then removed.
+- The service replaces any value a client sent in these headers, and removes `x-service-id`.
+- The same token in the header and the query counts once. Two different tokens are refused.
+- The allowed algorithms default to RS256. Clock skew defaults to 0 s.
+- The service fetches the key set when it has none, when it is an hour old, or when a token names an unknown key. It
+  fetches at most once per 10 s, and keeps the cached keys when a fetch fails.
+- The configuration keys are in the [service's configuration reference](../../../services/envoy-gateway-ext-authz/README.md#configuration).
 
 </details>
 
-| Outcome | Status and body | Identity headers at the backend | Backend reached |
-| --- | --- | --- | --- |
-| Valid token | the backend's answer | the five headers from the claims; a claim that is missing or not a string leaves its header unset, and so removed | yes |
-| Token with roles | the backend's answer | `x-user-roles`: the roles sorted, without repeats, comma-separated; no roles claim, no header | yes |
-
-## Refused requests and key rotation
+## Refused requests
 
 ![Sequence of refused JWT requests and of a key rotation: a refusal answered 401 without reaching the backend, a fetch of the key set for an unknown key ID, and 403 when the key set is unreachable](img/jwt-refused.svg)
 
-<details>
-<summary>The steps, with the configuration keys</summary>
+A refused request never reaches the backend. The answer never says why, and never echoes the token. The reason is in
+the service's metrics and debug log.
 
-1. A request arrives with no token, two different tokens, or a token that fails a check.
-2. The proxy sends the `Check`.
-3. The service records the reason in `ext_authz_denials_total` and in the debug log. The answer never names it and never
-   echoes the credential.
-4. The service answers 401 with `{"message":"Unauthorized"}`, `content-type: application/json` and
-   `cache-control: no-store`.
-5. The proxy sends exactly that answer to the client; beyond Envoy's own `content-length` and `date`, no other header is
-   added. The backend is not reached.
-6. A token signed by a key the service has not seen yet arrives, for example after the identity provider rotated its
-   signing key.
-7. The proxy sends the `Check`.
-8. The cached key set is older than `jwt.refetchGrace`, so the service fetches it again.
-9. With the new key in it, the request goes on as steps 7 to 11 of the allowed request. A key set without the key gives
-   401.
-10. When the fetch fails and the key is not cached, the service answers 403 with `{"message":"Forbidden"}`, so
-    the client cannot tell an outage from a refusal and retry into it.
-11. The proxy passes that answer to the client.
+| Outcome | Status | Reason label |
+| --- | --- | --- |
+| No token | 401 | `missing_credential` |
+| Two different tokens | 401 | `multiple_credentials` |
+| Not a JWT, larger than 16 KiB, or an empty key ID | 401 | `malformed_token` |
+| Algorithm not allowed, such as `none` or HS256 | 401 | `unexpected_algorithm` |
+| Unknown issuer | 401 | `disallowed_issuer` |
+| Unknown key ID | 401 | `unknown_key` |
+| Bad signature | 401 | `invalid_signature` |
+| Expired, not yet valid, or wrong audience | 401 | `invalid_claims` |
+| No user ID, a control character in a claim, or a comma in a role | 401 | `invalid_identity` |
+| Key set unreachable, and the key not cached | 403 | `key_set_unavailable` |
+| Any other failure inside the service | 403 | `internal_error` |
 
-</details>
+A 401 body is `{"message":"Unauthorized"}`, a 403 body `{"message":"Forbidden"}`.
 
-What a client sees around a rotation:
+## Key rotation
 
-- **Within `jwt.refetchGrace` after the last fetch** an unknown key ID is not fetched: it is refused with 401 when the
-  last fetch succeeded, and with 403 when it failed. So a token of a new key passes at the latest one grace period
-  after the key set was last fetched.
-- **Tokens of a key still in the set** keep passing; a key withdrawn from the set stops passing at the next successful
-  fetch, which an unknown key ID or the hourly refresh starts; while the key set cannot be fetched, the cached keys stay.
-- **Key set unreachable**: a token whose key is cached keeps passing, also when the hourly fetch fails; only a key that
-  is not cached is refused with 403 ([failure paths](failure-paths.md) has the timing).
+When the identity provider starts signing with a new key, the first token with that key makes the service fetch the
+key set again.
 
-| Outcome | Status and body | Reason label | Backend reached |
-| --- | --- | --- | --- |
-| No token | 401 `{"message":"Unauthorized"}` | `missing_credential` | no |
-| Two different tokens (header and query, or two query values) | 401 | `multiple_credentials` | no |
-| Not a JWT, over 16 KiB, empty `kid` | 401 | `malformed_token` | no |
-| Algorithm not allowed (`alg: none`, HS256, any `alg` outside `jwt.algorithms`, or one that does not fit the key) | 401 | `unexpected_algorithm` | no |
-| Unknown issuer | 401 | `disallowed_issuer` | no |
-| Unknown key ID, after a fetch or within the grace period | 401 | `unknown_key` | no |
-| Bad signature | 401 | `invalid_signature` | no |
-| Expired, not yet valid, wrong audience | 401 | `invalid_claims` | no |
-| No user ID claim, a claim with a control character, a role with a comma | 401 | `invalid_identity` | no |
-| Key set unreachable or failing, key not cached | 403 `{"message":"Forbidden"}` | `key_set_unavailable` | no |
-| Any other failure inside the service, a panic included | 403 | `internal_error` | no |
+- A token with a new key passes at the latest 10 s after the last fetch. Before that it gets 401, or 403 if the
+  last fetch failed.
+- Tokens with a key still in the set keep passing.
+- A key removed from the set stops passing at the next successful fetch.
+- While the key set cannot be fetched, cached keys keep working. Only an uncached key gets 403.
 
-Every refusal carries `content-type: application/json` and `cache-control: no-store`. The service answers 401 for every
-bad token, an HS256 token signed with the public key included (T-02 in the
-[Envoy Gateway results](../../../dev/sandbox/gateways/envoy-gateway/BASELINE.md)).
-
-<details>
-<summary>Where this lives in the code</summary>
-
-- The SecurityPolicy on the Gateway:
-  [`securitypolicies.yaml`](../../../charts/envoy-gateway-extensions/templates/securitypolicies.yaml).
-- The decision: [`jwt.go`](../../../services/envoy-gateway-ext-authz/internal/authz/jwt/jwt.go) (credentials, identity,
-  headers), [`verify.go`](../../../services/envoy-gateway-ext-authz/internal/authz/jwt/verify.go) (checks and reasons),
-  [`jwks.go`](../../../services/envoy-gateway-ext-authz/internal/authz/jwt/jwks.go) (cache, grace period, hourly
-  refresh), [`request.go`](../../../services/envoy-gateway-ext-authz/internal/authz/request.go) (the bearer header and
-  the query) and [`response.go`](../../../services/envoy-gateway-ext-authz/internal/authz/response.go) (bodies, headers
-  set and removed).
-- Unit tests: `TestJWTMode` and `TestKeySetDown` in
-  [`jwt_test.go`](../../../services/envoy-gateway-ext-authz/internal/authz/jwt/jwt_test.go); `TestRotation`,
-  `TestOutages` and `TestMaxKeyAge` in [`jwks_test.go`](../../../services/envoy-gateway-ext-authz/internal/authz/jwt/jwks_test.go).
-- Through a real Envoy: the identity at the backend, the refusals with their exact body and headers (missing, expired,
-  bad signature, wrong audience, not a token) and two different tokens in
-  [`envoy_test.go`](../../../services/envoy-gateway-ext-authz/test/envoy/envoy_test.go).
-- Through the sandbox: T-01 to T-06 in [`jwt_test.go`](../../../test/e2e/jwt/jwt_test.go), the rotation T-27 and the
-  outages T-28 in [`dependencies_test.go`](../../../test/e2e/nodelevel/dependencies_test.go). Failures of the key set
-  and of the service itself are on [failure paths](failure-paths.md).
-
-</details>
+[Failure paths](failure-paths.md) has the timing of an outage.

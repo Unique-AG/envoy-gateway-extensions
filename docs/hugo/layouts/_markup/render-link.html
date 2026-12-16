@@ -4,4 +4,4 @@
 {{- if and $onGitHub (not $title) }}{{ $title = "On GitHub" }}{{ end -}}
 <a href="{{ .Destination | safeURL }}"
   {{- with $title }} title="{{ . }}"{{ end }}
-  {{- if $onGitHub }} class="on-github"{{ end }}>{{ .Text | safeHTML }}</a>
+  {{- if $onGitHub }} class="on-github"{{ end }}>{{ .Text | safeHTML }}</a>{{- /* the file ends with a newline, which would be a space after every link */ -}}

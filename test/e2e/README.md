@@ -18,9 +18,10 @@ gateway must keep doing:
 The suite knows nothing gateway-specific. It needs only environment
 variables, so the same `go test` runs against the kind sandbox or a managed cluster.
 
-The module has two test levels: the unit tests of its helpers (`make test/unit`,
-no cluster) and the e2e tests themselves (`make sandbox/start` for the whole chain,
-`make test/e2e` against a running sandbox).
+The module has two test levels:
+
+- the unit tests of its helpers: `make test/unit`, no cluster
+- the e2e tests themselves: `make sandbox/start` for the whole chain, `make test/e2e` against a running sandbox
 
 ## Layout
 
@@ -69,7 +70,7 @@ modules' `e2e.env`, so it matches the settings you pass it. Drop `-short` from b
 The node-level tests restart, kill and drain gateway and backend pods, so run
 them after the other packages and never in parallel with them (`go test ./...`
 runs packages concurrently). A gateway that closes T-10's idle WebSocket early finishes the full suite in
-about 7 minutes; one that keeps it open makes it about 20, because T-10 then waits
+about 7 minutes. One that keeps it open takes about 20, because T-10 then waits
 15.5 minutes.
 
 `-short` skips the long tests; each says so in its skip message.
@@ -121,11 +122,11 @@ gateway. There is no option to skip TLS verification.
 
 ### Token source
 
-With the capability `mock-idp` the IdP mock service mints every token, the bad ones included. Without it the suite
-asks a real identity provider (Zitadel) for a token by client credentials at `<IdP host>/oauth/v2/token`, with the
-project audience, the project roles and the resource owner claims. Zitadel grants a user one role set per project, so
-each role set a test asks for belongs to a machine user of its own (`MachineUsers` in `internal/sandbox/contract.go`);
-the identity provider module provisions the same users. A token request that no machine user matches fails the test.
+With the capability `mock-idp` the IdP mock service mints every token, the bad ones included. Without it, the suite
+asks a real identity provider (Zitadel) for a token by client credentials at `<IdP host>/oauth/v2/token`. It asks for
+the project audience, the project roles and the resource owner claims. Zitadel grants a user one role set per project.
+So each role set a test asks for belongs to a machine user of its own (`MachineUsers` in
+`internal/sandbox/contract.go`). The identity provider module provisions the same users. A token request that no machine user matches fails the test.
 
 The suite forges the tokens a real identity provider never mints from a valid one: HS256 keyed with the published
 key, a signature by a key it never published, and alg none. The cases that need the identity provider's private key
@@ -137,7 +138,7 @@ Before the first test the suite resolves `api.<domain>` once and logs the
 path it uses: `dns`, `addr` (`GATEWAY_ADDR`) or `fallback` with the reason.
 The domain may have no public DNS at all, and DNS-rebind protection in corporate
 or home routers may drop answers that point at 127.0.0.1. With the fallback every connection
-goes to `GATEWAY_FALLBACK_ADDR` while the URL, the Host header and the TLS
+goes to `GATEWAY_FALLBACK_ADDR`. The URL, the Host header and the TLS
 ServerName stay those of the requested host, so routing and certificates are
 tested as with DNS.
 
@@ -180,12 +181,12 @@ and the skip message names it.
 
 ## Assertions worth knowing
 
-- Rejections (T-02, T-07, T-11, T-12) accept 401 or 403, log the status each
-  case got, require a short generic body that neither names the reason nor
-  echoes the credential, and require that the backend was not reached.
-- Ticket minting (T-07) needs a JWT; the allowed Origin is enforced when the
-  ticket is redeemed (T-08: disallowed or missing Origin, replay, unknown
-  ticket and a ticket older than its 20 s lifetime are all refused with 401).
+- Rejections (T-02, T-07, T-11, T-12) accept 401 or 403 and log the status each
+  case got. They require a short generic body that neither names the reason nor
+  echoes the credential. And they require that the backend was not reached.
+- Ticket minting (T-07) needs a JWT. The allowed Origin is enforced when the
+  ticket is redeemed. T-08 refuses each of these with 401: a disallowed or missing Origin, a replay, an unknown
+  ticket and a ticket older than its 20 s lifetime.
 - On API-key routes `x-user-id` and `x-company-id` are inputs of the key
   check, so T-05 checks only the other identity headers there.
 - T-24 fails when either `X-Real-IP` or the leftmost `X-Forwarded-For` at the
@@ -200,22 +201,21 @@ and the skip message names it.
   `GATEWAY_SECURITY_METRIC_PODS`, the sum over the pods that serve it. The scrape repeats for up to 30 s,
   because a proxy may publish its histograms only when it flushes its
   statistics.
-- T-41 sends 2000 pairs of requests, one to a JWT route and one to a route
-  without authentication, GET and a 1 KiB POST alternating, and logs p50, p90
-  and p99 of both and the difference. Only a failed request fails the test; the
+- T-41 sends 2000 pairs of requests: one to a JWT route and one to a route
+  without authentication, GET and a 1 KiB POST alternating. It logs p50, p90
+  and p99 of both, and the difference. Only a failed request fails the test; the
   numbers are a measurement of the machine the sandbox runs on, not a limit.
   With `coexistence` it measures each gateway on its own address.
-- T-42 requires a 124 KiB header to reach the backend and a 140 KiB one to be
-  refused (431, or 400) without reaching it, and, outside `-short`, an SSE
+- T-42 requires a 124 KiB header to reach the backend. A 140 KiB one must be
+  refused (431, or 400) without reaching it. Outside `-short` it also requires an SSE
   stream with 300 s of silence between events. The upload part sends 1 GiB, then
-  2 GiB, to a route whose backend accepts 4 GiB; the first must pass, the
+  2 GiB, to a route whose backend accepts 4 GiB. The first must pass; the
   second is logged as the largest upload the gateway sustained.
 - T-43 sends raw requests, so the request target and the header names arrive as
   written. A request counts as served when the backend answers for the
-  resource of a protected or blocked route, once the path it received is
-  decoded, stripped of `;` parameters and fragments and cleaned of dot
-  segments; the resource of each route is the path an authenticated request to
-  it shows at the backend. The forms are the path spellings of the JWT, API-key,
+  resource of a protected or blocked route. The suite compares the path the backend received after decoding it,
+  stripping `;` parameters and fragments and cleaning dot segments. The resource of each route is the path an
+  authenticated request to it shows at the backend. The forms are the path spellings of the JWT, API-key,
   blocked and protected-MCP routes, and the climbs from the open prefixes, in
   the gateway's paths and in the backend's. A server error (5xx) is no
   refusal and fails the test. With valid credentials,
@@ -223,8 +223,8 @@ and the skip message names it.
   case, with underscores or twice must not reach the backend as the client wrote
   them. On the routes without authentication the client copies are logged only.
 - T-44 requires the opt-out routes (MCP host, SCIM, webhook, `.well-known`) to
-  answer with no credentials, with a malformed token and with a valid one, the
-  backend seeing the rewritten path, while the protected route on the same host
+  answer with no credentials, with a malformed token and with a valid one. The
+  backend must see the rewritten path. The protected route on the same host
   and the JWT routes stay protected.
 - T-45 logs the outcome of the polling start (refused at the gateway, or
   reached the backend) and of the upgrade with the same ticket.
@@ -243,38 +243,46 @@ and the skip message names it.
 - T-28 stops each dependency (refused at once) and, with
   `cilium-network-policy`, black-holes it with a NetworkPolicy; the gateway
   must refuse a credential only that dependency can decide within 10 s.
-- T-46 opens a TCP connection, sending nothing, to every port of `GATEWAY_AUTHZ_SERVICE` from three short-lived pods:
-  a stand-in for a proxy (the namespace of `GATEWAY_WORKLOAD`, the labels of `GATEWAY_POD_SELECTOR`), which must reach
-  every gRPC port (appProtocol `kubernetes.io/h2c` or `grpc`, else a name `grpc` or `grpc-*`); a pod without labels in
-  the same namespace; and a pod with those labels in the backends' namespace. The last two must reach no port. Every
-  probe pod must first reach the API server's Service, a metrics port must answer `/metrics` through the API server's
-  pod proxy, and both modes must answer through the gateway, so a refusal cannot be a broken probe, a pod without
-  network or a closed port. The stand-in fails the test when a Service of its namespace would select it. A port the
+- T-46 opens a TCP connection, sending nothing, to every port of `GATEWAY_AUTHZ_SERVICE`. It does so from three
+  short-lived pods:
+  - a stand-in for a proxy, in the namespace of `GATEWAY_WORKLOAD` with the labels of `GATEWAY_POD_SELECTOR`. It must
+    reach every gRPC port: appProtocol `kubernetes.io/h2c` or `grpc`, else a name `grpc` or `grpc-*`.
+  - a pod without labels in the same namespace
+  - a pod with those labels in the backends' namespace
+
+  The last two must reach no port. Three checks come first, so a refusal cannot be a broken probe, a pod without
+  network or a closed port:
+  - Every probe pod must reach the API server's Service.
+  - A metrics port must answer `/metrics` through the API server's pod proxy.
+  - Both modes must answer through the gateway.
+
+  The stand-in fails the test when a Service of its namespace would select it. A port the
   stand-in reaches beyond the gRPC ports, a scraper the policy admits on the metrics port, is logged, not checked.
-- T-47 sends 20 JWT and 20 API-key requests a second through the gateway while the authorization service restarts, once
-  by a rolling restart and once by deleting a Ready pod outside worker 1, and keeps them going until the replaced pods
-  are gone and as many pods as replicas are Ready again. Every failed request fails the test; it logs per mode the
+- T-47 sends 20 JWT and 20 API-key requests a second through the gateway while the authorization service restarts.
+  It restarts it twice: once by a rolling restart, once by deleting a Ready pod outside worker 1. The requests keep
+  going until the replaced pods are gone and as many pods as replicas are Ready again. Every failed request fails the test; it logs per mode the
   requests, the failures by status and the longest time without a successful answer. It needs
   `GATEWAY_AUTHZ_WORKLOAD` with at least 2 replicas (it skips otherwise, naming both), and no gateway replica count:
   the proxies stay as they are.
 - T-48 and T-49 look inside the ticket store with `redis-cli` in the pods of `GATEWAY_TICKET_REDIS_PODS`, whose roles
-  they read with `ROLE`. T-48 requires one primary and a replica whose master link is up, finds the record of a new
-  ticket among the keys the primary gained and waits up to 10 s for every replica to hold it. T-49 requires
+  they read with `ROLE`. T-48 requires one primary and a replica whose master link is up. It finds the record of a new
+  ticket among the keys the primary gained, and waits up to 10 s for every replica to hold it. T-49 requires
   `cluster_state:ok` on every primary, mints 12 tickets with one token, requires their records on at least two
   primaries and then redeems each ticket once and refuses its replay.
-- T-50 and T-51 create an HTTPRoute each on a host of the wildcard listener, change its mode annotation while it lives
-  and delete it at the end; after each change they wait for the answer that shows the new mode (`E2E_READY_TIMEOUT`).
-  Both route to the echo app in `apps`. T-50 requires the backend of a public route to get no client copy of
-  an identity header or `x-service-id`, and the gateway to answer the CORS preflight in every mode, blocked included.
+- T-50 and T-51 create an HTTPRoute each on a host of the wildcard listener. They change its mode annotation while it
+  lives, and delete it at the end. After each change they wait for the answer that shows the new mode
+  (`E2E_READY_TIMEOUT`). Both route to the echo app in `apps`.
+  T-50 requires that the backend of a public route gets no client copy of an identity header or `x-service-id`. The
+  gateway must answer the CORS preflight in every mode, blocked included.
   T-51 tries each of these values after the route was public, so every 403 shows that value:
   - another case of a mode name
   - an old name
   - a typo
   - `api_key`
   - the empty value
-- T-53 sends the key in the query, in the query and the header, and in the header only, with other parameters in
-  odd encodings, and requires the backend's query to hold the `apiKey` parameter exactly when
-  `GATEWAY_API_KEY_QUERY_STRIPPED` is `false`, and every other parameter byte for byte as sent either way. The sandbox
+- T-53 sends the key in the query, in the query and the header, and in the header only. Other parameters come in
+  odd encodings. The backend's query must hold the `apiKey` parameter exactly when `GATEWAY_API_KEY_QUERY_STRIPPED` is
+  `false`. Every other parameter must arrive byte for byte as sent, either way. The sandbox
   starts with the key removed, so that variant runs by default and the forwarding variant only after
   `API_KEY_STRIP_QUERY=false`; the other one is logged as not run. A gateway module that cannot remove the key leaves
   the variable unset, so T-53 skips there.
@@ -335,9 +343,13 @@ own address (`GATEWAY_PRIMARY_ADDR`, `GATEWAY_SECONDARY_ADDR`); the default dial
   It keeps JWT, API-key, no-auth and WebSocket requests running, each on a new connection. It moves the default path
   through 100/0, 50/50, 0/100 and back to 100/0, and holds each weight for 20 s. It tells the gateways apart by the
   address the backend sees: a pod of the primary, found by the selector, or else the secondary. It fails on any failed
-  request. It also fails on a request that reaches the wrong gateway once a single-gateway weight is proven in force
-  (20 new connections in a row on that gateway), on a split that leaves one gateway without traffic, and on an SSE stream or WebSocket, opened at 100/0, that stops
-  delivering. It logs the requests per phase and gateway and how long each weight took to apply. A `t.Cleanup` rolls
+  request. It also fails on:
+  - a request that reaches the wrong gateway once a single-gateway weight is proven in force (20 new connections in a
+    row on that gateway)
+  - a split that leaves one gateway without traffic
+  - an SSE stream or WebSocket, opened at 100/0, that stops delivering
+
+  It logs the requests per phase and gateway and how long each weight took to apply. A `t.Cleanup` rolls
   back to 100/0, also on failure.
 
 The shift places new connections only. A connection already open, a keep-alive client, a WebSocket or an SSE stream,
@@ -367,12 +379,12 @@ Otherwise each skips with
   provider ID `kind://<provider>/<name>/<node>` and exactly one node carries
   the worker 1 label.
 - Every disruptive test restores the cluster in `t.Cleanup`, also on failure,
-  and on SIGINT or SIGTERM before the binary exits: it uncordons the node and
+  and on SIGINT or SIGTERM before the binary exits. It uncordons the node and
   waits until the gateway and every touched Deployment have finished their
   rollout. A failed restore fails the test even when it is a known finding.
 - A binary killed outright (SIGKILL, the `go test -timeout` panic) cannot
-  restore; the first node-level test of the next run uncordons every cordoned
-  worker and waits for every Deployment first, and `make sandbox/restore` does the
+  restore. The first node-level test of the next run uncordons every cordoned
+  worker and waits for every Deployment first. `make sandbox/restore` does the
   same by hand.
 - T-34, T-26 and T-46 start short-lived probe pods (`busybox`, pinned by digest in
   `internal/cluster`) and delete them afterwards. T-26 sends the same request

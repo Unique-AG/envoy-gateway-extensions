@@ -43,4 +43,4 @@ publication, and the release pull request workflow fails until the App exists.
    `envoy-gateway-extensions-staging/` stay private: the gate and the scan pull them with the workflow's token.
 
 A dry run of the pipeline is possible from the first merge on; see
-[Trying a publication without publishing](../docs/how-to/publish.md#trying-a-publication-without-publishing).
+[Try a publication without publishing](PUBLISHING.md#try-a-publication-without-publishing).

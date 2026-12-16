@@ -3,9 +3,9 @@
 # envoy-gateway-extensions
 
 Extensions for [Envoy Gateway](https://gateway.envoyproxy.io/) used by the Unique API gateway, the replacement for the
-Kong solution. The first one is an external authorization service written in Go: it checks bearer tokens, API keys and
-WebSocket [tickets](docs/reference/glossary.md#ticket) for every request, and the Helm charts in this repository deploy
-it with Envoy Gateway. A local sandbox runs the gateway with dummy backends and tests its behaviour.
+Kong solution. The first one is an external authorization service written in Go. It checks bearer tokens, API keys and
+WebSocket [tickets](docs/reference/glossary.md#ticket) for every request. The Helm charts in this repository deploy it
+with Envoy Gateway. A local sandbox runs the gateway with dummy backends and tests its behaviour.
 
 > [!WARNING]
 > This repository is in early development. While the major version is 0, a breaking change raises the minor version
@@ -14,30 +14,14 @@ it with Envoy Gateway. A local sandbox runs the gateway with dummy backends and 
 
 ## Choose your path
 
-**Application teams**: put your service behind the gateway.
+- **Application teams**: [Use the gateway](docs/use-the-gateway.md). Put your service behind the gateway and learn how
+  each mode checks a request.
+- **Operators**: [Run the gateway](docs/run-the-gateway.md). Deploy the charts, pick a version and plan for a part that
+  is down.
+- **Contributors**: [Build and contribute](docs/build-and-contribute.md). Change the code, the charts or the docs, and
+  run the sandbox and the tests.
 
-- [Put your route behind the gateway](docs/how-to/put-a-route-behind-the-gateway.md)
-- [How a request is checked](docs/concepts/request-flows/README.md)
-- [Authenticate with a JWT](docs/concepts/request-flows/jwt.md)
-- [Authenticate with an API key](docs/concepts/request-flows/api-key.md)
-- [Open a WebSocket with a ticket](docs/concepts/request-flows/websocket-ticket.md)
-- [Public and blocked routes](docs/concepts/request-flows/public-and-blocked.md)
-- [Glossary](docs/reference/glossary.md)
-
-**Operators**: deploy and run the gateway.
-
-- [Deploy with the Helm charts](charts/envoy-gateway-extensions/README.md)
-- [Configure the authorization service](services/envoy-gateway-ext-authz/README.md)
-- [What a client sees when a part fails](docs/concepts/request-flows/failure-paths.md)
-- [Publish a release](docs/how-to/publish.md)
-
-**Contributors**: change the code, the charts or the docs.
-
-- [Contributing](CONTRIBUTING.md)
-- [How the sandbox fits together](docs/concepts/sandbox-architecture.md)
-- [What each check enforces](docs/reference/checks.md)
-- [What the sandbox has shown](docs/reference/evidence.md)
-- [Decision records](docs/decisions/README.md)
+Look a term or a setting up in the [Reference](docs/reference.md). New here? [Get started](docs/README.md).
 
 ## Try it locally
 

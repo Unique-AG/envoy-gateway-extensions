@@ -7,17 +7,26 @@ Accepted
 ## Context
 
 The JWT mode needs the identity provider's key set: fetch it, cache it, pick the key a token names and refuse keys and
-tokens that do not fit. `golang-jwt` parses a token and checks its signature and registered claims; the key set, the
+tokens that do not fit. `golang-jwt` parses a token and checks its signature and registered claims. The key set, the
 choice of key and the mapping of claims to identity headers are the service's own code (the
 [JWT mode](../../services/envoy-gateway-ext-authz/README.md#jwt-mode) describes the behaviour). Two ways would remove
-that code: a JWKS library, or the JWT validation of an Envoy Gateway SecurityPolicy, which
-[decision 0004](0004-the-service-decides-the-gateway-attaches.md) set aside without comparing it in detail.
+that code:
 
-The JWKS libraries found fetch and cache a key set, but none makes the checks around it, which would stay in the
-service: the algorithm allow-list `jwt.algorithms` and the check that a key's type fits the token's algorithm, RSA keys
-of at least 2048 bits, the host override of the key-set request, https only and the redirect rules, a size cap on the
-key set, the cached keys kept when a refresh fails, one fetch at a time, and a grace period before an unknown key ID
-fetches again. The hand-written part is about 470 lines, and its tests pin each of these rules. A library in the
+- a JWKS library
+- the JWT validation of an Envoy Gateway SecurityPolicy, which
+  [decision 0004](0004-the-service-decides-the-gateway-attaches.md) set aside without comparing it in detail
+
+The JWKS libraries found fetch and cache a key set, but none makes the checks around it. These would stay in the
+service:
+
+- the algorithm allow-list, and the check that a key's type fits the token's algorithm
+- RSA keys of at least 2048 bits
+- the host override of the key-set request, https only and the redirect rules
+- a size cap on the key set
+- the cached keys kept when a refresh fails
+- one fetch at a time, and a grace period before an unknown key ID fetches again
+
+The hand-written part is about 470 lines, and its tests pin each of these rules. A library in the
 authentication path brings its own releases and supply chain to follow, for little removed code.
 
 The native validation was assessed by reading the source of Envoy Gateway v1.10.1 and Envoy v1.40.2; none of it was run
@@ -59,7 +68,10 @@ Envoy Gateway's JWT validation is not used.
 - Every rule about keys and tokens lives in one package with its tests, and changes and ships with the service.
 - Every JWT route pays for the call to the service.
 - A JWKS library is worth another look once it makes the checks above itself.
-- A new look at the native validation starts from what was not tested: what a Lua runtime error does, the Host header
-  and TLS of the key-set fetch through a backend reference, whether stale keys survive a failed refresh, what an
-  oversized key set does, whether weak RSA or HMAC keys are accepted, the shape of a refusal, and whether a client can
-  spoof the identity headers where routes of different modes meet.
+- A new look at the native validation starts from what was not tested:
+  - what a Lua runtime error does
+  - the Host header and TLS of the key-set fetch through a backend reference
+  - whether stale keys survive a failed refresh, and what an oversized key set does
+  - whether weak RSA or HMAC keys are accepted
+  - the shape of a refusal
+  - whether a client can spoof the identity headers where routes of different modes meet

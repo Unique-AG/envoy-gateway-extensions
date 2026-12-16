@@ -9,9 +9,9 @@ import (
 
 func siteRepo() map[string]string {
 	return map[string]string{
-		sitemanifest.File: "version: 1\npages:\n" +
-			"  - {path: docs/README.md, audience: contributors, kind: reference, order: 1, summary: Landing}\n" +
-			"  - {path: docs/guide.md, audience: contributors, kind: how-to, order: 2, summary: Do it}\n",
+		sitemanifest.File: "version: 1\nnavigation:\n  - {key: start, title: Get started, page: docs/README.md}\npages:\n" +
+			"  - {path: docs/README.md, nav: start, audience: contributors, kind: reference, order: 1, summary: Landing}\n" +
+			"  - {path: docs/guide.md, nav: start, audience: contributors, kind: how-to, order: 2, summary: Do it}\n",
 		sitemanifest.Index: "# Documentation index\n\n" + sitemanifest.IndexBegin + "\n" + sitemanifest.IndexEnd + "\n",
 		"docs/README.md":   "# Documentation\n",
 		"docs/guide.md":    "# The guide\n\nText.\n",

@@ -98,7 +98,7 @@ func TestRunStageAndCheckEndToEnd(t *testing.T) {
 	if err := run(t.Context(), args, &out, &out); err != nil {
 		t.Fatalf("run(stage) = %v", err)
 	}
-	if !strings.Contains(out.String(), "staged 4 pages and 1 images") {
+	if !strings.Contains(out.String(), "staged 6 pages and 1 images") {
 		t.Errorf("output = %q", out.String())
 	}
 	if err := run(t.Context(), []string{"check", "-public", t.TempDir()}, &out, &out); err != nil {
@@ -171,7 +171,7 @@ func TestServeRestagesOnAChangeAndStopsWithItsContext(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, func() bool {
-		return strings.Contains(readFile(t, filepath.Join(site, "content", "guides", "setup.md")), "Changed.")
+		return strings.Contains(readFile(t, filepath.Join(site, "content", "use", "guides", "setup.md")), "Changed.")
 	})
 	if err := os.WriteFile(filepath.Join(root, "guides", "setup.md"), []byte("no heading\n"), 0o600); err != nil {
 		t.Fatal(err)

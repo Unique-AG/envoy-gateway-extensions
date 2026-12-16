@@ -18,13 +18,16 @@ func (f fakeRepo) DocsMarkdown() []string  { return f.docs }
 
 const valid = `
 version: 1
-sections:
-- {path: dev, title: Development, order: 20}
+navigation:
+- {key: start, title: Get started, page: docs/README.md}
+- {key: build, title: Build, page: docs/concepts/flow.md, groups: [{key: sandbox, title: Sandbox, page: dev/sandbox/README.md, order: 2}, {key: tests, title: Tests, summary: The tests, order: 3}]}
 pages:
 - {path: README.md, audience: contributors, kind: concept, order: 10, summary: What it is}
-- {path: docs/README.md, audience: contributors, kind: reference, order: 20, summary: The landing page}
-- {path: docs/concepts/flow.md, audience: operators, kind: concept, order: 30, summary: How a request flows, watches: [dev/sandbox]}
-- {path: dev/sandbox/README.md, audience: contributors, kind: reference, order: 40, summary: The sandbox, title: Plain sandbox, linkTitle: Sandbox}
+- {path: docs/README.md, nav: start, audience: contributors, kind: reference, order: 20, summary: The landing page}
+- {path: docs/concepts/flow.md, nav: build, audience: operators, kind: concept, order: 30, summary: How a request flows, watches: [dev/sandbox]}
+- {path: dev/sandbox/README.md, nav: build, group: sandbox, audience: contributors, kind: reference, order: 40, summary: The sandbox, title: Plain sandbox, linkTitle: Sandbox}
+- {path: test/e2e/README.md, nav: build, group: tests, audience: contributors, kind: reference, order: 1, summary: The suite}
+- {path: docs/Upper Case.md, nav: build, audience: contributors, kind: reference, order: 4, summary: Notes}
 `
 
 func parse(t *testing.T, text string) Manifest {
@@ -37,8 +40,8 @@ func parse(t *testing.T, text string) Manifest {
 }
 
 var allFiles = fakeRepo{
-	files: []string{"README.md", "docs/README.md", "docs/concepts/flow.md", "dev/sandbox/README.md", "dev/sandbox"},
-	docs:  []string{"docs/README.md", "docs/concepts/flow.md", Index},
+	files: []string{"README.md", "docs/README.md", "docs/concepts/flow.md", "dev/sandbox/README.md", "dev/sandbox", "test/e2e/README.md", "docs/Upper Case.md"},
+	docs:  []string{"docs/README.md", "docs/concepts/flow.md", "docs/Upper Case.md", Index},
 }
 
 func TestParseRejectsUnknownKeys(t *testing.T) {
@@ -50,16 +53,8 @@ func TestParseRejectsUnknownKeys(t *testing.T) {
 
 func TestValidateAcceptsAValidManifest(t *testing.T) {
 	t.Parallel()
-	// docs/concepts has no README and no section, so the valid manifest above must list one. The generated index of
-	// maintainers is under docs/ without being listed, and that is fine.
-	m := parse(t, valid)
-	got := m.Validate(allFiles)
-	want := "directory docs/concepts holds pages but has neither a README.md page nor a sections entry"
-	if len(got) != 1 || got[0] != want {
-		t.Fatalf("Validate() = %v, want only %q", got, want)
-	}
-	m.Sections = append(m.Sections, Section{Path: "docs/concepts", Title: "Concepts"})
-	if got := m.Validate(allFiles); len(got) != 0 {
+	// The generated index of maintainers is under docs/ without being listed, and that is fine.
+	if got := parse(t, valid).Validate(allFiles); len(got) != 0 {
 		t.Errorf("Validate() = %v, want none", got)
 	}
 }
@@ -84,9 +79,18 @@ func TestValidateReportsEachProblem(t *testing.T) {
 		{"unpublished page", "version: 1\nunpublished: [README.md]\npages:\n  - {path: README.md, audience: operators, kind: concept}\n", "unpublished README.md: is also a page", allFiles},
 		{"unpublished missing", "version: 1\nunpublished: [docs/gone.md]\n", "unpublished docs/gone.md: no such file", allFiles},
 		{"unpublished not markdown", "version: 1\nunpublished: [../x.txt]\n", "not a clean relative path to a Markdown file", allFiles},
-		{"section with README", "version: 1\nsections:\n  - {path: docs, title: Docs}\npages:\n  - {path: docs/README.md, audience: operators, kind: concept}\n", "section docs: the page docs/README.md already is its index", allFiles},
-		{"section twice", "version: 1\nsections:\n  - {path: a, title: A}\n  - {path: a, title: B}\n", "section a: listed twice", allFiles},
-		{"section title", "version: 1\nsections:\n  - {path: a}\n", "needs a clean relative directory and a title", allFiles},
+		{"section twice", "version: 1\nnavigation:\n  - {key: a, title: A}\n  - {key: a, title: B}\n", "section a: listed twice", allFiles},
+		{"section key", "version: 1\nnavigation:\n  - {key: Use It, title: A}\n", `section "Use It": the key is lower-case`, allFiles},
+		{"section title", "version: 1\nnavigation:\n  - {key: a}\n", "section a: needs a title", allFiles},
+		{"section without page", "version: 1\nnavigation:\n  - {key: a, title: A}\n", "section a: needs the page that opens it", allFiles},
+		{"section page elsewhere", "version: 1\nnavigation:\n  - {key: a, title: A, page: README.md}\n", `section a: its page "README.md" must be a page with nav "a"`, allFiles},
+		{"group twice", "version: 1\nnavigation:\n  - {key: a, title: A, groups: [{key: g, title: G, summary: S}, {key: g, title: H, summary: S}]}\n", "group a/g: listed twice", allFiles},
+		{"group without page or summary", "version: 1\nnavigation:\n  - {key: a, title: A, groups: [{key: g, title: G}]}\n", "group a/g: needs a page or a summary", allFiles},
+		{"group page elsewhere", "version: 1\nnavigation:\n  - {key: a, title: A, groups: [{key: g, title: G, page: docs/README.md}]}\npages:\n  - {path: docs/README.md, nav: a, audience: operators, kind: concept}\n", `group a/g: its page "docs/README.md" must be a page with nav "a" and group "g"`, allFiles},
+		{"home in a section", "version: 1\nnavigation:\n  - {key: a, title: A}\npages:\n  - {path: README.md, nav: a, audience: operators, kind: concept}\n", "page README.md: the home page is in no section", allFiles},
+		{"no section", "version: 1\npages:\n  - {path: docs/README.md, audience: operators, kind: concept}\n", `page docs/README.md: nav "" is not a section`, allFiles},
+		{"unknown group", "version: 1\nnavigation:\n  - {key: a, title: A}\npages:\n  - {path: docs/README.md, nav: a, group: g, audience: operators, kind: concept}\n", `page docs/README.md: group "g" is not a group of section a`, allFiles},
+		{"same site path", "version: 1\nnavigation:\n  - {key: a, title: A}\npages:\n  - {path: docs/README.md, nav: a, audience: operators, kind: concept}\n  - {path: x/docs.md, nav: a, audience: operators, kind: concept}\n", "page x/docs.md: has the site path /a/docs/ of docs/README.md", allFiles},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -108,11 +112,22 @@ func TestLookups(t *testing.T) {
 	if _, ok := m.Page("nope.md"); ok {
 		t.Error("Page found a page that is not listed")
 	}
-	if s, ok := m.Section("dev"); !ok || s.Title != "Development" {
-		t.Errorf("Section() = %+v, %v", s, ok)
-	}
-	if _, ok := m.Section("nope"); ok {
-		t.Error("Section found a section that is not listed")
+}
+
+func TestLocate(t *testing.T) {
+	t.Parallel()
+	m := parse(t, valid)
+	for page, want := range map[string]Location{
+		"README.md":             {Index: true},
+		"docs/README.md":        {Path: "start", Index: true},
+		"docs/concepts/flow.md": {Path: "build", Index: true},
+		"dev/sandbox/README.md": {Path: "build/sandbox", Index: true},
+		"test/e2e/README.md":    {Path: "build/tests/e2e"},
+		"docs/Upper Case.md":    {Path: "build/upper case"},
+	} {
+		if got := m.Locate(page); got != want {
+			t.Errorf("Locate(%q) = %+v, want %+v", page, got, want)
+		}
 	}
 }
 

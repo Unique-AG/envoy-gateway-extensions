@@ -1,8 +1,7 @@
 # Put your route behind the gateway
 
-For application teams that want a service reachable through the gateway. Every route is checked by the gateway's
-authorization service; you choose how with one annotation on your HTTPRoute and test it with `curl`. The sections
-follow that order.
+Make your service reachable through the gateway in three steps: pick a mode, annotate your HTTPRoute, test it with
+`curl`. The gateway checks every request of the route in the mode you pick.
 
 ## 1. Pick a mode
 
@@ -10,17 +9,18 @@ A [mode](../reference/glossary.md#mode) says how the gateway treats the requests
 
 | Mode | The gateway | Choose it when |
 | --- | --- | --- |
-| `jwt` (the default) | lets a request through only with one valid bearer token of the identity provider | your clients are people or services that hold a token; browsers that open a WebSocket trade the token for a [ticket](../concepts/request-flows/websocket-ticket.md) |
-| `api-key` | lets a request through only when the API key validator accepts its API key, app ID and company ID | your callers authenticate with an API key, for example another service or an integration |
-| `public` | lets every request through and removes any identity header the client sent | the route must work without credentials |
-| `blocked` | refuses every request with 403 | a path must not be reachable through the gateway at all |
+| `jwt` (the default) | needs one valid token from the identity provider | your clients are people or services with a token |
+| `api-key` | needs an API key that the API key validator accepts | your callers are other services or integrations |
+| `public` | lets every request through, without identity headers | the route must work without credentials |
+| `blocked` | refuses every request with 403 | the path must not be reachable through the gateway |
 
-A route without the annotation is in the `jwt` mode, so you only annotate to leave the default.
+A route without the annotation is in `jwt` mode. You only annotate to leave the default. A browser that opens a
+WebSocket trades its token for a [ticket](../concepts/request-flows/websocket-ticket.md).
 
 ## 2. Annotate the HTTPRoute
 
-Set the annotation `gateway.envoyproxy.io/unique-auth` on your own HTTPRoute. The prefix is needed: Envoy Gateway passes
-no other annotation to the service.
+Set the annotation `gateway.envoyproxy.io/unique-auth` on your own HTTPRoute. Keep the prefix: Envoy Gateway passes
+only annotations with it to the service.
 
 ```yaml
 apiVersion: gateway.networking.k8s.io/v1
@@ -46,16 +46,11 @@ spec:
           port: 8080
 ```
 
-The parent Gateway, its namespace and the hostname are the ones the gateway team gives you. The values, in lower case, are:
+The gateway team gives you the parent Gateway, its namespace and the hostname. The values are lower case: `jwt`,
+`api-key`, `public` or `blocked`.
 
-- `jwt`
-- `api-key`
-- `public`
-- `blocked`
-
-Any other value, a typo or an empty one included, is refused with 403
-and never falls back to another mode. A change of the annotation takes effect as soon as Envoy Gateway has pushed the
-route again; nothing is restarted.
+- Any other value, a typo included, is refused with 403. It never falls back to another mode.
+- A change takes effect once Envoy Gateway has pushed the route again. Nothing restarts.
 
 > [!WARNING]
 > Do not attach a SecurityPolicy of your own to the route. It replaces the gateway's policy for that route, and the
@@ -63,9 +58,8 @@ route again; nothing is restarted.
 
 ## 3. Test it
 
-Replace the host and the path with yours. Every refusal of the gateway has `content-type: application/json` and
-`cache-control: no-store`; the examples show the status and the body. The answers come from the authorization
-service's code and the [end-to-end tests](../../test/e2e/README.md), which cover each of them.
+Replace the host and the path with yours. Every refusal is JSON and is not cached. The examples show the status and
+the body. The [end-to-end tests](../../test/e2e/README.md) check each answer.
 
 ### `jwt`
 
@@ -81,9 +75,8 @@ The backend's answer comes back. The client gets `401` and `{"message":"Unauthor
 - with a token signed by the wrong key
 - with a token for another audience
 
-If the identity provider's key set cannot be
-reached and the token's key is not known yet, it gets `403` and `{"message":"Forbidden"}`
-([JWT mode](../concepts/request-flows/jwt.md)).
+When the identity provider cannot be reached and the token's key is new, the client gets `403` and
+`{"message":"Forbidden"}` ([JWT mode](../concepts/request-flows/jwt.md)).
 
 ### `api-key`
 
@@ -92,7 +85,7 @@ curl -i https://gateway.example.com/my-service/items \
   -H "Authorization: Bearer $API_KEY" -H "x-app-id: my-app" -H "x-company-id: my-company"
 ```
 
-The backend's answer comes back. The key can also be sent in the `apiKey` query parameter, which the gateway removes
+The backend's answer comes back. The key can also be sent in the `apiKey` query parameter. The gateway removes it
 before the request reaches your backend. The client gets `401` and `{"message":"Unauthorized"}`:
 
 - without a key
@@ -100,8 +93,8 @@ before the request reaches your backend. The client gets `401` and `{"message":"
 - without `x-app-id` or `x-company-id`
 - with a key the validator rejects
 
-When the validator is down
-or too slow, it gets `403` and `{"message":"Forbidden"}` ([API-key mode](../concepts/request-flows/api-key.md)).
+When the validator is down or too slow, the client gets `403` and `{"message":"Forbidden"}`
+([API-key mode](../concepts/request-flows/api-key.md)).
 
 ### `public`
 
@@ -109,8 +102,8 @@ or too slow, it gets `403` and `{"message":"Forbidden"}` ([API-key mode](../conc
 curl -i https://gateway.example.com/my-service/status
 ```
 
-The backend's answer comes back, with or without a token. The backend receives no identity headers, whatever the client
-sent ([public and blocked routes](../concepts/request-flows/public-and-blocked.md)).
+The backend's answer comes back, with or without a token. The backend receives no identity headers
+([public and blocked routes](../concepts/request-flows/public-and-blocked.md)).
 
 ### `blocked`
 
@@ -118,12 +111,12 @@ sent ([public and blocked routes](../concepts/request-flows/public-and-blocked.m
 curl -i https://gateway.example.com/my-service/internal
 ```
 
-The client gets `403` and `{"message":"Forbidden"}`, with or without a credential, and the backend is not reached.
+The client gets `403` and `{"message":"Forbidden"}`, with or without a credential. The backend is not reached.
 
 ### A mode that is refused
 
-A typo in the annotation answers `403` and `{"message":"Forbidden"}` like a blocked route: the response does not say
-why. The gateway team can see the reason (`invalid_route_mode`) in the service's metrics and debug log.
+A typo in the annotation answers `403` and `{"message":"Forbidden"}`, like a blocked route. The answer does not say
+why. The gateway team sees the reason in the service's metrics and debug log.
 
 ## 4. What your backend receives
 
@@ -135,6 +128,8 @@ On a `jwt` or `api-key` route the backend gets the identity of the caller as hea
 - `x-company-domain`
 - `x-user-roles`
 
-On an API-key route these are `x-company-id`, `x-user-id` when the client sent one, and `x-user-roles`. A copy a client
-sends is removed or replaced, so the backend can trust them. On a `public` route it gets none of them. Which header comes from where, and what stays unchanged, is in
-[Header trust](../concepts/request-flows/header-trust.md).
+- On an API-key route only `x-company-id`, `x-user-id` (if the client sent one) and `x-user-roles` are set.
+- A copy a client sends is removed or replaced, so the backend can trust these headers.
+- On a `public` route the backend gets none of them.
+
+[Header trust](../concepts/request-flows/header-trust.md) says where each header comes from.

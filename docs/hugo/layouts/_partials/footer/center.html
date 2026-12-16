@@ -3,5 +3,5 @@
 <span class="td-footer__copyright">Licensed under the <a href="{{ $repo }}/blob/{{ .Site.Params.github_branch }}/LICENSE" target="_blank" rel="noopener">Apache License 2.0</a></span>
 <span class="ms-2"><a href="{{ $repo }}" target="_blank" rel="noopener">Source on GitHub</a></span>
 <p class="td-footer__about mt-2 mb-0">
-  Early development:{{ with .Site.GetPage "/docs/reference/versioning" }} <a href="{{ .RelPermalink }}">a breaking change raises the minor version</a> until 1.0.{{ else }} interfaces change before the first release.{{ end }}
+  Early development:{{ with .Site.GetPage "/reference/versioning" }} <a href="{{ .RelPermalink }}">a breaking change raises the minor version</a> until 1.0.{{ else }} interfaces change before the first release.{{ end }}
 </p>

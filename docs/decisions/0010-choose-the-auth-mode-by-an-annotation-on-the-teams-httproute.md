@@ -6,13 +6,13 @@ Accepted
 
 ## Context
 
-[Decision 0004](0004-the-service-decides-the-gateway-attaches.md) let the service decide every request but chose the
-mode outside it: the service listened on one port per mode, and the umbrella chart rendered one SecurityPolicy per mode
-and namespace, selecting HTTPRoutes by a label, plus one per entry of central route lists. In use that had costs. A
+[Decision 0004](0004-the-service-decides-the-gateway-attaches.md) let the service decide every request, but chose the
+mode outside it. The service listened on one port per mode. The umbrella chart rendered one SecurityPolicy per mode and
+namespace, selecting HTTPRoutes by a label, plus one per entry of central route lists. In use that had costs. A
 route's policy replaces the Gateway's, so every policy repeated CORS and the timeouts. A route both labelled and listed
 got two policies, and Envoy Gateway kept one by age and name, not by intent. A misspelt label fell silently into the JWT
-mode. A route without authentication never reached the service, so each of its rules had to remove a client's
-`x-user-id` and `x-company-id` with a filter of its own, and a blocked route answered with Envoy's body instead of the
+mode. A route without authentication never reached the service. So each of its rules had to remove a client's
+`x-user-id` and `x-company-id` with a filter of its own. A blocked route answered with Envoy's body instead of the
 fixed one.
 
 Envoy Gateway v1.10 can send the matched route's identity with each `Check`: with `extAuth.includeRouteMetadata`, the
@@ -36,8 +36,8 @@ The rules fail closed and never fall back to a weaker mode:
 - a value outside the four, in another case or empty: 403, reason `invalid_route_mode`;
 - more than one route, no route, or fields of another shape: 403, reason `invalid_route_metadata`.
 
-A public route is a `Check` that the service allows after removing every identity header it vouches for and
-`x-service-id`; a blocked route is a `Check` it refuses with the fixed 403.
+A public route is a `Check` that the service allows after removing every identity header, `x-service-id` included. A
+blocked route is a `Check` it refuses with the fixed 403.
 
 ## Consequences
 
@@ -53,8 +53,8 @@ A public route is a `Check` that the service allows after removing every identit
   without a filter, and every refusal has the same body and a metric.
 - A change of the annotation takes effect when Envoy Gateway pushes the route again, without a change to the umbrella
   chart or a restart of the service.
-- The route lists, the label selectors, the per-mode policies and the API-key port are removed, not deprecated: the
-  umbrella chart's schema refuses the old keys, so an upgrade fails at render time instead of silently changing a
+- The route lists, the label selectors, the per-mode policies and the API-key port are removed, not deprecated. The
+  umbrella chart's schema refuses the old keys. So an upgrade fails at render time instead of silently changing a
   route's mode.
 - The timeouts per route stay a list in the umbrella chart: the annotations reach only the `Check`, not a
   BackendTrafficPolicy.

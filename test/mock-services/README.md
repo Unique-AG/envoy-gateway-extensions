@@ -1,13 +1,15 @@
 # mock-services
 
 One Go binary, `mock-services`, that stands in for the backends, the identity provider and the API key validator
-in gateway tests, and provisions a real identity provider for the sandbox; the dev sandbox deploys it. The role is
-chosen by `MOCK_ROLE`; the image is built from `Dockerfile` with this directory as the build context, as a
-multi-platform image (the binary is cross-compiled on the build platform, the base images are pinned to multi-platform
-index digests).
+in gateway tests. It also provisions a real identity provider for the sandbox. The dev sandbox deploys it.
 
-Every setting that depends on the deployment comes from a `MOCK_` variable; the binary checks them at start and
-exits with a message naming the variable that is missing or malformed. The sandbox chart sets them.
+- `MOCK_ROLE` chooses the role.
+- The image is built from `Dockerfile`, with this directory as the build context.
+- It is a multi-platform image. The binary is cross-compiled on the build platform, and the base images are pinned to
+  multi-platform index digests.
+
+Every setting that depends on the deployment comes from a `MOCK_` variable. The binary checks them at start. It exits
+with a message that names a missing or malformed variable. The sandbox chart sets them.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -26,14 +28,20 @@ exits with a message naming the variable that is missing or malformed. The sandb
 | `MOCK_WEB_PATH` | `/sandbox-client` | route prefix the page is served under, no trailing slash |
 | `MOCK_SETUP_CONFIG` | none, required (idp-setup) | path of the JSON file that says what to provision and where to publish it ([idp-setup](#idp-setup)) |
 
-Every serving role also answers `GET /healthz`. After SIGTERM the server keeps answering for 3 s before it closes its listener, so a gateway that has not yet dropped the pod from its targets does not hit a refused connection when a drain or a deploy stops it; it then exits only after the requests in flight finished (at most 5 s more).
+Every serving role also answers `GET /healthz`. After SIGTERM the server keeps answering for 3 s before it closes its listener. So a gateway that still has the pod in
+its targets does not hit a refused connection during a drain or a deploy. It then exits once the requests in flight
+have finished, after at most 5 s more.
 
 ## Image
 
 Publishing the image to `ghcr.io/unique-ag/mock-services` is off: the job in `.github/workflows/mock-services.yaml` is
-disabled in the file itself, and enabling it takes a commit. Once enabled it runs on pushes to `main`, pushes one
-multi-platform image (the Go binary cross-compiled without emulation), tags it with a timestamp and the commit, and
-attaches provenance and an SPDX SBOM as signed attestations to the digest of the multi-platform index. `make image/meta`
+disabled in the file itself, and enabling it takes a commit. Once enabled, it runs on pushes to `main`:
+
+- It pushes one multi-platform image; the Go binary is cross-compiled without emulation.
+- It tags the image with a timestamp and the commit.
+- It attaches provenance and an SPDX SBOM as signed attestations to the digest of the multi-platform index.
+
+`make image/meta`
 prints the image name, platforms and registry the workflow uses (`IMAGE_REGISTRY`, `MOCK_SERVICES_IMAGE` and
 `IMAGE_PLATFORMS`).
 
@@ -120,9 +128,14 @@ security policy that allows only its own script and the two hosts it talks to.
 ## guide
 
 The sandbox guide: one static page, rendered once at start from `MOCK_GUIDE_CONFIG`, so every link carries the host and
-port the sandbox resolved. It lists the components, every endpoint as a link, the dummy test credentials (labelled as
-such) and the short flows to try, for the identity provider named in the config: the mock has no login, so its page
-shows the token endpoint instead of the sign-in page. It has no script at all and its content security policy allows
+port the sandbox resolved. It lists, for the identity provider named in the config:
+
+- the components
+- every endpoint, as a link
+- the dummy test credentials, labelled as such
+- the short flows to try
+
+The mock has no login, so its page shows the token endpoint instead of the sign-in page. It has no script at all and its content security policy allows
 only its own style sheet. The sandbox serves it under `/sandbox-guide/` on the web host.
 
 | Endpoint | Behaviour |
@@ -144,11 +157,12 @@ they match the config, non-zero otherwise. The fields of the config file are doc
 `internal/idpsetup/config.go`; the Zitadel module renders the file from its values
 ([module README](../../dev/sandbox/idps/zitadel/README.md)).
 
-Every object has a fixed ID or name, so the run finds or creates each one and corrects what drifted (role grants,
-redirect URIs); a second run against the same instance writes nothing. It calls Zitadel with the official Go client
-([`zitadel-go`](https://github.com/zitadel/zitadel-go)) over gRPC without TLS at the in-cluster address, presents the
-instance host as the authority and as the instance host header of every call, and authenticates with the token of the
-instance's first machine user, read from a file. A missing object (NotFound) is created, an existing one
+Every object has a fixed ID or name. So the run finds or creates each one, and corrects what drifted, such as role
+grants and redirect URIs. A second run against the same instance writes nothing.
+
+It calls Zitadel with the official Go client ([`zitadel-go`](https://github.com/zitadel/zitadel-go)) over gRPC, without
+TLS, at the in-cluster address. Every call presents the instance host as the authority and as the instance host header.
+It authenticates with the token of the instance's first machine user, read from a file. A missing object (NotFound) is created, an existing one
 (AlreadyExists) is left alone. It then publishes, through the Kubernetes API of its own namespace:
 
 - a ConfigMap with the issuer, project ID, client ID and scope

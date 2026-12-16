@@ -5,16 +5,21 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Unique-AG/envoy-gateway-extensions/dev/tools/internal/sitemanifest"
 )
 
 const testManifest = `version: 1
-sections:
-- {path: guides, title: Guides, order: 2}
+navigation:
+- {key: start, title: Get started, page: docs/README.md}
+- {key: use, title: Use it, page: docs/Page One.md, groups: [{key: guides, title: Guides, page: guides/README.md, order: 2}, {key: more, title: More, summary: Other pages, order: 3}]}
 pages:
 - {path: README.md, audience: contributors, kind: concept, order: 1, summary: Start here}
-- {path: docs/README.md, audience: contributors, kind: reference, order: 3, summary: Index}
-- {path: docs/Page One.md, audience: contributors, kind: how-to, order: 1, summary: One, watches: [src]}
-- {path: guides/setup.md, audience: operators, kind: how-to, order: 1, summary: Set up, title: Set up a service, linkTitle: Setup}
+- {path: docs/README.md, nav: start, audience: contributors, kind: reference, order: 3, summary: Index}
+- {path: docs/Page One.md, nav: use, audience: contributors, kind: how-to, order: 1, summary: One, watches: [src]}
+- {path: guides/README.md, nav: use, group: guides, audience: operators, kind: how-to, order: 9, summary: The guides}
+- {path: guides/setup.md, nav: use, group: guides, audience: operators, kind: how-to, order: 1, summary: Set up, title: Set up a service, linkTitle: Setup}
+- {path: docs/notes.md, nav: use, group: more, audience: operators, kind: reference, order: 1, summary: Notes}
 `
 
 // writeRepo writes files below a new temporary repository root and returns it.
@@ -43,6 +48,8 @@ func baseRepo() map[string]string {
 		"docs/Page One.md":    "# Page one\n\n## Details\n\nSee [details](#details) and `[not a link](missing.md)`.\n",
 		"docs/img/flow.svg":   "<svg/>",
 		"guides/setup.md":     "# Setup\n\nText.\n",
+		"guides/README.md":    "# Guides\n\nSee [setup](setup.md).\n",
+		"docs/notes.md":       "# Notes\n\nBack to [the guides](../guides/).\n",
 		"src/tool.go":         "package tool\n",
 		"docs/hugo/hugo.yaml": "title: Test\n",
 	}
@@ -72,45 +79,62 @@ func TestStageBuildsTheProject(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stage() = %v", err)
 	}
-	if pages != 4 || images != 1 {
-		t.Errorf("stage() = %d pages, %d images, want 4 and 1", pages, images)
+	if pages != 6 || images != 1 {
+		t.Errorf("stage() = %d pages, %d images, want 6 and 1", pages, images)
 	}
 	home := readFile(t, filepath.Join(site, "content", "_index.md"))
 	for _, want := range []string{
 		"title: \"Home\"", "cascade:\n  type: docs", "source: \"README.md\"",
-		"[the index](/base/docs/)", "[page one](/base/docs/page one/#details)",
-		"[setup](/base/guides/setup/)", "[script](https://github.com/o/r/blob/abc123/src/tool.go)",
-		"[src folder](https://github.com/o/r/tree/abc123/src)", "[docs folder](/base/docs/)",
+		"[the index](/base/start/)", "[page one](/base/use/#details)",
+		"[setup](/base/use/guides/setup/)", "[script](https://github.com/o/r/blob/abc123/src/tool.go)",
+		"[src folder](https://github.com/o/r/tree/abc123/src)", "[docs folder](/base/start/)",
 		"![diagram](/base/docs/img/flow.svg)", "Badge", // the remote badge image is replaced by its alt text
 	} {
 		if !strings.Contains(home, want) {
 			t.Errorf("content/_index.md lacks %q:\n%s", want, home)
 		}
 	}
-	if strings.Contains(home, "img.example") {
-		t.Errorf("content/_index.md still requests a remote image:\n%s", home)
+	if strings.Contains(home, "img.example") || strings.Contains(home, "no_list") || strings.Contains(home, "menu:") {
+		t.Errorf("content/_index.md requests a remote image, hides its list or is a menu entry:\n%s", home)
 	}
-	docs := readFile(t, filepath.Join(site, "content", "docs", "_index.md"))
-	if !strings.Contains(docs, "[home](/base/#home)") || !strings.Contains(docs, "weight: 3") ||
-		!strings.Contains(docs, "menu:\n  main:\n    weight: 3") {
-		t.Errorf("content/docs/_index.md:\n%s", docs)
-	}
-	one := readFile(t, filepath.Join(site, "content", "docs", "Page One.md"))
-	if !strings.Contains(one, "[details](#details)") || !strings.Contains(one, "`[not a link](missing.md)`") {
-		t.Errorf("content/docs/Page One.md:\n%s", one)
-	}
-	setup := readFile(t, filepath.Join(site, "content", "guides", "setup.md"))
-	for _, want := range []string{`title: "Set up a service"`, `linkTitle: "Setup"`, `description: "Set up"`} {
-		if !strings.Contains(setup, want) {
-			t.Errorf("content/guides/setup.md lacks %q:\n%s", want, setup)
+	// The section's pages are the top menu in the order of the navigation, whatever their order says.
+	start := readFile(t, filepath.Join(site, "content", "start", "_index.md"))
+	for _, want := range []string{"[home](/base/#home)", "weight: 1\n", "menu:\n  main:\n    weight: 1\n", "no_list: true"} {
+		if !strings.Contains(start, want) {
+			t.Errorf("content/start/_index.md lacks %q:\n%s", want, start)
 		}
+	}
+	one := readFile(t, filepath.Join(site, "content", "use", "_index.md"))
+	for _, want := range []string{"[details](#details)", "`[not a link](missing.md)`", "menu:\n  main:\n    weight: 2\n"} {
+		if !strings.Contains(one, want) {
+			t.Errorf("content/use/_index.md lacks %q:\n%s", want, one)
+		}
+	}
+	setup := readFile(t, filepath.Join(site, "content", "use", "guides", "setup.md"))
+	for _, want := range []string{`title: "Set up a service"`, `linkTitle: "Setup"`, `description: "Set up"`, "weight: 1\n"} {
+		if !strings.Contains(setup, want) {
+			t.Errorf("content/use/guides/setup.md lacks %q:\n%s", want, setup)
+		}
+	}
+	if strings.Contains(setup, "menu:") || strings.Contains(setup, "no_list") {
+		t.Errorf("a leaf page is a menu entry or hides a list:\n%s", setup)
 	}
 	if strings.Contains(one, "linkTitle") || !strings.Contains(one, `title: "Page one"`) || !strings.Contains(one, `description: "One"`) {
 		t.Errorf("a page without title and linkTitle keeps its heading and has no link title:\n%s", one)
 	}
-	if got := readFile(t, filepath.Join(site, "content", "guides", "_index.md")); !strings.Contains(got, `title: "Guides"`) ||
-		!strings.Contains(got, "weight: 2") {
-		t.Errorf("section index:\n%s", got)
+	// A group's page takes the group's order; a group without a page gets one from the manifest, with the theme's list.
+	guides := readFile(t, filepath.Join(site, "content", "use", "guides", "_index.md"))
+	for _, want := range []string{`title: "Guides"`, "weight: 2\n", "no_list: true", "[setup](/base/use/guides/setup/)"} {
+		if !strings.Contains(guides, want) {
+			t.Errorf("content/use/guides/_index.md lacks %q:\n%s", want, guides)
+		}
+	}
+	more := readFile(t, filepath.Join(site, "content", "use", "more", "_index.md"))
+	if want := "---\ntitle: \"More\"\ndescription: \"Other pages\"\nweight: 3\n---\n\n"; more != want {
+		t.Errorf("content/use/more/_index.md = %q, want %q", more, want)
+	}
+	if notes := readFile(t, filepath.Join(site, "content", "use", "more", "notes.md")); !strings.Contains(notes, "[the guides](/base/use/guides/)") {
+		t.Errorf("content/use/more/notes.md:\n%s", notes)
 	}
 	if got := readFile(t, filepath.Join(site, "static", "docs", "img", "flow.svg")); got != "<svg/>" {
 		t.Errorf("static image = %q", got)
@@ -203,7 +227,7 @@ func TestStageIsIdempotentAndRemovesStaleFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	pageFile := filepath.Join(site, "content", "guides", "setup.md")
+	pageFile := filepath.Join(site, "content", "use", "guides", "setup.md")
 	before, err := os.Stat(pageFile)
 	if err != nil {
 		t.Fatal(err)
@@ -232,27 +256,29 @@ func TestStageIsIdempotentAndRemovesStaleFiles(t *testing.T) {
 
 func TestPageURLsAndContentPaths(t *testing.T) {
 	t.Parallel()
-	s := &stager{opts: stageOptions{BasePath: "/x/"}}
+	m, err := sitemanifest.Parse([]byte(testManifest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &stager{opts: stageOptions{BasePath: "/x/"}, manifest: m}
 	for name, want := range map[string]string{
-		"README.md": "/x/", "docs/README.md": "/x/docs/", "docs/Some Page.md": "/x/docs/some page/", "A.md": "/x/a/",
+		"README.md": "/x/", "docs/README.md": "/x/start/", "docs/Page One.md": "/x/use/", "guides/README.md": "/x/use/guides/",
+		"guides/setup.md": "/x/use/guides/setup/", "docs/notes.md": "/x/use/more/notes/",
 	} {
 		if got := s.pageURL(name); got != want {
 			t.Errorf("pageURL(%q) = %q, want %q", name, got, want)
 		}
 	}
-	for name, want := range map[string]string{"README.md": "_index.md", "a/README.md": "a/_index.md", "a/b.md": "a/b.md"} {
-		if got := contentPath(name); got != want {
-			t.Errorf("contentPath(%q) = %q, want %q", name, got, want)
+	for loc, want := range map[sitemanifest.Location]string{
+		{Index: true}: "_index.md", {Path: "a", Index: true}: "a/_index.md", {Path: "a/b"}: "a/b.md",
+	} {
+		if got := contentPath(loc); got != want {
+			t.Errorf("contentPath(%+v) = %q, want %q", loc, got, want)
 		}
 	}
 	for in, want := range map[string]string{"": "/", "/": "/", "docs": "/docs/", "/a/b/": "/a/b/"} {
 		if got := normalizeBase(in); got != want {
 			t.Errorf("normalizeBase(%q) = %q, want %q", in, got, want)
-		}
-	}
-	for name, want := range map[string]bool{"README.md": false, "A.md": true, "docs/README.md": true, "docs": true, "a/b.md": false, "a/b/README.md": false} {
-		if got := topLevel(name); got != want {
-			t.Errorf("topLevel(%q) = %v, want %v", name, got, want)
 		}
 	}
 }

@@ -36,7 +36,7 @@ docs/stage: docs/tool ## Stage the pages of docs/site.yaml into the Hugo project
 	$(DOCS_TOOL) stage $(DOCS_STAGE_FLAGS)
 
 docs/build: docs/stage ## Build the site into .tools/docs-site/public
-	cd $(DOCS_SITE) && $(DOCS_ENV) $(HUGO) --minify --panicOnWarning --baseURL $(DOCS_BASE) --destination public
+	cd $(DOCS_SITE) && $(DOCS_ENV) $(HUGO) --minify --panicOnWarning --cleanDestinationDir --baseURL $(DOCS_BASE) --destination public
 
 docs/serve: docs/stage ## Serve the site with live reload on http://localhost:1313, restaging on every edit
 	cd $(DOCS_SITE) && $(DOCS_ENV) $(DOCS_TOOL) serve $(DOCS_STAGE_FLAGS) -hugo $(HUGO) -- --bind 127.0.0.1 --port 1313

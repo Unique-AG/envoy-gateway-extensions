@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"fmt"
 	"path"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -48,25 +49,34 @@ func (l labelled) is(key string) bool { return l.key == key }
 
 // Manifest is docs/site.yaml.
 type Manifest struct {
-	Version  int       `json:"version"`
-	Sections []Section `json:"sections"`
-	Pages    []Page    `json:"pages"`
+	Version int `json:"version"`
+	// Navigation is the top menu in its order: each entry is a section of the site.
+	Navigation []Entry `json:"navigation"`
+	Pages      []Page  `json:"pages"`
 	// Unpublished are Markdown files below docs/ that stay in the repository and are not part of the site.
 	Unpublished []string `json:"unpublished"`
 }
 
-// Section titles a directory of published pages that has no README.md page of its own.
-type Section struct {
-	Path  string `json:"path"`
-	Title string `json:"title"`
-	Order int    `json:"order"`
+// Entry is a section of the top menu, or a group (one level of sub-menu) inside a section. Key is its segment of
+// the site path. Page is the page that opens it: required for a section, optional for a group, which otherwise gets
+// a generated page with Title and Summary. Order places a group among the pages of its section.
+type Entry struct {
+	Key     string  `json:"key"`
+	Title   string  `json:"title"`
+	Page    string  `json:"page"`
+	Summary string  `json:"summary"`
+	Order   int     `json:"order"`
+	Groups  []Entry `json:"groups"`
 }
 
-// Page is one published Markdown file. Watches are the repository paths whose change makes the page stale. Title
-// replaces the page's first heading as its title on the site (the heading stays what GitHub shows), and LinkTitle is
-// the shorter name of the page in menus and lists; both are optional.
+// Page is one published Markdown file. Nav is the key of its section and Group the key of its group in that section,
+// if any; only the repository's README.md, the home page, has no section. Watches are the repository paths whose
+// change makes the page stale. Title replaces the page's first heading as its title on the site (the heading stays
+// what GitHub shows), and LinkTitle is the shorter name of the page in menus and lists; both are optional.
 type Page struct {
 	Path      string   `json:"path"`
+	Nav       string   `json:"nav"`
+	Group     string   `json:"group"`
 	Audience  string   `json:"audience"`
 	Kind      string   `json:"kind"`
 	Order     int      `json:"order"`
@@ -74,6 +84,16 @@ type Page struct {
 	Title     string   `json:"title"`
 	LinkTitle string   `json:"linkTitle"`
 	Watches   []string `json:"watches"`
+}
+
+// Home is the page that becomes the root of the site.
+const Home = "README.md"
+
+// Location is where a page lives on the site: Path is its site path without slashes around it ("" for the home
+// page), and Index says that the page opens a section or a group rather than being a leaf of one.
+type Location struct {
+	Path  string
+	Index bool
 }
 
 // Parse reads the manifest and rejects unknown keys.
@@ -105,6 +125,7 @@ func (m Manifest) Validate(r Repository) []string {
 		validatePage(p, listed, r, add)
 		listed[p.Path] = true
 	}
+	m.validateNavigation(add)
 	kept := map[string]bool{}
 	for _, name := range m.Unpublished {
 		switch {
@@ -122,25 +143,124 @@ func (m Manifest) Validate(r Repository) []string {
 			add("%s: not in the manifest; list it as a page or as unpublished, or move it out of docs/", name)
 		}
 	}
-	sections := map[string]bool{}
-	for _, s := range m.Sections {
-		switch {
-		case !cleanRelative(s.Path) || s.Title == "":
-			add("section %q: needs a clean relative directory and a title", s.Path)
-		case listed[path.Join(s.Path, "README.md")]:
-			add("section %s: the page %s/README.md already is its index", s.Path, s.Path)
-		case sections[s.Path]:
-			add("section %s: listed twice", s.Path)
-		}
-		sections[s.Path] = true
-	}
-	for _, d := range m.directories() {
-		if !listed[path.Join(d, "README.md")] && !sections[d] {
-			add("directory %s holds pages but has neither a README.md page nor a sections entry", d)
-		}
-	}
 	sort.Strings(problems)
 	return problems
+}
+
+var navKey = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+
+// validateNavigation reports the problems of the menu: its entries, the place of every page and two pages that
+// would get the same site path.
+func (m Manifest) validateNavigation(add func(string, ...any)) {
+	entry := func(what string, e Entry, seen map[string]bool) {
+		switch {
+		case !navKey.MatchString(e.Key):
+			add("%s%q: the key is lower-case letters, digits and dashes", what, e.Key)
+		case seen[e.Key]:
+			add("%s%s: listed twice", what, e.Key)
+		}
+		seen[e.Key] = true
+		if e.Title == "" || strings.ContainsAny(e.Title+e.Summary, "|\n") {
+			add("%s%s: needs a title; title and summary are one line without '|'", what, e.Key)
+		}
+	}
+	opens := func(what, page, nav, group string) {
+		p, ok := m.Page(page)
+		if !ok || p.Nav != nav || p.Group != group {
+			add("%s: its page %q must be a page with nav %q and group %q", what, page, nav, group)
+		}
+	}
+	sections := map[string]bool{}
+	for _, s := range m.Navigation {
+		entry("section ", s, sections)
+		if s.Page == "" {
+			add("section %s: needs the page that opens it", s.Key)
+		} else {
+			opens("section "+s.Key, s.Page, s.Key, "")
+		}
+		groups := map[string]bool{}
+		for _, g := range s.Groups {
+			entry("group "+s.Key+"/", g, groups)
+			switch {
+			case g.Page != "":
+				opens("group "+s.Key+"/"+g.Key, g.Page, s.Key, g.Key)
+			case g.Summary == "":
+				add("group %s/%s: needs a page or a summary for its generated page", s.Key, g.Key)
+			}
+		}
+	}
+	paths := map[string]string{}
+	for _, p := range m.Pages {
+		switch {
+		case p.Path == Home && (p.Nav != "" || p.Group != ""):
+			add("page %s: the home page is in no section", p.Path)
+			continue
+		case p.Path != Home && !sections[p.Nav]:
+			add("page %s: nav %q is not a section of the navigation", p.Path, p.Nav)
+			continue
+		case p.Group != "" && !m.hasGroup(p.Nav, p.Group):
+			add("page %s: group %q is not a group of section %s", p.Path, p.Group, p.Nav)
+			continue
+		}
+		loc := m.Locate(p.Path)
+		if other, dup := paths[loc.Path]; dup {
+			add("page %s: has the site path /%s/ of %s; rename one of the files", p.Path, loc.Path, other)
+		}
+		paths[loc.Path] = p.Path
+	}
+}
+
+func (m Manifest) hasGroup(nav, group string) bool {
+	_, g, ok := m.entries(nav, group)
+	return ok && g != nil
+}
+
+// entries returns a section and, when group is not empty, its group.
+func (m Manifest) entries(nav, group string) (*Entry, *Entry, bool) {
+	for i := range m.Navigation {
+		s := &m.Navigation[i]
+		if s.Key != nav {
+			continue
+		}
+		if group == "" {
+			return s, nil, true
+		}
+		for j := range s.Groups {
+			if s.Groups[j].Key == group {
+				return s, &s.Groups[j], true
+			}
+		}
+	}
+	return nil, nil, false
+}
+
+// Locate returns where a listed page lives on the site: the home page at the root, the page that opens a section or
+// group at that section or group, and every other page below its section and group, named by its file (or, for a
+// README.md, by its folder) in lower case.
+func (m Manifest) Locate(page string) Location {
+	p, _ := m.Page(page)
+	if page == Home || p.Nav == "" {
+		return Location{Index: true}
+	}
+	s, g, ok := m.entries(p.Nav, p.Group)
+	if !ok {
+		return Location{Path: p.Nav}
+	}
+	if g == nil && s.Page == page {
+		return Location{Path: s.Key, Index: true}
+	}
+	parent := s.Key
+	if g != nil {
+		parent += "/" + g.Key
+		if g.Page == page {
+			return Location{Path: parent, Index: true}
+		}
+	}
+	name := strings.TrimSuffix(path.Base(page), ".md")
+	if path.Base(page) == "README.md" {
+		name = path.Base(path.Dir(page))
+	}
+	return Location{Path: parent + "/" + strings.ToLower(name)}
 }
 
 // validatePage reports every problem of one manifest page; listed holds the pages seen before it.
@@ -173,22 +293,6 @@ func validatePage(p Page, listed map[string]bool, r Repository, add func(string,
 	}
 }
 
-// directories returns every directory above a published page, the repository root excluded.
-func (m Manifest) directories() []string {
-	set := map[string]bool{}
-	for _, p := range m.Pages {
-		for d := path.Dir(p.Path); d != "." && d != "/"; d = path.Dir(d) {
-			set[d] = true
-		}
-	}
-	out := make([]string, 0, len(set))
-	for d := range set {
-		out = append(out, d)
-	}
-	sort.Strings(out)
-	return out
-}
-
 func cleanRelative(p string) bool {
 	return p != "" && p == path.Clean(p) && !path.IsAbs(p) && p != ".." && !strings.HasPrefix(p, "../")
 }
@@ -209,16 +313,6 @@ func (m Manifest) Page(name string) (Page, bool) {
 		}
 	}
 	return Page{}, false
-}
-
-// Section returns the section entry of a directory.
-func (m Manifest) Section(dir string) (Section, bool) {
-	for _, s := range m.Sections {
-		if s.Path == dir {
-			return s, true
-		}
-	}
-	return Section{}, false
 }
 
 // RenderIndex returns the tables of the index, which belong between IndexBegin and IndexEnd: one table per

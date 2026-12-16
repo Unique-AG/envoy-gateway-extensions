@@ -13,12 +13,16 @@ series means something else on another gateway.
 
 ## Decision
 
-The service keeps its own metric names. The metrics test reads, from the gateway module's settings, where the route
-series are served, which pattern identifies the series of a refusal and, when the refusals are counted elsewhere than at
-the proxy, which pods and port to read them from. A gateway module states its names; the test does not know any.
+The service keeps its own metric names. The metrics test reads from the gateway module's settings:
 
-A Grafana dashboard for the service and the proxy ships in the umbrella chart and is optional: it is off by default and
-selected by the label the installation's dashboard sidecar watches.
+- where the route series are served
+- which pattern identifies the series of a refusal
+- which pods and port count the refusals, when it is not the proxy
+
+A gateway module states its names; the test does not know any.
+
+A Grafana dashboard for the service and the proxy ships in the umbrella chart. It is optional and off by default. The
+installation's dashboard sidecar picks it up by a label.
 
 ## Consequences
 

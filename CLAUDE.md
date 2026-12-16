@@ -61,11 +61,13 @@ Everything runs through make; nothing is installed globally. The sandbox CLIs co
   `make policy/repo` checks it. go.mod headers, Makefile help texts and comment headers never enumerate the modules,
   tools or targets they contain.
 - Area rules load on their own from `.claude/rules/` when you touch matching files.
+- Published pages follow the plain-language style of `.claude/rules/docs-style.md`.
 
 ## Docs map
 
-- [docs/README.md](docs/README.md): where to start in the documentation, by audience; [docs/INDEX.md](docs/INDEX.md) lists every page by audience and kind.
+- [docs/README.md](docs/README.md): where to start in the documentation, by section of the site; [docs/INDEX.md](docs/INDEX.md) lists every page by audience and kind.
 - [CONTRIBUTING.md](CONTRIBUTING.md): pull requests, labels, workflow requirements, documentation.
 - [.github/REPOSITORY_SETTINGS.md](.github/REPOSITORY_SETTINGS.md): the repository settings that are not files, for maintainers.
+- [.github/PUBLISHING.md](.github/PUBLISHING.md): how the publishing pipeline works and what to do when it fails, for maintainers.
 - [dev/sandbox/README.md](dev/sandbox/README.md): module contract, settings, ingress, CI runs.
 - [test/e2e/README.md](test/e2e/README.md): test IDs, environment, known findings, node-level tests.

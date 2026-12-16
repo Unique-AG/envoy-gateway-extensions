@@ -55,9 +55,10 @@ type stager struct {
 	problems []string
 }
 
-// stage builds the Hugo project content of the manifest's pages: each page at its repository path with the title of
-// its H1 (or the manifest's title), the manifest's summary and link title as front matter, README.md as the index of its folder, links to published pages turned into site paths and
-// links to anything else into URLs of the repository at the commit. It reports every problem it finds before it
+// stage builds the Hugo project content of the manifest's pages: each page at the site path of its section and group
+// with the title of its H1 (or the manifest's title) and the manifest's summary and link title as front matter, the
+// sections as the top menu, links to published pages turned into site paths and links to anything else into URLs of
+// the repository at the commit. It reports every problem it finds before it
 // writes anything, and returns the number of pages and images staged.
 func stage(o stageOptions) (pages, images int, err error) {
 	root, err := os.OpenRoot(o.Root)
@@ -181,29 +182,35 @@ func (s *stager) render(want map[string][]byte) error {
 		if err != nil {
 			return fmt.Errorf("rewrite %s: %w", name, err)
 		}
+		loc := s.manifest.Locate(name)
 		fm := frontMatter{
-			Title: p.title, Weight: p.entry.Order, Source: name, Menu: topLevel(name),
+			Title: p.title, Weight: p.entry.Order, Source: name,
 			Description: p.entry.Summary, LinkTitle: p.entry.LinkTitle,
+			// A page that opens a section or group lists what is in it in its own words.
+			NoList: loc.Index,
 		}
 		if p.entry.Title != "" {
 			fm.Title = p.entry.Title
 		}
-		if name == "README.md" {
-			fm.Cascade = true
+		if name == sitemanifest.Home {
+			fm.Cascade, fm.NoList = true, false
 		}
-		want["content/"+contentPath(name)] = append(fm.bytes(), body...)
+		if w, menu, ok := s.opens(name); ok {
+			fm.Weight, fm.Menu = w, menu
+		}
+		want["content/"+contentPath(loc)] = append(fm.bytes(), body...)
 	}
-	for _, d := range s.directories() {
-		if _, ok := s.pages[path.Join(d, "README.md")]; ok {
-			continue
+	if _, ok := s.pages[sitemanifest.Home]; !ok {
+		want["content/_index.md"] = frontMatter{Title: "Documentation", Cascade: true}.bytes()
+	}
+	for _, sec := range s.manifest.Navigation {
+		for _, g := range sec.Groups {
+			if g.Page == "" {
+				want["content/"+sec.Key+"/"+g.Key+"/_index.md"] = frontMatter{
+					Title: g.Title, Description: g.Summary, Weight: g.Order,
+				}.bytes()
+			}
 		}
-		fm := frontMatter{Title: "Documentation"}
-		if d == "." {
-			fm.Cascade = true
-		} else if sec, ok := s.manifest.Section(d); ok {
-			fm.Title, fm.Weight, fm.Menu = sec.Title, sec.Order, topLevel(d)
-		}
-		want["content/"+path.Join(d, "_index.md")] = fm.bytes()
 	}
 	for img := range s.images {
 		data, err := s.root.ReadFile(img)
@@ -215,46 +222,36 @@ func (s *stager) render(want map[string][]byte) error {
 	return nil
 }
 
-// directories returns the repository root and every folder with pages: the folders that need an index in the site.
-func (s *stager) directories() []string {
-	set := map[string]bool{".": true}
-	for name := range s.pages {
-		for d := path.Dir(name); d != "."; d = path.Dir(d) {
-			set[d] = true
+// opens says whether a page opens a section or a group, and with which weight: a section's page is its entry of the
+// top menu, in the order of the navigation, and a group's page takes the group's place among the section's pages.
+func (s *stager) opens(name string) (weight int, menu, ok bool) {
+	for i, sec := range s.manifest.Navigation {
+		if sec.Page == name {
+			return i + 1, true, true
+		}
+		for _, g := range sec.Groups {
+			if g.Page == name {
+				return g.Order, false, true
+			}
 		}
 	}
-	out := make([]string, 0, len(set))
-	for d := range set {
-		out = append(out, d)
+	return 0, false, false
+}
+
+// contentPath is the file of a page below content/: a page that opens a section or group is its _index.md.
+func contentPath(loc sitemanifest.Location) string {
+	if loc.Index {
+		return path.Join(loc.Path, "_index.md")
 	}
-	sort.Strings(out)
-	return out
+	return loc.Path + ".md"
 }
 
-// topLevel says whether a page or folder is a direct child of the repository root, which is what the top navigation
-// lists: the other pages are reached through the section tree.
-func topLevel(name string) bool {
-	return name != "README.md" && !strings.Contains(strings.TrimSuffix(strings.TrimSuffix(name, "/README.md"), "/"), "/")
-}
-
-// contentPath is the path of a page below content/: README.md is the index of its folder.
-func contentPath(name string) string {
-	if path.Base(name) == "README.md" {
-		return path.Join(path.Dir(name), "_index.md")
-	}
-	return name
-}
-
-// pageURL is the site path of a page. Hugo lower-cases the paths of pages (not of static files).
+// pageURL is the site path of a listed page.
 func (s *stager) pageURL(name string) string {
-	dir := path.Dir(name)
-	if path.Base(name) == "README.md" {
-		if dir == "." {
-			return s.opts.BasePath
-		}
-		return s.opts.BasePath + strings.ToLower(dir) + "/"
+	if loc := s.manifest.Locate(name); loc.Path != "" {
+		return s.opts.BasePath + loc.Path + "/"
 	}
-	return s.opts.BasePath + strings.ToLower(strings.TrimSuffix(name, ".md")) + "/"
+	return s.opts.BasePath
 }
 
 // rewriteLink decides what a link of one page becomes. It returns nil for a link that stays as written.
@@ -331,7 +328,8 @@ type frontMatter struct {
 	Weight      int
 	Source      string // the repository path of the page, for the edit link
 	Cascade     bool   // every page below gets the theme's documentation layout
-	Menu        bool   // the page is an entry of the top navigation, in the order of its weight
+	NoList      bool   // the theme lists no child pages below the content
+	Menu        bool   // the page is an entry of the top menu, in the order of its weight
 }
 
 func (f frontMatter) bytes() []byte {
@@ -354,6 +352,9 @@ func (f frontMatter) bytes() []byte {
 	}
 	if f.Menu {
 		fmt.Fprintf(&b, "menu:\n  main:\n    weight: %d\n", f.Weight)
+	}
+	if f.NoList {
+		b.WriteString("no_list: true\n")
 	}
 	if f.Cascade {
 		b.WriteString("cascade:\n  type: docs\n")

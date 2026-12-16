@@ -82,7 +82,7 @@
             },
             "stripQueryKey": {
               "default": true,
-              "description": "remove the apiKey query parameter from an allowed request before it goes to the backend; false forwards it, as Kong does, so the backend sees the key in its URL",
+              "description": "remove the apiKey query parameter from an allowed request before it goes to the backend; false forwards it, so the backend sees the key in its URL",
               "type": "boolean"
             },
             "timeout": {

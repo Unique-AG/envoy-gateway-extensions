@@ -1,18 +1,21 @@
 # Gateway module: Envoy Gateway
 
-A sandbox gateway module that runs the Envoy Gateway controller of `ENVOY_GATEWAY_CHART_VERSION`, the external
-authorization service of
-[`services/envoy-gateway-ext-authz`](../../../../services/envoy-gateway-ext-authz/README.md) and the umbrella chart
-[`charts/envoy-gateway-extensions`](../../../../charts/envoy-gateway-extensions/README.md), which provides the
-authentication of the routes as one Envoy Gateway policy that asks the service, which reads each route's auth mode
-from its annotation. The suite runs against it unchanged: `GATEWAY=envoy-gateway make sandbox/e2e`.
+A sandbox gateway module that runs three parts:
+
+- the Envoy Gateway controller of `ENVOY_GATEWAY_CHART_VERSION`
+- the [authorization service](../../../../services/envoy-gateway-ext-authz/README.md), which reads each route's auth
+  mode from its annotation
+- the [umbrella chart](../../../../charts/envoy-gateway-extensions/README.md), whose one policy sends every request to
+  the service
+
+The suite runs against it unchanged: `GATEWAY=envoy-gateway make sandbox/e2e`.
 Everything runs from public images and charts; no registry login is needed, unless the module installs a private
 published chart ([A published chart](#a-published-chart)).
 
-The controller and the umbrella chart are installed as they would be in a cluster, with kind values on top: the umbrella
-release is the chart of the repository itself, not a copy. Only the Gateway, the docs redirect and the metrics
-NodePort come from the local `chart/`, because no deliverable chart owns
-them: the Gateway belongs to the platform that runs the gateway.
+The controller and the umbrella chart are installed as they would be in a cluster, with kind values on top. The
+release is the chart of the repository itself, not a copy. Only the Gateway, the docs redirect and the metrics NodePort
+come from the local `chart/`. No deliverable chart owns them: the Gateway belongs to the platform that runs the
+gateway.
 
 | Path | Content |
 | --- | --- |
@@ -47,9 +50,9 @@ would leave a Pending pod.
 
 ### CRD install
 
-The chart of the Envoy Gateway CRDs is larger than the 1 MiB Helm keeps per release (the release Secret fails with
-`Too long`), so the module renders it with `helm template` and applies it with `kubectl apply --server-side`, which is
-the way the project documents for this chart. It is the one install of this module that is not a Helm release; the
+The chart of the Envoy Gateway CRDs is larger than the 1 MiB Helm keeps per release; the release Secret fails with
+`Too long`. So the module renders it with `helm template` and applies it with `kubectl apply --server-side`, as the
+project documents for this chart. It is the one install of this module that is not a Helm release; the
 release of the controller itself and the umbrella release are.
 
 ## A published chart
@@ -58,9 +61,11 @@ With `EXTENSIONS_SOURCE=registry` the module installs the umbrella chart `EXTENS
 `EXTENSIONS_CHART_REGISTRY` instead of this checkout, and Tilt builds no image: the published chart pins the service
 image by digest. `EXTENSIONS_IMAGE_REPOSITORY` replaces the image repository the chart names and keeps the digest, which
 is how the publication gate runs the staged image before it has its public name. The values files of this module apply
-as in the default mode. `REGISTRY_PLAIN_HTTP=true` talks plain HTTP to a local registry, and `SANDBOX_REGISTRY_AUTH`
-names a docker `config.json` with the logins for a private registry: helm reads it for the chart, and every node's
-kubelet for the image (a cluster key: set it before `make sandbox/cluster`).
+as in the default mode. Two more keys:
+
+- `REGISTRY_PLAIN_HTTP=true` talks plain HTTP to a local registry.
+- `SANDBOX_REGISTRY_AUTH` names a docker `config.json` with the logins for a private registry. Helm reads it for the
+  chart, and every node's kubelet for the image. It is a cluster key: set it before `make sandbox/cluster`.
 
 ```sh
 EXTENSIONS_SOURCE=registry EXTENSIONS_CHART_VERSION=0.1.0 GATEWAY=envoy-gateway make sandbox/e2e
@@ -92,8 +97,8 @@ Grafana's and the docs redirect. The service removes a client's `x-user-id` and 
 no route needs a filter for them. The stage sets the sandbox Gateway as the first parent reference of every extra
 route a file lists.
 
-The backends admit this module's proxies by two labels the controller sets on them in `system`,
-`app.kubernetes.io/managed-by=envoy-gateway` and `app.kubernetes.io/component=proxy`; the controller fixes
+The backends admit this module's proxies by two labels the controller sets on them in `system`:
+`app.kubernetes.io/managed-by=envoy-gateway` and `app.kubernetes.io/component=proxy`. The controller fixes
 `app.kubernetes.io/name` of its pods, so a set built on that label cannot select them
 ([backend labels](../../README.md#backend-labels)).
 
@@ -115,15 +120,14 @@ The backends admit this module's proxies by two labels the controller sets on th
   labels the controller sets ([Workloads](#workloads)).
 - The proxy answers 503 for a few seconds after the Gateway is Programmed; `envoy-gateway-ready` and the suite's
   readiness wait retry.
-- A change of a policy that targets the Gateway (for example the early header removal) reloads the listener and drains
-  the open connections of the old one: a long-running test that overlaps a change fails with a closed connection.
+- A change of a policy that targets the Gateway, such as the early header removal, reloads the listener. The old
+  listener's open connections drain, so a long-running test that overlaps a change fails with a closed connection.
 - Metrics: the proxies serve Prometheus metrics on the admin port at `/stats/prometheus`, and the module exposes them on
   the metrics NodePort; they carry the per-route status-code, latency and byte series. The
-  refusals are counted by the envoy-gateway-ext-authz service itself (`ext_authz_denials_total` on its metrics port),
-  which the suite (T-25) reads from the service's pods through the API server's pod proxy (the keys
-  `GATEWAY_SECURITY_METRIC_*` of `e2e.env`). The network policy of the service admits only the monitoring side on that
-  port, so the module adds a Cilium policy that admits the nodes, where the pod proxy's connections come from
-  (`chart/templates/kind.yaml`).
+  refusals are counted by the authorization service itself (`ext_authz_denials_total` on its metrics port). The suite
+  (T-25) reads them from the service's pods through the API server's pod proxy (`GATEWAY_SECURITY_METRIC_*` in
+  `e2e.env`). The service's network policy admits only the monitoring side on that port. So the module adds a Cilium
+  policy that admits the nodes, where the pod proxy's connections come from (`chart/templates/kind.yaml`).
 
 ## Differences from production and coverage gaps
 
@@ -165,10 +169,14 @@ What the sandbox has in common with a deployment of the charts and what it does 
 
 ## E2E tests
 
-`e2e.env` names `GATEWAY_WORKLOAD` and `GATEWAY_POD_SELECTOR` for the node-level tests, `GATEWAY_AUTHZ_SERVICE` and
-`GATEWAY_AUTHZ_WORKLOAD` for the tests of the envoy-gateway-ext-authz service (T-46 probes its network policy, T-47
-restarts it under load; the Tiltfile fails when any of these disagree with the names it installs) and the known
-findings. Each finding in `E2E_KNOWN_FINDINGS` has its reason next to
+`e2e.env` names:
+
+- `GATEWAY_WORKLOAD` and `GATEWAY_POD_SELECTOR`, for the node-level tests
+- `GATEWAY_AUTHZ_SERVICE` and `GATEWAY_AUTHZ_WORKLOAD`, for the tests of the authorization service: T-46 probes its
+  network policy, T-47 restarts it under load
+- the known findings
+
+The Tiltfile fails when any of these names disagree with what it installs. Each finding in `E2E_KNOWN_FINDINGS` has its reason next to
 it in `e2e.env` and here; the suite keeps asserting the secure behaviour, so any gateway still has to pass these
 tests. The measured result per test is in `BASELINE.md`.
 
@@ -181,26 +189,29 @@ tests. The measured result per test is in `BASELINE.md`.
 
 Two policies were applied by hand to the running sandbox and removed again; the module installs neither.
 
-A Lua EnvoyExtensionPolicy that calls the API key validator from the proxy (Envoy Gateway v1.10.1) is rejected while the
-controller has `extensionApis.enableLua` off, and it can only call a cluster the proxy already has, whose name
-`httproute/<namespace>/<route name>/rule/<index of the rule>` is derived from a route and changes with it. With the
-cluster in place the call returned the API key validator's 401 for an unknown key, and with the route deleted the script
-failed and the request went through without the call, so a failing script fails open.
+A Lua EnvoyExtensionPolicy that calls the API key validator from the proxy (Envoy Gateway v1.10.1):
 
-A BackendTrafficPolicy with a local limit of 10 requests a minute on the `/auth/` prefix of the identity provider's route
-let the first 10 of 40 requests through and answered 429 for the other 30, while `/oauth/v2/keys` on the same route
+- It is rejected while the controller has `extensionApis.enableLua` off.
+- It can only call a cluster the proxy already has. The cluster's name,
+  `httproute/<namespace>/<route name>/rule/<index of the rule>`, comes from a route and changes with it.
+- With the cluster in place, the call returned the validator's 401 for an unknown key.
+- With the route deleted, the script failed and the request went through without the call. A failing script fails
+  open.
+
+A BackendTrafficPolicy set a local limit of 10 requests a minute on the `/auth/` prefix of the identity provider's
+route. It let the first 10 of 40 requests through and answered 429 for the other 30. `/oauth/v2/keys` on the same route
 stayed at 200. The limit is counted by each proxy replica on its own and is an option, not a requirement.
 
 ## CRD compatibility
 
-What the controller reports on the sandbox's install (the Gateway API CRDs of the platform stage and the CRDs of Envoy
-Gateway from this module): the Gateway is `Accepted` and `Programmed`, the routes `Accepted` and `ResolvedRefs`, the
-policies `Accepted`. The controller logs two lines about optional kinds and carries on: `ServiceImport CRD not found,
+On the sandbox's install, the controller reports the Gateway `Accepted` and `Programmed`, the routes `Accepted` and
+`ResolvedRefs`, and the policies `Accepted`. The install holds the Gateway API CRDs of the platform stage and the CRDs
+of Envoy Gateway from this module. The controller logs two lines about optional kinds and carries on: `ServiceImport CRD not found,
 skipping ServiceImport watch` and `Backend API disabled, skipping Backend watch`.
 
-Missing optional kinds: with the CRDs of the TCP, UDP and TLS routes and of the backend TLS policy deleted (none had an
-instance) and the controller restarted, it logged one `<Kind> CRD not found, skipping <Kind> watch` line per kind and
-carried on. The Gateway stayed `Accepted` and `Programmed`, every route `Accepted` and `ResolvedRefs`, every policy
+Missing optional kinds: the CRDs of the TCP, UDP and TLS routes and of the backend TLS policy were deleted (none had
+an instance), and the controller restarted. It logged one `<Kind> CRD not found, skipping <Kind> watch` line per kind
+and carried on. The Gateway stayed `Accepted` and `Programmed`, every route `Accepted` and `ResolvedRefs`, every policy
 `Accepted`, and requests through the gateway still answered. Applying the pinned Gateway API manifest again restored the
 CRDs, and after another restart the log lines were gone. Deleting a CRD also deletes its instances, so this is a check
 for a sandbox only. A missing required kind (Gateway or HTTPRoute) and a CRD at another version were not measured.

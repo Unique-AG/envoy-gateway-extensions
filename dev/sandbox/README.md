@@ -37,9 +37,9 @@ Every stage starts only after the previous gate holds, so a green `make sandbox/
 ## Running it
 
 Docker with at least 12 GB of memory (one control-plane and two workers). A few host tools (`python3` is used by Tilt's
-Helm extension); `make sandbox/doctor` names a missing one. The sandbox CLIs come from `make tools/install`, which
-downloads the versions of `config/tools.env` into `.tools/bin`, each checked against the checksum its project
-publishes; every target that needs them runs it first. `eval "$(make -s tools/env)"` puts them
+Helm extension); `make sandbox/doctor` names a missing one. The sandbox CLIs come from `make tools/install`. It
+downloads the versions of `config/tools.env` into `.tools/bin` and checks each against its published checksum. Every
+target that needs them runs it first. `eval "$(make -s tools/env)"` puts them
 on your own `PATH`. macOS and Linux on amd64 and arm64 only.
 
 | Target | Does |
@@ -103,14 +103,20 @@ The defaults are in `config/settings.env`.
 
 Cluster-shape keys (marked in `config/settings.env`) take effect at `make sandbox/cluster` only; changing them needs
 `make sandbox/down` first. The `Tiltfile`
-reads the shape from the node labels and fails with "cluster has N workers and CNI X, run make sandbox/down first" when
-they differ, and with "cluster was created for IDP X" when the identity provider differs (two of them would both claim
-the IdP host), so `make sandbox/up` after a `make sandbox/start` of the mock fails until `make sandbox/down` or `IDP=mock`. `SANDBOX_DOMAIN` is the one source of every sandbox host: the library passes it to every local chart as
-its `domain` value, and the readiness checks, the in-cluster names and the e2e tests derive their hosts from it. It
-takes effect on the next `make sandbox/up`; [Hostnames](platform/README.md#hostnames) covers a name without public DNS.
-`make sandbox/values` prints the `sandbox` object (the Gateway, the CA Secret, the hosts, the listeners, the endpoints of
-the mock services, the issuer of the identity provider and the origins browsers call from) that Tilt and the static render both pass to every local chart as its `sandbox` value; the gateway
-module's `chart/values.yaml` (`gateway.listeners`) is the one list of listeners it reads.
+reads the shape from the node labels and fails when it differs:
+
+- "cluster has N workers and CNI X, run make sandbox/down first" for another shape
+- "cluster was created for IDP X" for another identity provider, because two would both claim the IdP host
+
+So `make sandbox/up` after a `make sandbox/start` of the mock fails until `make sandbox/down`, or with `IDP=mock`.
+
+`SANDBOX_DOMAIN` is the one source of every sandbox host. Every local chart gets it as its `domain` value, and the
+readiness checks, the in-cluster names and the e2e tests derive their hosts from it. It takes effect on the next
+`make sandbox/up`; [Hostnames](platform/README.md#hostnames) covers a name without public DNS.
+
+`make sandbox/values` prints the `sandbox` object that every local chart gets as its `sandbox` value. It holds the
+Gateway, the CA Secret, the hosts, the listeners, the mock services' endpoints, the identity provider's issuer and the
+browser origins. The listeners come from the gateway module's `chart/values.yaml` (`gateway.listeners`).
 
 ## Topology
 
@@ -138,20 +144,22 @@ node, so a gateway module keeps a gateway pod on every worker. How the host reac
 | Host path | the forwarder port to the Envoy forwarder on the sandbox network, to the LB IP, to the gateway pod on the lease holder | the host dials the LB IP on the sandbox network directly |
 | Where it works | macOS and Linux (Docker's network is not routable from a macOS host) | Linux only |
 
-Measured on macOS Docker Desktop (arm64, one control-plane and two workers, two gateway replicas): a gateway rolling
-restart has about 5 s of outage at the lease move, 2 to 7 lost requests of about 165; requests do not spread over the
-replicas (one serving pod, the other is a standby); the client address at the backend is the forwarder's (never the
-Mac's). The forwarder, its ports and the restart of a stopped sandbox are in
-[platform/README.md](platform/README.md#forwarder).
+Measured on macOS Docker Desktop (arm64, one control plane, two workers, two gateway replicas):
+
+- A gateway rolling restart has about 5 s of outage at the lease move: 2 to 7 lost requests of about 165.
+- Requests do not spread over the replicas: one pod serves, the other is a standby.
+- The client address at the backend is the forwarder's, never the Mac's. The forwarder, its ports and the restart of a stopped sandbox are in
+[forwarder](platform/README.md#forwarder).
 
 ## Links in the Tilt UI
 
 The pages a person opens in a browser are links in the Tilt UI (`make sandbox/up`, at `http://localhost:<SANDBOX_TILT_PORT>`, 10351 by
-default). They appear on the resources `idp-ready` and `apps-ready` (and `grafana-ready` with [monitoring](#monitoring))
-once those are green, and they are built from the hosts `app`, `api` and `id` under `SANDBOX_DOMAIN` and the host port the sandbox resolved. The URLs below are the defaults on port
+default). They appear on the resources `idp-ready` and `apps-ready`, and `grafana-ready` with [monitoring](#monitoring), once
+those are green. They use the hosts `app`, `api` and `id` under `SANDBOX_DOMAIN`, and the host port the sandbox
+resolved. The URLs below are the defaults on port
 443; when the forwarder falls back to `FORWARDER_FALLBACK_HTTPS_PORT`, the port is part of every URL, as in the Tilt links.
-The sandbox certificates are its own: open each host once in a new tab and accept the warning, or run `make sandbox/ca` and
-trust the CA ([Zitadel module](idps/zitadel/README.md#browser-walkthrough) says why that is not the default).
+The sandbox certificates are its own. Open each host once in a new tab and accept the warning. Or run `make sandbox/ca`
+and trust the CA; the [Zitadel module](idps/zitadel/README.md#browser-walkthrough) says why that is not the default.
 
 **Sandbox guide**: `https://app.127.0.0.1.nip.io/sandbox-guide/` (`apps-ready`, both identity providers). It is the first
 link and is rendered from the sandbox's settings, so it shows what this sandbox runs.
@@ -209,8 +217,8 @@ Both gateways serve every route. Every release of a combined module runs a Helm 
 `GATEWAY_REF` a copy of that reference to `GATEWAY_REF_ALT`. The charts stay unchanged, and the render that
 `make static/render` checks is the one that is installed. Annotations meant for one gateway are ignored by the other. The post-renderer also sets
 annotations a module lists in `gateways.env` on routes whose chart cannot set them. A route whose behaviour lives only in
-such an annotation gets an overlay in the module's `workloads/`: one form both gateways understand, or one per gateway,
-marked with `sandbox.unique.test/only-gateway: primary` or `secondary` (the module README lists them).
+such an annotation gets an overlay in the module's `workloads/`. The overlay is one form both gateways understand, or
+one per gateway marked with `sandbox.unique.test/only-gateway: primary` or `secondary`. The module README lists them.
 
 The forwarder moves new connections between the two gateways: `make sandbox/shift`
 ([two gateways](platform/README.md#two-gateways)). The coexistence tests reach each gateway on its own address and drive
@@ -220,14 +228,13 @@ runs them with the rest of the suite. A single-gateway module renders exactly as
 
 ## Monitoring
 
-`MONITORING=on` (`make sandbox/up MONITORING=on`, or `tilt args -- --monitoring=on` on a running session) adds a stage
-between the platform and the gateway module: kube-prometheus-stack, released as `MONITORING_REF`, with its operator, one
-Prometheus and Grafana on worker 1, which the node-level tests never disrupt. Alertmanager, the exporters, the stack's
+`MONITORING=on` adds a stage between the platform and the gateway module: `make sandbox/up MONITORING=on`, or
+`tilt args -- --monitoring=on` on a running session. It installs kube-prometheus-stack, released as `MONITORING_REF`,
+with its operator, one Prometheus and Grafana. They run on worker 1, which the node-level tests never disrupt. Alertmanager, the exporters, the stack's
 own rules and dashboards and the scrapes of the control plane stay off; Prometheus scrapes the kubelet's container
 series and every ServiceMonitor and PodMonitor of the cluster. The stage runs before the gateway module, so a module's
-release can create monitors, whose CRDs the stage installs. It is off by default: measured on macOS Docker Desktop
-(arm64) with the Envoy Gateway module and the short suite, the three nodes peaked at about 5.2 GiB with it on, of which
-the stack took about 0.85 GiB (Grafana with its sidecars about 0.5 GiB, Prometheus about 0.2 GiB), well inside the 12 GB
+release can create monitors, whose CRDs the stage installs. It is off by default. With it on, the three nodes peaked at about 5.2 GiB on macOS Docker Desktop (arm64), with the
+Envoy Gateway module and the short suite. The stack took about 0.85 GiB of that, well inside the 12 GB
 Docker needs.
 
 Grafana is served by the sandbox Gateway under `/grafana/` on the web host, like the other pages of
@@ -285,7 +292,9 @@ module folder has the same shape:
 
 The `Tiltfile` expects nothing else by name: the ready resource a module returns is the only resource the next stage
 waits for. Module resources carry the label `cni`, `idp` or `gateway` and must not reuse a resource name of the platform, the
-workloads or the e2e stage. The identity provider is a plain Service behind the sandbox Gateway: its issuer (`sandbox.idp.issuer`) is the one the gateway configuration accepts, and with `browserSignIn: true` it and the web origin carry the host port, which the sandbox object lists in `sandbox.browserOrigins` (empty without it). A gateway module uses the Gateway API CRDs of
+workloads or the e2e stage. The identity provider is a plain Service behind the sandbox Gateway. Its issuer (`sandbox.idp.issuer`) is the one the
+gateway configuration accepts. With `browserSignIn: true`, the issuer and the web origin carry the host port, listed in
+`sandbox.browserOrigins`. A gateway module uses the Gateway API CRDs of
 the platform (never its own) and the listener Secrets of `platform/base/` in `system`; it serves `type: LoadBalancer`
 pinned to `cfg.lb_ip` (annotation `lbipam.cilium.io/ips`) with `externalTrafficPolicy: Local`, optionally metrics on NodePort `cfg.metrics_node_port`, and runs
 `gateway_replicas` proxy pods on workers only, one per worker. It names the Service that serves HTTPS on port 443 inside the cluster (`service` of
@@ -318,36 +327,39 @@ module has no `e2e.env`.
 
 ### Backend labels
 
-The backends admit only the gateway: their network policy (`networkPolicy` of
-[`workloads/values-echo.yaml`](workloads/values-echo.yaml)) lists the label sets of gateway pods in `system`, one entry
-per set, and refuses any other pod (T-26). A gateway module either labels its proxy pods with a set already listed or
+The backends admit only the gateway. Their network policy ([`workloads/values-echo.yaml`](workloads/values-echo.yaml))
+lists the label sets of gateway pods in `system` and refuses any other pod (T-26). A gateway module either labels its proxy pods with a set already listed or
 adds its own set there, and its README names the set it uses.
 
 ### Adding a module
 
-Copy an existing module folder (`cp -R gateways/envoy-gateway gateways/<name>`, `cni/cilium cni/<name>` or `idps/mock idps/<name>`), replace its values,
-manifests and `README.md`, declare its releases in `setup` with the [function library](#function-library), add its
-version lines to `config/settings.env` (each with a `# renovate:` comment), then run
-`make sandbox/down && make sandbox/start GATEWAY=<name>` (`CNI=<name>` or `IDP=<name>`; `sandbox/start` creates the cluster with the same
-selection). The `Tiltfile` and the Makefile do not change. A gateway lists its known gaps in `e2e.env`, each with a
+1. Copy an existing module folder: `cp -R gateways/envoy-gateway gateways/<name>`, `cni/cilium cni/<name>` or
+   `idps/mock idps/<name>`.
+2. Replace its values, manifests and `README.md`.
+3. Declare its releases in `setup` with the [function library](#function-library).
+4. Add its version lines to `config/settings.env`, each with a `# renovate:` comment.
+5. Run `make sandbox/down && make sandbox/start GATEWAY=<name>` (or `CNI=<name>`, `IDP=<name>`).
+
+The `Tiltfile` and the Makefile do not change. A gateway lists its known gaps in `e2e.env`, each with a
 one-line reason in its README.
 
 ## Function library
 
-`lib/` holds what every stage and module is written with, one file per purpose; each file's header and each function's
-docstring state the contract, so this README does not repeat the signatures. `resources.star` has the functions that each
+`lib/` holds what every stage and module is written with, one file per purpose. Each file's header and each
+function's docstring state the contract. `resources.star` has the functions that each
 describe one resource and register nothing; `stage.star` has the one that registers a list of them in order with one
 label, every path relative to `cfg.module_dir` and every release with `cfg.helm_flags`. A resource without `after=` waits
 for the one declared before it, the first for `deps`, so a list reads as the install order. `modules.star` builds the
-`setup` of a CNI, identity provider or gateway module on them, `images.star` defines the image the identity provider module and the workloads share, and `derive.star` has the values a module derives before it declares its
+`setup` of a CNI, identity provider or gateway module on them. `images.star` defines the image the identity provider
+module and the workloads share. `derive.star` has the values a module derives before it declares its
 releases. What serves one stage only lives in that stage's folder. A module that does not fit the library may call
 `helm_resource` directly, with `cfg.helm_flags`.
 
 ## CI
 
 The workflows run the same make targets as a developer, with the CLIs from `make tools/install`. Only runs on `main`
-save caches ([Caching](../../docs/reference/checks.md#caching)). The target behind every quality bar is in
-[docs/reference/checks.md](../../docs/reference/checks.md).
+save caches ([Caching](../../docs/reference/checks.md#caching)). The target behind every quality bar is on
+the [checks page](../../docs/reference/checks.md).
 
 The end-to-end workflow runs one setup (Cilium announcing the LB IP, two workers), so the suite and the scenarios are
 what vary. The suite is `short` (skips the long tests) or `full` (adds them, among them the node-level tests that
@@ -382,14 +394,13 @@ A pull request that changes any of these adds the Zitadel scenario to its mock s
 - the workflow
 
 `make sandbox/zitadel-changed BASE=origin/main` prints `true` or `false`, so the module is tested before the merge
-queue. A pull request that changes anything the `envoy-gateway` and
-`combined` scenarios build or run, which is every path the sandbox depends on except the Zitadel module, adds those
-four scenarios (`make sandbox/envoy-changed BASE=origin/main`).
+queue. A pull request that changes any path the sandbox depends on, except the Zitadel module, adds the `envoy-gateway` and
+`combined` scenarios (`make sandbox/envoy-changed BASE=origin/main`).
 
 A pull request or merge group starts clusters only when a path the sandbox depends on changed (`E2E_PATHS` in
 `make/sandbox.mk`; `make sandbox/e2e-changed BASE=origin/main` prints `true` or `false`) or, on a pull request, when the
-label is set. Otherwise the plan job reports that no cluster was needed; the `Sandbox e2e` check is green in both
-cases, so a required check never stays pending; its summary names the identity providers that ran. The labels survive pushes, and a label change replaces the running
+label is set. Otherwise the plan job reports that no cluster was needed. The `Sandbox e2e` check is green in both cases, so a
+required check never stays pending. Its summary names the identity providers that ran. The labels survive pushes, and a label change replaces the running
 check. The workflow reads no secrets and must keep it that way, because a merge group runs in the context of the base
 repository. A failed run uploads the Tilt and suite logs plus nodes, pods, events and the logs of every pod that is not
 ready; `make sandbox/down` always runs.
