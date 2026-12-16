@@ -80,7 +80,7 @@ func (d Duration) D() time.Duration { return time.Duration(d) }
 // The tags of the fields below declare the file's keys (schema.go reads them):
 //
 //	json      the key
-//	doc       what it does, for --help, the README and the schema's descriptions
+//	doc       what it does, for --help, the configuration reference and the schema's descriptions
 //	default   the value a missing or zero key takes, entries separated by spaces for a list; "=section.key" takes
 //	          that key's value
 //	required  "true": the key must be set and not empty; "present": it must be set, empty is a choice

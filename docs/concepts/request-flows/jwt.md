@@ -60,7 +60,7 @@ The token itself reaches the backend unchanged.
 - The allowed algorithms default to RS256. Clock skew defaults to 0 s.
 - The service fetches the key set when it has none, when it is an hour old, or when a token names an unknown key. It
   fetches at most once per 10 s, and keeps the cached keys when a fetch fails.
-- The configuration keys are in the [service's configuration reference](../../../services/envoy-gateway-ext-authz/README.md#configuration).
+- The configuration keys are in the [service's configuration reference](../../reference/authorization-service-configuration.md).
 
 </details>
 

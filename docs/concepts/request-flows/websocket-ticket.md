@@ -71,7 +71,7 @@ before the store is asked, for example for a wrong path, leaves the ticket usabl
   upgrade afterwards.
 - Another gateway that shares the store, the key prefix and the record secret can redeem the same tickets.
 - The settings, the record and the store topologies are in the service's
-  [WebSocket tickets](../../../services/envoy-gateway-ext-authz/README.md#websocket-tickets) section.
+  [WebSocket tickets](../../reference/authorization-service-behaviour.md#websocket-tickets) section.
 
 </details>
 

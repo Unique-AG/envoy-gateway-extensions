@@ -64,7 +64,7 @@ Each value must be non-empty and contain no comma. The same key in the header an
 - The call ends after 2 s by default.
 - The roles can be a string or an array of strings. Any other shape sets no roles header and logs a warning.
 - The key is removed from the query without decoding the rest. A key name sent percent-encoded is removed too.
-- The configuration keys are in the [service's configuration reference](../../../services/envoy-gateway-ext-authz/README.md#configuration).
+- The configuration keys are in the [service's configuration reference](../../reference/authorization-service-configuration.md).
 
 </details>
 

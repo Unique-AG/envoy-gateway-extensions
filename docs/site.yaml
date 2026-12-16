@@ -138,18 +138,25 @@ pages:
     title: Service Helm chart
     linkTitle: Service chart
     watches: [charts/envoy-gateway-ext-authz]
+  - path: docs/reference/authorization-service.md
+    nav: run
+    audience: operators
+    kind: reference
+    order: 3
+    summary: What the authorization service decides, its ports, how it is deployed, and its health and metrics
+    watches: [services/envoy-gateway-ext-authz]
   - path: docs/how-to/versions-and-snapshots.md
     nav: run
     audience: operators
     kind: how-to
-    order: 3
+    order: 4
     summary: Which version to pin, what a snapshot is and how long it stays
     watches: [.github/workflows/snapshot.yaml, .github/workflows/registry-cleanup.yaml]
   - path: docs/concepts/request-flows/failure-paths.md
     nav: run
     audience: operators
     kind: concept
-    order: 4
+    order: 5
     summary: What a client gets when the service, a dependency or the ticket store is down, and the signal
     title: When a part fails
     watches: [charts/envoy-gateway-extensions, services/envoy-gateway-ext-authz]
@@ -373,27 +380,47 @@ pages:
     audience: operators
     kind: reference
     order: 1
-    summary: Look up the service's configuration, the terms, the versioning rules and the pinned versions
+    summary: Look up the service's configuration, the behaviour, the chart values, the terms, the versioning rules and the pinned versions
     watches: [docs/site.yaml]
-  - path: services/envoy-gateway-ext-authz/README.md
+  - path: docs/reference/authorization-service-configuration.md
     nav: reference
     audience: operators
     kind: reference
     order: 1
-    summary: "The external authorization service: ports, decisions and configuration"
-    title: Authorization service
+    summary: Every key of the service's configuration file and every environment variable, with its default (generated)
+    watches: [services/envoy-gateway-ext-authz/internal/config]
+  - path: docs/reference/authorization-service-behaviour.md
+    nav: reference
+    audience: operators
+    kind: reference
+    order: 2
+    summary: The route modes, the decisions, the identity headers, the transport security and the contracts the service keeps
     watches: [services/envoy-gateway-ext-authz]
+  - path: docs/reference/gateway-chart-values.md
+    nav: reference
+    audience: operators
+    kind: reference
+    order: 3
+    summary: Every value of the gateway chart with its type, default and meaning (generated)
+    watches: [charts/envoy-gateway-extensions/values.yaml, charts/envoy-gateway-extensions/values.schema.json]
+  - path: docs/reference/service-chart-values.md
+    nav: reference
+    audience: operators
+    kind: reference
+    order: 4
+    summary: Every value of the service chart with its type, default and meaning (generated)
+    watches: [charts/envoy-gateway-ext-authz/values.yaml, charts/envoy-gateway-ext-authz/values.schema.json]
   - path: docs/reference/glossary.md
     nav: reference
     audience: application-teams
     kind: reference
-    order: 2
+    order: 5
     summary: The terms the documentation uses for the gateway, the authorization service and the sandbox
   - path: docs/reference/versioning.md
     nav: reference
     audience: operators
     kind: reference
-    order: 3
+    order: 6
     summary: Which change raises which part of a release version
     title: Versioning rules
     watches: [.github/workflows]
@@ -401,6 +428,6 @@ pages:
     nav: reference
     audience: contributors
     kind: reference
-    order: 4
+    order: 7
     summary: The pinned versions and where each is set (generated)
     watches: [dev/sandbox/config/tools.env, dev/sandbox/config/settings.env]

@@ -9,11 +9,11 @@ import (
 	"testing"
 )
 
-// tree writes a repository root with the base schema and the README the generator reads.
+// tree writes a repository root with the base schema and the configuration reference the generator reads.
 func tree(t *testing.T, base, doc string) string {
 	t.Helper()
 	root := t.TempDir()
-	for name, content := range map[string]string{chartBase: base, readme: doc} {
+	for name, content := range map[string]string{chartBase: base, reference: doc} {
 		path := filepath.Join(root, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 			t.Fatal(err)
@@ -57,13 +57,13 @@ func TestRunWritesThenChecks(t *testing.T) {
 	if _, ok := s.Properties["config"]; !ok || s.Properties["replicaCount"] == nil || len(s.Required) != 1 || s.Required[0] != "config" {
 		t.Errorf("composed schema %s", raw)
 	}
-	readmeOut, err := os.ReadFile(filepath.Join(root, readme)) //nolint:gosec // G304: a file of the test's own tree.
+	pageOut, err := os.ReadFile(filepath.Join(root, reference)) //nolint:gosec // G304: a file of the test's own tree.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := string(readmeOut); strings.Contains(got, "stale") || !strings.Contains(got, "| `jwt.issuer` | required |") ||
+	if got := string(pageOut); strings.Contains(got, "stale") || !strings.Contains(got, "| `jwt.issuer` | required |") ||
 		!strings.HasSuffix(got, sectionEnd+"\n\n## Next\n") {
-		t.Errorf("README:\n%s", got)
+		t.Errorf("reference page:\n%s", got)
 	}
 }
 
@@ -73,8 +73,8 @@ func TestRunErrors(t *testing.T) {
 		{"base declares config", `{"properties": {"config": {}}}`, doc, "which is generated"},
 		{"base without properties", `{}`, doc, "has no properties"},
 		{"base not JSON", `{`, doc, "parse"},
-		{"README without markers", base, "# Service\n", "no line"},
-		{"README without end marker", base, sectionBegin + "\n", "no line"},
+		{"page without markers", base, "# Service\n", "no line"},
+		{"page without end marker", base, sectionBegin + "\n", "no line"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()

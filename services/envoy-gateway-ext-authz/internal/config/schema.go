@@ -257,7 +257,7 @@ func setLiteral(fv reflect.Value, def string) error {
 	return nil
 }
 
-// Key is one key of the file as --help and the README show it.
+// Key is one key of the file as --help and the configuration reference show it.
 type Key struct {
 	Path, Doc string
 	// Required is "true" (set and not empty), "present" (set, empty is a choice) or empty.

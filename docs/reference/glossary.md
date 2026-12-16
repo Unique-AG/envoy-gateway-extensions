@@ -11,7 +11,7 @@ the status and body for the client. See [Request flows](../concepts/request-flow
 ## ext_authz
 
 Envoy's external authorization filter and the gRPC API it speaks. The proxy asks a separate service about every
-request and applies the answer. Here that service is the [authorization service](../../services/envoy-gateway-ext-authz/README.md).
+request and applies the answer. Here that service is the [authorization service](authorization-service.md).
 
 ## Key set (JWKS)
 

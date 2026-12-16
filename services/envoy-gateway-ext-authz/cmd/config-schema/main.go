@@ -1,5 +1,5 @@
 // Command config-schema writes what is derived from the declarations of the service's configuration: the chart's values
-// schema (the chart's own base file with the configuration's schema as config) and the key tables of the service README.
+// schema (the chart's own base file with the configuration's schema as config) and the key tables of the configuration reference page.
 // With -check it writes nothing and fails when a committed file differs from what it would write.
 package main
 
@@ -23,10 +23,10 @@ import (
 const (
 	chartBase   = "charts/envoy-gateway-ext-authz/values.schema.base.json"
 	chartSchema = "charts/envoy-gateway-ext-authz/values.schema.json"
-	readme      = "services/envoy-gateway-ext-authz/README.md"
+	reference   = "docs/reference/authorization-service-configuration.md"
 )
 
-// The lines around the generated part of the README.
+// The lines around the generated part of the configuration reference.
 const (
 	sectionBegin = "<!-- Generated from internal/config/config.go by make generate/config; edit the declarations there. -->"
 	sectionEnd   = "<!-- End of the generated part. -->"
@@ -47,15 +47,15 @@ func run(root string, check bool, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	doc, err := os.ReadFile(filepath.Join(root, readme)) //nolint:gosec // G304: a file of the repository.
+	doc, err := os.ReadFile(filepath.Join(root, reference)) //nolint:gosec // G304: a file of the repository.
 	if err != nil {
-		return fmt.Errorf("read the README: %w", err)
+		return fmt.Errorf("read the configuration reference: %w", err)
 	}
 	section, err := replaceSection(doc, keyTables())
 	if err != nil {
-		return fmt.Errorf("%s: %w", readme, err)
+		return fmt.Errorf("%s: %w", reference, err)
 	}
-	files := map[string][]byte{chartSchema: schema, readme: section}
+	files := map[string][]byte{chartSchema: schema, reference: section}
 	var stale []string
 	for _, name := range slices.Sorted(func(yield func(string) bool) {
 		for name := range files {
@@ -105,7 +105,7 @@ func chartValuesSchema(basePath string) ([]byte, error) {
 		return nil, fmt.Errorf("%s declares config, which is generated", basePath)
 	}
 	cfg := config.Schema()
-	cfg["description"] = "The service's configuration file, written as it is; its keys are those of the service README."
+	cfg["description"] = "The service's configuration file, written as it is. The keys the service requires must be set."
 	props["config"] = cfg
 	required, _ := base["required"].([]any)
 	base["required"] = append(required, "config")

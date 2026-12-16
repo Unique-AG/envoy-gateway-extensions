@@ -1,8 +1,9 @@
 # envoy-gateway-ext-authz
 
 The service chart runs the authorization service, which decides every request a proxy asks about. What the service
-decides, and every key of its configuration, is in the [authorization service](../../services/envoy-gateway-ext-authz/README.md)
-reference. This chart only runs it.
+decides is in the [authorization service](../../docs/reference/authorization-service.md) reference, and every key of its
+configuration in the [configuration reference](../../docs/reference/authorization-service-configuration.md). This chart
+only runs it.
 
 You normally install it through the [gateway chart](../envoy-gateway-extensions/README.md), which also writes the
 policies that point the proxies at it. It also works alone, from `oci://ghcr.io/unique-ag/helm-charts/envoy-gateway-ext-authz`,
@@ -24,7 +25,7 @@ The chart exposes what the service fixes:
 - secrets in environment variables
 
 `config` is written as the service's configuration file, as it is. Its keys are those of the service's
-[configuration reference](../../services/envoy-gateway-ext-authz/README.md#configuration). A key left out keeps the
+[configuration reference](../../docs/reference/authorization-service-configuration.md). A key left out keeps the
 service's default.
 
 What to set, and why:
@@ -35,13 +36,13 @@ What to set, and why:
 - **Audience.** Set `config.jwt.audience` to the audience of the applications behind the gateway. Without it, any token
   the issuer signs passes, even one for another client. The service logs a warning while it is not set.
 - **Algorithms.** `config.jwt.algorithms` defaults to RS256. Change it only when the identity provider signs with
-  another algorithm ([algorithms](../../services/envoy-gateway-ext-authz/README.md#algorithms)).
+  another algorithm ([algorithms](../../docs/reference/authorization-service-behaviour.md#algorithms)).
 - **Claims.** `config.jwt.claims` defaults to Zitadel's claim names. Change it when the tokens carry the identity under
-  other names ([identity claims](../../services/envoy-gateway-ext-authz/README.md#identity-claims)).
+  other names ([identity claims](../../docs/reference/authorization-service-behaviour.md#identity-claims)).
 - **API key in the query.** The service removes the `apiKey` query parameter by default. A backend that reads the key
   from the query needs `config.apiKey.stripQueryKey: false`.
 - **Redis Cluster.** Set `config.ticket.redisClusterNodes`, leave `config.ticket.redisAddr` empty and use database 0
-  ([store topologies](../../services/envoy-gateway-ext-authz/README.md#store-topologies)). The Redis egress of
+  ([store topologies](../../docs/reference/authorization-service-behaviour.md#store-topologies)). The Redis egress of
   `networkPolicy` must then reach every node of the cluster.
 - **Secrets.** A secret is never a value: `secrets.*` names an existing Secret and its key. The ticket record secret
   is at least 32 bytes, and the same for every gateway that shares the ticket store.
@@ -59,6 +60,9 @@ What to set, and why:
 </details>
 
 ## Values that matter
+
+The [service chart values](../../docs/reference/service-chart-values.md) list every value with its type and default. These
+are the ones to look at first:
 
 | Value | Purpose |
 | --- | --- |

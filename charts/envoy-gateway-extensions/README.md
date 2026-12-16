@@ -107,7 +107,7 @@ BackendTrafficPolicy on the Gateway switches the chart's off. The per-route Back
   Gateway's.
 - `clientTraffic.removeRequestHeaders` defaults to the identity headers the service sets, minus `x-user-id` and
   `x-company-id`, plus `x-service-id`. API-key mode reads those two from the client. The service README's
-  [decisions](../../services/envoy-gateway-ext-authz/README.md#decisions) are the single source of the header list.
+  [decisions](../../docs/reference/authorization-service-behaviour.md#decisions) are the single source of the header list.
 - `x-company-name` and `x-company-domain` are labels for logs. No known backend authorizes by them, so they are
   removed early.
 - With `clientTraffic.trustedHops: 0`, a client's `X-Forwarded-For` and `X-Real-IP` are removed too. The leftmost
@@ -137,7 +137,7 @@ metadata:
 - A change takes effect once Envoy Gateway has pushed the route again. Nothing restarts.
 - Keep the `gateway.envoyproxy.io/` prefix: Envoy Gateway forwards no other annotation.
 
-The service README's [route modes](../../services/envoy-gateway-ext-authz/README.md#route-modes) are the reference.
+The [route modes](../../docs/reference/authorization-service-behaviour.md#route-modes) of the authorization service are the reference.
 
 **Trust boundary.** Whoever may edit a team's HTTPRoutes chooses their mode, so Kubernetes RBAC on HTTPRoutes is the
 trust boundary. A team must not attach a SecurityPolicy of its own to a route: the route would not be checked at all.
@@ -147,6 +147,9 @@ gateway team with RBAC or an admission policy.
 the mode is an annotation.
 
 ## Values that matter
+
+The [gateway chart values](../../docs/reference/gateway-chart-values.md) list every value with its type and default. These
+are the ones to look at first:
 
 | Value | Purpose |
 | --- | --- |

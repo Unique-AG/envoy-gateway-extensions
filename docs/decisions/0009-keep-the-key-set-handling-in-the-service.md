@@ -9,7 +9,7 @@ Accepted
 The JWT mode needs the identity provider's key set: fetch it, cache it, pick the key a token names and refuse keys and
 tokens that do not fit. `golang-jwt` parses a token and checks its signature and registered claims. The key set, the
 choice of key and the mapping of claims to identity headers are the service's own code (the
-[JWT mode](../../services/envoy-gateway-ext-authz/README.md#jwt-mode) describes the behaviour). Two ways would remove
+[JWT mode](../reference/authorization-service-behaviour.md#jwt-mode) describes the behaviour). Two ways would remove
 that code:
 
 - a JWKS library

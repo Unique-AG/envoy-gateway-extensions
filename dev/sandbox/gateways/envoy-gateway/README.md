@@ -3,7 +3,7 @@
 A sandbox gateway module that runs three parts:
 
 - the Envoy Gateway controller of `ENVOY_GATEWAY_CHART_VERSION`
-- the [authorization service](../../../../services/envoy-gateway-ext-authz/README.md), which reads each route's auth
+- the [authorization service](../../../../docs/reference/authorization-service.md), which reads each route's auth
   mode from its annotation
 - the [umbrella chart](../../../../charts/envoy-gateway-extensions/README.md), whose one policy sends every request to
   the service

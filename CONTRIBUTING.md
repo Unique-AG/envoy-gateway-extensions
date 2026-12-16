@@ -34,7 +34,7 @@ The deliverables first, then their tests and the development environment:
 
 | Path | Holds |
 | --- | --- |
-| `services/` | the external authorization service ([authorization service](./services/envoy-gateway-ext-authz/README.md)) |
+| `services/` | the external authorization service ([authorization service](./docs/reference/authorization-service.md)) |
 | `charts/` | the Helm charts that deploy it ([umbrella chart](./charts/envoy-gateway-extensions/README.md)) |
 | `test/e2e/` | the e2e suite: black-box tests of the gateway's behaviour |
 | `test/mock-services/` | the mock services the sandbox runs |

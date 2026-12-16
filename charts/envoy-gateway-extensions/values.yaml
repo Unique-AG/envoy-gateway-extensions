@@ -140,9 +140,10 @@ clientTraffic:
   # effect on a target.
   enabled: true
   # Removed from every request before routing, so a client cannot spoof them: the identity headers the service sets
-  # (its README), minus x-user-id and x-company-id, which the API-key mode reads from the client, plus x-service-id, the
-  # header of internal callers. x-company-name and x-company-domain are set for parity with the Kong plugins and as log
-  # labels; no backend known to us authorizes on them. On public routes the service removes x-user-id and x-company-id.
+  # (the authorization service behaviour reference), minus x-user-id and x-company-id, which the API-key mode reads from
+  # the client, plus x-service-id, the header of internal callers. x-company-name and x-company-domain are set for parity
+  # with the Kong plugins and as log labels; no backend known to us authorizes on them. On public routes the service
+  # removes x-user-id and x-company-id.
   removeRequestHeaders:
     - x-company-name
     - x-company-domain

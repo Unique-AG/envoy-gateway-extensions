@@ -20,23 +20,29 @@
   "description": "The values of the envoy-gateway-ext-authz chart.",
   "properties": {
     "affinity": {
-      "$ref": "#/definitions/openObject"
+      "$ref": "#/definitions/openObject",
+      "description": "Affinity of the pods, written as Kubernetes writes it. Empty keeps the default that prefers different nodes. A set affinity replaces that default."
     },
     "autoscaling": {
       "additionalProperties": false,
+      "description": "A HorizontalPodAutoscaler for the pods.",
       "properties": {
         "enabled": {
+          "description": "Scale the pods with a HorizontalPodAutoscaler instead of `replicaCount`.",
           "type": "boolean"
         },
         "maxReplicas": {
+          "description": "Most pods while autoscaling.",
           "minimum": 1,
           "type": "integer"
         },
         "minReplicas": {
+          "description": "Fewest pods while autoscaling.",
           "minimum": 1,
           "type": "integer"
         },
         "targetCPUUtilizationPercentage": {
+          "description": "Average CPU use, in percent of the request, that the autoscaler aims for.",
           "maximum": 100,
           "minimum": 1,
           "type": "integer"
@@ -46,7 +52,7 @@
     },
     "config": {
       "additionalProperties": false,
-      "description": "The service's configuration file, written as it is; its keys are those of the service README.",
+      "description": "The service's configuration file, written as it is. The keys the service requires must be set.",
       "properties": {
         "apiKey": {
           "additionalProperties": false,
@@ -452,18 +458,21 @@
       "type": "object"
     },
     "extraVolumeMounts": {
+      "description": "Mounts of those volumes in the service's container.",
       "items": {
         "$ref": "#/definitions/openObject"
       },
       "type": "array"
     },
     "extraVolumes": {
+      "description": "Volumes added to the pod, written as Kubernetes writes them, such as a ConfigMap with the CA of the ticket store.",
       "items": {
         "$ref": "#/definitions/openObject"
       },
       "type": "array"
     },
     "fullnameOverride": {
+      "description": "Replaces the whole generated name of the objects.",
       "type": "string"
     },
     "global": {
@@ -471,12 +480,15 @@
     },
     "image": {
       "additionalProperties": false,
+      "description": "The container image.",
       "properties": {
         "digest": {
+          "description": "Digest of the image, which wins over the tag.",
           "pattern": "^(sha256:[a-f0-9]{64})?$",
           "type": "string"
         },
         "pullPolicy": {
+          "description": "When Kubernetes pulls the image.",
           "enum": [
             "Always",
             "IfNotPresent",
@@ -484,10 +496,12 @@
           ]
         },
         "repository": {
+          "description": "Repository of the image.",
           "minLength": 1,
           "type": "string"
         },
         "tag": {
+          "description": "Tag of the image. Empty uses the chart's appVersion.",
           "type": "string"
         }
       },
@@ -497,6 +511,7 @@
       "type": "object"
     },
     "imagePullSecrets": {
+      "description": "Secrets to pull the image with, each with a name.",
       "items": {
         "additionalProperties": false,
         "properties": {
@@ -513,27 +528,33 @@
       "type": "array"
     },
     "minReadySeconds": {
+      "description": "Seconds a new pod must stay ready before it counts as available.",
       "minimum": 0,
       "type": "integer"
     },
     "nameOverride": {
+      "description": "Replaces the chart name in the names of the objects.",
       "type": "string"
     },
     "networkPolicy": {
       "additionalProperties": false,
+      "description": "A network policy that admits only the proxy pods on the gRPC port and limits the egress.",
       "properties": {
         "dns": {
           "additionalProperties": false,
           "properties": {
             "enabled": {
+              "description": "Allow egress to the cluster DNS.",
               "type": "boolean"
             },
             "namespace": {
+              "description": "Namespace of the cluster DNS.",
               "minLength": 1,
               "type": "string"
             },
             "podLabels": {
-              "$ref": "#/definitions/stringMap"
+              "$ref": "#/definitions/stringMap",
+              "description": "Labels that find the cluster DNS pods."
             }
           },
           "type": "object"
@@ -545,9 +566,11 @@
               "additionalProperties": false,
               "properties": {
                 "cilium": {
-                  "$ref": "#/definitions/openObject"
+                  "$ref": "#/definitions/openObject",
+                  "description": "Destination of the API key validator for the `cilium` flavour, merged into the rule as it is."
                 },
                 "ports": {
+                  "description": "Ports of the API key validator, each with a port and a protocol.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -573,6 +596,7 @@
                   "type": "array"
                 },
                 "to": {
+                  "description": "Destinations of the API key validator for the `kubernetes` flavour. With neither this nor `cilium` set, the rule opens its ports to any destination.",
                   "type": "array"
                 }
               },
@@ -582,9 +606,11 @@
               "additionalProperties": false,
               "properties": {
                 "cilium": {
-                  "$ref": "#/definitions/openObject"
+                  "$ref": "#/definitions/openObject",
+                  "description": "Destination of the identity provider for the `cilium` flavour, merged into the rule as it is."
                 },
                 "ports": {
+                  "description": "Ports of the identity provider, each with a port and a protocol.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -610,6 +636,7 @@
                   "type": "array"
                 },
                 "to": {
+                  "description": "Destinations of the identity provider for the `kubernetes` flavour. With neither this nor `cilium` set, the rule opens its ports to any destination.",
                   "type": "array"
                 }
               },
@@ -619,9 +646,11 @@
               "additionalProperties": false,
               "properties": {
                 "cilium": {
-                  "$ref": "#/definitions/openObject"
+                  "$ref": "#/definitions/openObject",
+                  "description": "Destination of the ticket store for the `cilium` flavour, merged into the rule as it is."
                 },
                 "ports": {
+                  "description": "Ports of the ticket store, each with a port and a protocol. With a Redis Cluster, it must reach every node.",
                   "items": {
                     "additionalProperties": false,
                     "properties": {
@@ -647,6 +676,7 @@
                   "type": "array"
                 },
                 "to": {
+                  "description": "Destinations of the ticket store for the `kubernetes` flavour. With neither this nor `cilium` set, the rule opens its ports to any destination.",
                   "type": "array"
                 }
               },
@@ -656,9 +686,11 @@
           "type": "object"
         },
         "enabled": {
+          "description": "Create the policy.",
           "type": "boolean"
         },
         "flavor": {
+          "description": "Kind of policy: a Kubernetes NetworkPolicy or a CiliumNetworkPolicy.",
           "enum": [
             "kubernetes",
             "cilium"
@@ -668,12 +700,14 @@
           "additionalProperties": false,
           "properties": {
             "from": {
+              "description": "Pod peers that may scrape the metrics port, for the `kubernetes` flavour.",
               "items": {
                 "$ref": "#/definitions/openObject"
               },
               "type": "array"
             },
             "fromEndpoints": {
+              "description": "Endpoint selectors that may scrape the metrics port, for the `cilium` flavour.",
               "items": {
                 "$ref": "#/definitions/openObject"
               },
@@ -686,10 +720,12 @@
           "additionalProperties": false,
           "properties": {
             "namespace": {
+              "description": "Namespace of the proxy pods that call the service. Empty is the release namespace.",
               "type": "string"
             },
             "podLabels": {
-              "$ref": "#/definitions/stringMap"
+              "$ref": "#/definitions/stringMap",
+              "description": "Labels that find the proxy pods."
             }
           },
           "type": "object"
@@ -698,18 +734,23 @@
       "type": "object"
     },
     "nodeSelector": {
-      "$ref": "#/definitions/stringMap"
+      "$ref": "#/definitions/stringMap",
+      "description": "Node labels the pods need."
     },
     "podAnnotations": {
-      "$ref": "#/definitions/stringMap"
+      "$ref": "#/definitions/stringMap",
+      "description": "Annotations of the pods."
     },
     "podDisruptionBudget": {
       "additionalProperties": false,
+      "description": "The pod disruption budget. Set one of the two limits and leave the other null.",
       "properties": {
         "enabled": {
+          "description": "Create the PodDisruptionBudget.",
           "type": "boolean"
         },
         "maxUnavailable": {
+          "description": "Pods that may be unavailable during a voluntary disruption.",
           "type": [
             "integer",
             "string",
@@ -717,6 +758,7 @@
           ]
         },
         "minAvailable": {
+          "description": "Pods that must stay available during a voluntary disruption.",
           "type": [
             "integer",
             "string",
@@ -727,32 +769,40 @@
       "type": "object"
     },
     "podLabels": {
-      "$ref": "#/definitions/stringMap"
+      "$ref": "#/definitions/stringMap",
+      "description": "Labels of the pods."
     },
     "podSecurityContext": {
-      "$ref": "#/definitions/openObject"
+      "$ref": "#/definitions/openObject",
+      "description": "Security context of the pod."
     },
     "priorityClassName": {
+      "description": "Priority class of the pods.",
       "type": "string"
     },
     "replicaCount": {
+      "description": "Number of pods. The chart ignores it while autoscaling is on.",
       "minimum": 1,
       "type": "integer"
     },
     "resources": {
-      "$ref": "#/definitions/openObject"
+      "$ref": "#/definitions/openObject",
+      "description": "CPU and memory requests and limits of the container."
     },
     "secrets": {
       "additionalProperties": false,
+      "description": "Names of existing Secrets that hold the service's secrets. A secret is never a value.",
       "properties": {
         "apiKeyValidatorToken": {
           "additionalProperties": false,
           "properties": {
             "key": {
+              "description": "Key of that Secret that holds the value.",
               "minLength": 1,
               "type": "string"
             },
             "name": {
+              "description": "Name of the existing Secret that holds the token the API key validator call carries. Empty passes none to the pod.",
               "type": "string"
             }
           },
@@ -766,10 +816,12 @@
           "additionalProperties": false,
           "properties": {
             "key": {
+              "description": "Key of that Secret that holds the value.",
               "minLength": 1,
               "type": "string"
             },
             "name": {
+              "description": "Name of the existing Secret that holds the ticket store's password. Empty passes none to the pod.",
               "type": "string"
             }
           },
@@ -783,10 +835,12 @@
           "additionalProperties": false,
           "properties": {
             "key": {
+              "description": "Key of that Secret that holds the value.",
               "minLength": 1,
               "type": "string"
             },
             "name": {
+              "description": "Name of the existing Secret that holds the HMAC key of the ticket records, at least 32 bytes and required while tickets are on. Empty passes none to the pod.",
               "type": "string"
             }
           },
@@ -800,27 +854,33 @@
       "type": "object"
     },
     "securityContext": {
-      "$ref": "#/definitions/openObject"
+      "$ref": "#/definitions/openObject",
+      "description": "Security context of the container."
     },
     "service": {
       "additionalProperties": false,
+      "description": "The Service, and the ports of the container and the process.",
       "properties": {
         "grpcPort": {
+          "description": "Port of the gRPC ext_authz API and the gRPC health service.",
           "maximum": 65535,
           "minimum": 1,
           "type": "integer"
         },
         "healthPort": {
+          "description": "Port of the HTTP liveness and readiness probes.",
           "maximum": 65535,
           "minimum": 1,
           "type": "integer"
         },
         "metricsPort": {
+          "description": "Port of the Prometheus metrics.",
           "maximum": 65535,
           "minimum": 1,
           "type": "integer"
         },
         "type": {
+          "description": "Type of the Service.",
           "enum": [
             "ClusterIP",
             "NodePort",
@@ -832,14 +892,18 @@
     },
     "serviceAccount": {
       "additionalProperties": false,
+      "description": "The service account of the pods.",
       "properties": {
         "annotations": {
-          "$ref": "#/definitions/stringMap"
+          "$ref": "#/definitions/stringMap",
+          "description": "Annotations of the service account."
         },
         "create": {
+          "description": "Create the service account.",
           "type": "boolean"
         },
         "name": {
+          "description": "Name of the service account. Empty uses the release name.",
           "type": "string"
         }
       },
@@ -847,36 +911,43 @@
     },
     "serviceMonitor": {
       "additionalProperties": false,
+      "description": "A Prometheus Operator ServiceMonitor for the metrics port. It needs the Prometheus Operator CRDs.",
       "properties": {
         "enabled": {
+          "description": "Create the ServiceMonitor.",
           "type": "boolean"
         },
         "interval": {
+          "description": "Scrape interval.",
           "pattern": "^[0-9]+(ms|s|m|h)$",
           "type": "string"
         },
         "labels": {
-          "$ref": "#/definitions/stringMap"
+          "$ref": "#/definitions/stringMap",
+          "description": "Labels of the ServiceMonitor, for the Prometheus that selects on them."
         }
       },
       "type": "object"
     },
     "shutdownDelay": {
-      "description": "A duration the service's --shutdown-delay accepts, such as 5s or 1m30s.",
+      "description": "How long a stopping pod keeps answering while unready, so the proxies leave it first. A duration such as `5s` or `1m30s`.",
       "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$",
       "type": "string"
     },
     "terminationGracePeriodSeconds": {
+      "description": "Seconds Kubernetes waits before it kills a stopping pod. The render fails unless it is longer than `shutdownDelay` plus 10 seconds.",
       "minimum": 0,
       "type": "integer"
     },
     "tolerations": {
+      "description": "Tolerations of the pods, written as Kubernetes writes them.",
       "items": {
         "$ref": "#/definitions/openObject"
       },
       "type": "array"
     },
     "topologySpreadConstraints": {
+      "description": "Topology spread constraints of the pods, written as Kubernetes writes them. A constraint without a label selector gets the chart's.",
       "items": {
         "$ref": "#/definitions/openObject"
       },

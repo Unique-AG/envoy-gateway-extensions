@@ -16,7 +16,7 @@ CHARTS_NAMESPACE := gateway-system
 # The Kubernetes version of the schemas is that of the kind node image.
 CHARTS_KUBE_VERSION := $(patsubst v%,%,$(word 2,$(subst :, ,$(word 1,$(subst @, ,$(KIND_NODE_IMAGE))))))
 
-charts/check: generate/config-check charts/lint charts/unittest charts/kubeconform charts/kube-linter ## Lint, unit-test, render, schema-check and kube-linter the charts
+charts/check: generate/config-check generate/chart-values-check charts/lint charts/unittest charts/kubeconform charts/kube-linter ## Lint, unit-test, render, schema-check and kube-linter the charts
 
 # The file dependency is packed into the umbrella chart's charts/ folder; neither it nor Chart.lock is committed, because
 # a release raises the dependency's version and a committed lock would then no longer match.

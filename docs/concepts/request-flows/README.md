@@ -48,7 +48,7 @@ What each Envoy Gateway resource of the [gateway chart](../../../charts/envoy-ga
 - If the route metadata arrives in an unexpected shape, the service refuses with 403.
 - Without allowed origins in the chart, no CORS filter is rendered.
 - The service listens on one gRPC port, 9001, for every mode. The
-  [authorization service](../../../services/envoy-gateway-ext-authz/README.md) page lists all its ports.
+  [authorization service](../../reference/authorization-service.md) page lists all its ports.
 - The proxies probe the service's health and take a pod that reports not serving out of rotation.
 
 </details>
