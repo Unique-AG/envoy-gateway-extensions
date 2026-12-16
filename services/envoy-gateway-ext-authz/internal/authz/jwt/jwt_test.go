@@ -5,7 +5,6 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -149,10 +148,29 @@ func TestTickets(t *testing.T) {
 		tk := mint(t, h, tok)
 		got := testutil.Check(t, h.jwt, upgrade(tk, allowedOrigin))
 		testutil.ExpectAllowed(t, got, want)
-		if !slices.Equal(got.RemoveQuery, []string{"ticket"}) {
-			t.Errorf("query parameters removed %v, want [ticket]", got.RemoveQuery)
+		if got.Path != graphQLPath+"?a=1" {
+			t.Errorf("path set to %q, want %q", got.Path, graphQLPath+"?a=1")
 		}
 		testutil.ExpectRefused(t, testutil.Check(t, h.jwt, upgrade(tk, allowedOrigin)), http.StatusUnauthorized, tk)
+	})
+	t.Run("the ticket leaves the target whatever the spelling of its name", func(t *testing.T) {
+		t.Parallel()
+		for name, c := range map[string]struct{ before, after, want string }{
+			"only parameter": {"?ticket=", "", graphQLPath},
+			"encoded name":   {"?a=1&%74icket=", "&b=2", graphQLPath + "?a=1&b=2"},
+		} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				r := upgrade(mint(t, h, tok), allowedOrigin)
+				_, tk, _ := strings.Cut(r.Path, "ticket=")
+				r.Path = graphQLPath + c.before + tk + c.after
+				got := testutil.Check(t, h.jwt, r)
+				testutil.ExpectAllowed(t, got, want)
+				if got.Path != c.want {
+					t.Errorf("path set to %q, want %q", got.Path, c.want)
+				}
+			})
+		}
 	})
 	t.Run("exact redeem path and spoofed headers", func(t *testing.T) {
 		t.Parallel()

@@ -62,8 +62,8 @@ func NewClient(baseURL, token string, timeout time.Duration, client *http.Client
 	return &Client{endpoint: u.String() + "/api-keys/validate", token: token, timeout: timeout, http: &c}, nil
 }
 
-// Validate asks about q. It returns an error wrapping ErrRejected for a 4xx answer and ErrUnavailable for a transport
-// error, a timeout, 408, 429 or any other status. Errors never contain the key.
+// Validate asks about q. It returns an error wrapping ErrRejected for 401 or 403 and ErrUnavailable for a transport
+// error, a timeout or any other status. Errors never contain the key.
 func (c *Client) Validate(ctx context.Context, q Query) (Answer, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
@@ -89,12 +89,10 @@ func (c *Client) Validate(ctx context.Context, q Query) (Answer, error) {
 		return Answer{}, fmt.Errorf("call the API key validator: %w: %w", ErrUnavailable, err)
 	}
 	defer resp.Body.Close()
-	switch {
-	case resp.StatusCode == http.StatusOK:
-	// A timed-out or throttled call says nothing about the key.
-	case resp.StatusCode == http.StatusRequestTimeout || resp.StatusCode == http.StatusTooManyRequests:
-		return Answer{}, fmt.Errorf("API key validator answered %d: %w", resp.StatusCode, ErrUnavailable)
-	case resp.StatusCode >= 400 && resp.StatusCode < 500:
+	switch resp.StatusCode {
+	case http.StatusOK:
+	// Any other 4xx, such as a wrong URL (404) or a malformed call (400), says nothing about the key.
+	case http.StatusUnauthorized, http.StatusForbidden:
 		return Answer{}, fmt.Errorf("API key validator answered %d: %w", resp.StatusCode, ErrRejected)
 	default:
 		return Answer{}, fmt.Errorf("API key validator answered %d: %w", resp.StatusCode, ErrUnavailable)

@@ -17,6 +17,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -181,6 +182,13 @@ func (p *IdP) AddKey(tb testing.TB, alg string) string {
 	k := signingKey{kid: "key-" + strconv.Itoa(len(p.keys)+1), alg: alg, key: NewSigner(tb, alg)}
 	p.keys = append(p.keys, k)
 	return k.kid
+}
+
+// Withdraw stops publishing the key kid; tokens it signed before stay valid JWTs.
+func (p *IdP) Withdraw(kid string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.keys = slices.DeleteFunc(p.keys, func(k signingKey) bool { return k.kid == kid })
 }
 
 // TokenWith signs claims with the published key kid in its algorithm and names it in kid.

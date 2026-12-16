@@ -268,6 +268,49 @@ func TestMaxKeyAge(t *testing.T) {
 	}
 }
 
+// TestWithdrawnKey pins the availability trade-off: a withdrawn key passes until a fetch succeeds without it.
+func TestWithdrawnKey(t *testing.T) {
+	t.Parallel()
+	for name, outage := range map[string]bool{"key set reachable": false, "key set unreachable": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := fakes.NewIdP(t)
+			c := newClock()
+			v := newVerifier(p, c, "")
+			claims := fakes.Claims("u")
+			claims["exp"] = c.Now().Add(3 * maxKeyAge).Unix()
+			kid := p.AddKey(t, "RS256")
+			tok := p.TokenWith(t, kid, claims)
+			if err := verifyErr(t, v, tok); err != nil {
+				t.Fatal(err)
+			}
+			p.Withdraw(kid)
+			if outage {
+				p.SetStatus(http.StatusBadGateway)
+			}
+			c.Advance(maxKeyAge + time.Second)
+			err := verifyErr(t, v, tok)
+			if p.Requests() != 2 {
+				t.Errorf("%d key-set requests, want a refresh after %s", p.Requests(), maxKeyAge)
+			}
+			if !outage {
+				if got := reasonOf(err); got != ReasonUnknownKey {
+					t.Fatalf("withdrawn key after a successful refresh: %q, want %q", got, ReasonUnknownKey)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("withdrawn key while the key set is unreachable: %v, want the cached key to pass", err)
+			}
+			p.SetStatus(0)
+			c.Advance(time.Minute)
+			if got := reasonOf(verifyErr(t, v, tok)); got != ReasonUnknownKey {
+				t.Fatalf("withdrawn key once the key set is back: %q, want %q", got, ReasonUnknownKey)
+			}
+		})
+	}
+}
+
 func TestConcurrentFetchOnce(t *testing.T) {
 	t.Parallel()
 	p := fakes.NewIdP(t)

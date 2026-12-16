@@ -27,24 +27,22 @@ type fakeEnv struct {
 	apiKey    authv3.AuthorizationClient
 }
 
-func newFakeEnv(t *testing.T, withRepo bool) *fakeEnv {
+func newFakeEnv(t *testing.T) *fakeEnv {
 	t.Helper()
-	return newFakeEnvWith(t, Options{}, withRepo)
+	return newFakeEnvWith(t, Options{})
 }
 
 // newFakeEnvWith is newFakeEnv with the options o, to which it adds the common settings and the validator client.
-func newFakeEnvWith(t *testing.T, o Options, withRepo bool) *fakeEnv {
+func newFakeEnvWith(t *testing.T, o Options) *fakeEnv {
 	t.Helper()
 	h := &fakeEnv{validator: fakes.NewAPIKeyValidator(t), metrics: metrics.New()}
 	common := authz.Common{Metrics: h.metrics, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), DependencyTimeout: 300 * time.Millisecond}
 	o.Common = common
-	if withRepo {
-		c, err := NewClient(h.validator.URL(), "", common.DependencyTimeout, &http.Client{}, true)
-		if err != nil {
-			t.Fatal(err)
-		}
-		o.Client = c
+	c, err := NewClient(h.validator.URL(), "", common.DependencyTimeout, &http.Client{}, true)
+	if err != nil {
+		t.Fatal(err)
 	}
+	o.Client = c
 	h.apiKey = testutil.ServeInMemory(t, authz.NewServer(authz.ModeAPIKey, common, New(o)))
 	return h
 }
@@ -62,7 +60,7 @@ func apiKeyRequest(key string) req {
 
 func TestAPIKeyMode(t *testing.T) {
 	t.Parallel()
-	h := newFakeEnv(t, true)
+	h := newFakeEnv(t)
 	allowed := []struct {
 		name string
 		r    req
@@ -134,7 +132,7 @@ func TestStripQueryKey(t *testing.T) {
 		{"similar parameter names stay", req{Path: versionedPath + "?apiKeyX=1&apikey=2", Headers: headers}, ""},
 	}
 	for _, strip := range []bool{true, false} {
-		h := newFakeEnvWith(t, Options{StripQueryKey: strip}, true)
+		h := newFakeEnvWith(t, Options{StripQueryKey: strip})
 		for _, c := range cases {
 			t.Run(fmt.Sprintf("strip %t, %s", strip, c.name), func(t *testing.T) {
 				t.Parallel()
@@ -154,7 +152,7 @@ func TestStripQueryKey(t *testing.T) {
 	}
 	t.Run("refusals do not carry the path", func(t *testing.T) {
 		t.Parallel()
-		h := newFakeEnvWith(t, Options{StripQueryKey: true}, true)
+		h := newFakeEnvWith(t, Options{StripQueryKey: true})
 		got := testutil.Check(t, h.apiKey, req{Path: versionedPath + "?apiKey=unknown-key", Headers: queryOnly})
 		testutil.ExpectRefused(t, got, http.StatusUnauthorized, "unknown-key")
 		two := testutil.Check(t, h.apiKey, req{Path: versionedPath + "?apiKey=other", Headers: headers})
@@ -171,11 +169,12 @@ func TestAPIKeyOutages(t *testing.T) {
 		{"API key validator stopped", func(h *fakeEnv) { h.validator.Close() }},
 		{"API key validator black-holed", func(h *fakeEnv) { h.validator.SetDelay(5 * time.Second) }},
 		{"API key validator failing", func(h *fakeEnv) { h.validator.SetStatus(http.StatusServiceUnavailable) }},
+		{"API key validator not found", func(h *fakeEnv) { h.validator.SetStatus(http.StatusNotFound) }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			h := newFakeEnv(t, true)
+			h := newFakeEnv(t)
 			c.setup(h)
 			start := time.Now()
 			testutil.ExpectRefused(t, testutil.Check(t, h.apiKey, apiKeyRequest("outage-key")), http.StatusForbidden, "outage-key")
@@ -187,16 +186,11 @@ func TestAPIKeyOutages(t *testing.T) {
 			}
 		})
 	}
-	t.Run("API key validator not configured", func(t *testing.T) {
-		t.Parallel()
-		h := newFakeEnv(t, false)
-		testutil.ExpectRefused(t, testutil.Check(t, h.apiKey, apiKeyRequest("valid-key")), http.StatusForbidden, "valid-key")
-	})
 }
 
 func TestMetrics(t *testing.T) {
 	t.Parallel()
-	h := newFakeEnv(t, true)
+	h := newFakeEnv(t)
 	testutil.Check(t, h.apiKey, apiKeyRequest("valid-key"))
 	if got := h.counter(t, "ext_authz_decisions_total", map[string]string{"mode": "api_key", "outcome": "allowed"}); got != 1 {
 		t.Errorf("api_key allowed = %v, want 1", got)

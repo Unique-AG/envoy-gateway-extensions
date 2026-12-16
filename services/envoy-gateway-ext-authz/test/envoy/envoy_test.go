@@ -168,6 +168,19 @@ func TestEnvoy(t *testing.T) {
 		t.Run("second redeem", func(t *testing.T) {
 			expectRefused(t, g, g.do(t, http.MethodGet, "/jwt/graphql?ticket="+answer.Ticket, upgrade), http.StatusUnauthorized, unauthorized)
 		})
+		t.Run("redeem under an encoded name", func(t *testing.T) {
+			again := g.do(t, http.MethodPost, "/jwt/auth/ticket", testutil.With(testutil.Bearer(token), "origin", allowedOrigin))
+			if again.status != http.StatusOK || json.Unmarshal([]byte(again.body), &answer) != nil {
+				t.Fatalf("mint answered %d %s", again.status, again.body)
+			}
+			got := g.do(t, http.MethodGet, "/jwt/graphql?q=1&%74icket="+answer.Ticket, upgrade)
+			if got.status != http.StatusSwitchingProtocols {
+				t.Fatalf("status %d %s, want 101", got.status, got.body)
+			}
+			if seen, ok := g.upstream.request(t.Name()); !ok || seen.target != "/jwt/graphql?q=1" {
+				t.Fatalf("the backend got %q, want the upgrade without the ticket", seen.target)
+			}
+		})
 	})
 
 	t.Run("public route forwards without any identity", func(t *testing.T) {

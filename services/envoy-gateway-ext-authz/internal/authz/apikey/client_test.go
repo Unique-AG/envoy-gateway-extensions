@@ -42,7 +42,7 @@ func TestValidate(t *testing.T) {
 		{"unknown key", "unknown-key", "example-company", ErrRejected, "", false},
 		{"revoked key", "revoked-key", "example-company", ErrRejected, "", false},
 		{"key of another company", "other-company-key", "example-company", ErrRejected, "", false},
-		{"missing company", "valid-key", "", ErrRejected, "", false},
+		{"validator refuses the request as malformed", "valid-key", "", ErrUnavailable, "", false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -91,6 +91,10 @@ func TestValidateOutages(t *testing.T) {
 		{"rate limited", func(r *fakes.APIKeyValidator) { r.SetStatus(http.StatusTooManyRequests) }},
 		{"request timeout", func(r *fakes.APIKeyValidator) { r.SetStatus(http.StatusRequestTimeout) }},
 		{"redirect", func(r *fakes.APIKeyValidator) { r.SetStatus(http.StatusFound) }},
+		{"bad request", func(r *fakes.APIKeyValidator) { r.SetStatus(http.StatusBadRequest) }},
+		{"wrong validator URL", func(r *fakes.APIKeyValidator) { r.SetStatus(http.StatusNotFound) }},
+		{"method not allowed", func(r *fakes.APIKeyValidator) { r.SetStatus(http.StatusMethodNotAllowed) }},
+		{"gone", func(r *fakes.APIKeyValidator) { r.SetStatus(http.StatusGone) }},
 		{"stopped", func(r *fakes.APIKeyValidator) { r.Close() }},
 		{"black-holed", func(r *fakes.APIKeyValidator) { r.SetDelay(5 * time.Second) }},
 	}
@@ -109,6 +113,21 @@ func TestValidateOutages(t *testing.T) {
 			}
 			if took := time.Since(start); took > 2*time.Second {
 				t.Errorf("took %s, want the 200 ms timeout", took)
+			}
+		})
+	}
+}
+
+func TestValidateRejections(t *testing.T) {
+	t.Parallel()
+	query := Query{APIKey: validKey, CompanyID: "example-company", AppID: "example-app"}
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			t.Parallel()
+			validator := fakes.NewAPIKeyValidator(t)
+			validator.SetStatus(status)
+			if _, err := newClient(t, validator.URL(), "", time.Second).Validate(t.Context(), query); !errors.Is(err, ErrRejected) {
+				t.Fatalf("error %v, want ErrRejected", err)
 			}
 		})
 	}

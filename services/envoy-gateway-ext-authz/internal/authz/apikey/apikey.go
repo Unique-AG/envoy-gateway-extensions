@@ -15,13 +15,12 @@ const (
 	reasonMissingHeaders       = "missing_required_headers"
 	reasonKeyRejected          = "api_key_rejected"
 	reasonValidatorUnavailable = "api_key_validator_unavailable"
-	reasonValidatorMissing     = "api_key_validator_not_configured"
 )
 
 // apiKeyParam is the query parameter that carries the key.
 const apiKeyParam = "apiKey"
 
-// Options configure the API-key mode; a nil Client refuses every request.
+// Options configure the API-key mode.
 type Options struct {
 	authz.Common
 	Client *Client
@@ -41,9 +40,6 @@ func New(o Options) *Decider {
 
 // Decide implements authz.Decider.
 func (a *Decider) Decide(ctx context.Context, r authz.Request) authz.Decision {
-	if a.o.Client == nil {
-		return authz.Forbidden(reasonValidatorMissing)
-	}
 	keys := r.Credentials(apiKeyParam)
 	switch len(keys) {
 	case 0:

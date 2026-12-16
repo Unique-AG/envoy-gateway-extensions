@@ -21,7 +21,8 @@ import (
 const (
 	maxKeySetSize = 1 << 20
 	minKeyBits    = 2048
-	// maxKeyAge refreshes a key set that no unknown key ID has refreshed, so a withdrawn key stops passing.
+	// maxKeyAge refreshes a key set that no unknown key ID has refreshed, so a withdrawn key stops passing at the next
+	// successful fetch; a failed one keeps the cached keys, trading a withdrawal's delay for availability.
 	maxKeyAge = time.Hour
 	// maxRedirects is the limit of Go's default redirect policy, which a custom policy replaces.
 	maxRedirects = 10

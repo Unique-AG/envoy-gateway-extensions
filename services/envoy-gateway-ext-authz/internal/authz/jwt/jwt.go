@@ -279,5 +279,9 @@ func (j *Decider) redeem(ctx context.Context, r authz.Request, values []string) 
 	if !authz.HeaderSafe(id.UserID + id.CompanyID + id.CompanyName + id.CompanyDomain + strings.Join(id.Roles, ",")) {
 		return authz.Unauthorized(reasonInvalidIdentity)
 	}
-	return authz.AllowWith(identityHeaders(id), metrics.OutcomeTicketRedeemed).RemoveQuery(ticketParam)
+	d := authz.AllowWith(identityHeaders(id), metrics.OutcomeTicketRedeemed)
+	if target, ok := r.WithoutQueryParam(ticketParam); ok {
+		d = d.SetPath(target)
+	}
+	return d
 }
