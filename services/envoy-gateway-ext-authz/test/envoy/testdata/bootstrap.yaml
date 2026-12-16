@@ -19,6 +19,17 @@ static_resources:
               typed_config:
                 "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
                 stat_prefix: gateway
+                # The fields of the chart's access log the tests read, with the test ID that finds a request's line.
+                access_log:
+                  - name: envoy.access_loggers.file
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.access_loggers.file.v3.FileAccessLog
+                      path: /dev/stdout
+                      log_format:
+                        json_format:
+                          test_id: "%REQ(X-TEST-ID)%"
+                          response_code: "%RESPONSE_CODE%"
+                          authz_reason: "%DYNAMIC_METADATA(envoy.filters.http.ext_authz:reason)%"
                 # Envoy Gateway's defaults for every HTTP listener.
                 use_remote_address: true
                 normalize_path: true

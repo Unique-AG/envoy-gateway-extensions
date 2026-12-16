@@ -10,6 +10,7 @@ import (
 	typev3 "github.com/envoyproxy/go-control-plane/envoy/type/v3"
 	"google.golang.org/genproto/googleapis/rpc/code"
 	"google.golang.org/genproto/googleapis/rpc/status"
+	"google.golang.org/protobuf/types/known/structpb"
 )
 
 // Headers the service vouches for: every client copy is removed, and the decision sets its own values.
@@ -121,7 +122,8 @@ func (d Decision) toCheckResponse() *authv3.CheckResponse {
 	}
 	return &authv3.CheckResponse{
 		// Envoy answers the client itself for every status other than OK, with the HTTP status below.
-		Status: &status.Status{Code: int32(grpcCode(d.status))},
+		Status:          &status.Status{Code: int32(grpcCode(d.status))},
+		DynamicMetadata: reasonMetadata(d.reason),
 		HttpResponse: &authv3.CheckResponse_DeniedResponse{DeniedResponse: &authv3.DeniedHttpResponse{
 			Status: &typev3.HttpStatus{Code: d.status},
 			Headers: []*corev3.HeaderValueOption{
@@ -131,6 +133,15 @@ func (d Decision) toCheckResponse() *authv3.CheckResponse {
 			Body: string(d.body),
 		}},
 	}
+}
+
+// reasonMetadata carries a refusal's reason to the proxy's access log, which reads it as
+// %DYNAMIC_METADATA(envoy.filters.http.ext_authz:reason)%; an answer without a reason carries none.
+func reasonMetadata(reason string) *structpb.Struct {
+	if reason == "" {
+		return nil
+	}
+	return &structpb.Struct{Fields: map[string]*structpb.Value{"reason": structpb.NewStringValue(reason)}}
 }
 
 func answerHeader(name, value string) *corev3.HeaderValueOption {

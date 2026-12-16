@@ -238,6 +238,26 @@
             "warn",
             "error"
           ]
+        },
+        "accessLog": {
+          "description": "The proxies' access log on stdout.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "json": {
+              "description": "Fields of the JSON access log line and their Envoy command operators. A field set to null is dropped; null keeps Envoy Gateway's default log.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
         }
       }
     },

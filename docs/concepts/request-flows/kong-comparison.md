@@ -60,6 +60,9 @@ Dashboards and alerts written for Kong's counters go silent after the move. The 
 warnings. The service chart ships alert rules with Kong's default thresholds and waits; they are off until
 `prometheusRule.enabled` is set ([service chart values](../../reference/service-chart-values.md)).
 
+Kong logs each refusal as a warning with the client address. On Envoy Gateway the proxy's access log has a line for
+every request, with the client address and the service's reason for a refusal.
+
 <details><summary>Details: Kong's reasons and the service's reasons</summary>
 
 | Kong plugin and reason | Service mode and reason | Alert of the service chart |

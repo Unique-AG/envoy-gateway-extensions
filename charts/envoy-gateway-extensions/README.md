@@ -164,11 +164,22 @@ are the ones to look at first:
 | `extAuth` | timeout, the backend settings of the connection to the service and the CORS settings |
 | `clientTraffic` | `enabled`, headers to remove, trusted proxy hops, header size limit, underscore action |
 | `backendTraffic` | `enabled` for the Gateway's policy, default request, connect and upstream idle timeouts, and the route list with other timeouts |
+| `envoyProxy.accessLog.json` | the fields of the proxies' JSON access log; see [Access log](#access-log) |
 | `podMonitor` | off by default; `namespace` is where the proxies run, the Gateway's by default, and `labels` what the Prometheus installation selects on |
 | `grafana.dashboard` | off by default; `labels` is what the sidecar of the Grafana installation selects on, `namespace` and `annotations` place it |
 
 A schema checks the values. A typo in a key or an invalid duration fails the render. The values under `extAuthz` are
 checked by the service chart's own schema.
+
+## Access log
+
+Each proxy writes one JSON line per request on stdout. The line has Envoy Gateway's default fields, among them the
+client address in `downstream_remote_address` and `x-forwarded-for`. A request the service refused also carries the
+service's reason in `authz_reason`, the same reason as in the service's refusal metric. A request the service let
+through has no reason in `authz_reason`.
+
+Set a field of `envoyProxy.accessLog.json` to `null` to drop it, or add one. The fields apply only to the EnvoyProxy
+the chart creates; an EnvoyProxy of the platform needs the `authz_reason` field added there.
 
 ## Dashboard
 

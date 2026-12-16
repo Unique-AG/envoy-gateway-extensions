@@ -74,6 +74,30 @@ func TestEnvoy(t *testing.T) {
 		}
 	})
 
+	t.Run("the access log carries the reason of a refusal and none of an allowed request", func(t *testing.T) {
+		cases := []struct {
+			name, target string
+			header       map[string]string
+			status       float64
+			reason       any
+		}{
+			{"missing token", "/jwt/echo", nil, http.StatusUnauthorized, "missing_credential"},
+			{"blocked route", "/blocked/echo", testutil.Bearer(token), http.StatusForbidden, "route_blocked"},
+			{"allowed", "/jwt/echo", testutil.Bearer(token), http.StatusOK, nil},
+		}
+		ids := make([]string, len(cases))
+		for i, c := range cases {
+			ids[i] = t.Name() + "/" + c.name
+			g.doAs(t, ids[i], http.MethodGet, c.target, c.header)
+		}
+		entries := g.accessLog(t, ids)
+		for i, c := range cases {
+			if e := entries[ids[i]]; e["response_code"] != c.status || e["authz_reason"] != c.reason {
+				t.Errorf("%s: access log %v, want response_code %v and authz_reason %v", c.name, e, c.status, c.reason)
+			}
+		}
+	})
+
 	apiKeyIdentity := map[string]string{"x-company-id": "example-company", "x-user-roles": "api.read,api.write"}
 	t.Run("API key allowed from the header and the query", func(t *testing.T) {
 		t.Run("header", func(t *testing.T) {

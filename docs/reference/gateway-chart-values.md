@@ -58,6 +58,7 @@ The proxy fleet the controller runs for every Gateway of the class.
 | `envoyProxy.shutdown.drainTimeout` | string | `"60s"` | How long a stopping proxy finishes the requests in flight. |
 | `envoyProxy.shutdown.minDrainDuration` | string | `"10s"` | How long a stopping proxy stays out of the load balancer's health check. Keep it shorter than `drainTimeout`. |
 | `envoyProxy.logLevel` | string | `"warn"` | Log level of the proxies. One of `trace`, `debug`, `info`, `warn` or `error`. |
+| `envoyProxy.accessLog.json` | object or null | long, see the [chart defaults](../../charts/envoy-gateway-extensions/values.yaml) | Fields of the JSON access log line and their Envoy command operators. A field set to null is dropped; null keeps Envoy Gateway's default log. |
 
 ## gateway
 

@@ -12,6 +12,23 @@ spec:
   logging:
     level:
       default: {{ $p.logLevel }}
+  {{- with $p.accessLog.json }}
+  telemetry:
+    accessLog:
+      settings:
+        - format:
+            type: JSON
+            json:
+              {{- range $k, $v := . }}
+              {{- if not (kindIs "invalid" $v) }}
+              {{ $k | quote }}: {{ $v | quote }}
+              {{- end }}
+              {{- end }}
+          sinks:
+            - type: File
+              file:
+                path: /dev/stdout
+  {{- end }}
   shutdown:
     {{- toYaml $p.shutdown | nindent 4 }}
   provider:

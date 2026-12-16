@@ -71,6 +71,9 @@ func TestRefusals(t *testing.T) {
 			if got := code.Code(resp.GetStatus().GetCode()); got != c.grpc {
 				t.Errorf("gRPC status %v, want %v", got, c.grpc)
 			}
+			if got := resp.GetDynamicMetadata().GetFields()["reason"].GetStringValue(); got != c.reason {
+				t.Errorf("reason in the dynamic metadata %q, want %q", got, c.reason)
+			}
 			m := metrics.New()
 			got := testutil.Check(t, serve(t, m, c.d), testutil.HTTPRequest{Path: "/x"})
 			if got.Allowed || got.Status != c.status || got.Body != c.body {

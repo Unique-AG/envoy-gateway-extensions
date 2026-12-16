@@ -302,6 +302,8 @@ No metric carries a credential, user or company.
 | `ext_authz_check_duration_seconds` | `mode` | time to answer a Check |
 | `ext_authz_dependency_errors_total` | `dependency` (`key_set`, `api_key_validator`, `ticket_store`) | failed dependency calls |
 
+A refused request also hands its reason to the proxy, which writes it into its access log as `authz_reason`.
+
 The `mode` label is the mode a request was decided in. `invalid` labels a request whose route names no valid mode. The
 Go runtime and process metrics are exported as well.
 

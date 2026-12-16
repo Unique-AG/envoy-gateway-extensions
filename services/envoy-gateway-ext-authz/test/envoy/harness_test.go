@@ -8,6 +8,7 @@ import (
 	_ "embed"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -17,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -63,6 +65,7 @@ type gateway struct {
 	upstream  *upstream
 	checks    *checkLog
 	client    *http.Client
+	container string
 }
 
 // stripQueryKeyOf is the apiKey.stripQueryKey the service reads from a configuration that sets it to setting, or leaves
@@ -107,7 +110,8 @@ func startGateway(t *testing.T, stripQueryKey bool) *gateway {
 		values.ListenAddr, values.ServiceHost = "127.0.0.1", "127.0.0.1"
 		values.ListenPort, values.AdminPort = closedPort(t), closedPort(t)
 	}
-	listen, admin := startEnvoy(t, image, host, values)
+	listen, admin, container := startEnvoy(t, image, host, values)
+	g.container = container
 	t.Logf("Envoy %s listens on %s, host network %t", image, listen, host)
 	g.url = "http://" + listen
 	transport := &http.Transport{DisableCompression: true}
@@ -333,8 +337,8 @@ type bootstrapValues struct {
 }
 
 // startEnvoy runs the container with the rendered bootstrap and returns the host addresses of its listener and admin
-// port. The container is removed when the test ends, its log printed first when the test failed.
-func startEnvoy(t *testing.T, image string, host bool, v bootstrapValues) (listen, admin string) {
+// port and its name. The container is removed when the test ends, its log printed first when the test failed.
+func startEnvoy(t *testing.T, image string, host bool, v bootstrapValues) (listen, admin, name string) {
 	t.Helper()
 	var config bytes.Buffer
 	if err := template.Must(template.New("bootstrap").Option("missingkey=error").Parse(bootstrapTemplate)).Execute(&config, v); err != nil {
@@ -342,7 +346,7 @@ func startEnvoy(t *testing.T, image string, host bool, v bootstrapValues) (liste
 	}
 	suffix := make([]byte, 6)
 	_, _ = rand.Read(suffix)
-	name := "ext-authz-envoy-test-" + hex.EncodeToString(suffix)
+	name = "ext-authz-envoy-test-" + hex.EncodeToString(suffix)
 	args := []string{"run", "--detach", "--name", name, "--label", "envoy-gateway-extensions.test=envoy"}
 	if host {
 		args = append(args, "--network", "host")
@@ -366,9 +370,39 @@ func startEnvoy(t *testing.T, image string, host bool, v bootstrapValues) (liste
 		}
 	})
 	if host {
-		return net.JoinHostPort(v.ListenAddr, strconv.Itoa(v.ListenPort)), net.JoinHostPort(v.ListenAddr, strconv.Itoa(v.AdminPort))
+		return net.JoinHostPort(v.ListenAddr, strconv.Itoa(v.ListenPort)), net.JoinHostPort(v.ListenAddr, strconv.Itoa(v.AdminPort)), name
 	}
-	return publishedPort(t, name, v.ListenPort), publishedPort(t, name, v.AdminPort)
+	return publishedPort(t, name, v.ListenPort), publishedPort(t, name, v.AdminPort), name
+}
+
+// accessLog returns the access log line of each test ID in ids, waiting for Envoy to write them: it flushes its log
+// files every 10 s by default.
+func (g *gateway) accessLog(t *testing.T, ids []string) map[string]map[string]any {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		out, err := docker(t.Context(), "logs", g.container)
+		if err != nil {
+			t.Fatalf("read the Envoy log: %v: %s", err, out)
+		}
+		found := map[string]map[string]any{}
+		for line := range strings.SplitSeq(string(out), "\n") {
+			var entry map[string]any
+			if json.Unmarshal([]byte(line), &entry) != nil {
+				continue
+			}
+			if id, ok := entry["test_id"].(string); ok && slices.Contains(ids, id) {
+				found[id] = entry
+			}
+		}
+		if len(found) == len(ids) {
+			return found
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("access log lines for %d of the test IDs %v", len(found), ids)
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
 }
 
 // publishedPort is the host address Docker published a container port on.
@@ -433,6 +467,12 @@ type answer struct {
 // do sends a request through Envoy, tagged with the test ID of t.
 func (g *gateway) do(t *testing.T, method, target string, header map[string]string) answer {
 	t.Helper()
+	return g.doAs(t, t.Name(), method, target, header)
+}
+
+// doAs sends a request through Envoy, tagged with id.
+func (g *gateway) doAs(t *testing.T, id, method, target string, header map[string]string) answer {
+	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), method, g.url+target, http.NoBody)
 	if err != nil {
 		t.Fatal(err)
@@ -441,7 +481,7 @@ func (g *gateway) do(t *testing.T, method, target string, header map[string]stri
 	for k, v := range header {
 		req.Header.Set(k, v)
 	}
-	req.Header.Set(headerTestID, t.Name())
+	req.Header.Set(headerTestID, id)
 	resp, err := g.client.Do(req)
 	if err != nil {
 		t.Fatalf("%s %s: %v", method, target, err)
