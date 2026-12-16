@@ -21,7 +21,9 @@ tests:
               severity: critical
             exp_annotations:
               summary: "More than 3 refusals for unexpected_algorithm in 15m"
-              description: "Tokens of the trusted issuer signed with an algorithm that is not allowed were refused. No client of the identity provider makes such a token: it is an algorithm confusion attempt."
+              description: >-
+                Tokens of the trusted issuer signed with an algorithm that is not allowed were refused. No client of the
+                identity provider makes such a token: it is an algorithm confusion attempt.
   - name: refusals of an untrusted issuer fire after the wait, summed over the pods
     interval: 1m
     input_series:
@@ -40,7 +42,9 @@ tests:
               severity: warning
             exp_annotations:
               summary: "More than 15 refusals for disallowed_issuer in 15m"
-              description: "Tokens of an issuer that is not trusted were refused. Tokens pasted from another environment cause it; a high volume may be reconnaissance."
+              description: >-
+                Tokens of an issuer that is not trusted were refused. Tokens pasted from another environment cause it; a high
+                volume may be reconnaissance.
   - name: rejected API keys fire above the threshold only
     interval: 1m
     input_series:
