@@ -1,0 +1,32 @@
+# kind changes applied after values-extensions.yaml (see README.md for the reasons).
+envoyProxy:
+  # The names of the Deployment and the Service and the address Cilium announces for the Service come from the Tiltfile.
+  # Cilium's L2 announcement ignores externalTrafficPolicy: Local and may hold the address on a worker without a proxy,
+  # which drops the traffic, so every worker runs one proxy; with every worker taken a surge pod cannot be scheduled.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: sandbox.unique.test/pool
+                operator: Exists
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - topologyKey: kubernetes.io/hostname
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: envoy
+              app.kubernetes.io/component: proxy
+              app.kubernetes.io/managed-by: envoy-gateway
+  # Requests small enough for the shared kind nodes.
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 1Gi

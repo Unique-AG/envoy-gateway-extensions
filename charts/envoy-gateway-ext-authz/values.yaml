@@ -1,0 +1,216 @@
+replicaCount: 2
+
+image:
+  repository: ghcr.io/unique-ag/envoy-gateway-ext-authz
+  # Defaults to the appVersion of the chart. A digest, when set, wins over the tag; a published chart carries the
+  # digest of the image released with it.
+  tag: ""
+  digest: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+# The ports of the Service, the container and the listeners of the process alike.
+service:
+  type: ClusterIP
+  grpcPort: 9001
+  metricsPort: 9090
+  healthPort: 8081
+
+# The service's configuration file, written as it is. Its keys, their defaults and the required ones are generated into
+# the configuration reference page from the service's declarations, which values.schema.json checks here too. The
+# required keys have no default, so an install without them fails; a key left out keeps the service's default.
+# ci/values-lint.yaml shows the least the chart starts with, the chart README what to set beyond it. Leave
+# jwt.algorithms at its default, RS256, until the identity provider signs with another algorithm. Set jwt.claims only
+# for an identity provider whose tokens do not carry Zitadel's claims; the identity headers stay the same. A Redis Cluster
+# takes ticket.redisClusterNodes, its seed nodes, with ticket.redisAddr left empty and ticket.redisDb at 0.
+config: {}
+
+# Secrets stay out of the values: each one names an existing Secret and the key that holds the value. A secret without
+# a name is not passed to the pod.
+secrets:
+  # Optional; the password of the ticket store, ticket.redisAddr or every node of ticket.redisClusterNodes.
+  redisPassword:
+    name: ""
+    key: password
+  # Required while tickets are on, at least 32 bytes of a random value: the record is HMAC-signed, so every gateway that
+  # shares the Redis needs the same value.
+  ticketRecordSecret:
+    name: ""
+    key: secret
+
+# Mounted into the service's container, such as a ConfigMap with the CA of ticket.redisCaFile.
+extraVolumes: []
+extraVolumeMounts: []
+
+podAnnotations: {}
+podLabels: {}
+priorityClassName: ""
+# After SIGTERM the service answers while unready for shutdownDelay, so the proxies leave it first, then gives the calls
+# in flight at most 10s. The render fails unless terminationGracePeriodSeconds is longer than both together.
+shutdownDelay: 5s
+terminationGracePeriodSeconds: 30
+# A new pod counts as available only after this long, so the proxies know its endpoint before the next old pod stops.
+minReadySeconds: 5
+nodeSelector: {}
+tolerations: []
+# Without affinity, the pods prefer different nodes. A set affinity replaces that default, so an overlay that adds pod
+# affinity repeats the anti-affinity term.
+affinity: {}
+# Kubernetes constraints, written as they are; one without labelSelector gets the chart's selector labels. ScheduleAnyway
+# keeps a one-node cluster schedulable, DoNotSchedule makes the spread a requirement.
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: ScheduleAnyway
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 64Mi
+  limits:
+    cpu: "1"
+    memory: 128Mi
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+# The pod disruption budget; one of the two fields, the other is left out.
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+  minAvailable: null
+
+# Without autoscaling, replicaCount sets the replicas.
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+# Needs the Prometheus Operator CRDs, so it is off by default.
+serviceMonitor:
+  enabled: false
+  interval: 30s
+  labels: {}
+
+# Alert rules on ext_authz_denials_total of the release's namespace, with the thresholds of the gateway this one replaces;
+# they need the Prometheus Operator CRDs, so they are off by default. Each rule fires when more than threshold requests
+# were refused for its reason within interval, for the time in for. labels go on the PrometheusRule and every alert.
+prometheusRule:
+  enabled: false
+  labels: {}
+  rules:
+    ExtAuthzJwtDisallowedIssuer:
+      enabled: true
+      severity: warning
+      threshold: 15
+      interval: 15m
+      for: 5m
+    ExtAuthzJwtUnexpectedAlgorithm:
+      enabled: true
+      severity: critical
+      threshold: 3
+      interval: 15m
+      for: 0m
+    ExtAuthzJwtMalformedToken:
+      enabled: true
+      severity: warning
+      threshold: 50
+      interval: 15m
+      for: 10m
+    ExtAuthzJwtMultipleCredentials:
+      enabled: true
+      severity: warning
+      threshold: 10
+      interval: 15m
+      for: 5m
+    ExtAuthzJwtInvalidClaims:
+      enabled: false
+      severity: warning
+      threshold: 2
+      interval: 5m
+      for: 0m
+    ExtAuthzApiKeyRejected:
+      enabled: true
+      severity: warning
+      threshold: 250
+      interval: 15m
+      for: 10m
+    ExtAuthzApiKeyMultipleCredentials:
+      enabled: true
+      severity: warning
+      threshold: 10
+      interval: 15m
+      for: 5m
+    ExtAuthzApiKeyMissingHeaders:
+      enabled: true
+      severity: warning
+      threshold: 50
+      interval: 15m
+      for: 5m
+
+# Admits only the proxy pods on the gRPC ports and allows egress to the dependencies. flavor is kubernetes (the
+# networking.k8s.io NetworkPolicy) or cilium (a CiliumNetworkPolicy).
+networkPolicy:
+  enabled: true
+  flavor: kubernetes
+  # The pods that call the service. By default the controller runs them in its own namespace, the one its install guide
+  # uses; with its deploy type GatewayNamespace they run in the Gateway's namespace, so name that one. Empty: the release
+  # namespace.
+  proxy:
+    namespace: envoy-gateway-system
+    podLabels:
+      app.kubernetes.io/component: proxy
+      app.kubernetes.io/managed-by: envoy-gateway
+  # Who may scrape the metrics port: pod peers of the kubernetes flavour, endpoint selectors of the cilium flavour.
+  metrics:
+    from: []
+    fromEndpoints: []
+  # Resolve names through the cluster DNS.
+  dns:
+    enabled: true
+    namespace: kube-system
+    podLabels:
+      k8s-app: kube-dns
+  # One entry per dependency. With neither `to` (kubernetes) nor `cilium` set, the rule opens the ports to any
+  # destination; narrow it to the dependency's pods, CIDRs or names. `cilium` is merged into the rule as it is
+  # (toEndpoints, toCIDR, toFQDNs, ...).
+  egress:
+    idp:
+      ports:
+        - port: 443
+          protocol: TCP
+      to: []
+      cilium: {}
+    apiKeyValidator:
+      ports:
+        - port: 8443
+          protocol: TCP
+      to: []
+      cilium: {}
+    # With ticket.redisClusterNodes, every node of the cluster.
+    redis:
+      ports:
+        - port: 6379
+          protocol: TCP
+      to: []
+      cilium: {}

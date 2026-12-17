@@ -1,5 +1,5 @@
 # Gateway sandbox on kind. The cluster exists before Tilt starts (make sandbox/cluster); this file composes the stages
-# in one strict chain: cni -> platform -> gateway -> idp -> workloads -> e2e. Module contract and function library: README.md.
+# in one strict chain: cni -> platform -> [monitoring] -> gateway -> idp -> workloads -> e2e. Module contract and function library: README.md.
 
 # Tilt resolves relative paths against this file's directory, also in the functions of the files loaded below;
 # repo is the repository root (.tools/, test/).
@@ -19,6 +19,7 @@ load('e2e/e2e.star', 'e2e')
 load('lib/images.star', 'build_mock_services')
 load('lib/modules.star', 'load_module')
 load('lib/render_plan.star', 'write_render_plan')
+load('monitoring/monitoring.star', 'monitoring')
 load('platform/forwarder/forwarder.star', 'forwarder')
 load('platform/platform.star', 'platform')
 
@@ -36,6 +37,8 @@ build_mock_services(cfg)
 # Each stage returns the resource whose readiness the next one waits for.
 ready = cni['setup'](with_dir(cfg, cni_dir))
 ready = platform(cfg, [ready])
+# Optional, before the gateway: its CRDs must exist before a release that creates a ServiceMonitor or PodMonitor.
+ready = monitoring(cfg, [ready])
 ready = gateway['setup'](with_dir(cfg, gateway_dir), [ready])
 ready = idp['setup'](with_dir(cfg, idp_dir), [ready])
 ready = workloads['setup'](with_dir(cfg, 'workloads'), [ready])

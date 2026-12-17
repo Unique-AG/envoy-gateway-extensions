@@ -1,5 +1,5 @@
 // Package jwt tests the identity headers the gateway derives from a JWT on
-// the default routes (T-01 to T-06).
+// the default routes (T-01 to T-06, T-54).
 package jwt
 
 import (
@@ -46,11 +46,13 @@ func TestT02JWTRejected(t *testing.T) {
 		type rejection struct {
 			name   string
 			secret string
+			status int // 0: 401
 		}
+		// A signed token of an unexpected algorithm is forbidden; every other refused token is unauthorized.
 		cases := []rejection{
 			{name: "no token"},
 			{name: "alg none", secret: env.UnsignedToken()},
-			{name: "HS256 signed with the public key", secret: env.HS256WithPublicKey(r, valid)},
+			{name: "HS256 signed with the public key", secret: env.HS256WithPublicKey(r, valid), status: http.StatusForbidden},
 			{name: "unknown signing key", secret: env.UnknownKeyToken(r, valid)},
 			{name: "garbage", secret: "not-a-jwt"},
 		}
@@ -70,7 +72,11 @@ func TestT02JWTRejected(t *testing.T) {
 			if c.secret != "" {
 				req.Header = sandbox.Bearer(c.secret)
 			}
-			sandbox.ExpectRejected(r, c.name, env.MustDo(r, req), c.secret)
+			status := c.status
+			if status == 0 {
+				status = http.StatusUnauthorized
+			}
+			sandbox.ExpectRejected(r, c.name, env.MustDo(r, req), c.secret, status)
 		}
 		// Two different valid tokens in one request: header and query.
 		first, second := valid, env.ValidToken(r, "admin")
@@ -78,7 +84,7 @@ func TestT02JWTRejected(t *testing.T) {
 			r.Fatalf("the identity provider issued the same token twice; cannot test two tokens")
 		}
 		resp := env.MustDo(r, sandbox.Request{Host: host, Path: path + "?token=" + second, Header: sandbox.Bearer(first)})
-		sandbox.ExpectRejected(r, "two tokens (header and ?token=)", resp, first)
+		sandbox.ExpectRejected(r, "two tokens (header and ?token=)", resp, first, http.StatusUnauthorized)
 	})
 }
 
@@ -186,5 +192,22 @@ func TestT06RoleHeader(t *testing.T) {
 		if echo.Has("x-user-roles") {
 			r.Errorf("token without roles claim: backend got x-user-roles %q, want none", echo.Values("x-user-roles"))
 		}
+	})
+}
+
+// T-54: a verified token without the company claims, such as a machine user's, is refused: no backend gets a user
+// without a company.
+func TestT54JWTWithoutCompanyRejected(t *testing.T) {
+	env := sandbox.Get(t)
+	env.Run(t, "T-54", func(r *sandbox.Recorder) {
+		if !env.Cfg.StrictIdentity {
+			r.Skipf("GATEWAY_STRICT_IDENTITY is not true: this gateway passes or fails a token without the company claims")
+		}
+		env.RequireMockIdP(r, "T-54")
+		tr := sandbox.DefaultTokenRequest()
+		tr.Variant = sandbox.VariantNoCompany
+		token := env.Token(r, tr)
+		resp := env.MustDo(r, sandbox.Request{Host: env.Cfg.Hosts.Services, Path: sandbox.EchoPath + "/t54", Header: sandbox.Bearer(token)})
+		sandbox.ExpectRejected(r, "token without company claims", resp, token, http.StatusUnauthorized)
 	})
 }

@@ -1,0 +1,9 @@
+{{- /* A diagram is wider than a phone, so it links to the full-size SVG: the reader opens it, or scrolls it sideways, instead of reading text scaled down to a few pixels. */ -}}
+{{- $dest := .Destination -}}
+{{- $img := printf `<img src="%s" alt="%s"%s loading="lazy">` ($dest | safeURL) (.PlainText | htmlEscape) (cond (ne .Title "") (printf ` title="%s"` (.Title | htmlEscape)) "" | safeHTMLAttr) -}}
+{{- /* A badge (a file named *-badge.svg) is small and stays as it is. */ -}}
+{{- if and .IsBlock (strings.HasSuffix (lower $dest) ".svg") (not (strings.HasSuffix (lower $dest) "-badge.svg")) -}}
+<a class="diagram" href="{{ $dest | safeURL }}" title="Open the diagram full size">{{ $img | safeHTML }}</a>
+{{- else -}}
+{{ $img | safeHTML }}
+{{- end -}}

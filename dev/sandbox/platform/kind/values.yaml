@@ -5,6 +5,9 @@ cni: ""
 idp: ""
 metricsHostPort: ""
 metricsNodePort: ""
+# A docker config.json on the host, mounted into every node where the kubelet reads its registry logins; empty mounts
+# nothing and the nodes pull anonymously.
+registryAuthFile: ""
 
 # A CNI module supplies its kind networking block (for example disableDefaultCNI) through
 # dev/sandbox/cni/<name>/kind-networking.yaml; the block is copied as is.

@@ -1,0 +1,30 @@
+suite: dashboard
+templates:
+  - dashboard.yaml
+values: [../ci/values-lint.yaml]
+release:
+  namespace: gateway-system
+tests:
+  - it: is off by default
+    set:
+      grafana.dashboard.enabled: false
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: delivers the dashboard as a ConfigMap the Grafana sidecar finds by its label
+    set:
+      grafana.dashboard.enabled: true
+      grafana.dashboard.namespace: monitoring
+      grafana.dashboard.annotations: {grafana_folder: Gateway}
+    asserts:
+      - isKind: {of: ConfigMap}
+      - equal: {path: metadata.namespace, value: monitoring}
+      - equal: {path: metadata.labels.grafana_dashboard, value: "1"}
+      - equal: {path: metadata.annotations, value: {grafana_folder: Gateway}}
+      - exists:
+          path: data["envoy-gateway-ext-authz.json"]
+  - it: defaults to the release namespace
+    set:
+      grafana.dashboard.enabled: true
+      grafana.dashboard.namespace: ""
+    asserts:
+      - equal: {path: metadata.namespace, value: gateway-system}

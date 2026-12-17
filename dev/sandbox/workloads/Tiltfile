@@ -1,7 +1,7 @@
 # Workloads stage: setup(cfg, deps) returns the name of the resource whose readiness means the apps answer through
 # the sandbox Gateway (cfg.sandbox). Everything attaches to that Gateway, so the stage never depends on the gateway
 # choice, and it never depends on the identity provider module either. It installs the mock services (the image is
-# built by the Tiltfile) and the real application charts, then checks every route the suite depends on.
+# built by the Tiltfile), the ticket store and the real application charts, then checks every route the suite depends on.
 load('../lib/config.star', 'read_env')
 load('../lib/resources.star', 'ready_http', 'release')
 load('../lib/stage.star', 'stage')
@@ -34,14 +34,47 @@ def _spread(release_name):
         },
     })
 
+def _gateway_values(cfg, release_name, gateway):
+    """The values file of the gateway module for a release, gateways/<module>/workloads/values-<release>.yaml, and the --set
+    values that give its extraRoutes the sandbox Gateway as first parent reference. The module adds there what its
+    gateway needs on top of the shared values: annotations, or routes rebuilt with filters. Nothing is added for a
+    module without such a file."""
+    path = 'gateways/%s/workloads/values-%s.yaml' % (cfg.settings['GATEWAY'], release_name)
+    if not os.path.exists(path):
+        return [], {}
+    watch_file(path)
+    parent = {}
+    for route in (decode_yaml(read_file(path)).get('extraRoutes') or {}):
+        parent['extraRoutes.%s.parentRefs[0].name' % route] = gateway['name']
+        parent['extraRoutes.%s.parentRefs[0].namespace' % route] = gateway['namespace']
+    return ['../' + path], parent
+
 def backend_service(cfg, name, values, host, version, after, image, gateway, chart='backend-service', set={}):
     """A release of an application chart of cfg.registry_chart() in apps: the Tilt image, its routes on host, attached to
-    gateway (name and namespace), its replicas spread over the workers. set adds further --set values."""
+    gateway (name and namespace), its replicas spread over the workers. set adds further --set values; the values file
+    of the gateway module for this release, if there is one, comes last."""
     routes = {'routes.hostname': host, 'routes.gateway.name': gateway['name'], 'routes.gateway.namespace': gateway['namespace']}
     routes.update(set)
-    return release(name, cfg.registry_chart(chart), 'apps', version=version, values=values,
+    overlay, overlay_set = _gateway_values(cfg, name, gateway)
+    routes.update(overlay_set)
+    return release(name, cfg.registry_chart(chart), 'apps', version=version, values=values + overlay,
                    set=routes, extra=['--set-json=affinity=' + _spread(name)],
                    image=image, after=after)
+
+# The routes of values-echo.yaml that need the Gateway as parent (and, for the first two, the MCP host, which the sandbox
+# serves on the listener of the "short" host).
+_ECHO_ROUTES = ['mcp', 'mcp-admin', 'scim', 'webhook', 'well-known']
+_MCP_ROUTES = ['mcp', 'mcp-admin']
+
+def _echo_routes(cfg, gateway):
+    """The --set values for the extra routes of sandbox-echo: the Gateway as parent of each, the MCP host on two."""
+    values = {}
+    for route in _ECHO_ROUTES:
+        values['extraRoutes.%s.parentRefs[0].name' % route] = gateway['name']
+        values['extraRoutes.%s.parentRefs[0].namespace' % route] = gateway['namespace']
+    for route in _MCP_ROUTES:
+        values['extraRoutes.%s.hostnames[0]' % route] = 'short.' + cfg.domain
+    return values
 
 def _guide(cfg):
     """The settings of the guide page: every link as a browser dials it (host and port resolved), and, for an identity
@@ -76,7 +109,11 @@ def setup(cfg, deps):
     echo_v2_parent = 'extraRoutes.versioned-2026-03-01.parentRefs[0].'
     return stage(cfg, 'apps', [
         release('mock-services', 'mock-services', 'apps', image=image, extra=['--set-json=guide=' + encode_json(_guide(cfg))]),
-        backend_service(cfg, 'sandbox-echo', ['values-backend.yaml', 'values-echo.yaml'], services, backend, mocks, image, gateway),
+        # The ticket store in the topology of TICKET_REDIS; the gateways connect on first use, so nothing waits for it
+        # but the readiness check.
+        release('ticket-redis', 'ticket-redis', cfg.sandbox['ticketRedis']['namespace']),
+        backend_service(cfg, 'sandbox-echo', ['values-backend.yaml', 'values-echo.yaml'], services, backend, mocks, image, gateway,
+                        set=_echo_routes(cfg, gateway)),
         backend_service(cfg, 'sandbox-echo-v2', ['values-backend.yaml', 'values-echo-v2.yaml'], services, backend, mocks, image, gateway,
                         set={echo_v2_parent + 'name': gateway['name'], echo_v2_parent + 'namespace': gateway['namespace']}),
         backend_service(cfg, 'sandbox-stream', ['values-backend.yaml', 'values-stream.yaml'], services, backend, mocks, image, gateway),
@@ -88,6 +125,6 @@ def setup(cfg, deps):
             'https://%s:%d/sandbox-stream/probe' % (services, port),
             'https://%s:%d/sandbox-web/healthz' % (web, port),
             'https://%s:%d%s' % (web, port, GUIDE_PATH),
-        ], after=['sandbox-echo', 'sandbox-echo-v2', 'sandbox-stream', 'sandbox-web'],
+        ], after=['ticket-redis', 'sandbox-echo', 'sandbox-echo-v2', 'sandbox-stream', 'sandbox-web'],
             links=[(cfg.url(web, GUIDE_PATH), 'Sandbox guide'), (cfg.url(services, '/sandbox-echo/probe'), 'Gateway echo probe')]),
     ], deps)

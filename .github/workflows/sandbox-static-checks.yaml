@@ -1,7 +1,6 @@
 name: "Sandbox · Static checks"
 
-# The static checks of the charts, manifests, workflows, image pins and Renovate config, without a cluster, through
-# the make targets a developer runs.
+# The static checks of the charts, manifests, workflows, image pins and Renovate config, which need no cluster.
 
 on:
   # Also on main, so the tool and venv caches are saved for the default branch, where every pull request can read them.
@@ -21,6 +20,7 @@ on:
       - make/**
       # Image pins outside the YAML files.
       - test/mock-services/Dockerfile
+      - services/*/Dockerfile
       - "test/e2e/**/*.go"
       - .github/renovate.json5
   pull_request:
@@ -39,6 +39,7 @@ on:
       - make/**
       # Image pins outside the YAML files.
       - test/mock-services/Dockerfile
+      - services/*/Dockerfile
       - "test/e2e/**/*.go"
       - .github/renovate.json5
   merge_group:
@@ -50,7 +51,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.event.merge_group.head_sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
@@ -69,10 +70,10 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        uses: ./.github/actions/go-setup
         with:
           go-version-file: dev/tools/go.mod
-          cache-dependency-path: dev/tools/go.sum
+          purpose: static
 
       - name: Install the sandbox CLIs
         uses: ./.github/actions/sandbox-tools
@@ -89,16 +90,24 @@ jobs:
       - name: Manifest best practices (kube-linter)
         run: make static/kube-linter
 
-      # The Python venv of make static/yaml (.tools/py-yamllint-<version>), keyed on the yamllint pin of make/static.mk and on
-      # the runner's Python, which the venv links to.
+      # Also keyed on the runner's Python, which the venv links to.
       - name: Python venv key
         id: py
         run: |
           echo "yamllint=$(sed -n 's/^YAMLLINT_VERSION := //p' make/static.mk)" >> "$GITHUB_OUTPUT"
           echo "python=$(python3 -c 'import platform; print(platform.python_version())')" >> "$GITHUB_OUTPUT"
 
-      - name: Cache the Python venv
+      # Saved only on main, like the Go caches.
+      - name: Restore and save the Python venv
+        if: ${{ github.event_name == 'push' }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tools/py-yamllint-${{ steps.py.outputs.yamllint }}
+          key: py-${{ runner.os }}-${{ runner.arch }}-python-${{ steps.py.outputs.python }}-yamllint-${{ steps.py.outputs.yamllint }}
+
+      - name: Restore the Python venv
+        if: ${{ github.event_name != 'push' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .tools/py-yamllint-${{ steps.py.outputs.yamllint }}
           key: py-${{ runner.os }}-${{ runner.arch }}-python-${{ steps.py.outputs.python }}-yamllint-${{ steps.py.outputs.yamllint }}

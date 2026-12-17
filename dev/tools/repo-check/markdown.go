@@ -6,135 +6,9 @@ import (
 	"path"
 	"regexp"
 	"strings"
-	"unicode"
+
+	"github.com/Unique-AG/envoy-gateway-extensions/dev/tools/internal/markdown"
 )
-
-// span is a piece of a Markdown file and the line it starts on.
-type span struct {
-	line int
-	text string
-}
-
-// mdDoc is what the checks read from a Markdown file. Fenced code is kept apart from the prose, so a link or an
-// import shown as an example in a code block is not taken for a real one.
-type mdDoc struct {
-	codeSpans []span // inline code
-	shellCode []span // lines of fenced blocks in a shell, YAML or Make language (or none)
-	prose     []span // text outside code, one entry per line
-	headings  []span // ATX heading text, without the hashes
-	anchors   []string
-}
-
-var (
-	fenceOpen   = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})\\s*([^`\\s]*)")
-	headingLine = regexp.MustCompile(`^ {0,3}#{1,6}\s+(.*?)(?:\s+#+)?\s*$`)
-	htmlAnchor  = regexp.MustCompile(`<a\s+(?:name|id)="([^"]+)"`)
-	// Fences whose lines may hold a make call; Go and other code blocks are skipped ("make sure" in a comment).
-	shellFences = map[string]bool{
-		"": true, "sh": true, "bash": true, "shell": true, "console": true, "zsh": true,
-		"make": true, "makefile": true, "yaml": true, "yml": true, "text": true,
-	}
-)
-
-func parseMarkdown(data []byte) mdDoc {
-	var doc mdDoc
-	var fence, lang string
-	for i, line := range strings.Split(string(data), "\n") {
-		n := i + 1
-		if fence != "" {
-			if t := strings.TrimSpace(line); strings.HasPrefix(t, fence) && strings.Trim(t, fence[:1]) == "" {
-				fence = ""
-			} else if shellFences[lang] {
-				doc.shellCode = append(doc.shellCode, span{n, line})
-			}
-			continue
-		}
-		if m := fenceOpen.FindStringSubmatch(line); m != nil {
-			fence, lang = m[1], strings.ToLower(m[2])
-			continue
-		}
-		if m := headingLine.FindStringSubmatch(line); m != nil {
-			doc.headings = append(doc.headings, span{n, m[1]})
-		}
-		for _, m := range htmlAnchor.FindAllStringSubmatch(line, -1) {
-			doc.anchors = append(doc.anchors, m[1])
-		}
-		code, prose := splitCodeSpans(line)
-		for _, c := range code {
-			doc.codeSpans = append(doc.codeSpans, span{n, c})
-		}
-		doc.prose = append(doc.prose, span{n, prose})
-	}
-	return doc
-}
-
-// splitCodeSpans returns the inline code spans of one line and the line with those spans blanked out.
-func splitCodeSpans(line string) (code []string, prose string) {
-	var b strings.Builder
-	for i := 0; i < len(line); {
-		if line[i] != '`' {
-			b.WriteByte(line[i])
-			i++
-			continue
-		}
-		run := i
-		for run < len(line) && line[run] == '`' {
-			run++
-		}
-		ticks := line[i:run]
-		end := strings.Index(line[run:], ticks)
-		if end < 0 {
-			b.WriteString(line[i:])
-			break
-		}
-		code = append(code, strings.TrimSpace(line[run:run+end]))
-		b.WriteString(" ")
-		i = run + end + len(ticks)
-	}
-	return code, b.String()
-}
-
-// slugs returns the anchors GitHub generates for the headings, plus explicit HTML anchors.
-func (d mdDoc) slugs() map[string]bool {
-	out := map[string]bool{}
-	seen := map[string]int{}
-	for _, h := range d.headings {
-		s := slug(h.text)
-		if n := seen[s]; n > 0 {
-			out[fmt.Sprintf("%s-%d", s, n)] = true
-		} else {
-			out[s] = true
-		}
-		seen[s]++
-	}
-	for _, a := range d.anchors {
-		out[a] = true
-	}
-	return out
-}
-
-var (
-	mdLink  = regexp.MustCompile(`!?\[([^\]]*)\]\([^)]*\)`)
-	htmlTag = regexp.MustCompile(`<[^>]+>`)
-)
-
-// slug follows GitHub's heading anchors: inline markup removed, lower case, letters, digits, '_' and '-' kept,
-// spaces turned into '-', everything else (punctuation, '·', emoji) dropped.
-func slug(heading string) string {
-	text := mdLink.ReplaceAllString(heading, "$1")
-	text = htmlTag.ReplaceAllString(text, "")
-	text = strings.ReplaceAll(text, "`", "")
-	var b strings.Builder
-	for _, r := range strings.ToLower(text) {
-		switch {
-		case unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r) || r == '_' || r == '-':
-			b.WriteRune(r)
-		case r == ' ':
-			b.WriteByte('-')
-		}
-	}
-	return b.String()
-}
 
 var (
 	// A make call in code: the words up to a shell separator or a comment.
@@ -222,8 +96,11 @@ func (t makefileTargets) has(target string) bool {
 	return false
 }
 
+// changelog is written by release-please from the commit subjects of past releases, whose targets and paths may be gone.
+const changelog = "CHANGELOG.md"
+
 // checkReferences is R1: every make target named in code is a target of the Makefile or make/*.mk, every repository
-// path in inline code exists, and every relative link and anchor resolves.
+// path in inline code exists, and every relative link and anchor resolves. The changelog is history and is skipped.
 func checkReferences(r *repo) ([]finding, error) {
 	var all []byte
 	for _, name := range r.makeFiles() {
@@ -234,21 +111,21 @@ func checkReferences(r *repo) ([]finding, error) {
 		all = append(append(all, data...), '\n')
 	}
 	targets := parseMakefile(all)
-	docs := map[string]mdDoc{}
-	doc := func(name string) (mdDoc, error) {
+	docs := map[string]markdown.Doc{}
+	doc := func(name string) (markdown.Doc, error) {
 		if d, ok := docs[name]; ok {
 			return d, nil
 		}
 		data, err := r.read(name)
 		if err != nil {
-			return mdDoc{}, err
+			return markdown.Doc{}, err
 		}
-		docs[name] = parseMarkdown(data)
+		docs[name] = markdown.Parse(data)
 		return docs[name], nil
 	}
 	var found []finding
 	for _, name := range r.files {
-		if path.Ext(name) != ".md" {
+		if path.Ext(name) != ".md" || name == changelog {
 			continue
 		}
 		d, err := doc(name)
@@ -266,12 +143,12 @@ func checkReferences(r *repo) ([]finding, error) {
 	return found, nil
 }
 
-func checkMakeCalls(name string, d mdDoc, targets makefileTargets) []finding {
+func checkMakeCalls(name string, d markdown.Doc, targets makefileTargets) []finding {
 	var found []finding
-	for _, s := range append(append([]span{}, d.codeSpans...), d.shellCode...) {
-		for _, t := range makeTargets(s.text) {
+	for _, s := range append(append([]markdown.Span{}, d.CodeSpans...), d.ShellCode...) {
+		for _, t := range makeTargets(s.Text) {
 			if !targets.has(t) {
-				found = append(found, finding{name, s.line, "R1", fmt.Sprintf("make %s: no such Makefile target", t)})
+				found = append(found, finding{name, s.Line, "R1", fmt.Sprintf("make %s: no such Makefile target", t)})
 			}
 		}
 	}
@@ -281,10 +158,10 @@ func checkMakeCalls(name string, d mdDoc, targets makefileTargets) []finding {
 // checkCodePaths checks inline code that looks like a repository path: no spaces or placeholders, at least one '/',
 // and a first segment that is a file or directory at the repository root or beside the Markdown file. Anything else
 // (URLs, API groups, label keys) is left alone.
-func checkCodePaths(r *repo, name string, d mdDoc) []finding {
+func checkCodePaths(r *repo, name string, d markdown.Doc) []finding {
 	var found []finding
-	for _, s := range d.codeSpans {
-		p := strings.TrimPrefix(s.text, "./")
+	for _, s := range d.CodeSpans {
+		p := strings.TrimPrefix(s.Text, "./")
 		if !strings.Contains(p, "/") || strings.HasPrefix(p, "/") || strings.Contains(p, "...") ||
 			strings.ContainsAny(p, " \t<>*?{}[]$:=@#|\"'(),`") {
 			continue
@@ -303,20 +180,20 @@ func checkCodePaths(r *repo, name string, d mdDoc) []finding {
 			}
 		}
 		if candidate {
-			found = append(found, finding{name, s.line, "R1", fmt.Sprintf("%#q: no such file or directory", s.text)})
+			found = append(found, finding{name, s.Line, "R1", fmt.Sprintf("%#q: no such file or directory", s.Text)})
 		}
 	}
 	return found
 }
 
-func checkLinks(r *repo, name string, d mdDoc, doc func(string) (mdDoc, error)) ([]finding, error) {
+func checkLinks(r *repo, name string, d markdown.Doc, doc func(string) (markdown.Doc, error)) ([]finding, error) {
 	var found []finding
-	for _, s := range d.prose {
+	for _, s := range d.Prose {
 		var raw []string
-		for _, m := range linkTarget.FindAllStringSubmatch(s.text, -1) {
+		for _, m := range linkTarget.FindAllStringSubmatch(s.Text, -1) {
 			raw = append(raw, m[1])
 		}
-		if m := refDef.FindStringSubmatch(s.text); m != nil {
+		if m := refDef.FindStringSubmatch(s.Text); m != nil {
 			raw = append(raw, m[1])
 		}
 		for _, target := range raw {
@@ -325,7 +202,7 @@ func checkLinks(r *repo, name string, d mdDoc, doc func(string) (mdDoc, error)) 
 				return nil, err
 			}
 			if msg != "" {
-				found = append(found, finding{name, s.line, "R1", msg})
+				found = append(found, finding{name, s.Line, "R1", msg})
 			}
 		}
 	}
@@ -333,7 +210,7 @@ func checkLinks(r *repo, name string, d mdDoc, doc func(string) (mdDoc, error)) 
 }
 
 // resolveLink returns why a relative link is broken, or "" when it resolves (external links are not checked).
-func resolveLink(r *repo, from, target string, doc func(string) (mdDoc, error)) (string, error) {
+func resolveLink(r *repo, from, target string, doc func(string) (markdown.Doc, error)) (string, error) {
 	if urlScheme.MatchString(target) || strings.HasPrefix(target, "//") {
 		return "", nil
 	}
@@ -362,7 +239,7 @@ func resolveLink(r *repo, from, target string, doc func(string) (mdDoc, error)) 
 	if err != nil {
 		return "", err
 	}
-	if !d.slugs()[strings.ToLower(anchor)] {
+	if !d.Slugs()[strings.ToLower(anchor)] {
 		return fmt.Sprintf("link %s: no heading with anchor #%s in %s", target, anchor, dest), nil
 	}
 	return "", nil

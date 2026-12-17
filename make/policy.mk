@@ -1,5 +1,5 @@
 # Rules that hold for every file of the repository.
-.PHONY: policy/repo policy/pins policy/secrets policy/editorconfig policy/markdown policy/renovate
+.PHONY: policy/repo policy/pins policy/pr-title policy/secrets policy/editorconfig policy/markdown policy/renovate
 
 # renovate: datasource=docker depName=davidanson/markdownlint-cli2
 MARKDOWNLINT_IMAGE := davidanson/markdownlint-cli2:v0.24.2@sha256:c768e94d8bb161c449bde28f60656929ca1f02c3010a405f65c9cac71563a889
@@ -13,6 +13,10 @@ policy/repo: ## Repository rules that no other linter covers (dev/tools/repo-che
 # Regenerates docs/reference/pins.md from the renovate comments; policy/repo fails while it is stale.
 policy/pins: ## Regenerate docs/reference/pins.md
 	cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./repo-check -write $(CURDIR)
+
+# Reads PR_TITLE or PR_RANGE from the environment: a title passed as a make argument would be expanded by make.
+policy/pr-title: ## Check the title in PR_TITLE, or with PR_RANGE=<base>..<head> every commit subject in it
+	cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./pr-title -repo $(CURDIR)
 
 # gitleaks over the working tree, untracked files included; exemptions and their reasons are in .gitleaks.toml.
 policy/secrets: ## gitleaks over the working tree

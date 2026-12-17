@@ -23,8 +23,8 @@ Judgment rules:
 - A long test skips under `-short`, so `E2E_DEPTH=short` (the default in Tilt and CI) stays a few minutes.
 - A test skips on its own only when an optional input is missing, and the skip message names that input.
 
-Flaky tests: a rerun shown in the unit report or a leg that passes only on retry is a bug to fix. Do not add retries,
-longer timeouts or skips to make it green.
+Flaky tests: a rerun shown in the unit report or a scenario that passes only on retry is a bug to fix. Do not add
+retries, longer timeouts or skips to make it green.
 
 Left to the tools:
 

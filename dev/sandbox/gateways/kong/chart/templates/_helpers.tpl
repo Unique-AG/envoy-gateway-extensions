@@ -80,3 +80,24 @@ IPv6 needs to function. */}}
         dns:
           - matchPattern: "*"
 {{- end }}
+
+{{/* The plugin's Redis fields for sandbox.ticketRedis: the seed nodes of a cluster, which has database 0 only, or the
+one address a single node and a replication's primary-following Service share. */}}
+{{- define "sandbox-kong.ticketStore" -}}
+{{- $redis := required "sandbox.ticketRedis is required: the ticket store the plugin writes to" .Values.sandbox.ticketRedis }}
+{{- if eq $redis.topology "cluster" }}
+redis_cluster_enabled: true
+redis_cluster_name: {{ $redis.clusterName }}
+redis_cluster_nodes:
+{{- range $redis.nodes }}
+  {{- $hostPort := splitList ":" . }}
+  - host: {{ first $hostPort }}
+    port: {{ last $hostPort }}
+{{- end }}
+redis_database: 0
+{{- else }}
+redis_host: {{ printf "%s.%s.svc.cluster.local" $redis.name $redis.namespace }}
+redis_port: {{ $redis.port }}
+redis_database: 7
+{{- end }}
+{{- end }}

@@ -1,0 +1,51 @@
+# The switches values-lint.yaml leaves at their defaults: the Cilium flavour of the network policy, autoscaling,
+# monitoring, a ClusterIP proxy Service, a GatewayClass the chart does not own, so the Gateway refers to the
+# EnvoyProxy, a Gateway in another namespace than the release, the proxies' access log off, and a Redis Cluster as the
+# ticket store.
+extAuthz:
+  config:
+    ticket:
+      redisAddr: ""
+      redisDb: 0
+      redisUsername: tickets
+      redisClusterNodes:
+        - redis-cluster-0.redis-cluster-headless.cache.svc.cluster.local:6380
+        - redis-cluster-1.redis-cluster-headless.cache.svc.cluster.local:6380
+        - redis-cluster-2.redis-cluster-headless.cache.svc.cluster.local:6380
+  autoscaling:
+    enabled: true
+  serviceMonitor:
+    enabled: true
+  networkPolicy:
+    flavor: cilium
+    metrics:
+      fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+    egress:
+      idp:
+        cilium:
+          toFQDNs:
+            - matchName: idp.example.com
+      redis:
+        cilium:
+          toEndpoints:
+            - matchLabels:
+                k8s:app.kubernetes.io/name: redis
+
+gatewayClass:
+  create: false
+
+envoyProxy:
+  create: true
+  accessLog:
+    enabled: false
+  autoscaling:
+    enabled: true
+  podDisruptionBudget:
+    enabled: false
+  service:
+    type: ClusterIP
+
+gateway:
+  namespace: edge

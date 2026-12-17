@@ -1,0 +1,61 @@
+# The alert rules count the refusals of one reason in the release's namespace, with the thresholds of the values.
+suite: prometheusrule
+templates:
+  - prometheusrule.yaml
+values: [../ci/values-lint.yaml]
+release:
+  name: authz
+  namespace: system
+tests:
+  - it: is off by default
+    set:
+      prometheusRule.enabled: false
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: renders every alert that is on, the claims alert being off by default
+    set:
+      prometheusRule.enabled: true
+    asserts:
+      - isKind: {of: PrometheusRule}
+      - lengthEqual:
+          path: spec.groups[0].rules
+          count: 7
+      - notContains:
+          path: spec.groups[0].rules
+          content: {alert: ExtAuthzJwtInvalidClaims}
+          any: true
+  - it: counts one reason of one mode in the release's namespace with the default thresholds
+    set:
+      prometheusRule.enabled: true
+    asserts:
+      - equal:
+          path: spec.groups[0].rules[?(@.alert == "ExtAuthzJwtUnexpectedAlgorithm")].expr
+          value: >-
+            sum(increase(ext_authz_denials_total{namespace="system",mode="jwt",reason="unexpected_algorithm"}[15m]))
+            > 3
+      - equal:
+          path: spec.groups[0].rules[?(@.alert == "ExtAuthzJwtUnexpectedAlgorithm")].labels.severity
+          value: critical
+      - equal:
+          path: spec.groups[0].rules[?(@.alert == "ExtAuthzApiKeyRejected")].expr
+          value: >-
+            sum(increase(ext_authz_denials_total{namespace="system",mode="api_key",reason="api_key_rejected"}[15m]))
+            > 250
+      - equal:
+          path: spec.groups[0].rules[?(@.alert == "ExtAuthzApiKeyRejected")].for
+          value: 10m
+  - it: takes a rule's own settings and the labels of the values
+    set:
+      prometheusRule.enabled: true
+      prometheusRule.labels: {release: monitoring}
+      prometheusRule.rules.ExtAuthzJwtInvalidClaims: {enabled: true, severity: info, threshold: 100, interval: 1h, for: 15m}
+    asserts:
+      - equal: {path: metadata.labels.release, value: monitoring}
+      - equal:
+          path: spec.groups[0].rules[?(@.alert == "ExtAuthzJwtInvalidClaims")].labels
+          value: {severity: info, release: monitoring}
+      - equal:
+          path: spec.groups[0].rules[?(@.alert == "ExtAuthzJwtInvalidClaims")].expr
+          value: >-
+            sum(increase(ext_authz_denials_total{namespace="system",mode="jwt",reason="invalid_claims"}[1h]))
+            > 100

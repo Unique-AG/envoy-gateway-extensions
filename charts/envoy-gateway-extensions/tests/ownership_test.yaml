@@ -1,0 +1,111 @@
+# Which of the objects that a platform may already own the chart creates, and how the EnvoyProxy is linked when the
+# chart does not create the GatewayClass.
+suite: ownership
+templates:
+  - gatewayclass.yaml
+  - envoyproxy.yaml
+  - gateway.yaml
+  - clienttrafficpolicy.yaml
+  - backendtrafficpolicy.yaml
+values: [../ci/values-lint.yaml]
+release:
+  name: egx
+  namespace: gateway-system
+tests:
+  - it: links its EnvoyProxy from its GatewayClass by default
+    asserts:
+      - equal:
+          path: spec.parametersRef
+          value: {group: gateway.envoyproxy.io, kind: EnvoyProxy, name: egx-envoy-gateway-extensions, namespace: gateway-system}
+        template: gatewayclass.yaml
+      - equal: {path: metadata.namespace, value: gateway-system}
+        template: envoyproxy.yaml
+      - notExists: {path: spec.infrastructure}
+        template: gateway.yaml
+  - it: keeps the EnvoyProxy in the release namespace while its class refers to it from another Gateway namespace
+    set:
+      gateway.namespace: edge
+    asserts:
+      - equal: {path: metadata.namespace, value: gateway-system}
+        template: envoyproxy.yaml
+      - equal: {path: spec.parametersRef.namespace, value: gateway-system}
+        template: gatewayclass.yaml
+  - it: creates neither the class nor the EnvoyProxy when the class is not its own
+    set:
+      gatewayClass.create: false
+    asserts:
+      - hasDocuments: {count: 0}
+        template: gatewayclass.yaml
+      - hasDocuments: {count: 0}
+        template: envoyproxy.yaml
+      - equal: {path: spec.gatewayClassName, value: envoy-gateway}
+        template: gateway.yaml
+      - notExists: {path: spec.infrastructure}
+        template: gateway.yaml
+  - it: links its EnvoyProxy from its Gateway, in the Gateway's namespace, without its class
+    set:
+      gatewayClass.create: false
+      envoyProxy.create: true
+      gateway.namespace: edge
+    asserts:
+      - hasDocuments: {count: 0}
+        template: gatewayclass.yaml
+      - equal: {path: metadata.namespace, value: edge}
+        template: envoyproxy.yaml
+      - equal:
+          path: spec.infrastructure.parametersRef
+          value: {group: gateway.envoyproxy.io, kind: EnvoyProxy, name: egx-envoy-gateway-extensions}
+        template: gateway.yaml
+      - equal: {path: metadata.namespace, value: edge}
+        template: gateway.yaml
+  - it: creates an unlinked EnvoyProxy in the Gateway's namespace without its class and Gateway
+    set:
+      gatewayClass.create: false
+      envoyProxy.create: true
+      gateway.create: false
+    asserts:
+      - hasDocuments: {count: 0}
+        template: gatewayclass.yaml
+      - hasDocuments: {count: 0}
+        template: gateway.yaml
+      - equal: {path: metadata.namespace, value: gateway-system}
+        template: envoyproxy.yaml
+  - it: leaves the controller's default proxy settings to its class without its EnvoyProxy
+    set:
+      envoyProxy.create: false
+    asserts:
+      - notExists: {path: spec.parametersRef}
+        template: gatewayclass.yaml
+      - equal: {path: spec.controllerName, value: gateway.envoyproxy.io/gatewayclass-controller}
+        template: gatewayclass.yaml
+      - hasDocuments: {count: 0}
+        template: envoyproxy.yaml
+      - notExists: {path: spec.infrastructure}
+        template: gateway.yaml
+  - it: creates the Gateway's traffic policies by default
+    asserts:
+      - hasDocuments: {count: 1}
+        template: clienttrafficpolicy.yaml
+      - equal:
+          path: spec.targetRefs
+          value: [{group: gateway.networking.k8s.io, kind: Gateway, name: edge}]
+        template: backendtrafficpolicy.yaml
+        documentSelector: {path: metadata.name, value: egx-envoy-gateway-extensions}
+  - it: leaves the Gateway's ClientTrafficPolicy to the platform when switched off
+    set:
+      clientTraffic.enabled: false
+    asserts:
+      - hasDocuments: {count: 0}
+        template: clienttrafficpolicy.yaml
+  - it: leaves the Gateway's BackendTrafficPolicy to the platform when switched off
+    set:
+      backendTraffic.enabled: false
+    asserts:
+      - hasDocuments: {count: 0}
+        template: backendtrafficpolicy.yaml
+  - it: refuses an envoyProxy.create that is no boolean
+    set:
+      envoyProxy.create: "yes"
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/envoyProxy/create': got string, want null or boolean"

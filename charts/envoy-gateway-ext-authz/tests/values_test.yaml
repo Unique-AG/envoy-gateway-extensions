@@ -1,0 +1,189 @@
+# The values the chart refuses before it renders: the required configuration keys and every key that neither the
+# service's declarations nor the chart know.
+suite: values
+templates:
+  - configmap.yaml
+tests:
+  - it: renders with the lint values
+    values: [../ci/values-lint.yaml]
+    asserts:
+      - hasDocuments: {count: 1}
+  - it: refuses an install without the configuration
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config': missing properties 'jwt', 'apiKey', 'ticket'"
+  - it: refuses a configuration without a required key
+    set:
+      config.jwt.jwksUrl: https://idp.example.com/oauth/v2/keys
+      config.apiKey.validatorUrl: https://api-key-validator.example.com
+      config.ticket.redisAddr: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/jwt': missing property 'issuer'"
+  - it: refuses a configuration without ticket.redisAddr, which turns tickets off only when written as empty
+    set:
+      config.jwt.issuer: https://idp.example.com
+      config.jwt.jwksUrl: https://idp.example.com/oauth/v2/keys
+      config.apiKey.validatorUrl: https://api-key-validator.example.com
+    asserts:
+      - failedTemplate:
+          errorPattern: "missing property 'ticket'"
+  - it: refuses an unknown configuration key
+    values: [../ci/values-lint.yaml]
+    set:
+      config.jwt.issuerUrl: https://idp.example.com
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/jwt': additional properties 'issuerUrl' not allowed"
+  - it: refuses a kebab-case configuration key
+    values: [../ci/values-lint.yaml]
+    set:
+      config.jwt.jwks-url: https://idp.example.com/keys
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/jwt': additional properties 'jwks-url' not allowed"
+  - it: refuses an unknown value of the chart
+    values: [../ci/values-lint.yaml]
+    set:
+      replicas: 3
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional properties 'replicas' not allowed"
+  - it: refuses a plain http key-set URL unless allowPlaintext is set
+    values: [../ci/values-lint.yaml]
+    set:
+      config.jwt.jwksUrl: http://idp.example.com/keys
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/jwt/jwksUrl'"
+  - it: refuses an apiKey.stripQueryKey that is not a boolean
+    values: [../ci/values-lint.yaml]
+    set:
+      config.apiKey.stripQueryKey: "yes"
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/apiKey/stripQueryKey'"
+  - it: refuses a token algorithm the service does not verify
+    values: [../ci/values-lint.yaml]
+    set:
+      config.jwt.algorithms: [RS256, HS256]
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/jwt/algorithms/1'"
+  - it: refuses an empty list of token algorithms
+    values: [../ci/values-lint.yaml]
+    set:
+      config.jwt.algorithms: []
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/jwt/algorithms'"
+  - it: refuses an empty claim name
+    values: [../ci/values-lint.yaml]
+    set:
+      config.jwt.claims.userId: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/jwt/claims/userId'"
+  - it: refuses a claim name that is not a string
+    values: [../ci/values-lint.yaml]
+    set:
+      config.jwt.claims.roles: [roles]
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/jwt/claims/roles'"
+  - it: refuses an unknown claim key
+    values: [../ci/values-lint.yaml]
+    set:
+      config.jwt.claims.email: email
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/jwt/claims'"
+  - it: refuses a duration the service cannot read
+    values: [../ci/values-lint.yaml]
+    set:
+      config.timeouts.dependency: 2sec
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/timeouts/dependency'"
+  - it: refuses tickets without the record secret
+    values: [../ci/values-lint.yaml]
+    set:
+      config.ticket.redisAddr: redis:6379
+      config.ticket.mintPathSuffixes: [/auth/ticket]
+      config.ticket.redeemPaths: [/ws]
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            secrets.ticketRecordSecret.name is required while config.ticket.redisAddr or config.ticket.redisClusterNodes
+            is set: the service refuses tickets without the record secret
+  - it: renders tickets with the record secret
+    values: [../ci/values-lint.yaml]
+    set:
+      config.ticket.redisAddr: redis:6379
+      config.ticket.mintPathSuffixes: [/auth/ticket]
+      config.ticket.redeemPaths: [/ws]
+      secrets.ticketRecordSecret.name: ticket-record
+    asserts:
+      - hasDocuments: {count: 1}
+  - it: refuses a Redis Cluster without the record secret
+    values: [../ci/values-lint.yaml]
+    set:
+      config.ticket.redisClusterNodes: [redis-0.redis:6379]
+      config.ticket.mintPathSuffixes: [/auth/ticket]
+      config.ticket.redeemPaths: [/ws]
+    asserts:
+      - failedTemplate:
+          errorPattern: "secrets.ticketRecordSecret.name is required while config.ticket.redisAddr or config.ticket.redisClusterNodes"
+  - it: renders a Redis Cluster with the record secret
+    values: [../ci/values-lint.yaml]
+    set:
+      config.ticket.redisClusterNodes: [redis-0.redis:6379, redis-1.redis:6379, redis-2.redis:6379]
+      config.ticket.redisUsername: tickets
+      config.ticket.mintPathSuffixes: [/auth/ticket]
+      config.ticket.redeemPaths: [/ws]
+      secrets.ticketRecordSecret.name: ticket-record
+    asserts:
+      - hasDocuments: {count: 1}
+  - it: refuses a Redis Cluster next to the single address
+    values: [../ci/values-lint.yaml]
+    set:
+      config.ticket.redisAddr: redis:6379
+      config.ticket.redisClusterNodes: [redis-0.redis:6379]
+      config.ticket.mintPathSuffixes: [/auth/ticket]
+      config.ticket.redeemPaths: [/ws]
+      secrets.ticketRecordSecret.name: ticket-record
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/ticket/redisAddr': value must be ''"
+  - it: refuses a database other than 0 with a Redis Cluster
+    values: [../ci/values-lint.yaml]
+    set:
+      config.ticket.redisClusterNodes: [redis-0.redis:6379]
+      config.ticket.redisDb: 7
+      config.ticket.mintPathSuffixes: [/auth/ticket]
+      config.ticket.redeemPaths: [/ws]
+      secrets.ticketRecordSecret.name: ticket-record
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/ticket/redisDb': value must be 0"
+  - it: refuses a cluster node without a port
+    values: [../ci/values-lint.yaml]
+    set:
+      config.ticket.redisClusterNodes: [redis-0.redis]
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/ticket/redisClusterNodes/0'"
+  - it: refuses a cluster node listed twice
+    values: [../ci/values-lint.yaml]
+    set:
+      config.ticket.redisClusterNodes: [redis-0.redis:6379, redis-0.redis:6379]
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/config/ticket/redisClusterNodes': items at 0 and 1 are equal"
+  - it: refuses a network policy flavour other than kubernetes or cilium
+    values: [../ci/values-lint.yaml]
+    set:
+      networkPolicy.flavor: calico
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/networkPolicy/flavor'"

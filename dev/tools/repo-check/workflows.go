@@ -200,7 +200,7 @@ func actionCheckouts(r *repo, file string) ([]finding, error) {
 }
 
 // gatekeeperIgnored compares the ignored input of merge-gatekeeper with the job names of the end-to-end workflow, which
-// reports its own required check and whose cancelled legs the gatekeeper would count as failed.
+// reports its own required check and whose cancelled scenarios the gatekeeper would count as failed.
 func gatekeeperIgnored(data []byte, gk, e2e workflow) []finding {
 	var ignored []string
 	have := false

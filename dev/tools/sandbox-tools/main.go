@@ -1,4 +1,4 @@
-// Command sandbox-tools installs the sandbox CLIs at the versions pinned in a KEY=VALUE file
+// Command sandbox-tools installs the CLIs at the versions pinned in a KEY=VALUE file
 // (dev/sandbox/config/tools.env) into one directory (.tools/bin), each download checked against the sha256 its project
 // publishes.
 // A stamp next to every binary records its version, platform and sha256: a re-run with unchanged pins re-hashes the
@@ -33,6 +33,7 @@ const maxDownload = 512 << 20
 
 var (
 	versionPattern = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
+	barePattern    = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
 	sha256Pattern  = regexp.MustCompile(`^[a-f0-9]{64}$`)
 )
 
@@ -48,18 +49,41 @@ func newPlatform(goos, goarch string) (platform, error) {
 	return platform{goos: goos, goarch: goarch}, nil
 }
 
-// asset is one release download: its path below the tool's base URL, the path of the published checksum file and,
-// for a .tar.gz, the archive member that holds the binary (empty for a plain binary).
+// asset is one release download: its path below the tool's base URL (a full URL when it has a scheme), the
+// path of the published checksum file and what to take out of the download. A plain binary has no extraction; a
+// .tar.gz names the member that holds the binary; a macOS installer package (pkg) holds it as the only file of its
+// payload; a tree is a .tar.gz folder installed whole inside the bin directory (so one cache covers it), with the
+// binary linked into it.
+// sumsAPI says the checksum comes from the "digest" of the release asset in the GitHub API answer, for projects that
+// publish no checksum file.
 type asset struct {
 	file, sums, member string
+	pkg, sumsAPI       bool
+	tree               string
 }
 
-// tool is a CLI binary, the key of its version in the pins file and where its project publishes it.
+// tool is a CLI binary, the key of its version in the pins file and where its project publishes it. bare says the
+// project tags its releases without a leading v.
 type tool struct {
 	name  string
 	pin   string
 	base  string
+	bare  bool
 	asset func(version string, p platform) asset
+}
+
+func (t tool) versionOK(v string) bool {
+	if t.bare {
+		return barePattern.MatchString(v)
+	}
+	return versionPattern.MatchString(v)
+}
+
+func (t tool) versionForm() string {
+	if t.bare {
+		return "MAJOR.MINOR.PATCH"
+	}
+	return "vMAJOR.MINOR.PATCH"
 }
 
 func defaultTools() []tool {
@@ -68,6 +92,34 @@ func defaultTools() []tool {
 		{name: "tilt", pin: "TILT_VERSION", base: "https://github.com/tilt-dev/tilt/releases/download", asset: tiltAsset},
 		{name: "helm", pin: "HELM_VERSION", base: "https://get.helm.sh", asset: helmAsset},
 		{name: "kubectl", pin: "KUBECTL_VERSION", base: "https://dl.k8s.io/release", asset: kubectlAsset},
+		{
+			name: "helm-unittest", pin: "HELM_UNITTEST_VERSION",
+			base: "https://github.com/helm-unittest/helm-unittest/releases/download", asset: helmUnittestAsset,
+		},
+		{name: "hugo", pin: "HUGO_VERSION", base: "https://github.com/gohugoio/hugo/releases/download", asset: hugoAsset},
+		{name: "sass", pin: "DART_SASS_VERSION", base: "https://github.com/sass/dart-sass/releases/download", bare: true, asset: sassAsset},
+	}
+}
+
+// Hugo publishes macOS only as a universal installer package; the extended edition compiles the Sass of the theme.
+func hugoAsset(version string, p platform) asset {
+	bare := strings.TrimPrefix(version, "v")
+	sums := fmt.Sprintf("%s/hugo_%s_checksums.txt", version, bare)
+	if p.goos == "darwin" {
+		return asset{file: fmt.Sprintf("%s/hugo_extended_%s_darwin-universal.pkg", version, bare), sums: sums, pkg: true}
+	}
+	return asset{file: fmt.Sprintf("%s/hugo_extended_%s_linux-%s.tar.gz", version, bare, p.goarch), sums: sums, member: "hugo"}
+}
+
+// Dart Sass is the compiler Hugo runs for the theme's stylesheets: a launcher script with a runtime and a snapshot
+// next to it, so the whole folder is installed and bin/sass links to its launcher.
+func sassAsset(version string, p platform) asset {
+	goos := map[string]string{"darwin": "macos", "linux": "linux"}[p.goos]
+	goarch := map[string]string{"amd64": "x64", "arm64": "arm64"}[p.goarch]
+	return asset{
+		file:    fmt.Sprintf("%s/dart-sass-%s-%s-%s.tar.gz", version, version, goos, goarch),
+		sums:    "https://api.github.com/repos/sass/dart-sass/releases/tags/" + version,
+		sumsAPI: true, tree: "dart-sass",
 	}
 }
 
@@ -94,6 +146,13 @@ func kubectlAsset(version string, p platform) asset {
 	return asset{file: file, sums: file + ".sha256"}
 }
 
+// helm-unittest names macOS "macos" and ships the plugin's binary, which runs on its own without Helm.
+func helmUnittestAsset(version string, p platform) asset {
+	goos := map[string]string{"darwin": "macos", "linux": "linux"}[p.goos]
+	file := fmt.Sprintf("%s/helm-unittest-%s-%s-%s.tgz", version, goos, p.goarch, strings.TrimPrefix(version, "v"))
+	return asset{file: file, sums: version + "/helm-unittest-checksum.sha", member: "untt-" + goos + "-" + p.goarch}
+}
+
 // readPins returns the KEY=VALUE lines of a pins file; blank lines and # comments are skipped.
 func readPins(name string) (map[string]string, error) {
 	data, err := os.ReadFile(name) //nolint:gosec // G304: the pins file is named by the caller (make/tools.mk).
@@ -116,12 +175,13 @@ func readPins(name string) (map[string]string, error) {
 }
 
 // checksumFor returns the sha256 that a published checksum file gives for the file name: a "<sha256>  <name>" line
-// (sha256sum format, as kind, Tilt and Helm publish it) or the bare digest alone (kubectl).
+// (sha256sum format, as kind, Tilt and Helm publish it; helm-unittest prefixes the name with its build directory) or
+// the bare digest alone (kubectl).
 func checksumFor(sums []byte, name string) (string, error) {
 	lines := strings.Split(strings.TrimSpace(string(sums)), "\n")
 	for _, line := range lines {
 		f := strings.Fields(line)
-		if (len(f) == 1 && len(lines) == 1) || (len(f) == 2 && strings.TrimPrefix(f[1], "*") == name) {
+		if (len(f) == 1 && len(lines) == 1) || (len(f) == 2 && path.Base(strings.TrimPrefix(f[1], "*")) == name) {
 			if !sha256Pattern.MatchString(f[0]) {
 				return "", fmt.Errorf("checksum of %s is not a sha256: %q", name, f[0])
 			}
@@ -252,15 +312,19 @@ func (in installer) install(ctx context.Context, t tool, version string) error {
 		return fmt.Errorf("%s %s: %w", t.name, version, err)
 	}
 	if current {
-		fmt.Fprintf(in.out, "%-8s %s up to date (sha256 verified)\n", t.name, version)
+		fmt.Fprintf(in.out, "%-13s %s up to date (sha256 verified)\n", t.name, version)
 		return nil
 	}
 	a := t.asset(version, in.platform)
-	sums, err := in.fetch(ctx, t.base+"/"+a.sums)
+	sumsURL := a.sums
+	if !strings.Contains(sumsURL, "://") {
+		sumsURL = t.base + "/" + a.sums
+	}
+	sums, err := in.fetch(ctx, sumsURL)
 	if err != nil {
 		return err
 	}
-	sum, err := checksumFor(sums, path.Base(a.file))
+	sum, err := publishedSum(sums, a)
 	if err != nil {
 		return fmt.Errorf("%s %s: %w", t.name, version, err)
 	}
@@ -272,21 +336,60 @@ func (in installer) install(ctx context.Context, t tool, version string) error {
 		return fmt.Errorf("%s %s: checksum mismatch for %s: published %s, downloaded %s",
 			t.name, version, path.Base(a.file), sum, hex.EncodeToString(got[:]))
 	}
-	if a.member != "" {
-		if data, err = extract(data, a.member); err != nil {
-			return fmt.Errorf("%s %s: %w", t.name, version, err)
-		}
-	}
-	// The binary first: a run interrupted before the stamp is written downloads it again.
-	if err := writeAtomic(bin, data, 0o755); err != nil {
-		return err
+	if data, err = in.place(t, a, data); err != nil {
+		return fmt.Errorf("%s %s: %w", t.name, version, err)
 	}
 	binSum := sha256.Sum256(data)
 	if err := writeAtomic(stamp, []byte(want+" sha256:"+hex.EncodeToString(binSum[:])+"\n"), 0o644); err != nil {
 		return err
 	}
-	fmt.Fprintf(in.out, "%-8s %s installed (sha256 verified)\n", t.name, version)
+	fmt.Fprintf(in.out, "%-13s %s installed (sha256 verified)\n", t.name, version)
 	return nil
+}
+
+// publishedSum is the sha256 the project publishes for the asset's file.
+func publishedSum(sums []byte, a asset) (string, error) {
+	if a.sumsAPI {
+		return digestFromAPI(sums, path.Base(a.file))
+	}
+	return checksumFor(sums, path.Base(a.file))
+}
+
+// place puts the verified download where the tool runs from and returns the bytes of the binary, which the stamp
+// hashes. A tree is replaced whole and the binary becomes a link into it.
+func (in installer) place(t tool, a asset, data []byte) ([]byte, error) {
+	bin := filepath.Join(in.dir, t.name)
+	switch {
+	case a.tree != "":
+		dir := filepath.Join(in.dir, a.tree)
+		if err := extractTree(data, a.tree, dir); err != nil {
+			return nil, err
+		}
+		if err := os.Remove(bin); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, fmt.Errorf("remove %s: %w", bin, err)
+		}
+		if err := os.Symlink(filepath.Join(a.tree, t.name), bin); err != nil {
+			return nil, fmt.Errorf("link %s: %w", bin, err)
+		}
+		launcher, err := os.ReadFile(bin) //nolint:gosec // G304: the link just created in the bin directory.
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", bin, err)
+		}
+		return launcher, nil
+	case a.pkg:
+		binary, err := pkgBinary(data, t.name)
+		if err != nil {
+			return nil, err
+		}
+		return binary, writeAtomic(bin, binary, 0o755)
+	case a.member != "":
+		binary, err := extract(data, a.member)
+		if err != nil {
+			return nil, err
+		}
+		return binary, writeAtomic(bin, binary, 0o755)
+	}
+	return data, writeAtomic(bin, data, 0o755)
 }
 
 // upToDate reports whether the stamp is "<want> sha256:<hex>" and the binary hashes to that sha256. A missing, older
@@ -332,8 +435,8 @@ func run(ctx context.Context, pinsFile string, in installer, tools []tool) error
 		if !ok {
 			return fmt.Errorf("%s: no %s", pinsFile, t.pin)
 		}
-		if !versionPattern.MatchString(version) {
-			return fmt.Errorf("%s: %s=%q is not a vMAJOR.MINOR.PATCH version", pinsFile, t.pin, version)
+		if !t.versionOK(version) {
+			return fmt.Errorf("%s: %s=%q is not a %s version", pinsFile, t.pin, version, t.versionForm())
 		}
 	}
 	for _, t := range tools {
@@ -345,7 +448,7 @@ func run(ctx context.Context, pinsFile string, in installer, tools []tool) error
 }
 
 func main() {
-	pins := flag.String("pins", "", "KEY=VALUE file with KIND_VERSION, TILT_VERSION, HELM_VERSION and KUBECTL_VERSION")
+	pins := flag.String("pins", "", "KEY=VALUE file with the version of every tool the installer knows")
 	dir := flag.String("dir", "", "directory that receives the binaries")
 	flag.Parse()
 	if *pins == "" || *dir == "" || flag.NArg() != 0 {

@@ -32,6 +32,7 @@ const (
 	VariantHS256         = "hs256-public-key" // HS256 with the PEM public key as secret
 	VariantUnknownKey    = "unknown-key"      // RS256 by a key that is not published
 	VariantUnknownIssuer = "unknown-issuer"   // valid signature, other iss
+	VariantNoCompany     = "no-company"       // valid, without the resourceowner claims, as a machine user's token
 )
 
 // TokenRequest is the JSON body of POST /sandbox/token; every field is optional. Exp is an absolute unix time that
@@ -100,6 +101,7 @@ func (s *Server) Issue(req TokenRequest, now time.Time) (TokenResponse, error) {
 	signing := s.signing()
 	var signKey any = signing.key
 	kid := signing.kid
+	company := true
 
 	switch req.Variant {
 	case VariantValid:
@@ -113,21 +115,25 @@ func (s *Server) Issue(req TokenRequest, now time.Time) (TokenResponse, error) {
 		signKey, kid = s.otherKey, "sandbox-unknown-key"
 	case VariantUnknownIssuer:
 		issuer = s.cfg.UnknownIssuer
+	case VariantNoCompany:
+		company = false
 	default:
 		return TokenResponse{}, badRequestError("unknown variant " + req.Variant)
 	}
 
 	claims := jwt.MapClaims{
-		"iss":                                   issuer,
-		"sub":                                   req.Sub,
-		"aud":                                   []string{s.cfg.ProjectID},
-		"iat":                                   iat.Unix(),
-		"nbf":                                   nbf.Unix(),
-		"exp":                                   exp.Unix(),
-		"jti":                                   randomID(),
-		"urn:zitadel:iam:user:resourceowner:id": req.CompanyID,
-		"urn:zitadel:iam:user:resourceowner:name":           req.CompanyName,
-		"urn:zitadel:iam:user:resourceowner:primary_domain": req.CompanyDomain,
+		"iss": issuer,
+		"sub": req.Sub,
+		"aud": []string{s.cfg.ProjectID},
+		"iat": iat.Unix(),
+		"nbf": nbf.Unix(),
+		"exp": exp.Unix(),
+		"jti": randomID(),
+	}
+	if company {
+		claims["urn:zitadel:iam:user:resourceowner:id"] = req.CompanyID
+		claims["urn:zitadel:iam:user:resourceowner:name"] = req.CompanyName
+		claims["urn:zitadel:iam:user:resourceowner:primary_domain"] = req.CompanyDomain
 	}
 	if len(req.Roles) > 0 {
 		// Zitadel shape: role key -> {organization id: organization domain}.

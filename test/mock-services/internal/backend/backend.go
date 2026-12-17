@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"google.golang.org/grpc"
+
 	"github.com/Unique-AG/envoy-gateway-extensions/test/mock-services/internal/httpjson"
 )
 
@@ -32,11 +34,12 @@ type Config struct {
 type Server struct {
 	cfg   Config
 	conns idleConns
+	grpc  *grpc.Server
 }
 
 // New returns the backend handler.
 func New(cfg Config) *Server {
-	return &Server{cfg: cfg, conns: idleConns{since: map[net.Conn]time.Time{}, idle: map[net.Conn]time.Duration{}}}
+	return &Server{cfg: cfg, conns: idleConns{since: map[net.Conn]time.Time{}, idle: map[net.Conn]time.Duration{}}, grpc: newGRPC()}
 }
 
 const (
@@ -48,6 +51,10 @@ const (
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if s.expired(r) {
 		reset(w)
+		return
+	}
+	if isGRPC(r) {
+		s.grpc.ServeHTTP(w, r)
 		return
 	}
 	route := httpjson.TrimRoutePrefix(r.URL.Path, s.cfg.RoutePrefixes)

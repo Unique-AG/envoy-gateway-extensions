@@ -1,0 +1,46 @@
+# The chart's web route relies on a gateway annotation to strip the Upgrade header, which Envoy Gateway does not read.
+# Here the route strips it with a filter from a request that is no upgrade, under the name the chart gives its route,
+# and answers without credentials by the annotation the service reads; the route's BackendTrafficPolicy of the
+# module chart refuses a real upgrade with 403. The chart's root redirect takes no annotation, so it moves into this route as a
+# rule of its own: a rule that redirects cannot have backends, which every rule of an extra route has.
+routes:
+  paths:
+    default:
+      enabled: false
+    root:
+      enabled: false
+
+extraRoutes:
+  default:
+    enabled: true
+    annotations:
+      gateway.envoyproxy.io/unique-auth: public
+    hostnames:
+      - "{{ .Values.routes.hostname }}"
+    parentRefs:
+      - group: gateway.networking.k8s.io
+        kind: Gateway
+    matches:
+      - path:
+          type: PathPrefix
+          value: /sandbox-web
+    filters:
+      - type: RequestHeaderModifier
+        requestHeaderModifier:
+          remove:
+            - Upgrade
+    additionalRules:
+      - matches:
+          - path:
+              type: Exact
+              value: /
+        filters:
+          - type: RequestRedirect
+            requestRedirect:
+              scheme: https
+              hostname: "{{ .Values.routes.hostname }}"
+              path:
+                type: ReplaceFullPath
+                replaceFullPath: /sandbox-web
+              statusCode: 302
+              port: 443

@@ -1,0 +1,12 @@
+# The header route takes the API-key mode and the probe route answers without credentials, each by the annotation the
+# service reads.
+routes:
+  paths:
+    probe:
+      extraAnnotations:
+        gateway.envoyproxy.io/unique-auth: public
+
+extraRoutes:
+  versioned-2026-03-01:
+    annotations:
+      gateway.envoyproxy.io/unique-auth: api-key

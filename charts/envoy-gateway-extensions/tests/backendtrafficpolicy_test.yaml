@@ -1,0 +1,34 @@
+# No total limit, 60 s without a byte ends a request; the one policy is the Gateway's, routes ship their own.
+suite: backendtrafficpolicy
+templates:
+  - backendtrafficpolicy.yaml
+values: [../ci/values-lint.yaml]
+tests:
+  - it: writes no total limit and a 60 s idle limit on the Gateway, with requestTimeout always present
+    asserts:
+      - hasDocuments: {count: 1}
+      - equal:
+          path: spec.targetRefs
+          value: [{group: gateway.networking.k8s.io, kind: Gateway, name: edge}]
+      - equal:
+          path: spec.timeout
+          value:
+            http: {requestTimeout: 0s, streamIdleTimeout: 60s, connectionIdleTimeout: 60s}
+            tcp: {connectTimeout: 10s}
+  - it: writes the times of the values
+    set:
+      backendTraffic.requestTimeout: 90s
+      backendTraffic.streamIdleTimeout: 2m
+      backendTraffic.connectTimeout: 5s
+      backendTraffic.upstreamIdleTimeout: 30s
+    asserts:
+      - equal:
+          path: spec.timeout
+          value:
+            http: {requestTimeout: 90s, streamIdleTimeout: 2m, connectionIdleTimeout: 30s}
+            tcp: {connectTimeout: 5s}
+  - it: renders nothing when switched off
+    set:
+      backendTraffic.enabled: false
+    asserts:
+      - hasDocuments: {count: 0}

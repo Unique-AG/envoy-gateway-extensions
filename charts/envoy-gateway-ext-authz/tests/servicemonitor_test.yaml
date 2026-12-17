@@ -1,0 +1,28 @@
+suite: servicemonitor
+templates:
+  - servicemonitor.yaml
+values: [../ci/values-lint.yaml]
+release:
+  name: authz
+tests:
+  - it: is off by default
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: scrapes the metrics port of the service's own pods
+    set:
+      serviceMonitor.enabled: true
+      serviceMonitor.interval: 15s
+    asserts:
+      - isKind: {of: ServiceMonitor}
+      - equal:
+          path: spec.selector.matchLabels
+          value: {app.kubernetes.io/name: envoy-gateway-ext-authz, app.kubernetes.io/instance: authz}
+      - equal:
+          path: spec.endpoints
+          value: [{port: metrics, path: /metrics, interval: 15s}]
+  - it: adds the labels a Prometheus selects monitors by
+    set:
+      serviceMonitor.enabled: true
+      serviceMonitor.labels: {release: monitoring}
+    asserts:
+      - equal: {path: metadata.labels.release, value: monitoring}

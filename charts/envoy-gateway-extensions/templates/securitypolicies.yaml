@@ -1,0 +1,45 @@
+{{- include "egx.checkTimeouts" . }}
+{{- /* Every route of the Gateway calls the service, which reads the mode from the route's annotation; a route that
+carries its own SecurityPolicy replaces this one and is not checked by the service. */}}
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: {{ include "egx.fullname" . }}-gateway
+  namespace: {{ include "egx.gatewayNamespace" . }}
+  labels:
+    {{- include "egx.labels" . | nindent 4 }}
+spec:
+  {{- include "egx.gatewayTarget" . | nindent 2 }}
+  extAuth:
+    failOpen: {{ .Values.extAuth.failOpen }}
+    statusOnError: {{ .Values.extAuth.statusOnError }}
+    timeout: {{ .Values.extAuth.timeout }}
+    includeRouteMetadata: true
+    grpc:
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: {{ include "egx.authzService" . }}
+          namespace: {{ .Release.Namespace }}
+          port: {{ .Values.extAuthz.service.grpcPort | default 9001 }}
+      {{- with .Values.extAuth.backendSettings }}
+      backendSettings:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  {{- with .Values.extAuth.cors }}
+  {{- if .allowOrigins }}
+  cors:
+    allowOrigins:
+      {{- toYaml .allowOrigins | nindent 6 }}
+    allowMethods:
+      {{- toYaml .allowMethods | nindent 6 }}
+    allowHeaders:
+      {{- toYaml .allowHeaders | nindent 6 }}
+    {{- with .exposeHeaders }}
+    exposeHeaders:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    allowCredentials: {{ .allowCredentials }}
+    maxAge: {{ .maxAge }}
+  {{- end }}
+  {{- end }}

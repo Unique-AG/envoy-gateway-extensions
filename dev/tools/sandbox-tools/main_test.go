@@ -55,6 +55,14 @@ func TestAssets(t *testing.T) {
 		{"kubectl", kubectlAsset("v1.37.4", mac), asset{
 			file: "v1.37.4/bin/darwin/arm64/kubectl", sums: "v1.37.4/bin/darwin/arm64/kubectl.sha256",
 		}},
+		{"helm-unittest mac", helmUnittestAsset("v1.3.0", mac), asset{
+			file: "v1.3.0/helm-unittest-macos-arm64-1.3.0.tgz", sums: "v1.3.0/helm-unittest-checksum.sha",
+			member: "untt-macos-arm64",
+		}},
+		{"helm-unittest linux", helmUnittestAsset("v1.3.0", linux), asset{
+			file: "v1.3.0/helm-unittest-linux-amd64-1.3.0.tgz", sums: "v1.3.0/helm-unittest-checksum.sha",
+			member: "untt-linux-amd64",
+		}},
 	}
 	for _, tc := range tests {
 		if tc.got != tc.want {
@@ -73,6 +81,7 @@ func TestChecksumFor(t *testing.T) {
 		{name: "sha256sum line", sums: a + "  kind-linux-amd64\n", file: "kind-linux-amd64", want: a},
 		{name: "list", sums: a + "  x.tar.gz\n" + b + "  y.tar.gz\n", file: "y.tar.gz", want: b},
 		{name: "binary mode marker", sums: b + " *y.tar.gz\n", file: "y.tar.gz", want: b},
+		{name: "build directory", sums: a + " *./_dist/x.tgz\n" + b + " *./_dist/y.tgz\n", file: "y.tgz", want: b},
 		{name: "missing", sums: a + "  x.tar.gz\n" + b + "  z.tar.gz\n", file: "y.tar.gz", wantErr: "no checksum"},
 		{name: "not a sha256", sums: "abc  y.tar.gz\n", file: "y.tar.gz", wantErr: "not a sha256"},
 	}

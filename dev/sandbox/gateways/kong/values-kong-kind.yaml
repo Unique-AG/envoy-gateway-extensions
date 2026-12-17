@@ -10,7 +10,8 @@ controller:
           - matchExpressions:
               - key: sandbox.unique.test/ingress
                 operator: In
-                values: ["true"]
+                values:
+                  - "true"
 
 gateway:
   # Cilium announces the address of this Service, which the Tiltfile pins with the annotation lbipam.cilium.io/ips from

@@ -1,6 +1,10 @@
 {{- if has "config" .Values.parts }}
 {{- $_ := include "sandbox-kong.domain" . }}
 {{- range $name, $plugin := .Values.clusterPlugins }}
+{{- $config := $plugin.config }}
+{{- if $plugin.ticketStore }}
+{{- $config = merge (include "sandbox-kong.ticketStore" $ | fromYaml) $plugin.config }}
+{{- end }}
 ---
 apiVersion: configuration.konghq.com/v1
 kind: KongClusterPlugin
@@ -15,6 +19,6 @@ metadata:
 plugin: {{ $plugin.plugin }}
 config:
   {{- /* toYaml single-quotes a value that is only a template; unquoted, the result decides the YAML type (a port stays a number). */}}
-  {{- tpl (regexReplaceAll "'(\\{\\{[^']*\\}\\})'" (toYaml $plugin.config) "${1}") $ | nindent 2 }}
+  {{- tpl (regexReplaceAll "'(\\{\\{[^']*\\}\\})'" (toYaml $config) "${1}") $ | nindent 2 }}
 {{- end }}
 {{- end }}

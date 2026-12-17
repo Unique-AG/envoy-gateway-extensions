@@ -6,3 +6,10 @@ def build_mock_services(cfg):
     either stage."""
     source = cfg.repo + '/test/mock-services'
     docker_build(cfg.pin('MOCK_SERVICES_IMAGE'), source, dockerfile=source + '/Dockerfile')
+
+def build_envoy_gateway_ext_authz(cfg):
+    """Builds the envoy-gateway-ext-authz image from services/envoy-gateway-ext-authz/ under the name
+    ENVOY_GATEWAY_EXT_AUTHZ_IMAGE. Only the Envoy Gateway module installs it, so that module calls this once from its
+    setup."""
+    source = cfg.repo + '/services/envoy-gateway-ext-authz'
+    docker_build(cfg.pin('ENVOY_GATEWAY_EXT_AUTHZ_IMAGE'), source, dockerfile=source + '/Dockerfile')

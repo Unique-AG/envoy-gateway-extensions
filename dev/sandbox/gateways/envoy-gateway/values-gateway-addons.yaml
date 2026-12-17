@@ -1,0 +1,21 @@
+# Values of Envoy Gateway's add-ons chart (gateway-addons-helm) with MONITORING=on: only its Grafana dashboards of the
+# control plane and the proxies, as the one ConfigMap the chart always renders; the sandbox's monitoring stage runs
+# Prometheus and Grafana, so every add-on stays off.
+dashboard:
+  # The label the sidecar of the stage's Grafana selects on.
+  labels:
+    grafana_dashboard: "1"
+grafana:
+  enabled: false
+prometheus:
+  enabled: false
+fluent-bit:
+  enabled: false
+alloy:
+  enabled: false
+loki:
+  enabled: false
+tempo:
+  enabled: false
+opentelemetry-collector:
+  enabled: false

@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 764" width="1060" height="764" role="img">
+  <title>API-key mode: allowed and refused requests</title>
+  <desc>Sequence of an API-key request: the proxy asks the service on port 9001 with the metadata of a route annotated api-key; the service checks that exactly one key and the required headers are present, asks the API key validator, and on a 200 answers OK with x-company-id, x-user-id and the roles; the key itself reaches the backend unchanged. A refused key and a validator outage both answer 401.</desc>
+  <style>
+    text { font-family: system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; fill: #1f2937; font-size: 13px; }
+    .bg { fill: #ffffff; stroke: #d0d7de; }
+    .client { fill: #dbeafe; stroke: #1d4ed8; }
+    .proxy { fill: #ede9fe; stroke: #6d28d9; }
+    .service { fill: #d1fae5; stroke: #047857; }
+    .store { fill: #fef3c7; stroke: #b45309; }
+    .upstream { fill: #e5e7eb; stroke: #374151; }
+    .plane { fill: #f6f8fa; stroke: #6b7280; stroke-dasharray: 5 4; }
+    .zone { fill: none; stroke: #6b7280; stroke-width: 1.4; stroke-dasharray: 9 5; }
+    .box { stroke-width: 1.6; }
+    .req { stroke: #1f2937; stroke-width: 1.6; fill: none; }
+    .resp { stroke: #1f2937; stroke-width: 1.6; fill: none; stroke-dasharray: 6 4; }
+    .deny { stroke: #c62828; stroke-width: 1.8; fill: none; stroke-dasharray: 6 4; }
+    .life { stroke: #9ca3af; stroke-width: 1.2; stroke-dasharray: 3 4; }
+    .frame { fill: none; stroke: #9ca3af; stroke-width: 1; }
+    .num { fill: #1f2937; }
+    .numt { fill: #ffffff; font-size: 11px; font-weight: 600; }
+    .dnum { fill: #c62828; }
+    .h { font-weight: 600; }
+    .s { font-size: 11.5px; fill: #374151; }
+    .x { font-size: 12px; fill: #4b5563; font-style: italic; }
+    .red { fill: #c62828; }
+    .l { paint-order: stroke; stroke: #ffffff; stroke-width: 4px; stroke-linejoin: round; }
+    .mono { font-family: ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size: 11.5px; }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#1f2937"/>
+    </marker>
+    <marker id="d" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="10" markerHeight="10" orient="auto-start-reverse">
+      <path d="M1 1 L11 11 M11 1 L1 11" stroke="#c62828" stroke-width="2.4"/>
+    </marker>
+  </defs>
+  <rect class="bg" x="0.5" y="0.5" width="1059" height="763" rx="8"/>
+  <line class="life" x1="110" y1="66" x2="110" y2="746"/>
+  <rect class="client box" x="26.0" y="20" width="168" height="46" rx="6"/>
+  <text x="110" y="40" class="h" text-anchor="middle">Client</text>
+  <line class="life" x1="320" y1="66" x2="320" y2="746"/>
+  <rect class="proxy box" x="236.0" y="20" width="168" height="46" rx="6"/>
+  <text x="320" y="40" class="h" text-anchor="middle">Envoy proxy</text>
+  <text x="320" y="57" class="s" text-anchor="middle">Envoy Gateway</text>
+  <line class="life" x1="530" y1="66" x2="530" y2="746"/>
+  <rect class="service box" x="446.0" y="20" width="168" height="46" rx="6"/>
+  <text x="530" y="40" class="h" text-anchor="middle">ext-authz</text>
+  <text x="530" y="57" class="s" text-anchor="middle">API-key mode, :9001</text>
+  <line class="life" x1="740" y1="66" x2="740" y2="746"/>
+  <rect class="store box" x="656.0" y="20" width="168" height="46" rx="6"/>
+  <text x="740" y="40" class="h" text-anchor="middle">API key validator</text>
+  <line class="life" x1="950" y1="66" x2="950" y2="746"/>
+  <rect class="upstream box" x="866.0" y="20" width="168" height="46" rx="6"/>
+  <text x="950" y="40" class="h" text-anchor="middle">Backend</text>
+  <text x="950" y="57" class="s" text-anchor="middle">upstream</text>
+  <line class="req" x1="122" y1="126" x2="318" y2="126" marker-end="url(#a)"/>
+  <circle class="num" cx="110" cy="126" r="9"/><text class="numt" x="110" y="130" text-anchor="middle">1</text>
+  <text x="128" y="100" class="l">GET /route, Bearer &lt;key&gt; or ?apiKey=,</text>
+  <text x="128" y="116" class="s l">x-app-id, x-company-id, x-user-id optional</text>
+  <path class="req" d="M320 156 h26 v36 h-24" marker-end="url(#a)"/>
+  <circle class="num" cx="306" cy="156" r="9"/><text class="numt" x="306" y="160" text-anchor="middle">2</text>
+  <text x="354" y="160" class="s l">early removal; x-user-id and</text>
+  <text x="354" y="178" class="s l">x-company-id stay, they are inputs</text>
+  <line class="req" x1="332" y1="226" x2="528" y2="226" marker-end="url(#a)"/>
+  <circle class="num" cx="320" cy="226" r="9"/><text class="numt" x="320" y="230" text-anchor="middle">3</text>
+  <text x="338" y="216" class="l">Check (gRPC)</text>
+  <path class="req" d="M530 256 h26 v36 h-24" marker-end="url(#a)"/>
+  <circle class="num" cx="516" cy="256" r="9"/><text class="numt" x="516" y="260" text-anchor="middle">4</text>
+  <text x="564" y="260" class="s l">exactly one key; one x-app-id, one</text>
+  <text x="564" y="278" class="s l">x-company-id, at most one x-user-id</text>
+  <line class="req" x1="542" y1="342" x2="738" y2="342" marker-end="url(#a)"/>
+  <circle class="num" cx="530" cy="342" r="9"/><text class="numt" x="530" y="346" text-anchor="middle">5</text>
+  <text x="548" y="316" class="l">GET /api-keys/validate?company-id</text>
+  <text x="548" y="332" class="s l">&amp;app-id&amp;api-key[&amp;user-id]</text>
+  <line class="resp" x1="728" y1="382" x2="532" y2="382" marker-end="url(#a)"/>
+  <circle class="num" cx="740" cy="382" r="9"/><text class="numt" x="740" y="386" text-anchor="middle">6</text>
+  <text x="548" y="372" class="l">200 {"roles": ...}</text>
+  <line class="resp" x1="518" y1="438" x2="322" y2="438" marker-end="url(#a)"/>
+  <circle class="num" cx="530" cy="438" r="9"/><text class="numt" x="530" y="442" text-anchor="middle">7</text>
+  <text x="338" y="412" class="l">OK: set x-company-id, x-user-id if sent,</text>
+  <text x="338" y="428" class="s l">x-user-roles; remove the other identity headers</text>
+  <line class="req" x1="332" y1="494" x2="948" y2="494" marker-end="url(#a)"/>
+  <circle class="num" cx="320" cy="494" r="9"/><text class="numt" x="320" y="498" text-anchor="middle">8</text>
+  <text x="338" y="468" class="l">request with the identity headers;</text>
+  <text x="338" y="484" class="s l">Authorization, ?apiKey= and x-app-id unchanged</text>
+  <line class="resp" x1="938" y1="534" x2="322" y2="534" marker-end="url(#a)"/>
+  <circle class="num" cx="950" cy="534" r="9"/><text class="numt" x="950" y="538" text-anchor="middle">9</text>
+  <text x="338" y="524" class="l">answer</text>
+  <line class="resp" x1="308" y1="574" x2="112" y2="574" marker-end="url(#a)"/>
+  <circle class="num" cx="320" cy="574" r="9"/><text class="numt" x="320" y="578" text-anchor="middle">10</text>
+  <text x="128" y="564" class="l">answer</text>
+  <line class="frame" x1="30.0" y1="612" x2="1030.0" y2="612"/>
+  <rect x="30.0" y="601" width="520.0" height="20" rx="3" fill="#f3f4f6" stroke="#9ca3af"/>
+  <text x="38.0" y="616" class="h s">Refused: no or two keys, missing header, validator not 200; or validator outage</text>
+  <line class="deny" x1="518" y1="670" x2="322" y2="670" marker-end="url(#d)"/>
+  <circle class="dnum" cx="530" cy="670" r="9"/><text class="numt" x="530" y="674" text-anchor="middle">11</text>
+  <text x="338" y="644" class="red l">401 Unauthorized, also</text>
+  <text x="338" y="660" class="s l">on an outage; fixed body</text>
+  <line class="deny" x1="308" y1="710" x2="112" y2="710" marker-end="url(#d)"/>
+  <circle class="dnum" cx="320" cy="710" r="9"/><text class="numt" x="320" y="714" text-anchor="middle">12</text>
+  <text x="128" y="700" class="red l">401, the same body</text>
+</svg>

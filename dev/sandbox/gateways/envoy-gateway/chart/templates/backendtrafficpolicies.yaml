@@ -1,0 +1,27 @@
+{{- if has "config" .Values.parts }}
+{{- range .Values.routePolicies }}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: {{ .name }}
+  namespace: {{ .namespace }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: {{ .route }}
+  timeout:
+    http:
+      requestTimeout: {{ default $.Values.routePolicyDefaults.requestTimeout .requestTimeout }}
+      streamIdleTimeout: {{ default $.Values.routePolicyDefaults.streamIdleTimeout .streamIdleTimeout }}
+      connectionIdleTimeout: {{ $.Values.routePolicyDefaults.upstreamIdleTimeout }}
+    tcp:
+      connectTimeout: {{ $.Values.routePolicyDefaults.connectTimeout }}
+  {{- if .refuseUpgrade }}
+  # Any protocol but websocket: the route answers a websocket upgrade with 403 and serves every other request.
+  httpUpgrade:
+    - type: spdy/3.1
+  {{- end }}
+{{- end }}
+{{- end }}

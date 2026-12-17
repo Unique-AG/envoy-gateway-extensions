@@ -1,6 +1,6 @@
-# Static checks of the charts, manifests, YAML and workflows (static/*) and the mock-services image (image/*). Linters
+# Static checks of the charts, manifests, YAML and workflows (static/*) and the module images (image/*). Linters
 # without a Go module run from images pinned by digest or from a Python venv in .tools/py-*, so the workflows and a
-# developer run the same versions (Renovate updates the annotated lines).
+# developer run the same versions.
 .PHONY: static static/helm static/render static/kubeconform static/kube-linter static/yaml static/workflows
 .PHONY: image/build image/lint image/scan image/scan-platforms image/multiarch image/meta
 
@@ -15,8 +15,13 @@ YAMLLINT_VERSION := 1.38.0
 # JSON schemas of the CRDs the sandbox installs, pinned by commit.
 # renovate: datasource=git-refs depName=https://github.com/datreeio/CRDs-catalog currentValue=main
 CRDS_CATALOG_REF := b47880ea17febcd167ee477066b2dee882a5c37a
-IMAGE ?= $(MOCK_SERVICES_IMAGE):local
-# Platforms of the published mock-services image; every image pinned by digest must provide them too.
+# Every Go module with a Dockerfile builds an image; IMAGE_MODULE picks the one the image targets work on. Its name is the module's last path segment unless a setting names it.
+IMAGE_MODULES := $(sort $(patsubst %/Dockerfile,%,$(wildcard */*/Dockerfile)))
+IMAGE_MODULE ?= test/mock-services
+IMAGE_NAME_test/mock-services = $(MOCK_SERVICES_IMAGE)
+IMAGE_NAME = $(or $(IMAGE_NAME_$(IMAGE_MODULE)),$(notdir $(IMAGE_MODULE)))
+IMAGE ?= $(IMAGE_NAME):local
+# Platforms of the published images; every image pinned by digest must provide them too.
 IMAGE_PLATFORMS := linux/amd64 linux/arm64
 empty :=
 space := $(empty) $(empty)
@@ -30,13 +35,17 @@ KIND_CHART := dev/sandbox/platform/kind
 # The forwarder chart renders an Envoy bootstrap, which is not a Kubernetes object either.
 FORWARDER_CHART := dev/sandbox/platform/forwarder
 KIND_NETWORKING_FILES := $(sort $(wildcard dev/sandbox/cni/*/kind-networking.yaml))
-# The sandbox object, as Tilt passes it to every local chart; derived once per run (static/helm lints with it).
+# The sandbox object, as Tilt passes it to every local chart; derived once per run.
 SANDBOX_JSON = $(or $(_sandbox_json),$(eval _sandbox_json := $(shell $(MAKE) --no-print-directory -s sandbox/values))$(or $(_sandbox_json),$(error make sandbox/values printed nothing)))
 SANDBOX_SET = --set-json 'sandbox=$(SANDBOX_JSON)'
 # What static/render evaluates the Tiltfile for: every module folder.
 RENDER_CNIS := $(subst $(space),$(comma),$(notdir $(patsubst %/,%,$(dir $(wildcard dev/sandbox/cni/*/Tiltfile)))))
 RENDER_GATEWAYS := $(subst $(space),$(comma),$(notdir $(patsubst %/,%,$(dir $(wildcard dev/sandbox/gateways/*/Tiltfile)))))
 RENDER_IDPS := $(subst $(space),$(comma),$(notdir $(patsubst %/,%,$(dir $(wildcard dev/sandbox/idps/*/Tiltfile)))))
+# The ticket store's other topologies, each rendered into a folder of its own: they change only the sandbox's own charts
+# (the Redis chart and the gateways' store configuration), so the mock identity provider suffices and the upstream renders
+# there go unchecked.
+RENDER_TICKET_REDIS := replication cluster
 # The application charts render routes and Cilium network policies only when the cluster serves those APIs, which the
 # sandbox installs before them (the Gateway API CRDs, Cilium).
 APP_API_VERSIONS := gateway.networking.k8s.io/v1,gateway.networking.k8s.io/v1/HTTPRoute,cilium.io/v2,cilium.io/v2/CiliumNetworkPolicy
@@ -48,30 +57,33 @@ MANIFESTS := $(shell find dev/sandbox/cni dev/sandbox/idps dev/sandbox/gateways 
 # Skipped by group, version and kind: the kind config is read by kind, not the API server, and the Kubernetes
 # schema catalog publishes no CustomResourceDefinition schema for 1.37 (the cert-manager chart ships its CRDs).
 KUBECONFORM_SKIP := kind.x-k8s.io/v1alpha4/Cluster,apiextensions.k8s.io/v1/CustomResourceDefinition
+# Render files a module's static.env excludes from the schema check, each with its reason there.
+KUBECONFORM_SKIP_RENDERS := $(foreach f,$(sort $(wildcard dev/sandbox/*/*/static.env)),$(subst $(comma),$(space),$(shell sed -n 's/^KUBECONFORM_SKIP_RENDERS=//p' $(f))))
 
 static: image/multiarch static/helm static/kubeconform static/kube-linter static/yaml static/workflows ## Every static check and the image pin check
 
-# What the image workflow needs, as key=value lines for $GITHUB_OUTPUT: the published name, the platforms (comma
-# separated, as build-push-action takes them) and the registry to log in to.
+# The published name, the platforms (comma separated, as build-push-action takes them) and the registry to log in to,
+# as key=value lines.
 image/meta: ## Print the published image name, platforms and registry as key=value lines
-	@echo image=$(IMAGE_REGISTRY)/$(MOCK_SERVICES_IMAGE)
+	@echo image=$(IMAGE_REGISTRY)/$(IMAGE_NAME)
 	@echo platforms=$(subst $(space),$(comma),$(strip $(IMAGE_PLATFORMS)))
 	@echo registry=$(firstword $(subst /, ,$(IMAGE_REGISTRY)))
 
-image/build: ## Build the mock-services image as IMAGE
-	docker build -t $(IMAGE) test/mock-services
+image/build: ## Build the image of IMAGE_MODULE as IMAGE
+	docker build -t $(IMAGE) $(IMAGE_MODULE)
 
-image/lint: ## hadolint the mock-services Dockerfile
-	docker run --rm -i -v $(CURDIR)/.hadolint.yaml:/hadolint.yaml:ro $(HADOLINT_IMAGE) hadolint --config /hadolint.yaml - < test/mock-services/Dockerfile
+image/lint: ## hadolint the Dockerfile of every module with an image
+	$(foreach m,$(IMAGE_MODULES),docker run --rm -i -v $(CURDIR)/.hadolint.yaml:/hadolint.yaml:ro $(HADOLINT_IMAGE) hadolint --config /hadolint.yaml - < $(m)/Dockerfile &&) true
 
-# HIGH and CRITICAL findings with a fix available fail; the Trivy database is cached in .tools/trivy.
+# HIGH and CRITICAL findings with a fix available fail. The Trivy database stays in .tools/trivy between local runs; a
+# runner downloads it each time, because the root-owned files the container writes there cannot be saved to a cache.
 image/scan: ## Trivy scan of the built image IMAGE
 	docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v $(CURDIR)/.tools/trivy:/root/.cache/trivy $(TRIVY_IMAGE) image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --no-progress $(IMAGE)
 
 # The classic Docker image store (as on the runners) holds one platform per tag: each platform is built (cross-compiled,
 # from the build cache when present), loaded as $(IMAGE)-<arch> and scanned on its own.
-image/scan-platforms: ## Build and scan the image for every platform of IMAGE_PLATFORMS
-	$(foreach p,$(IMAGE_PLATFORMS),docker buildx build --platform $(p) --load -t $(IMAGE)-$(notdir $(p)) test/mock-services && \
+image/scan-platforms: ## Build and scan the image of IMAGE_MODULE for every platform of IMAGE_PLATFORMS
+	$(foreach p,$(IMAGE_PLATFORMS),docker buildx build --platform $(p) --load -t $(IMAGE)-$(notdir $(p)) $(IMAGE_MODULE) && \
 		$(MAKE) --no-print-directory image/scan IMAGE=$(IMAGE)-$(notdir $(p)) &&) true
 
 # Fails when an image pinned by digest in a tracked file is not a multi-platform index with every IMAGE_PLATFORMS entry,
@@ -81,33 +93,34 @@ image/multiarch: ## Check that every image pinned by digest is a multi-platform 
 
 # The kind config chart is linted without --strict, once per CNI networking file: the kind config is not a Kubernetes
 # object and has no metadata.name. The forwarder chart is linted the same way. Every other chart gets the sandbox values
-# it needs (lbIP, domain); the chart of an identity provider module also its module's values.yaml, which its releases pass.
+# it needs (lbIP, domain), its ci/values-lint.yaml if it has one, and the chart of an identity provider module also its
+# module's values.yaml, which its releases pass.
 static/helm: tools/install ## helm lint of the local charts
 	$(foreach f,$(KIND_NETWORKING_FILES),$(HELM) lint $(KIND_CHART) $(KIND_VALUES) -f $(f) &&) true
 	$(HELM) lint $(FORWARDER_CHART) $(FWD_VALUES)
-	$(foreach c,$(filter-out $(KIND_CHART) $(FORWARDER_CHART),$(HELM_CHARTS)),$(HELM) lint --strict $(c) --set lbIP=$(LB_IP) --set domain=$(SANDBOX_DOMAIN) --set kongRelease=lint $(SANDBOX_SET) $(addprefix -f ,$(filter dev/sandbox/idps/%,$(wildcard $(c)/../values.yaml))) &&) true
+	$(foreach c,$(filter-out $(KIND_CHART) $(FORWARDER_CHART),$(HELM_CHARTS)),$(HELM) lint --strict $(c) --set lbIP=$(LB_IP) --set domain=$(SANDBOX_DOMAIN) $(SANDBOX_SET) $(addprefix -f ,$(wildcard $(c)/ci/values-lint.yaml) $(filter dev/sandbox/idps/%,$(wildcard $(c)/../values.yaml))) &&) true
 
-# Renders what the sandbox installs: the kind config here, every Helm release of the Tiltfile through dev/tools/render-plan,
-# which has Tilt write the releases with the values it passes (and fails when Tilt installs a release the plan lacks).
-# helm template fetches the remote charts but needs no cluster. Left out is what Tilt computes while it runs: the image
+# Renders what the sandbox installs: the kind config here, every Helm release of the Tiltfile through
+# dev/tools/render-plan. helm template fetches the remote charts but needs no cluster. Left out is what Tilt computes while it runs: the image
 # tag and the pod-template checksums of the Tilt-built images.
 static/render: tools/install ## Render the charts and manifests the Tiltfiles apply into .tools/static
 	@rm -rf $(STATIC) && mkdir -p $(STATIC)
 	$(foreach f,$(KIND_NETWORKING_FILES),$(HELM) template sandbox-kind $(KIND_CHART) $(KIND_VALUES) --set cni=$(notdir $(patsubst %/,%,$(dir $(f)))) -f $(f) > $(STATIC)/kind-config-$(notdir $(patsubst %/,%,$(dir $(f)))).yaml &&) true
 	cd dev/tools && CGO_ENABLED=0 GOWORK=off go run ./render-plan -tilt $(TILT) -helm $(HELM) -tiltfile $(CURDIR)/$(TILTFILE) \
 		-out $(CURDIR)/$(STATIC) -cni '$(RENDER_CNIS)' -gateway '$(RENDER_GATEWAYS)' -idp '$(RENDER_IDPS)' -api-versions '$(APP_API_VERSIONS)'
+	$(foreach m,$(RENDER_TICKET_REDIS),(cd dev/tools && TICKET_REDIS=$(m) CGO_ENABLED=0 GOWORK=off go run ./render-plan -tilt $(TILT) -helm $(HELM) \
+		-tiltfile $(CURDIR)/$(TILTFILE) -out $(CURDIR)/$(STATIC)/ticket-redis-$(m) -cni '$(RENDER_CNIS)' -gateway '$(RENDER_GATEWAYS)' -idp mock \
+		-api-versions '$(APP_API_VERSIONS)') &&) true
 
-# The Kubernetes schemas are those of the kind node image's version. The web-app render is not schema-checked: the chart
-# emits the annotation konghq.com/plugins twice on one route (its own and the extraAnnotations of values-web.yaml), which
-# Helm accepts (the last one wins) and kubeconform's strict YAML parser rejects.
+# The Kubernetes schemas are those of the kind node image's version.
 static/kubeconform: static/render ## Schema check of the rendered and plain manifests
 	$(TOOLS_RUN) kubeconform -strict -summary -kubernetes-version $(patsubst v%,%,$(word 2,$(subst :, ,$(word 1,$(subst @, ,$(KIND_NODE_IMAGE)))))) \
 		-schema-location default -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/$(CRDS_CATALOG_REF)/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
-		-skip $(KUBECONFORM_SKIP) $(abspath $(filter-out $(STATIC)/upstream-sandbox-web.yaml,$(wildcard $(STATIC)/*.yaml)) $(MANIFESTS))
+		-skip $(KUBECONFORM_SKIP) $(abspath $(filter-out $(addprefix $(STATIC)/,$(KUBECONFORM_SKIP_RENDERS)),$(wildcard $(STATIC)/*.yaml)) $(wildcard $(STATIC)/*/local-*.yaml) $(MANIFESTS))
 
 # The sandbox's own manifests (local-*.yaml); the upstream charts (upstream-*.yaml) are schema-checked by kubeconform only.
 static/kube-linter: static/render ## kube-linter of the sandbox's own manifests
-	$(TOOLS_RUN) kube-linter lint --config $(CURDIR)/.kube-linter.yaml $(abspath $(wildcard $(STATIC)/local-*.yaml) $(MANIFESTS))
+	$(TOOLS_RUN) kube-linter lint --config $(CURDIR)/.kube-linter.yaml $(abspath $(wildcard $(STATIC)/local-*.yaml $(STATIC)/*/local-*.yaml) $(MANIFESTS))
 
 $(PY_TOOLS):
 	python3 -m venv $(PY) && $(PY)/bin/pip install --quiet --disable-pip-version-check yamllint==$(YAMLLINT_VERSION) && touch $@

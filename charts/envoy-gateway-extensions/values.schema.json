@@ -1,0 +1,549 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "envoy-gateway-extensions values",
+  "type": "object",
+  "additionalProperties": false,
+  "definitions": {
+    "duration": {
+      "description": "A Gateway API duration: up to four number and unit pairs, for example 90s or 1h30m.",
+      "type": "string",
+      "pattern": "^([0-9]{1,5}(h|m|s|ms)){1,4}$"
+    },
+    "stringMap": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "openObject": {
+      "description": "A Kubernetes object written as it is; its keys are lowerCamelCase.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-zA-Z0-9]*$"
+      }
+    }
+  },
+  "properties": {
+    "global": {
+      "type": "object"
+    },
+    "nameOverride": {
+      "description": "Replaces the chart name in the names of the objects.",
+      "type": "string"
+    },
+    "fullnameOverride": {
+      "description": "Replaces the whole generated name of the objects.",
+      "type": "string"
+    },
+    "extAuthz": {
+      "description": "The values of the service chart, under its alias; Helm checks them against that chart's own schema.",
+      "type": "object"
+    },
+    "gatewayClass": {
+      "description": "The cluster-scoped GatewayClass that selects the Envoy Gateway controller.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "controllerName"
+      ],
+      "properties": {
+        "create": {
+          "description": "Create the GatewayClass. Turn it off when the cluster's administrators own it.",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "Name of the GatewayClass the Gateway uses.",
+          "type": "string",
+          "minLength": 1
+        },
+        "controllerName": {
+          "description": "The controller that serves the class.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "envoyProxy": {
+      "description": "The proxy fleet the controller runs for every Gateway of the class.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "create": {
+          "description": "Whether to create the EnvoyProxy resource. Null follows `gatewayClass.create`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "Name of the EnvoyProxy resource. Empty uses the release name.",
+          "type": "string"
+        },
+        "replicas": {
+          "description": "Number of proxy pods. The controller ignores it while autoscaling is on.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "autoscaling": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "description": "Scale the proxies with a HorizontalPodAutoscaler.",
+              "type": "boolean"
+            },
+            "minReplicas": {
+              "description": "Fewest proxy pods while autoscaling.",
+              "type": "integer",
+              "minimum": 1
+            },
+            "maxReplicas": {
+              "description": "Most proxy pods while autoscaling.",
+              "type": "integer",
+              "minimum": 1
+            },
+            "targetCPUUtilizationPercentage": {
+              "description": "Average CPU use, in percent of the request, that the autoscaler aims for.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        },
+        "podDisruptionBudget": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "description": "Create a PodDisruptionBudget for the proxies.",
+              "type": "boolean"
+            },
+            "minAvailable": {
+              "description": "Proxy pods that must stay available during a voluntary disruption.",
+              "type": [
+                "integer",
+                "string"
+              ]
+            }
+          }
+        },
+        "routingType": {
+          "description": "How the proxy reaches the pods behind a Service: directly, or through the Service address.",
+          "enum": [
+            "Endpoint",
+            "Service"
+          ]
+        },
+        "service": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "description": "Fixed name of the proxy Service, so a load balancer, a DNS rule or a forwarder can refer to it.",
+              "type": "string",
+              "minLength": 1
+            },
+            "type": {
+              "description": "Type of the proxy Service.",
+              "enum": [
+                "LoadBalancer",
+                "NodePort",
+                "ClusterIP"
+              ]
+            },
+            "externalTrafficPolicy": {
+              "description": "Whether the Service keeps the client address and skips the extra hop (`Local`) or not (`Cluster`).",
+              "enum": [
+                "Local",
+                "Cluster"
+              ]
+            },
+            "annotations": {
+              "description": "Annotations of the proxy Service.",
+              "$ref": "#/definitions/stringMap"
+            },
+            "labels": {
+              "description": "Labels of the proxy Service.",
+              "$ref": "#/definitions/stringMap"
+            }
+          }
+        },
+        "deploymentName": {
+          "description": "Name of the proxy Deployment, for a runbook or a test that refers to it. Empty lets the controller generate one.",
+          "type": "string"
+        },
+        "strategy": {
+          "description": "Update strategy of the proxy Deployment, written as Kubernetes writes it. Empty keeps the controller's default.",
+          "$ref": "#/definitions/openObject"
+        },
+        "podLabels": {
+          "description": "Labels added to the proxy pods besides those the controller sets, which a backend's network policy can admit the proxies by.",
+          "$ref": "#/definitions/stringMap"
+        },
+        "podAnnotations": {
+          "description": "Annotations added to the proxy pods.",
+          "$ref": "#/definitions/stringMap"
+        },
+        "nodeSelector": {
+          "description": "Node labels the proxy pods need.",
+          "$ref": "#/definitions/stringMap"
+        },
+        "tolerations": {
+          "description": "Tolerations of the proxy pods, written as Kubernetes writes them.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/openObject"
+          }
+        },
+        "affinity": {
+          "description": "Affinity of the proxy pods, written as Kubernetes writes it. By default the pods prefer different nodes.",
+          "$ref": "#/definitions/openObject"
+        },
+        "topologySpreadConstraints": {
+          "description": "Topology spread constraints of the proxy pods, written as Kubernetes writes them.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/openObject"
+          }
+        },
+        "priorityClassName": {
+          "description": "Priority class of the proxy pods.",
+          "type": "string"
+        },
+        "resources": {
+          "description": "CPU and memory requests and limits of the proxy container.",
+          "$ref": "#/definitions/openObject"
+        },
+        "shutdown": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "drainTimeout": {
+              "description": "How long a stopping proxy finishes the requests in flight.",
+              "$ref": "#/definitions/duration"
+            },
+            "minDrainDuration": {
+              "description": "How long a stopping proxy stays out of the load balancer's health check. Keep it shorter than `drainTimeout`.",
+              "$ref": "#/definitions/duration"
+            }
+          }
+        },
+        "logLevel": {
+          "description": "Log level of the proxies.",
+          "enum": [
+            "trace",
+            "debug",
+            "info",
+            "warn",
+            "error"
+          ]
+        },
+        "accessLog": {
+          "description": "The proxies' access log on stdout.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "description": "Write the access log. Off sets `disable` on the EnvoyProxy, and `json` is then ignored.",
+              "type": "boolean"
+            },
+            "json": {
+              "description": "Fields of the JSON access log line and their Envoy command operators. A field set to null is dropped; null keeps Envoy Gateway's default log.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "gateway": {
+      "description": "The Gateway the policies attach to.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "create": {
+          "description": "Create the Gateway. Leave it off to attach the policies to a Gateway someone else owns.",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "Name of the Gateway.",
+          "type": "string",
+          "minLength": 1
+        },
+        "namespace": {
+          "description": "Namespace of the Gateway and its policies. Empty is the release namespace.",
+          "type": "string"
+        },
+        "annotations": {
+          "description": "Annotations of the Gateway.",
+          "$ref": "#/definitions/stringMap"
+        },
+        "listeners": {
+          "description": "Gateway API listeners of the Gateway, each with a name, a port and a protocol. At least one is needed when the chart creates the Gateway.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "port",
+              "protocol"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "port": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65535
+              },
+              "protocol": {
+                "enum": [
+                  "HTTP",
+                  "HTTPS",
+                  "TLS",
+                  "TCP",
+                  "UDP"
+                ]
+              }
+            },
+            "propertyNames": {
+              "pattern": "^[a-z][a-zA-Z0-9]*$"
+            }
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "create": {
+            "const": true
+          }
+        },
+        "required": [
+          "create"
+        ]
+      },
+      "then": {
+        "properties": {
+          "listeners": {
+            "minItems": 1
+          }
+        }
+      }
+    },
+    "extAuth": {
+      "description": "The SecurityPolicy that sends every request, with its route's metadata, to the authorization service.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "timeout": {
+          "description": "Time the service has to decide. The render fails unless it is longer than the service's longest dependency timeout.",
+          "$ref": "#/definitions/duration"
+        },
+        "failOpen": {
+          "const": false,
+          "description": "Never fail open: a request the service cannot decide is denied."
+        },
+        "statusOnError": {
+          "description": "Status the client gets when the service cannot be reached or does not answer.",
+          "type": "integer",
+          "minimum": 400,
+          "maximum": 599
+        },
+        "backendSettings": {
+          "description": "Envoy Gateway's backendSettings of the extAuth gRPC connection, written as they are; the CRD checks the fields.",
+          "$ref": "#/definitions/openObject"
+        },
+        "cors": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "allowOrigins": {
+              "description": "Origins the proxy answers a preflight request for. Without any, no CORS filter is added.",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "allowMethods": {
+              "description": "Methods a cross-origin request may use.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "allowHeaders": {
+              "description": "Request headers a cross-origin request may carry.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "exposeHeaders": {
+              "description": "Response headers a browser may read.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "allowCredentials": {
+              "description": "Whether a browser may send credentials in a cross-origin request.",
+              "type": "boolean"
+            },
+            "maxAge": {
+              "description": "How long a browser may cache the answer to a preflight request.",
+              "$ref": "#/definitions/duration"
+            }
+          }
+        }
+      }
+    },
+    "clientTraffic": {
+      "description": "The ClientTrafficPolicy: rules for the connection of the client.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "description": "Create the policy. Turn it off when the platform already has one on the Gateway.",
+          "type": "boolean"
+        },
+        "removeRequestHeaders": {
+          "description": "Headers removed from every request before routing, so a client cannot spoof them.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          }
+        },
+        "trustedHops": {
+          "description": "How many proxies in front of this one add to `X-Forwarded-For`. With 0 the client is the peer of the connection.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxRequestHeaderLimit": {
+          "description": "Largest size of the request headers together.",
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^[1-9][0-9]*(Ki)?$"
+        },
+        "strictTransportSecurity": {
+          "description": "The `Strict-Transport-Security` value set on every answer; empty sets none.",
+          "type": "string"
+        },
+        "withUnderscoresAction": {
+          "description": "What to do with a request header whose name contains an underscore.",
+          "enum": [
+            "Allow",
+            "DropHeader",
+            "RejectRequest"
+          ]
+        }
+      }
+    },
+    "backendTraffic": {
+      "description": "The BackendTrafficPolicy: timeouts towards the backends.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "description": "Create the Gateway's policy. The per-route entries stay either way.",
+          "type": "boolean"
+        },
+        "requestTimeout": {
+          "description": "Time a backend has for the whole answer; 0s is none.",
+          "$ref": "#/definitions/duration"
+        },
+        "streamIdleTimeout": {
+          "description": "Time a request may go without a byte in either direction.",
+          "$ref": "#/definitions/duration"
+        },
+        "connectTimeout": {
+          "description": "Time to open a connection to a backend.",
+          "$ref": "#/definitions/duration"
+        },
+        "upstreamIdleTimeout": {
+          "description": "How long an idle connection to a backend stays open. Keep it shorter than the backend's keep-alive.",
+          "$ref": "#/definitions/duration"
+        }
+      }
+    },
+    "podMonitor": {
+      "description": "A PodMonitor of the proxies' statistics. Needs the Prometheus Operator CRDs.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "description": "Create the PodMonitor.",
+          "type": "boolean"
+        },
+        "namespace": {
+          "description": "Namespace of the proxy pods and of the PodMonitor. Empty is the Gateway's namespace.",
+          "type": "string"
+        },
+        "labels": {
+          "description": "Labels of the PodMonitor, such as the one the Prometheus installation selects on.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "interval": {
+          "description": "Scrape interval, such as 30s. Empty uses the Prometheus installation's.",
+          "type": "string",
+          "pattern": "^([0-9]+(ms|s|m|h))*$"
+        }
+      }
+    },
+    "grafana": {
+      "description": "What the chart adds to a Grafana installation.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "dashboard": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "description": "Deliver a dashboard for the service and the proxy as a ConfigMap.",
+              "type": "boolean"
+            },
+            "namespace": {
+              "description": "Namespace of the ConfigMap. Empty is the release namespace.",
+              "type": "string"
+            },
+            "labels": {
+              "description": "Labels of the ConfigMap, which the sidecar of the Grafana installation selects on.",
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "annotations": {
+              "description": "Annotations of the ConfigMap, such as the sidecar's folder annotation.",
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

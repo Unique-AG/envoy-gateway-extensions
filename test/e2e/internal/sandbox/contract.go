@@ -14,8 +14,8 @@ const (
 	StreamApp  = "sandbox-stream"
 	WebApp     = "sandbox-web"
 	IdPService = "zitadel"
-	// AppRepoService is the app repository the API-key plugin calls.
-	AppRepoService = "node-app-repository"
+	// APIKeyValidatorService is the API key validator mock service the gateway asks to validate API keys.
+	APIKeyValidatorService = "api-key-validator"
 	// GatewayNamespace holds the gateway pods; backends admit app.kubernetes.io/name=gateway from it only.
 	GatewayNamespace = "system"
 	IdPPort          = 8080
@@ -29,6 +29,8 @@ const (
 	TicketMintPath = "/sandbox-echo/auth/ticket"
 	WSEchoPath     = "/sandbox-echo/ws/echo"
 	EchoSlowPath   = "/sandbox-echo/slow"
+	EchoSSEPath    = "/sandbox-echo/sse"
+	EchoUploadPath = "/sandbox-echo/upload"
 	BlockedPath    = "/sandbox-echo/metrics"
 	EchoProbePath  = "/sandbox-echo/probe"
 
@@ -51,6 +53,15 @@ const (
 	WebEchoPath = "/sandbox-web/echo"
 	WebWSPath   = "/sandbox-web/ws/echo"
 
+	// sandbox-echo routes that answer without credentials, one per kind a deployment opts out: an MCP host, SCIM, webhooks
+	// and the root .well-known. The backend sees the prefix replaced by /echo/<kind>. MCPAdminPath is on the MCP host
+	// too and stays protected.
+	MCPPath       = "/mcp"
+	MCPAdminPath  = "/mcp-admin"
+	SCIMPath      = "/scim"
+	WebhookPath   = "/webhooks"
+	WellKnownPath = "/.well-known"
+
 	// IdP mock service, reached through the IdP host without plugins.
 	TokenPath = "/sandbox/token"
 	// POST signs with a new key from then on and keeps the replaced one published, without a restart.
@@ -61,7 +72,30 @@ const (
 
 	// Upload limit of the backend (MOCK_UPLOAD_LIMIT default).
 	UploadLimit = 512 << 20
+
+	// sandbox-stream scoped upload route: no auth, an upload limit of 4 GiB (MOCK_UPLOAD_LIMIT of the release), for the
+	// largest uploads T-42 tries.
+	StreamUploadPath  = "/scoped/sandbox-stream/upload"
+	StreamUploadLimit = 4 << 30
 )
+
+// Auth modes a route chooses with the annotation GATEWAY_ROUTE_MODE_ANNOTATION names, and the namespace the route mode
+// tests create their routes in, on hosts of the wildcard listener, with the echo app's Service as backend.
+const (
+	RouteModeJWT     = "jwt"
+	RouteModeAPIKey  = "api-key"
+	RouteModePublic  = "public"
+	RouteModeBlocked = "blocked"
+	RouteNamespace   = "apps"
+	EchoServicePort  = 80
+)
+
+// GRPCEchoPrefix names the response header in which the echo app's gRPC health service returns each x- header of a call
+// (GRPCEchoPrefix of the backend in test/mock-services).
+const GRPCEchoPrefix = "echo-"
+
+// WildcardHost is a host of the Gateway's wildcard listener, *.wild.<domain>.
+func WildcardHost(domain, label string) string { return label + ".wild." + domain }
 
 // Probe routes of the other backend apps (the web app has none).
 const (
@@ -89,6 +123,10 @@ const (
 // CapabilityMockIdP in E2E_CAPABILITIES says the identity provider is the IdP mock service, which mints any token on
 // request, bad ones included. Without it the suite takes tokens from a real identity provider.
 const CapabilityMockIdP = "mock-idp"
+
+// CapabilityCoexistence in E2E_CAPABILITIES says two gateways serve every route side by side, each on an address of its
+// own (GATEWAY_PRIMARY_ADDR, GATEWAY_SECONDARY_ADDR), and GATEWAY_SHIFT_COMMAND moves new connections between them.
+const CapabilityCoexistence = "coexistence"
 
 // TokenEndpointPath is the OAuth token endpoint of a real identity provider (Zitadel), on the IdP host.
 const TokenEndpointPath = "/oauth/v2/token"
@@ -124,6 +162,7 @@ var MockIdPOnly = []MockIdPCase{
 	{"T-02 unknown issuer", "a valid signature on a foreign issuer takes the trusted identity provider's private key"},
 	{"T-27", "rotates the signing key on request, which only the mock offers"},
 	{"T-28 key-set outages", "need a signing key the gateway never fetched, which the mock gets by a restart"},
+	{"T-54", "the sandbox's identity provider adds the company claims to every token; only the mock mints one without them"},
 }
 
 // Token variants of POST /sandbox/token.
@@ -134,17 +173,20 @@ const (
 	VariantHS256Public = "hs256-public-key"
 	VariantUnknownKey  = "unknown-key"
 	VariantUnknownIss  = "unknown-issuer"
+	VariantNoCompany   = "no-company"
 )
 
-// API-key fixture of the app-repository mock service.
+// API-key fixture of the API key validator mock service.
 const (
-	APIKeyCompany      = "sandbox-company"
-	APIKeyApp          = "sandbox-app"
-	APIKeyValid        = "sandbox-valid-key"
-	APIKeyRevoked      = "sandbox-revoked-key"
-	APIKeyOtherCompany = "sandbox-other-company-key"
-	APIKeyUnknown      = "sandbox-unknown-key"
-	APIKeyRolesHeader  = "api.read,api.write"
+	APIKeyCompany = "sandbox-company"
+	APIKeyApp     = "sandbox-app"
+	// APIKeyAppWithoutKey is an app the validator knows no key for: it answers 404, a wrong key 422.
+	APIKeyAppWithoutKey = "sandbox-app-without-key"
+	APIKeyValid         = "sandbox-valid-key"
+	APIKeyRevoked       = "sandbox-revoked-key"
+	APIKeyOtherCompany  = "sandbox-other-company-key"
+	APIKeyUnknown       = "sandbox-unknown-key"
+	APIKeyRolesHeader   = "api.read,api.write"
 	// Valid keys whose answer carries no roles, or roles in a shape the gateway cannot use: x-user-roles stays unset.
 	APIKeyNoRoles       = "sandbox-no-roles-key"
 	APIKeyUnusableRoles = "sandbox-unusable-roles-key"
@@ -281,4 +323,22 @@ func DefaultTokenRequest() TokenRequest {
 type TicketResponse struct {
 	Ticket    string `json:"ticket"`
 	ExpiresIn int    `json:"expires_in"`
+}
+
+// OptOutRoute is a route that answers without credentials: its host, the path that selects it and the path the backend
+// sees for a request to Path + "/probe".
+type OptOutRoute struct {
+	Name string
+	Host func(Hosts) string
+	Path string
+	// AtApp is the path at the backend for the request path Path + "/probe".
+	AtApp string
+}
+
+// OptOutRoutes are the routes the sandbox opts out of authentication.
+var OptOutRoutes = []OptOutRoute{
+	{"MCP host", func(h Hosts) string { return h.MCP }, MCPPath, "/echo/probe"},
+	{"SCIM", func(h Hosts) string { return h.Services }, SCIMPath, "/echo/scim/probe"},
+	{"webhook", func(h Hosts) string { return h.Services }, WebhookPath, "/echo/webhooks/probe"},
+	{".well-known", func(h Hosts) string { return h.Services }, WellKnownPath, "/echo/well-known/probe"},
 }

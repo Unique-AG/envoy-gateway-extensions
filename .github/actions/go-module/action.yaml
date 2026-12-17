@@ -1,22 +1,22 @@
 name: Go module checks
 description: >-
-  Runs the Go checks of one module through the make targets a developer runs (build, vet, lint, module hygiene, unit
-  tests, coverage, vulnerabilities), writes the job summary and uploads the reports. The caller checks out the
-  repository; exactly one workflow calls this action for each module (make policy/repo).
+  Runs the Go checks of one module through the make targets a developer runs, writes the job summary and uploads the
+  reports. The caller checks out the repository; exactly one workflow calls this action for each module (make
+  policy/repo).
 
 inputs:
   module:
-    description: The Go module, the path of a directory with a go.mod such as test/e2e (GO_MODULES_ALL in make/go.mk).
+    description: The Go module, the path of a directory with a go.mod such as test/e2e.
     required: true
 
 runs:
   using: composite
   steps:
     - name: Set up Go
-      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      uses: ./.github/actions/go-setup
       with:
         go-version-file: ${{ inputs.module }}/go.mod
-        # dev/tools/go.sum: the fixed module that pins the linters and test runner every module's checks use.
+        purpose: module-${{ inputs.module }}
         cache-dependency-path: |
           ${{ inputs.module }}/go.sum
           dev/tools/go.sum

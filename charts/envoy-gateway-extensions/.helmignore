@@ -1,0 +1,4 @@
+*.md
+ci/
+tests/
+.gitignore

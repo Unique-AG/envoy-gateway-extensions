@@ -1,0 +1,80 @@
+# The chart's routes rely on gateway annotations to strip the path prefix and to attach the gateway's checks, which
+# Envoy Gateway does not read. Here the default route strips it with a filter, and the block list is a route of its
+# own, both under the names the chart gives them. Every route outside the JWT mode chooses its mode with the annotation
+# the service reads; the default route has none and stays JWT.
+routes:
+  paths:
+    default:
+      enabled: false
+    versioned:
+      extraAnnotations:
+        gateway.envoyproxy.io/unique-auth: api-key
+    scoped:
+      extraAnnotations:
+        gateway.envoyproxy.io/unique-auth: public
+    probe:
+      extraAnnotations:
+        gateway.envoyproxy.io/unique-auth: public
+
+extraRoutes:
+  default:
+    enabled: true
+    hostnames:
+      - "{{ .Values.routes.hostname }}"
+    parentRefs:
+      - group: gateway.networking.k8s.io
+        kind: Gateway
+    matches:
+      - path:
+          type: PathPrefix
+          value: /sandbox-echo
+    filters:
+      - type: URLRewrite
+        urlRewrite:
+          path:
+            type: ReplacePrefixMatch
+            replacePrefixMatch: /
+  # The WebSocket path as a route of its own, which a route policy of the module chart targets alone. A named rule of the default route
+  # would do the same, but the chart's extra rules cannot write the Service port as a number.
+  ws:
+    enabled: true
+    hostnames:
+      - "{{ .Values.routes.hostname }}"
+    parentRefs:
+      - group: gateway.networking.k8s.io
+        kind: Gateway
+    matches:
+      - path:
+          type: PathPrefix
+          value: /sandbox-echo/ws
+    filters:
+      - type: URLRewrite
+        urlRewrite:
+          path:
+            type: ReplacePrefixMatch
+            replacePrefixMatch: /ws
+  block:
+    enabled: true
+    annotations:
+      gateway.envoyproxy.io/unique-auth: blocked
+    hostnames:
+      - "{{ .Values.routes.hostname }}"
+    parentRefs:
+      - group: gateway.networking.k8s.io
+        kind: Gateway
+    matches:
+      - path:
+          type: PathPrefix
+          value: /sandbox-echo/metrics
+  mcp:
+    annotations:
+      gateway.envoyproxy.io/unique-auth: public
+  scim:
+    annotations:
+      gateway.envoyproxy.io/unique-auth: public
+  webhook:
+    annotations:
+      gateway.envoyproxy.io/unique-auth: public
+  well-known:
+    annotations:
+      gateway.envoyproxy.io/unique-auth: public
