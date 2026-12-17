@@ -108,11 +108,13 @@ test/e2e-env: ## Print the export line of the e2e environment for a standalone g
 
 # The full run against the running sandbox (make test/e2e GO_TEST_FLAGS=-short for the short run).
 # The node-level package restarts, kills and drains pods, and the coexistence package moves the traffic between the two
-# gateways of a combined module, so each runs on its own after the others (coexistence first); the other packages come
-# from go list, so a test added to either never runs twice.
+# gateways of a combined module, and the limits package pushes uploads of 500 MiB through the gateway, which stalls a
+# stream of the streaming package for seconds (the proxy has a CPU limit), so each runs on its own after the others
+# (limits, then coexistence); the other packages come from go list, so a test added to any never runs twice.
 # The forwarder is started here; one that Tilt runs with the same ports is reused.
 test/e2e: tools/install sandbox/modules $(if $(L2_FORWARDER),sandbox/forwarder/up) $(if $(GATEWAY_SECONDARY),$(FWD_SHIFT_BIN)) ## Run the e2e tests against a running sandbox, node-level tests last
-	$(IDP_ISSUER_ENV) cd test/e2e && go test -count=1 -timeout 60m $(GO_TEST_FLAGS) $$(go list ./... | grep -v -e '/nodelevel$$' -e '/coexistence$$')
+	$(IDP_ISSUER_ENV) cd test/e2e && go test -count=1 -timeout 60m $(GO_TEST_FLAGS) $$(go list ./... | grep -v -e '/nodelevel$$' -e '/coexistence$$' -e '/limits$$')
+	$(IDP_ISSUER_ENV) cd test/e2e && go test -count=1 -timeout 60m $(GO_TEST_FLAGS) ./limits/
 	$(IDP_ISSUER_ENV) cd test/e2e && go test -count=1 -timeout 60m $(GO_TEST_FLAGS) ./coexistence/
 	$(IDP_ISSUER_ENV) cd test/e2e && go test -count=1 -timeout 60m $(GO_TEST_FLAGS) ./nodelevel/
 

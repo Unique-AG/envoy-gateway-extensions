@@ -49,7 +49,7 @@ the identities and API keys of the mock services and the JSON the dummy backend
 ## Running
 
 In the sandbox, `make test/e2e` sets every variable from the modules'
-`e2e.env` and runs the black-box packages, then `coexistence` and `nodelevel`, each on its own
+`e2e.env` and runs the black-box packages, then `limits`, `coexistence` and `nodelevel`, each on its own
 (`GO_TEST_FLAGS=-short` skips the long tests). Tilt's `e2e` resource runs that
 target, with `-short` for `E2E_DEPTH=short` (the default) and without it for
 `E2E_DEPTH=full`.
@@ -59,17 +59,18 @@ Standalone:
 ```sh
 eval "$(make -s test/e2e-env)"   # from the repository root; takes the settings like any target
 cd test/e2e
-go test -timeout 60m -short $(go list ./... | grep -v -e '/nodelevel$' -e '/coexistence$')   # quick run, long tests skipped
-go test -timeout 60m -short ./coexistence/                                                  # two gateways, on its own
-go test -timeout 60m -short ./nodelevel/                                                    # node-level last, on its own
+go test -timeout 60m -short $(go list ./... | grep -v -e '/nodelevel$' -e '/coexistence$' -e '/limits$')   # quick run, long tests skipped
+go test -timeout 60m -short ./limits/                                                                      # large uploads, on their own
+go test -timeout 60m -short ./coexistence/                                                                 # two gateways, on its own
+go test -timeout 60m -short ./nodelevel/                                                                   # node-level last, on its own
 ```
 
 `make -s test/e2e-env` prints one `export` line with every variable `make test/e2e` sets, from the settings and the
 modules' `e2e.env`, so it matches the settings you pass it. Drop `-short` from both commands for the full run.
 
-The node-level tests restart, kill and drain gateway and backend pods, so run
-them after the other packages and never in parallel with them (`go test ./...`
-runs packages concurrently). A gateway that closes T-10's idle WebSocket early finishes the full suite in
+The node-level tests restart, kill and drain gateway and backend pods, and the `limits` uploads of 500 MiB stall
+streams through the same gateway, so run them after the other packages and never in parallel with them
+(`go test ./...` runs packages concurrently). A gateway that closes T-10's idle WebSocket early finishes the full suite in
 about 7 minutes. One that keeps it open takes about 20, because T-10 then waits
 15.5 minutes.
 
