@@ -29,6 +29,7 @@ Both call the reusable workflow `Publish` (`.github/workflows/publish.yaml`). Ev
 | Stage | Builds the multi-platform image once and pushes it to `STAGING_IMAGE_REGISTRY`. Stamps the version and the image digest into copies of both charts and pushes them to `STAGING_CHART_REGISTRY`. | `make publish/stamp`, `make publish/stage` |
 | Scan | Scans the staged image with Trivy, per platform. A `HIGH` or `CRITICAL` finding with a fix stops the run. | `make publish/scan` |
 | Gate | Creates the sandbox and installs the staged gateway chart from the registry. Runs the short suite. | `make publish/gate-env`, `make sandbox/start`, `make test/e2e` |
+| Notify approvers | Needs Scan and Gate, so it runs while Promote waits for approval. Posts one line with the version and the run link to Slack. A failed post never stops Promote or fails the run. | none (one action step) |
 | Promote | Needs Scan and Gate. Copies the image, then the charts, by digest to `IMAGE_REGISTRY` and `CHART_REGISTRY`. Attaches the provenance and SBOM attestations. | `make publish/promote` |
 | Clean up staging | Always runs. Deletes this run's staged version once promoted, staging versions older than three days, and unreferenced platform manifests. | `make publish/prune-staging` |
 
@@ -67,6 +68,10 @@ waits for the run, and publishes nothing if it failed. Making the end-to-end run
 Jobs that write public state run in the GitHub environment `publish`: Promote, and for a release `Tag and GitHub
 release`. With required reviewers on the environment, each waits for approval after the gate and the scan passed. A
 release asks twice. Removing the reviewers later needs no change to the repository.
+
+GitHub tells nobody that a run waits, so a reminder posts to the channel where maintainers review pull requests before
+each approval: once for a snapshot, twice for a release (Promote, then the tag job). It uses the repository secret
+`SLACK_LEGACY_WEBHOOK_URL`.
 
 To stop publishing at once, without a commit, disable the workflows:
 
@@ -129,6 +134,7 @@ Run the `Publish` workflow by hand on `main`. A manual run is always a dry run:
 - it stages, scans and runs the gate for real
 - it skips promotion
 - it deletes its staged versions
+- it posts no approval reminder
 
 It writes no public name, so it needs no approval and works before the first release. `DRY_RUN=true` with the make
 targets does the same locally; promotion and pruning then only report what they would do.
@@ -150,6 +156,7 @@ and enabling the workflow again restores the schedule.
 
 | What happened | What to do |
 | --- | --- |
+| No reminder in Slack | The run still waits: approve or reject it on the run page. The warning on the notify step says why, usually a missing secret. A run that waits cannot be re-run, so the next run posts again once the secret is fixed. |
 | A transient failure (registry or runner) | Use "Re-run failed jobs". The staged version stays for three days, so the rerun tests and promotes the same digests. A rerun of Promote asks for approval again. |
 | "Re-run all jobs" on a release whose image is already public | Promotion fails, because the new build has a new digest. This protects published versions. |
 | A version is public on another digest | Nothing is copied. For a release, treat the version as burned (below). A snapshot is replaced by the next one. |

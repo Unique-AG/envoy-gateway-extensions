@@ -11,6 +11,7 @@ For maintainers with admin access. The merge queue, the required checks and the 
 - Without the queue the label still works on pull requests, but nothing runs the full suite on every merge; a manual run (`workflow_dispatch`) is then the only full run without the label.
 - Merging: allow squash merging only (no merge commits, no rebase merging), with the pull request title as the commit subject and the pull request description as its body. The title becomes the one commit on `main` that release-please reads, and a `BREAKING CHANGE:` paragraph in the description becomes its footer.
 - Publishing: the environment `publish` (required reviewers, the gate before anything public), the tag ruleset for `v*` and the package settings are set up in the order of [Maintainer setup](#maintainer-setup), before the publishing workflows reach `main`.
+- Secret: the repository secret `SLACK_LEGACY_WEBHOOK_URL` (the organization's shared legacy Slack webhook) is declared in the repository definition in the infrastructure repository. A secret set by hand is deleted there.
 - Documentation site: GitHub Pages with the source "GitHub Actions", and the environment `github-pages` limited to deployments from `main` ([The documentation site](PUBLISHING.md#the-documentation-site)).
 
 ## Maintainer setup

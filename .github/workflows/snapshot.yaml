@@ -27,6 +27,9 @@ jobs:
     uses: ./.github/workflows/publish.yaml
     with:
       kind: snapshot
+    # Only the reminder's webhook, not every secret of the repository.
+    secrets:
+      SLACK_LEGACY_WEBHOOK_URL: ${{ secrets.SLACK_LEGACY_WEBHOOK_URL }}
     # The union of what the called jobs ask for; each job of it still gets only its own.
     permissions:
       contents: read
