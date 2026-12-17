@@ -23,6 +23,8 @@ with Envoy Gateway. A local sandbox runs the gateway with dummy backends and tes
 
 Look a term or a setting up in the [Reference](docs/reference.md). New here? [Get started](docs/README.md).
 
+The documentation is also a site, with one version per release: <https://unique-ag.github.io/envoy-gateway-extensions/>.
+
 ## Try it locally
 
 The sandbox is a local kind cluster that runs the gateway with dummy backends. It needs Docker, runs on macOS and Linux

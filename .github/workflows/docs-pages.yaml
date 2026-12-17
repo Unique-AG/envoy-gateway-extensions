@@ -1,0 +1,72 @@
+name: "Docs · pages"
+
+# Deploys the versioned documentation site to GitHub Pages: next from main plus one frozen version per release. Every run
+# rebuilds the whole site, so it is also the way to recover a failed deployment. A push to main only deploys, the
+# release workflow calls it because the tag it creates starts no workflow of its own. Nothing but main deploys.
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+  workflow_call:
+
+permissions: {}
+
+# One deployment at a time and none cancelled midway; every run builds from main, so a waiting run covers an older one.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Docs (pages build)
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      # The head of main, not the commit that started the run, which a later push may have replaced; the full history
+      # and the tags let each release be rebuilt from its own tag.
+      - name: Checkout main and the tags
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: dev/tools/go.mod
+          cache-dependency-path: dev/tools/go.sum
+
+      - name: Install the pinned tools
+        uses: ./.github/actions/sandbox-tools
+
+      - name: Build every version of the site
+        run: make docs/pages
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: .tools/docs-pages
+
+  deploy:
+    name: Docs (pages deploy)
+    # A failed build skips the deployment, so the live site stays as it was.
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write # publish the artifact
+      id-token: write # prove to Pages that this run made it
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
