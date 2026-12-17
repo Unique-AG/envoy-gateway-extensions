@@ -82,22 +82,26 @@ jobs:
       idps: >-
         ${{ github.event_name == 'merge_group' && 'both'
         || github.event_name == 'workflow_dispatch' && inputs.idp
+        || contains(github.event.pull_request.labels.*.name, 'e2e/full') && 'both'
         || steps.zitadel.outputs.changed == 'true' && 'both'
         || 'mock' }}
       gateways: >-
         ${{ github.event_name == 'merge_group' && 'all'
         || github.event_name == 'workflow_dispatch' && inputs.gateways
+        || contains(github.event.pull_request.labels.*.name, 'e2e/full') && 'all'
         || steps.envoy.outputs.changed == 'true' && 'all'
         || 'default' }}
       run: >-
         ${{ github.event_name == 'workflow_dispatch'
         || github.event_name == 'push'
         || steps.changes.outputs.relevant == 'true'
-        || contains(github.event.pull_request.labels.*.name, 'e2e/tests-full') }}
+        || contains(github.event.pull_request.labels.*.name, 'e2e/tests-full')
+        || contains(github.event.pull_request.labels.*.name, 'e2e/full') }}
       tests: >-
         ${{ github.event_name == 'merge_group' && 'full'
         || github.event_name == 'workflow_dispatch' && inputs.tests
         || contains(github.event.pull_request.labels.*.name, 'e2e/tests-full') && 'full'
+        || contains(github.event.pull_request.labels.*.name, 'e2e/full') && 'full'
         || 'short' }}
     steps:
       - name: Checkout repository
@@ -236,7 +240,7 @@ jobs:
             && 'No sandbox, mock services, suite or e2e workflow file changed and no e2e label set: no cluster was started.'
             || format('Requested: {0} suite ({1}); Identity provider scenarios: {2};
             Envoy Gateway and combined scenarios: {3}. The merge queue always runs the full suite on every scenario
-            before merging; the label e2e/tests-full requests the full suite here.',
+            before merging; the label e2e/tests-full requests the full suite here and e2e/full the merge queue run.',
             needs.plan.outputs.tests,
             github.event_name,
             needs.plan.outputs.idps == 'both' && 'mock and zitadel' || needs.plan.outputs.idps,

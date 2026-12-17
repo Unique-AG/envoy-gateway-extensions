@@ -382,6 +382,7 @@ runner.
 | --- | --- | --- |
 | pull request, no label | short | mock |
 | pull request with label e2e/tests-full | full | mock |
+| pull request with label e2e/full | full | every scenario, as in the merge queue |
 | merge queue | full | every scenario |
 | push to `main` that changes the Go cache key, to save it | short | mock |
 | manual run (`gh workflow run sandbox-e2e.yaml -f tests=full -f idp=both -f gateways=all`) | input `tests` (`full` or `short`) | input `idp` (`both`, `mock` or `zitadel`) for the scenarios on the default gateway, input `gateways` (`all` adds the three `envoy-gateway` scenarios and `combined`, `default` leaves them out) |

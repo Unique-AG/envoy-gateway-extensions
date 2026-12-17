@@ -172,14 +172,15 @@ it touches:
 - `make/`
 - the end-to-end workflow
 
-One label, set by anyone with
-triage or write access, asks for more:
+Two labels, set by anyone with
+triage or write access, ask for more:
 
 | Label | Adds |
 | --- | --- |
 | `e2e/tests-full` | the full suite, including the node-level tests that restart, kill and drain pods |
+| `e2e/full` | what the merge queue runs: the full suite on every scenario (both identity providers, all gateways) |
 
-Use `e2e/tests-full` for a change to the tests or to what they exercise. Locally, `make test/e2e` runs the full suite
+Use `e2e/tests-full` for a change to the tests or to what they exercise, and `e2e/full` to see the merge queue result before queueing. Locally, `make test/e2e` runs the full suite
 against the running sandbox (see [variables and precedence](./dev/sandbox/README.md#variables-and-precedence)). The label
 stays on the pull request, so every push runs the full suite; remove it to go back to the
 short run. Some changes get more scenarios without a label:
