@@ -59,10 +59,10 @@ on:
 permissions:
   contents: read
 
-# Pull requests: a newer event (push, label change) replaces the running check. Merge groups have their own ref and
-# are never cancelled.
+# Pull requests: a newer event (push, label change) replaces the running check. Merge groups are never cancelled and
+# are keyed on their commit, so a re-queued pull request does not wait behind the run of its removed entry.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.event.merge_group.head_sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
