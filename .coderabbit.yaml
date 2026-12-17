@@ -26,9 +26,15 @@ reviews:
           - "release-please-config.json"
           - ".golangci.yml"
           - ".gitleaks.toml"
+          - ".hadolint.yaml"
+          - ".kube-linter.yaml"
+          - ".markdownlint-cli2.yaml"
+          - ".yamllint.yaml"
+          - ".editorconfig"
           # The recipes and programs that implement the required checks.
           - "Makefile"
           - "make/**"
+          - "**/module.mk"
           - "dev/tools/**"
         enabled: false
 
