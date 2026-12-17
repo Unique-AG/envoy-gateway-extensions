@@ -267,6 +267,12 @@ func l2Lease(service, holder string) *coordinationv1.Lease {
 	}
 }
 
+func l2LeaseDotted(service, holder string) *coordinationv1.Lease {
+	l := l2Lease(service, holder)
+	l.Name = "cilium-l2announce-" + gwNamespace + "." + service
+	return l
+}
+
 func TestL2LeaseHolder(t *testing.T) {
 	t.Parallel()
 	kong := map[string]string{"app.kubernetes.io/name": "gateway"}
@@ -286,6 +292,11 @@ func TestL2LeaseHolder(t *testing.T) {
 		{
 			name: "one gateway",
 			objs: []runtime.Object{lbService("kong-gateway-proxy", kong), clusterIP, l2Lease("kong-gateway-proxy", "gateway-sandbox-worker2"), lock},
+			want: "gateway-sandbox-worker2",
+		},
+		{
+			name: "lease named by the dotted form of Cilium 1.20",
+			objs: []runtime.Object{lbService("kong-gateway-proxy", kong), l2LeaseDotted("kong-gateway-proxy", "gateway-sandbox-worker2")},
 			want: "gateway-sandbox-worker2",
 		},
 		{

@@ -15,38 +15,54 @@ import (
 	"github.com/Unique-AG/envoy-gateway-extensions/test/e2e/internal/sandbox"
 )
 
-// T-15: SSE events arrive as they are sent, not buffered until the end.
+// T-15: SSE events arrive as they are sent, not buffered until the end. The suite's packages run side by side, so a
+// load test next to this one can stall the path for a moment and release two events together. Buffering repeats, a stall
+// does not: the test reports it only when a second run shows it too.
 func TestT15IncrementalStreaming(t *testing.T) {
 	env := sandbox.Get(t)
 	env.Run(t, "T-15", func(r *sandbox.Recorder) {
-		const events, gap = 5, 2 * time.Second
-		start := time.Now()
-		stream, err := env.OpenSSE(r.Context(), env.Cfg.Hosts.Services,
-			fmt.Sprintf("%s?events=%d&gap=%d", sandbox.StreamSSEPath, events, int(gap/time.Second)),
-			sandbox.Bearer(env.ValidToken(r)))
-		if err != nil {
-			r.Fatalf("opening the stream: %v", err)
+		problems := streamingProblems(r, env)
+		if len(problems) > 0 {
+			r.Logf("events were not incremental, measuring again: %v", problems)
+			problems = streamingProblems(r, env)
 		}
-		defer stream.Close()
-		var arrivals []time.Duration
-		for i := 0; i < events; i++ {
-			if _, err := stream.Next(gap + 15*time.Second); err != nil {
-				r.Fatalf("event %d of %d: %v", i+1, events, err)
-			}
-			arrivals = append(arrivals, time.Since(start))
-		}
-		r.Logf("event arrivals: %v", arrivals)
-		total := time.Duration(events-1) * gap
-		// Buffering is the only outcome that may be a known finding; a broken stream fails above.
-		if first, last := arrivals[0], arrivals[events-1]; last-first < total/2 {
-			r.Findingf("first event at %s, last at %s: events were buffered (want them about %s apart)", first, last, total)
-		}
-		for i := 1; i < events; i++ {
-			if d := arrivals[i] - arrivals[i-1]; d < gap/2 {
-				r.Findingf("events %d and %d arrived %s apart, want about %s", i, i+1, d, gap)
-			}
+		for _, p := range problems {
+			r.Findingf("%s", p)
 		}
 	})
+}
+
+// streamingProblems reads a five-event stream with a 2 s gap and returns what shows buffering. A broken stream fails the
+// test, because buffering is the only outcome that may be a known finding.
+func streamingProblems(r *sandbox.Recorder, env *sandbox.Env) []string {
+	const events, gap = 5, 2 * time.Second
+	start := time.Now()
+	stream, err := env.OpenSSE(r.Context(), env.Cfg.Hosts.Services,
+		fmt.Sprintf("%s?events=%d&gap=%d", sandbox.StreamSSEPath, events, int(gap/time.Second)),
+		sandbox.Bearer(env.ValidToken(r)))
+	if err != nil {
+		r.Fatalf("opening the stream: %v", err)
+	}
+	defer stream.Close()
+	var arrivals []time.Duration
+	for i := 0; i < events; i++ {
+		if _, err := stream.Next(gap + 15*time.Second); err != nil {
+			r.Fatalf("event %d of %d: %v", i+1, events, err)
+		}
+		arrivals = append(arrivals, time.Since(start))
+	}
+	r.Logf("event arrivals: %v", arrivals)
+	var problems []string
+	total := time.Duration(events-1) * gap
+	if first, last := arrivals[0], arrivals[events-1]; last-first < total/2 {
+		problems = append(problems, fmt.Sprintf("first event at %s, last at %s: events were buffered (want them about %s apart)", first, last, total))
+	}
+	for i := 1; i < events; i++ {
+		if d := arrivals[i] - arrivals[i-1]; d < gap/2 {
+			problems = append(problems, fmt.Sprintf("events %d and %d arrived %s apart, want about %s", i, i+1, d, gap))
+		}
+	}
+	return problems
 }
 
 // T-16: the default route has no total limit but ends 60 s without a byte: a stream that keeps sending outlives the

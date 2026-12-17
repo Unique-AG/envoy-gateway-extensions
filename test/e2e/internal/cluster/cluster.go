@@ -10,7 +10,9 @@ import (
 	"strings"
 	"time"
 
+	coordinationv1 "k8s.io/api/coordination/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/client-go/kubernetes"
@@ -222,8 +224,16 @@ func L2LeaseHolder(ctx context.Context, cs kubernetes.Interface, gw corev1.Pod) 
 	if len(names) != 1 {
 		return "", fmt.Errorf("want one LoadBalancer Service in %s selecting pod %s, found %v", gw.Namespace, gw.Name, names)
 	}
-	name := l2LeasePrefix + gw.Namespace + "-" + names[0]
-	lease, err := cs.CoordinationV1().Leases(l2LeaseNamespace).Get(ctx, name, metav1.GetOptions{})
+	// Cilium 1.20 names the lease <namespace>.<service>, older releases <namespace>-<service>.
+	var lease *coordinationv1.Lease
+	var name string
+	for _, sep := range []string{".", "-"} {
+		name = l2LeasePrefix + gw.Namespace + sep + names[0]
+		lease, err = cs.CoordinationV1().Leases(l2LeaseNamespace).Get(ctx, name, metav1.GetOptions{})
+		if !apierrors.IsNotFound(err) {
+			break
+		}
+	}
 	if err != nil {
 		return "", fmt.Errorf("reading lease %s/%s: %w", l2LeaseNamespace, name, err)
 	}
