@@ -5,7 +5,9 @@ sandbox: {}
 
 # The parts a release renders. The Tiltfile installs the chart twice: the database part before the Zitadel release,
 # which reads its credentials, and the setup part after it, which provisions the instance Zitadel created.
-parts: [database, setup]
+parts:
+  - database
+  - setup
 
 # Set by the setup release: the mock-services image Tilt builds (its idp-setup role).
 image:

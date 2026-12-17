@@ -7,9 +7,11 @@ routes:
     default:
       enabled: false
     scoped:
-      extraAnnotations: {gateway.envoyproxy.io/unique-auth: public}
+      extraAnnotations:
+        gateway.envoyproxy.io/unique-auth: public
     probe:
-      extraAnnotations: {gateway.envoyproxy.io/unique-auth: public}
+      extraAnnotations:
+        gateway.envoyproxy.io/unique-auth: public
 
 extraRoutes:
   default:
@@ -31,7 +33,8 @@ extraRoutes:
             replacePrefixMatch: /
   block:
     enabled: true
-    annotations: {gateway.envoyproxy.io/unique-auth: blocked}
+    annotations:
+      gateway.envoyproxy.io/unique-auth: blocked
     hostnames:
       - "{{ .Values.routes.hostname }}"
     parentRefs:

@@ -15,9 +15,11 @@ routes:
       extraAnnotations:
         sandbox.unique.test/only-gateway: primary
     scoped:
-      extraAnnotations: {gateway.envoyproxy.io/unique-auth: public}
+      extraAnnotations:
+        gateway.envoyproxy.io/unique-auth: public
     probe:
-      extraAnnotations: {gateway.envoyproxy.io/unique-auth: public}
+      extraAnnotations:
+        gateway.envoyproxy.io/unique-auth: public
 
 extraRoutes:
   default:

@@ -18,10 +18,13 @@ routes:
       allowList:
         - path: /upload
           type: Exact
-          methods: [PUT]
+          methods:
+            - PUT
         - path: /echo
           type: Exact
-          methods: [GET, POST]
+          methods:
+            - GET
+            - POST
     probe:
       enabled: true
 
@@ -32,32 +35,85 @@ routes:
 extraRoutes:
   mcp:
     enabled: true
-    parentRefs: [{group: gateway.networking.k8s.io, kind: Gateway}]
-    matches: [{path: {type: PathPrefix, value: /mcp}}]
-    filters: [{type: URLRewrite, urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /echo}}}]
+    parentRefs:
+      - group: gateway.networking.k8s.io
+        kind: Gateway
+    matches:
+      - path:
+          type: PathPrefix
+          value: /mcp
+    filters:
+      - type: URLRewrite
+        urlRewrite:
+          path:
+            type: ReplacePrefixMatch
+            replacePrefixMatch: /echo
   mcp-admin:
     enabled: true
-    parentRefs: [{group: gateway.networking.k8s.io, kind: Gateway}]
-    matches: [{path: {type: PathPrefix, value: /mcp-admin}}]
-    filters: [{type: URLRewrite, urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /echo}}}]
+    parentRefs:
+      - group: gateway.networking.k8s.io
+        kind: Gateway
+    matches:
+      - path:
+          type: PathPrefix
+          value: /mcp-admin
+    filters:
+      - type: URLRewrite
+        urlRewrite:
+          path:
+            type: ReplacePrefixMatch
+            replacePrefixMatch: /echo
   scim:
     enabled: true
-    hostnames: ["{{ .Values.routes.hostname }}"]
-    parentRefs: [{group: gateway.networking.k8s.io, kind: Gateway}]
-    matches: [{path: {type: PathPrefix, value: /scim}}]
-    filters: [{type: URLRewrite, urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /echo/scim}}}]
+    hostnames:
+      - "{{ .Values.routes.hostname }}"
+    parentRefs:
+      - group: gateway.networking.k8s.io
+        kind: Gateway
+    matches:
+      - path:
+          type: PathPrefix
+          value: /scim
+    filters:
+      - type: URLRewrite
+        urlRewrite:
+          path:
+            type: ReplacePrefixMatch
+            replacePrefixMatch: /echo/scim
   webhook:
     enabled: true
-    hostnames: ["{{ .Values.routes.hostname }}"]
-    parentRefs: [{group: gateway.networking.k8s.io, kind: Gateway}]
-    matches: [{path: {type: PathPrefix, value: /webhooks}}]
-    filters: [{type: URLRewrite, urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /echo/webhooks}}}]
+    hostnames:
+      - "{{ .Values.routes.hostname }}"
+    parentRefs:
+      - group: gateway.networking.k8s.io
+        kind: Gateway
+    matches:
+      - path:
+          type: PathPrefix
+          value: /webhooks
+    filters:
+      - type: URLRewrite
+        urlRewrite:
+          path:
+            type: ReplacePrefixMatch
+            replacePrefixMatch: /echo/webhooks
   well-known:
     enabled: true
-    hostnames: ["{{ .Values.routes.hostname }}"]
-    parentRefs: [{group: gateway.networking.k8s.io, kind: Gateway}]
-    matches: [{path: {type: PathPrefix, value: /.well-known}}]
-    filters: [{type: URLRewrite, urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /echo/well-known}}}]
+    hostnames:
+      - "{{ .Values.routes.hostname }}"
+    parentRefs:
+      - group: gateway.networking.k8s.io
+        kind: Gateway
+    matches:
+      - path:
+          type: PathPrefix
+          value: /.well-known
+    filters:
+      - type: URLRewrite
+        urlRewrite:
+          path:
+            type: ReplacePrefixMatch
+            replacePrefixMatch: /echo/well-known
 
 # Backends admit only the gateway pods of system, one entry per label set a gateway module uses; any other pod is
 # refused (T-26). The contract is in the sandbox README (Backend labels).

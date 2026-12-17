@@ -19,14 +19,18 @@ extAuthz:
     flavor: cilium
     metrics:
       fromEndpoints:
-        - matchLabels: {k8s:io.kubernetes.pod.namespace: monitoring}
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
     egress:
       idp:
         cilium:
-          toFQDNs: [{matchName: idp.example.com}]
+          toFQDNs:
+            - matchName: idp.example.com
       redis:
         cilium:
-          toEndpoints: [{matchLabels: {k8s:app.kubernetes.io/name: redis}}]
+          toEndpoints:
+            - matchLabels:
+                k8s:app.kubernetes.io/name: redis
 
 gatewayClass:
   create: false

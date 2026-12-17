@@ -7,11 +7,14 @@ routes:
     default:
       enabled: false
     versioned:
-      extraAnnotations: {gateway.envoyproxy.io/unique-auth: api-key}
+      extraAnnotations:
+        gateway.envoyproxy.io/unique-auth: api-key
     scoped:
-      extraAnnotations: {gateway.envoyproxy.io/unique-auth: public}
+      extraAnnotations:
+        gateway.envoyproxy.io/unique-auth: public
     probe:
-      extraAnnotations: {gateway.envoyproxy.io/unique-auth: public}
+      extraAnnotations:
+        gateway.envoyproxy.io/unique-auth: public
 
 extraRoutes:
   default:
@@ -52,7 +55,8 @@ extraRoutes:
             replacePrefixMatch: /ws
   block:
     enabled: true
-    annotations: {gateway.envoyproxy.io/unique-auth: blocked}
+    annotations:
+      gateway.envoyproxy.io/unique-auth: blocked
     hostnames:
       - "{{ .Values.routes.hostname }}"
     parentRefs:
@@ -63,10 +67,14 @@ extraRoutes:
           type: PathPrefix
           value: /sandbox-echo/metrics
   mcp:
-    annotations: {gateway.envoyproxy.io/unique-auth: public}
+    annotations:
+      gateway.envoyproxy.io/unique-auth: public
   scim:
-    annotations: {gateway.envoyproxy.io/unique-auth: public}
+    annotations:
+      gateway.envoyproxy.io/unique-auth: public
   webhook:
-    annotations: {gateway.envoyproxy.io/unique-auth: public}
+    annotations:
+      gateway.envoyproxy.io/unique-auth: public
   well-known:
-    annotations: {gateway.envoyproxy.io/unique-auth: public}
+    annotations:
+      gateway.envoyproxy.io/unique-auth: public

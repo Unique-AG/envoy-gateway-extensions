@@ -12,11 +12,14 @@ routes:
       extraAnnotations:
         sandbox.unique.test/only-gateway: primary
     versioned:
-      extraAnnotations: {gateway.envoyproxy.io/unique-auth: api-key}
+      extraAnnotations:
+        gateway.envoyproxy.io/unique-auth: api-key
     scoped:
-      extraAnnotations: {gateway.envoyproxy.io/unique-auth: public}
+      extraAnnotations:
+        gateway.envoyproxy.io/unique-auth: public
     probe:
-      extraAnnotations: {gateway.envoyproxy.io/unique-auth: public}
+      extraAnnotations:
+        gateway.envoyproxy.io/unique-auth: public
 
 extraRoutes:
   default:
@@ -39,12 +42,21 @@ extraRoutes:
             type: ReplacePrefixMatch
             replacePrefixMatch: /
   mcp:
-    annotations: {konghq.com/plugins: unique-route-metrics, gateway.envoyproxy.io/unique-auth: public}
+    annotations:
+      konghq.com/plugins: unique-route-metrics
+      gateway.envoyproxy.io/unique-auth: public
   mcp-admin:
-    annotations: {konghq.com/plugins: "unique-jwt-auth,unique-route-metrics"}
+    annotations:
+      konghq.com/plugins: "unique-jwt-auth,unique-route-metrics"
   scim:
-    annotations: {konghq.com/plugins: unique-route-metrics, gateway.envoyproxy.io/unique-auth: public}
+    annotations:
+      konghq.com/plugins: unique-route-metrics
+      gateway.envoyproxy.io/unique-auth: public
   webhook:
-    annotations: {konghq.com/plugins: unique-route-metrics, gateway.envoyproxy.io/unique-auth: public}
+    annotations:
+      konghq.com/plugins: unique-route-metrics
+      gateway.envoyproxy.io/unique-auth: public
   well-known:
-    annotations: {konghq.com/plugins: unique-route-metrics, gateway.envoyproxy.io/unique-auth: public}
+    annotations:
+      konghq.com/plugins: unique-route-metrics
+      gateway.envoyproxy.io/unique-auth: public

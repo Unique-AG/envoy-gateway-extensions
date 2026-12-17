@@ -11,4 +11,5 @@ deployment:
             - matchExpressions:
                 - key: sandbox.unique.test/ingress
                   operator: In
-                  values: ["true"]
+                  values:
+                    - "true"

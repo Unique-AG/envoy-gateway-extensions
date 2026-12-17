@@ -138,7 +138,10 @@ extAuth:
     retry:
       numRetries: 1
       retryOn:
-        triggers: [connect-failure, refused-stream, reset-before-request]
+        triggers:
+          - connect-failure
+          - refused-stream
+          - reset-before-request
     healthCheck:
       # The service answers NOT_SERVING on gRPC health as soon as it is told to stop, so a proxy leaves a stopping pod
       # even when the endpoint update is late.
@@ -158,9 +161,18 @@ extAuth:
   # origins no CORS filter is added.
   cors:
     allowOrigins: []
-    allowMethods: [GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS]
+    allowMethods:
+      - GET
+      - HEAD
+      - POST
+      - PUT
+      - PATCH
+      - DELETE
+      - OPTIONS
     # A browser does not let * cover Authorization, so it is named.
-    allowHeaders: ["*", Authorization]
+    allowHeaders:
+      - "*"
+      - Authorization
     exposeHeaders: []
     allowCredentials: false
     # How long a browser reuses a preflight answer; a change of the lists reaches it at the latest after this time.

@@ -16,6 +16,7 @@ routes:
       allowList:
         - path: /upload
           type: Exact
-          methods: [PUT]
+          methods:
+            - PUT
     probe:
       enabled: true

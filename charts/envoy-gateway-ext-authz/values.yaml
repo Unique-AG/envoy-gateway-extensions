@@ -37,10 +37,14 @@ config: {}
 # a name is not passed to the pod.
 secrets:
   # Optional; the password of the ticket store, ticket.redisAddr or every node of ticket.redisClusterNodes.
-  redisPassword: {name: "", key: password}
+  redisPassword:
+    name: ""
+    key: password
   # Required while tickets are on, at least 32 bytes of a random value: the record is HMAC-signed, so every gateway that
   # shares the Redis needs the same value.
-  ticketRecordSecret: {name: "", key: secret}
+  ticketRecordSecret:
+    name: ""
+    key: secret
 
 # Mounted into the service's container, such as a ConfigMap with the CA of ticket.redisCaFile.
 extraVolumes: []
@@ -86,7 +90,8 @@ securityContext:
   allowPrivilegeEscalation: false
   readOnlyRootFilesystem: true
   capabilities:
-    drop: [ALL]
+    drop:
+      - ALL
 
 # The pod disruption budget; one of the two fields, the other is left out.
 podDisruptionBudget:
@@ -114,14 +119,54 @@ prometheusRule:
   enabled: false
   labels: {}
   rules:
-    ExtAuthzJwtDisallowedIssuer: {enabled: true, severity: warning, threshold: 15, interval: 15m, for: 5m}
-    ExtAuthzJwtUnexpectedAlgorithm: {enabled: true, severity: critical, threshold: 3, interval: 15m, for: 0m}
-    ExtAuthzJwtMalformedToken: {enabled: true, severity: warning, threshold: 50, interval: 15m, for: 10m}
-    ExtAuthzJwtMultipleCredentials: {enabled: true, severity: warning, threshold: 10, interval: 15m, for: 5m}
-    ExtAuthzJwtInvalidClaims: {enabled: false, severity: warning, threshold: 2, interval: 5m, for: 0m}
-    ExtAuthzApiKeyRejected: {enabled: true, severity: warning, threshold: 250, interval: 15m, for: 10m}
-    ExtAuthzApiKeyMultipleCredentials: {enabled: true, severity: warning, threshold: 10, interval: 15m, for: 5m}
-    ExtAuthzApiKeyMissingHeaders: {enabled: true, severity: warning, threshold: 50, interval: 15m, for: 5m}
+    ExtAuthzJwtDisallowedIssuer:
+      enabled: true
+      severity: warning
+      threshold: 15
+      interval: 15m
+      for: 5m
+    ExtAuthzJwtUnexpectedAlgorithm:
+      enabled: true
+      severity: critical
+      threshold: 3
+      interval: 15m
+      for: 0m
+    ExtAuthzJwtMalformedToken:
+      enabled: true
+      severity: warning
+      threshold: 50
+      interval: 15m
+      for: 10m
+    ExtAuthzJwtMultipleCredentials:
+      enabled: true
+      severity: warning
+      threshold: 10
+      interval: 15m
+      for: 5m
+    ExtAuthzJwtInvalidClaims:
+      enabled: false
+      severity: warning
+      threshold: 2
+      interval: 5m
+      for: 0m
+    ExtAuthzApiKeyRejected:
+      enabled: true
+      severity: warning
+      threshold: 250
+      interval: 15m
+      for: 10m
+    ExtAuthzApiKeyMultipleCredentials:
+      enabled: true
+      severity: warning
+      threshold: 10
+      interval: 15m
+      for: 5m
+    ExtAuthzApiKeyMissingHeaders:
+      enabled: true
+      severity: warning
+      threshold: 50
+      interval: 15m
+      for: 5m
 
 # Admits only the proxy pods on the gRPC ports and allows egress to the dependencies. flavor is kubernetes (the
 # networking.k8s.io NetworkPolicy) or cilium (a CiliumNetworkPolicy).
@@ -151,15 +196,21 @@ networkPolicy:
   # (toEndpoints, toCIDR, toFQDNs, ...).
   egress:
     idp:
-      ports: [{port: 443, protocol: TCP}]
+      ports:
+        - port: 443
+          protocol: TCP
       to: []
       cilium: {}
     apiKeyValidator:
-      ports: [{port: 8443, protocol: TCP}]
+      ports:
+        - port: 8443
+          protocol: TCP
       to: []
       cilium: {}
     # With ticket.redisClusterNodes, every node of the cluster.
     redis:
-      ports: [{port: 6379, protocol: TCP}]
+      ports:
+        - port: 6379
+          protocol: TCP
       to: []
       cilium: {}

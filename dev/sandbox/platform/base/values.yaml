@@ -1,6 +1,8 @@
 # The parts a release renders. platform.star installs the chart twice: sandbox-namespaces (namespaces) before
 # cert-manager, sandbox-certs (certificates) after it, because the issuers and Certificates need cert-manager's CRDs.
-parts: [namespaces, certificates]
+parts:
+  - namespaces
+  - certificates
 
 # Set by the function library from SANDBOX_DOMAIN: every listener host is a name under it (no default, the chart fails
 # without it).
@@ -14,7 +16,12 @@ domain: ""
 sandbox: {}
 
 # ops holds the docs redirect of the Kong configuration.
-namespaces: [system, apps, cache, cert-manager, ops]
+namespaces:
+  - system
+  - apps
+  - cache
+  - cert-manager
+  - ops
 
 # DUMMY VALUES for the local kind sandbox, not secrets. Names, namespaces and keys are the ones the Kong configuration
 # reads (a deployment would create them with External Secrets); the values only say what they are.

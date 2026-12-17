@@ -34,18 +34,33 @@ identities:
     domain: sandbox.test
   project:
     name: Sandbox
-    roles: [admin, chat.user, viewer]
+    roles:
+      - admin
+      - chat.user
+      - viewer
   machineUsers:
-    - {id: sandbox-user-1, roles: []}
-    - {id: sandbox-user-2, roles: [viewer]}
-    - {id: sandbox-user-admin, roles: [admin]}
-    - {id: sandbox-user-all-roles, roles: [admin, chat.user, viewer]}
+    - id: sandbox-user-1
+      roles: []
+    - id: sandbox-user-2
+      roles:
+        - viewer
+    - id: sandbox-user-admin
+      roles:
+        - admin
+    - id: sandbox-user-all-roles
+      roles:
+        - admin
+        - chat.user
+        - viewer
   humanUser:
     id: sandbox-human-1
     givenName: Sandbox
     familyName: Human
     email: sandbox-human-1@sandbox.test
-    roles: [admin, chat.user, viewer]
+    roles:
+      - admin
+      - chat.user
+      - viewer
   # The browser client: Authorization Code with PKCE; its redirect URI is this path on every browser origin.
   client:
     id: sandbox-client

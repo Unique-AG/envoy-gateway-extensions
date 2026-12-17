@@ -3,8 +3,11 @@
 routes:
   paths:
     probe:
-      extraAnnotations: {gateway.envoyproxy.io/unique-auth: public}
+      extraAnnotations:
+        gateway.envoyproxy.io/unique-auth: public
 
 extraRoutes:
   versioned-2026-03-01:
-    annotations: {konghq.com/plugins: "unique-app-repo-auth,unique-route-metrics", gateway.envoyproxy.io/unique-auth: api-key}
+    annotations:
+      konghq.com/plugins: "unique-app-repo-auth,unique-route-metrics"
+      gateway.envoyproxy.io/unique-auth: api-key

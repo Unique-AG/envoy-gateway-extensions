@@ -13,7 +13,8 @@ routes:
 extraRoutes:
   default:
     enabled: true
-    annotations: {gateway.envoyproxy.io/unique-auth: public}
+    annotations:
+      gateway.envoyproxy.io/unique-auth: public
     hostnames:
       - "{{ .Values.routes.hostname }}"
     parentRefs:
@@ -30,12 +31,16 @@ extraRoutes:
             - Upgrade
     additionalRules:
       - matches:
-          - path: {type: Exact, value: /}
+          - path:
+              type: Exact
+              value: /
         filters:
           - type: RequestRedirect
             requestRedirect:
               scheme: https
               hostname: "{{ .Values.routes.hostname }}"
-              path: {type: ReplaceFullPath, replaceFullPath: /sandbox-web}
+              path:
+                type: ReplaceFullPath
+                replaceFullPath: /sandbox-web
               statusCode: 302
               port: 443

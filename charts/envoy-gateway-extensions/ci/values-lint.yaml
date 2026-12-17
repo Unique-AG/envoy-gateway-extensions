@@ -13,16 +13,25 @@ extAuthz:
       redisAddr: redis.cache.svc.cluster.local:6380
       redisDb: 7
       redisCaFile: /etc/envoy-gateway-ext-authz-redis-ca/ca.crt
-      allowedOrigins: [https://app.example.com]
-      mintPathSuffixes: [/auth/ticket]
-      redeemPaths: [/browser-bridge/ws]
-      redeemPathSuffixes: [/graphql]
+      allowedOrigins:
+        - https://app.example.com
+      mintPathSuffixes:
+        - /auth/ticket
+      redeemPaths:
+        - /browser-bridge/ws
+      redeemPathSuffixes:
+        - /graphql
   secrets:
-    redisPassword: {name: envoy-gateway-ext-authz-redis, key: password}
-    ticketRecordSecret: {name: envoy-gateway-ext-authz-ticket-record, key: secret}
+    redisPassword:
+      name: envoy-gateway-ext-authz-redis
+      key: password
+    ticketRecordSecret:
+      name: envoy-gateway-ext-authz-ticket-record
+      key: secret
   extraVolumes:
     - name: redis-ca
-      configMap: {name: redis-ca}
+      configMap:
+        name: redis-ca
   extraVolumeMounts:
     - name: redis-ca
       mountPath: /etc/envoy-gateway-ext-authz-redis-ca
@@ -30,19 +39,30 @@ extAuthz:
   networkPolicy:
     metrics:
       from:
-        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
     egress:
       idp:
-        to: [{ipBlock: {cidr: 10.0.0.0/8}}]
+        to:
+          - ipBlock:
+              cidr: 10.0.0.0/8
       redis:
-        ports: [{port: 6380, protocol: TCP}]
-        to: [{podSelector: {matchLabels: {app.kubernetes.io/name: redis}}}]
+        ports:
+          - port: 6380
+            protocol: TCP
+        to:
+          - podSelector:
+              matchLabels:
+                app.kubernetes.io/name: redis
 
 envoyProxy:
   deploymentName: edge-proxy
   strategy:
     type: RollingUpdate
-    rollingUpdate: {maxSurge: 0, maxUnavailable: 1}
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
   service:
     annotations:
       example.com/load-balancer-pool: edge
@@ -59,21 +79,30 @@ gateway:
       hostname: api.example.com
       tls:
         mode: Terminate
-        certificateRefs: [{name: api-example-com-tls}]
-      allowedRoutes: {namespaces: {from: All}}
+        certificateRefs:
+          - name: api-example-com-tls
+      allowedRoutes:
+        namespaces:
+          from: All
     - name: https-wildcard
       port: 443
       protocol: HTTPS
       hostname: "*.apps.example.com"
       tls:
         mode: Terminate
-        certificateRefs: [{name: apps-example-com-tls}]
-      allowedRoutes: {namespaces: {from: All}}
+        certificateRefs:
+          - name: apps-example-com-tls
+      allowedRoutes:
+        namespaces:
+          from: All
 
 extAuth:
   cors:
-    allowOrigins: [https://app.example.com, "https://*.apps.example.com"]
-    exposeHeaders: [X-Request-Id]
+    allowOrigins:
+      - https://app.example.com
+      - "https://*.apps.example.com"
+    exposeHeaders:
+      - X-Request-Id
 
 clientTraffic:
   trustedHops: 1
@@ -81,16 +110,38 @@ clientTraffic:
 backendTraffic:
   routes:
     # Long model calls and event streams.
-    - {name: stream, namespace: apps, routes: [stream], requestTimeout: 0s, streamIdleTimeout: 3600s}
+    - name: stream
+      namespace: apps
+      routes:
+        - stream
+      requestTimeout: 0s
+      streamIdleTimeout: 3600s
     # Answers that take up to 90 s.
-    - {name: slow-answers, namespace: apps, routes: [slow-answers], requestTimeout: 90s}
+    - name: slow-answers
+      namespace: apps
+      routes:
+        - slow-answers
+      requestTimeout: 90s
     # Streams that stay silent for up to 120 s.
-    - {name: silent-streams, namespace: apps, routes: [silent-streams], requestTimeout: 0s, streamIdleTimeout: 120s}
+    - name: silent-streams
+      namespace: apps
+      routes:
+        - silent-streams
+      requestTimeout: 0s
+      streamIdleTimeout: 120s
     # WebSockets that stay open beyond 15 minutes without traffic.
-    - {name: websocket, namespace: apps, routes: [websocket], requestTimeout: 0s, streamIdleTimeout: 20m}
+    - name: websocket
+      namespace: apps
+      routes:
+        - websocket
+      requestTimeout: 0s
+      streamIdleTimeout: 20m
   # A browser front end, which never needs a WebSocket upgrade.
   frontendRoutes:
-    - {name: web-app, namespace: apps, routes: [web-app]}
+    - name: web-app
+      namespace: apps
+      routes:
+        - web-app
 podMonitor:
   enabled: true
   interval: 30s
