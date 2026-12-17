@@ -98,6 +98,28 @@ request ([Repository settings](REPOSITORY_SETTINGS.md)). In a larger group the r
 commit. The `Release` run then starts, the plan fails and nothing is published. A rerun checks out the same commit and
 fails the same way.
 
+## The documentation site
+
+The `Docs · pages` workflow (`.github/workflows/docs-pages.yaml`) deploys the site to GitHub Pages at
+<https://unique-ag.github.io/envoy-gateway-extensions/>. It runs on every push to `main`, from the `Release` workflow
+after the tag exists, and by hand. Only `main` deploys. The Pages source of the repository is "GitHub Actions" and the
+environment `github-pages` accepts deployments from `main` only ([Repository settings](REPOSITORY_SETTINGS.md)).
+
+- Each run rebuilds the whole site (`make docs/pages`) and deploys it as one artifact; nothing is kept from an earlier
+  run.
+- `next` is the head of `main`. Each release tag that is part of `main` and has the form `vX.Y.Z` adds the version
+  `X.Y.Z`, built from that tag with the `make/docs.mk` of the tag. Snapshots have no version.
+- The root of the site redirects to the highest release, or to `next` while there is none.
+- A tag is never changed (the release tag ruleset forbids it), so a released version is rebuilt the same every time.
+- The build job has no write permission and the deploy job runs no code from the repository. A version that fails to
+  build fails the build, the deploy is skipped and the live site stays as it was.
+- The `Release` workflow calls the site workflow after `Tag and GitHub release`, because the tag is created with
+  `GITHUB_TOKEN` and starts no workflow itself.
+
+To recover a failed documentation job, run `Docs · pages` by hand on `main` (`gh workflow run docs-pages.yaml --ref
+main`); rerunning the failed jobs of a release run works too. The log names the version that failed. A released version
+builds with the tooling of its own tag, so a fix on `main` helps `next` only.
+
 ## Try a publication without publishing
 
 Run the `Publish` workflow by hand on `main`. A manual run is always a dry run:

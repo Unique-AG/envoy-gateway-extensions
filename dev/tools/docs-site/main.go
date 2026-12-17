@@ -1,9 +1,10 @@
 // Command docs-site prepares and checks the documentation site. The pages stay plain GitHub Markdown in the
 // repository; stage turns the pages listed in docs/site.yaml into the content of a Hugo project, vendor installs the
 // front-end packages the theme and the site serve themselves, serve restages while Hugo serves, and check
-// scans a built site for broken links and for requests to other hosts.
+// scans a built site for broken links and for requests to other hosts, and assemble builds every version of the
+// site into the one tree that is deployed.
 //
-// Usage: docs-site stage|vendor|serve|check [flags]; each command lists its flags with -h.
+// Usage: docs-site stage|vendor|serve|check|assemble [flags]; each command lists its flags with -h.
 package main
 
 import (
@@ -33,7 +34,7 @@ func main() {
 
 func run(ctx context.Context, args []string, out, errOut io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: docs-site stage|vendor|serve|check [flags]")
+		return errors.New("usage: docs-site stage|vendor|serve|check|assemble [flags]")
 	}
 	cmd, args := args[0], args[1:]
 	fs := flag.NewFlagSet("docs-site "+cmd, flag.ContinueOnError)
@@ -63,10 +64,17 @@ func run(ctx context.Context, args []string, out, errOut io.Writer) error {
 	case "check":
 		public := fs.String("public", "", "the built site")
 		base := fs.String("base", "/", "path prefix the site is served under")
+		siteRoot := fs.String("site-root", "", "path prefix of all versions of the site; links below it are not checked (default: none)")
 		if err := fs.Parse(args); err != nil {
 			return fmt.Errorf("parse flags: %w", err)
 		}
-		return runCheck(*public, *base, out)
+		return runCheck(*public, *base, normalizeSiteRoot(*siteRoot), out)
+	case "assemble":
+		o := assembleFlags(fs)
+		if err := fs.Parse(args); err != nil {
+			return fmt.Errorf("parse flags: %w", err)
+		}
+		return runAssemble(ctx, *o, out, errOut)
 	}
 	return fmt.Errorf("unknown command %q", cmd)
 }

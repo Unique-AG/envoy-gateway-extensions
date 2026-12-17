@@ -20,7 +20,7 @@ func TestCheckAcceptsASoundSite(t *testing.T) {
 		"img/a.png":       "png",
 	})
 	var out strings.Builder
-	if err := runCheck(public, "/base", &out); err != nil {
+	if err := runCheck(public, "/base", "", &out); err != nil {
 		t.Fatalf("runCheck() = %v", err)
 	}
 	if !strings.Contains(out.String(), "checked 2 pages") {
@@ -38,7 +38,7 @@ func TestCheckReportsEveryKindOfProblem(t *testing.T) {
 		"docs/index.html": `<p>nothing</p>`,
 		"css/a.css":       `@import url("https://fonts.example/f.css"); body{background:url(https://img.example/a.png)}`,
 	})
-	err := runCheck(public, "/base", io.Discard)
+	err := runCheck(public, "/base", "", io.Discard)
 	if err == nil {
 		t.Fatal("runCheck() = nil, want problems")
 	}
@@ -60,12 +60,26 @@ func TestCheckReportsEveryKindOfProblem(t *testing.T) {
 	}
 }
 
+func TestCheckLeavesOtherVersionsUnresolved(t *testing.T) {
+	t.Parallel()
+	public := writeRepo(t, map[string]string{
+		"index.html": `<a href="/root/0.1.0/">other</a> <a href="/root/next/">self</a> <a href="/root/next">bare</a> <a href="/root/0.1.0">other bare</a> <a href="/elsewhere/">outside</a>`,
+	})
+	err := runCheck(public, "/root/next/", normalizeSiteRoot("/root"), io.Discard)
+	if err == nil || strings.Contains(err.Error(), "/root/0.1.0/") || !strings.Contains(err.Error(), `"/elsewhere/" is outside the base path`) {
+		t.Errorf("runCheck() = %v, want only the link outside the site root reported", err)
+	}
+	if err := runCheck(public, "/root/next/", "", io.Discard); err == nil || !strings.Contains(err.Error(), `"/root/0.1.0/" is outside`) {
+		t.Errorf("runCheck() without a site root = %v, want the sibling version reported", err)
+	}
+}
+
 func TestCheckNeedsASite(t *testing.T) {
 	t.Parallel()
-	if err := runCheck("", "/", io.Discard); err == nil {
+	if err := runCheck("", "/", "", io.Discard); err == nil {
 		t.Error("runCheck() without a folder = nil, want an error")
 	}
-	if err := runCheck(t.TempDir()+"/missing", "/", io.Discard); err == nil {
+	if err := runCheck(t.TempDir()+"/missing", "/", "", io.Discard); err == nil {
 		t.Error("runCheck() of a missing folder = nil, want an error")
 	}
 }

@@ -51,6 +51,8 @@ params:
   # Edit links; the staged pages say which repository file they come from.
   github_repo: https://github.com/Unique-AG/envoy-gateway-extensions
   github_branch: main
+  # A local build is the next version; docs/pages overrides it, the version list and the edit branch per version.
+  version: next
   # The source link of the footer.
   links:
     developer:

@@ -90,10 +90,13 @@ The published pages are built into a site as they are:
 - `make docs/serve` serves it on <http://localhost:1313> and rebuilds it when a page changes.
 - `make docs/build` builds it into `.tools/docs-site/public`.
 - `make docs/check` also fails on a broken link or anchor, a page that is not listed and a request to another host. `make check` runs it.
+- `make docs/pages` builds the published site: `next` from `origin/main` and every release tag merged into it, each from its own tag, into `.tools/docs-pages`. It needs the tags, so `git fetch --tags` first. CI runs it; you rarely do.
 
 Make installs Hugo and Dart Sass into `.tools/bin` and fetches the theme. There is nothing to install by hand, and no Node is needed.
 
 The site loads nothing from another host, in the build or in the browser. The search index and its script are served from the site itself. A remote image in a page is replaced by its text. The Hugo configuration and the few overrides of the theme are in `docs/hugo`, each override with its reason in its first line. The staging tool is `dev/tools/docs-site`, and the versions are pinned in `make/docs.mk`. A pull request that can change the site uploads the built site as the `docs-site` artifact; serve the unpacked folder with any static file server.
+
+The published site is <https://unique-ag.github.io/envoy-gateway-extensions/>. Every push to `main` deploys it again, and so does a release. The version `next` follows `main`; each release adds a frozen version that is built from its tag. How it works and how to recover a failed deployment is in the [publishing notes](.github/PUBLISHING.md#the-documentation-site).
 
 ## Pull requests
 

@@ -29,6 +29,7 @@ var (
 type siteChecker struct {
 	public   string
 	base     string
+	siteRoot string // links below it lead to other versions of the site and are not checked
 	files    map[string]bool
 	anchors  map[string]map[string]bool // page path -> ids and names
 	problems []string
@@ -37,12 +38,13 @@ type siteChecker struct {
 
 // runCheck reads a built site and fails when a page links to a page, file or anchor that does not exist, or when a
 // page makes the browser request another host (a script, stylesheet, image, frame or font that is not served by the
-// site itself). Links a reader follows to other sites are fine.
-func runCheck(public, base string, out io.Writer) error {
+// site itself). Links a reader follows to other sites are fine. A link below siteRoot but outside base points at
+// another version of the site, which this build does not hold, so it is counted and not resolved.
+func runCheck(public, base, siteRoot string, out io.Writer) error {
 	if public == "" {
 		return errors.New("-public is required")
 	}
-	c := &siteChecker{public: public, base: normalizeBase(base), files: map[string]bool{}, anchors: map[string]map[string]bool{}}
+	c := &siteChecker{public: public, base: normalizeBase(base), siteRoot: siteRoot, files: map[string]bool{}, anchors: map[string]map[string]bool{}}
 	pages, err := c.scan()
 	if err != nil {
 		return err
@@ -53,6 +55,14 @@ func runCheck(public, base string, out io.Writer) error {
 	}
 	fmt.Fprintf(out, "checked %d pages and %d links: none broken, no request to another host\n", pages, c.links)
 	return nil
+}
+
+// normalizeSiteRoot is the site root as a path with both slashes, or "" for none.
+func normalizeSiteRoot(p string) string {
+	if p == "" {
+		return ""
+	}
+	return normalizeBase(p)
 }
 
 func (c *siteChecker) scan() (pages int, err error) {
@@ -180,7 +190,13 @@ func (c *siteChecker) checkTarget(page, tag, ref string, fetched bool) {
 		p := u.Path
 		if strings.HasPrefix(p, "/") {
 			rest, ok := strings.CutPrefix(p, c.base)
-			if !ok && p+"/" != c.base {
+			if p+"/" == c.base { // the home page without its trailing slash, as the version menu writes it
+				rest, ok = "", true
+			}
+			if !ok {
+				if c.siteRoot != "" && strings.HasPrefix(p, c.siteRoot) {
+					return
+				}
 				c.problems = append(c.problems, fmt.Sprintf("%s: <%s> %q is outside the base path %s", page, tag, ref, c.base))
 				return
 			}

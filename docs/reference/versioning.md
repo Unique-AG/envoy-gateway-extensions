@@ -15,6 +15,10 @@ The version follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.h
 below. **The largest change in any artifact decides the version of all.** A renamed chart value makes a breaking
 release, even if the rest only fixes the service.
 
+The documentation site at <https://unique-ag.github.io/envoy-gateway-extensions/> has one version per release, named
+`X.Y.Z` like the release, and a version `next` that follows `main`. A release version is built from its tag and never
+changes afterwards. Snapshots have no documentation version.
+
 ## Before and after general availability
 
 | Phase | Breaking change | Feature | Fix |
