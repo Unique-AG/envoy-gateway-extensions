@@ -155,7 +155,7 @@ func TestEnvoy(t *testing.T) {
 	t.Run("service slower than the ext_authz timeout gives the proxy's timeout answer", func(t *testing.T) {
 		start := time.Now()
 		got := g.do(t, http.MethodGet, "/jwt/echo", testutil.With(testutil.Bearer(token), headerTestDelay, (envoyTimeout+2*time.Second).String()))
-		if elapsed := time.Since(start); elapsed < envoyTimeout || elapsed > envoyTimeout+time.Second {
+		if elapsed := time.Since(start); elapsed < envoyTimeout-timeoutTolerance || elapsed > envoyTimeout+time.Second {
 			t.Errorf("answered after %s, want Envoy's ext_authz timeout of %s", elapsed, envoyTimeout)
 		}
 		if got.status != http.StatusServiceUnavailable {

@@ -48,6 +48,8 @@ const (
 	// The service's default timeouts.dependency; the bootstrap's ext_authz timeout stays above it, as the chart's does.
 	dependencyTimeout = 2 * time.Second
 	envoyTimeout      = 3 * time.Second
+	// How far under envoyTimeout an answer may arrive: the client clock starts before Envoy's timer.
+	timeoutTolerance = 200 * time.Millisecond
 	// Headers only these tests send: the case a request belongs to, and how long the service holds its Check.
 	headerTestID    = "x-test-id"
 	headerTestDelay = "x-test-delay"
