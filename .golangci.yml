@@ -64,8 +64,27 @@ linters:
           allow:
             - $gostd
             - github.com/Unique-AG/envoy-gateway-extensions
+            # Test stand-in for the ticket store, with the Redis commands the service sends.
+            - github.com/alicebob/miniredis/v2
             - github.com/coder/websocket
+            # The ext_authz API types of Envoy, which the authorization service implements.
+            - github.com/envoyproxy/go-control-plane/envoy
             - github.com/golang-jwt/jwt/v5
+            # Metrics of the authorization service in the Prometheus format Envoy Gateway setups scrape.
+            - github.com/prometheus/client_golang
+            - github.com/prometheus/client_model
+            # The text format parser: tests read the service's metrics the way a Prometheus scrape does.
+            - github.com/prometheus/common/expfmt
+            - github.com/prometheus/common/model
+            # The ticket store client: SET NX EX and GETDEL against the Redis the Kong plugin shares.
+            - github.com/redis/go-redis/v9
+            # The JSON schema validator Helm uses for values: the service checks its file against the schema the chart
+            # ships, with the same rules and messages.
+            - github.com/santhosh-tekuri/jsonschema/v6
+            # The structure of the route metadata in an ext_authz CheckRequest (protobuf Struct and Value).
+            - google.golang.org/protobuf/types/known/structpb
+            # The google.rpc status codes of an ext_authz CheckResponse.
+            - google.golang.org/genproto/googleapis/rpc
             # The official Zitadel client and its gRPC transport: the idp-setup role provisions a real Zitadel with them.
             - github.com/zitadel/zitadel-go/v3
             - google.golang.org/grpc
@@ -74,6 +93,12 @@ linters:
             - k8s.io/apimachinery
             - k8s.io/client-go
             - sigs.k8s.io/yaml
+            # Comment-preserving YAML edits: the publish tool stamps versions into packaged copies of the charts.
+            - go.yaml.in/yaml/v3
+            # Registry client of the publish tool: copies staged images and charts by digest with the docker login.
+            - github.com/google/go-containerregistry
+            # The SemVer parser Helm reads chart versions with: a test checks snapshot versions as Helm parses them.
+            - github.com/Masterminds/semver/v3
           deny:
             - pkg: github.com/sirupsen/logrus
               desc: use log/slog from the standard library
@@ -87,6 +112,15 @@ linters:
               desc: use log/slog from the standard library
             - pkg: io/ioutil
               desc: deprecated, use io and os
+        testutil:
+          # Test helpers stay out of the production build; the helper packages may build on each other.
+          files:
+            - "!$test"
+            - "!**/internal/testutil/**"
+          list-mode: lax
+          deny:
+            - pkg: github.com/Unique-AG/envoy-gateway-extensions/services/envoy-gateway-ext-authz/internal/testutil
+              desc: test helpers, import them from _test.go files only
     errcheck:
       check-type-assertions: true
       exclude-functions:
@@ -184,7 +218,13 @@ linters:
           - bodyclose
       # The black-box suite shares one gateway and asserts on its counters, timing and pods, so its tests run
       # serially on purpose; the node-level tests must never overlap with anything.
-      - path: (apikey|gatewaywide|jwt|limits|noauth|nodelevel|streaming|ticket)/[^/]+_test\.go$
+      - path: test/e2e/(apikey|bypass|gatewaywide|jwt|limits|noauth|nodelevel|authmode|streaming|ticket)/[^/]+_test\.go$
+        linters:
+          - paralleltest
+          - tparallel
+      # The ticket store's real-cluster test migrates slots and pauses a primary of one shared cluster, so its
+      # steps run in order.
+      - path: internal/authz/jwt/wsticket/cluster_test\.go$
         linters:
           - paralleltest
           - tparallel

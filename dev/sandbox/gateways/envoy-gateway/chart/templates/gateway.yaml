@@ -1,0 +1,25 @@
+{{- if has "config" .Values.parts }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{ include "sandbox-envoy-gateway.gateway" . }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  gatewayClassName: {{ .Values.gatewayClass }}
+  listeners:
+    {{- range .Values.gateway.listeners }}
+    - name: {{ .name }}
+      hostname: {{ include "sandbox-envoy-gateway.host" (dict "entry" . "root" $) | quote }}
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: All
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - group: ""
+            kind: Secret
+            name: {{ .secretName }}
+    {{- end }}
+{{- end }}

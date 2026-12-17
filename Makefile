@@ -32,6 +32,7 @@ KIND := $(TOOLS_BIN)/kind
 TILT := $(TOOLS_BIN)/tilt
 HELM := $(TOOLS_BIN)/helm
 KUBECTL := $(TOOLS_BIN)/kubectl
+HELM_UNITTEST := $(TOOLS_BIN)/helm-unittest
 
 # Isolation: the developer's kube config and Helm repositories are never read or written.
 export KUBECONFIG := $(CURDIR)/.tools/kubeconfig
@@ -40,7 +41,7 @@ export HELM_REPOSITORY_CACHE := $(CURDIR)/.tools/helm/cache
 export HELM_REGISTRY_CONFIG := $(CURDIR)/.tools/helm/registry.json
 
 # The order matters: test.mk reads the module settings of go.mk and the ingress values of sandbox.mk.
-include make/tools.mk make/sandbox.mk make/go.mk make/test.mk make/static.mk make/policy.mk
+include make/tools.mk make/sandbox.mk make/go.mk make/test.mk make/static.mk make/generate.mk make/charts.mk make/policy.mk make/publish.mk make/docs.mk
 
 # One group per file, from the "## " comment of each target line; a target without one stays out of the list.
 HELP_FILES := $(filter Makefile make/%.mk,$(MAKEFILE_LIST))
@@ -49,7 +50,7 @@ help: ## List the targets by domain
 		/^[a-zA-Z0-9_.\/-]+:.*## / { t = $$0; sub(/:.*/, "", t); h = $$0; sub(/^[^#]*## /, "", h); \
 		if (d != last) { printf "%s%s\n", (last == "" ? "" : "\n"), d; last = d } printf "  %-26s %s\n", t, h }' $(HELP_FILES)
 
-# Every check that needs no cluster, as CI runs them; "done" means this passes. The sandbox itself: make sandbox/start.
+# Every check that needs no cluster, as CI runs them; "done" means this passes.
 check: ## Every check that needs no cluster, image build or long run
 check: policy/repo policy/secrets policy/editorconfig policy/markdown go/build go/vet go/lint test/unit test/cover \
-	go/vuln go/tidy-check static image/lint policy/renovate
+	go/vuln go/tidy-check static charts/check image/lint policy/renovate docs/check

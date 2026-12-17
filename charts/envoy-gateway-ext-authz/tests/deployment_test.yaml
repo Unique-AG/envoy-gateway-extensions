@@ -1,0 +1,217 @@
+suite: deployment
+templates:
+  - configmap.yaml
+  - deployment.yaml
+values: [../ci/values-lint.yaml]
+tests:
+  - it: passes the service ports to the process and names them on the container
+    template: deployment.yaml
+    set:
+      service.grpcPort: 7001
+      service.metricsPort: 7090
+      service.healthPort: 7081
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - --config=/etc/envoy-gateway-ext-authz/config.yaml
+            - --grpc-addr=:7001
+            - --metrics-addr=:7090
+            - --health-addr=:7081
+            - --shutdown-delay=5s
+      - equal:
+          path: spec.template.spec.containers[0].ports
+          value:
+            - {name: grpc, containerPort: 7001}
+            - {name: metrics, containerPort: 7090}
+            - {name: health, containerPort: 7081}
+  - it: mounts the configuration where the process reads it
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: config, mountPath: /etc/envoy-gateway-ext-authz, readOnly: true}
+      - equal:
+          path: spec.template.spec.volumes[0].configMap.name
+          value: RELEASE-NAME-envoy-gateway-ext-authz
+  - it: carries the checksum of the configuration, so a changed file restarts the pods
+    template: deployment.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.metadata.annotations["checksum/config"]
+          pattern: ^[a-f0-9]{64}$
+  - it: probes the health port
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe
+          value: {httpGet: {path: /healthz, port: health}, periodSeconds: 2, failureThreshold: 30}
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe
+          value: {httpGet: {path: /healthz, port: health}, periodSeconds: 10, failureThreshold: 3}
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe
+          value: {httpGet: {path: /readyz, port: health}, periodSeconds: 5, failureThreshold: 2}
+  - it: runs unprivileged with a read-only root file system and no service account token
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext
+          value:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            fsGroup: 65532
+            seccompProfile: {type: RuntimeDefault}
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+  - it: passes only the secrets that name a Secret
+    template: deployment.yaml
+    set:
+      secrets.redisPassword.name: redis
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: ENVOY_GATEWAY_EXT_AUTHZ_REDIS_PASSWORD
+              valueFrom: {secretKeyRef: {name: redis, key: password}}
+  - it: sets no environment without secrets
+    template: deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env
+  - it: prefers the image digest over the tag
+    template: deployment.yaml
+    set:
+      image.tag: "1.2.3"
+      image.digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+    asserts:
+      # A pattern, not the literal reference: the image pin check reads every name@digest in the repository.
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ^ghcr\.io/unique-ag/envoy-gateway-ext-authz@sha256:0{64}$
+  - it: leaves the replicas to the autoscaler when it is on
+    template: deployment.yaml
+    set:
+      autoscaling.enabled: true
+    asserts:
+      - notExists:
+          path: spec.replicas
+  - it: passes the shutdown delay to the process
+    template: deployment.yaml
+    set:
+      shutdownDelay: 8s
+    asserts:
+      - contains: {path: "spec.template.spec.containers[0].args", content: --shutdown-delay=8s}
+      - equal: {path: spec.template.spec.terminationGracePeriodSeconds, value: 30}
+  - it: waits before counting a new pod available, so the proxies know it before the next old pod stops
+    template: deployment.yaml
+    asserts:
+      - equal: {path: spec.minReadySeconds, value: 5}
+  - it: takes another minReadySeconds
+    template: deployment.yaml
+    set:
+      minReadySeconds: 0
+    asserts:
+      - equal: {path: spec.minReadySeconds, value: 0}
+  - it: renders a grace period just above the shutdown delay plus the time for the calls in flight
+    template: deployment.yaml
+    set:
+      shutdownDelay: 1m
+      terminationGracePeriodSeconds: 71
+    asserts:
+      - equal: {path: spec.template.spec.terminationGracePeriodSeconds, value: 71}
+  - it: refuses a grace period that the shutdown delay and the calls in flight fill
+    template: deployment.yaml
+    set:
+      shutdownDelay: 5s
+      terminationGracePeriodSeconds: 15
+    asserts:
+      - failedTemplate:
+          errorMessage: terminationGracePeriodSeconds 15 must be above shutdownDelay 5s plus the 10s the service gives the calls in flight
+  - it: reads a compound shutdown delay in the grace period check
+    template: deployment.yaml
+    set:
+      shutdownDelay: 1m30s
+      terminationGracePeriodSeconds: 60
+    asserts:
+      - failedTemplate:
+          errorPattern: terminationGracePeriodSeconds 60 must be above shutdownDelay 1m30s
+  - it: refuses a shutdown delay the service cannot read
+    template: deployment.yaml
+    set:
+      shutdownDelay: 5 seconds
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/shutdownDelay': '5 seconds' does not match pattern"
+  - it: spreads over nodes softly by default, selecting its own pods
+    template: deployment.yaml
+    release:
+      name: egx
+    asserts:
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints
+          value:
+            - maxSkew: 1
+              topologyKey: kubernetes.io/hostname
+              whenUnsatisfiable: ScheduleAnyway
+              labelSelector:
+                matchLabels: {app.kubernetes.io/name: envoy-gateway-ext-authz, app.kubernetes.io/instance: egx}
+  - it: takes a list of constraints and fills only a missing labelSelector
+    template: deployment.yaml
+    release:
+      name: egx
+    set:
+      topologySpreadConstraints:
+        - {maxSkew: 1, topologyKey: topology.kubernetes.io/zone, whenUnsatisfiable: DoNotSchedule, matchLabelKeys: [pod-template-hash]}
+        - {maxSkew: 2, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: ScheduleAnyway, labelSelector: {matchLabels: {tier: authz}}}
+    asserts:
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints
+          value:
+            - maxSkew: 1
+              topologyKey: topology.kubernetes.io/zone
+              whenUnsatisfiable: DoNotSchedule
+              matchLabelKeys: [pod-template-hash]
+              labelSelector:
+                matchLabels: {app.kubernetes.io/name: envoy-gateway-ext-authz, app.kubernetes.io/instance: egx}
+            - maxSkew: 2
+              topologyKey: kubernetes.io/hostname
+              whenUnsatisfiable: ScheduleAnyway
+              labelSelector: {matchLabels: {tier: authz}}
+  - it: renders no spread for an empty list
+    template: deployment.yaml
+    set:
+      topologySpreadConstraints: []
+    asserts:
+      - notExists: {path: spec.template.spec.topologySpreadConstraints}
+  - it: refuses the former object form of the spread
+    template: deployment.yaml
+    set:
+      topologySpreadConstraints: {enabled: true}
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/topologySpreadConstraints': got object, want array"
+  - it: replaces the default pod anti-affinity with a set affinity
+    template: deployment.yaml
+    set:
+      affinity:
+        podAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 50
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: envoy-gateway-system}}
+                labelSelector: {matchLabels: {app.kubernetes.io/component: proxy}}
+    asserts:
+      - notExists: {path: spec.template.spec.affinity.podAntiAffinity}
+      - equal:
+          path: spec.template.spec.affinity.podAffinity.preferredDuringSchedulingIgnoredDuringExecution[0].podAffinityTerm.namespaceSelector
+          value: {matchLabels: {kubernetes.io/metadata.name: envoy-gateway-system}}

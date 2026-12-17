@@ -1,0 +1,34 @@
+{{- if has "monitoring" .Values.parts }}
+# The proxies' Prometheus statistics, which the Envoy Gateway dashboards and the umbrella chart's dashboard read. The
+# proxies are the pods the controller creates for the Gateway, found by the labels it sets.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ include "sandbox-envoy-gateway.gateway" . }}-proxy
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: proxy
+      app.kubernetes.io/managed-by: envoy-gateway
+      gateway.envoyproxy.io/owning-gateway-name: {{ include "sandbox-envoy-gateway.gateway" . }}
+      gateway.envoyproxy.io/owning-gateway-namespace: {{ .Release.Namespace }}
+  podMetricsEndpoints:
+    - port: metrics
+      path: /stats/prometheus
+---
+# The controller's own metrics (the control plane dashboard).
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ include "sandbox-envoy-gateway.gateway" . }}-controller
+  namespace: {{ .Release.Namespace }}
+spec:
+  namespaceSelector:
+    matchNames: [{{ required "monitoring.controller.namespace is required" .Values.monitoring.controller.namespace }}]
+  selector:
+    matchLabels:
+      {{- toYaml .Values.monitoring.controller.podLabels | nindent 6 }}
+  podMetricsEndpoints:
+    - port: metrics
+{{- end }}

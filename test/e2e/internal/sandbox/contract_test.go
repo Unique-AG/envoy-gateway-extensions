@@ -52,14 +52,14 @@ func TestContractMatchesMockServices(t *testing.T) {
 				t.Errorf("identity provider is %s:%d in the mock-services values, the contract says %s:%d",
 					role.Name, role.Port, IdPService, IdPPort)
 			}
-		case "apprepo":
+		case "apiKeyValidator":
 			found[role.Endpoint] = true
-			if role.Name != AppRepoService {
-				t.Errorf("app repository is %s in the mock-services values, the contract says %s", role.Name, AppRepoService)
+			if role.Name != APIKeyValidatorService {
+				t.Errorf("API key validator is %s in the mock-services values, the contract says %s", role.Name, APIKeyValidatorService)
 			}
 		}
 	}
-	for _, endpoint := range []string{"idp", "apprepo"} {
+	for _, endpoint := range []string{"idp", "apiKeyValidator"} {
 		if !found[endpoint] {
 			t.Errorf("no roles entry has endpoint %s", endpoint)
 		}

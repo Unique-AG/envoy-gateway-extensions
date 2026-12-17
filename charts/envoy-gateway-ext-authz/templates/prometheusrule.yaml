@@ -1,0 +1,46 @@
+{{- if .Values.prometheusRule.enabled }}
+{{- /* What each alert counts and says; the values set when and how loud it fires. */}}
+{{- $alerts := dict
+  "ExtAuthzJwtDisallowedIssuer" (list "jwt" "disallowed_issuer" "Tokens of an issuer that is not trusted were refused. Tokens pasted from another environment cause it; a high volume may be reconnaissance.")
+  "ExtAuthzJwtUnexpectedAlgorithm" (list "jwt" "unexpected_algorithm" "Tokens of the trusted issuer signed with an algorithm that is not allowed were refused. No client of the identity provider makes such a token: it is an algorithm confusion attempt.")
+  "ExtAuthzJwtMalformedToken" (list "jwt" "malformed_token" "Requests carried tokens that are no JWT, are too large or are unsigned.")
+  "ExtAuthzJwtMultipleCredentials" (list "jwt" "multiple_credentials" "Requests carried two different tokens and were refused.")
+  "ExtAuthzJwtInvalidClaims" (list "jwt" "invalid_claims" "Tokens were refused for an expired, not yet valid or wrong-audience claim. Expiry is normal when a session ends, so this alert is off by default.")
+  "ExtAuthzApiKeyRejected" (list "api_key" "api_key_rejected" "The API key validator refused keys: wrong, revoked or of an app the company has no key for.")
+  "ExtAuthzApiKeyMultipleCredentials" (list "api_key" "multiple_credentials" "Requests carried two different API keys and were refused.")
+  "ExtAuthzApiKeyMissingHeaders" (list "api_key" "missing_required_headers" "API-key requests lacked x-app-id or x-company-id, or repeated an identity header.")
+}}
+{{- $rules := .Values.prometheusRule.rules }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "envoy-gateway-ext-authz.fullname" . }}
+  labels:
+    {{- include "envoy-gateway-ext-authz.labels" . | nindent 4 }}
+    {{- with .Values.prometheusRule.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: {{ include "envoy-gateway-ext-authz.fullname" . }}-refusals
+      rules:
+        {{- range $name := keys $alerts | sortAlpha }}
+        {{- $alert := index $alerts $name }}
+        {{- $rule := required (printf "prometheusRule.rules.%s is required" $name) (index $rules $name) }}
+        {{- if $rule.enabled }}
+        - alert: {{ $name }}
+          expr: >-
+            sum(increase(ext_authz_denials_total{namespace="{{ $.Release.Namespace }}",mode="{{ index $alert 0 }}",reason="{{ index $alert 1 }}"}[{{ $rule.interval }}]))
+            > {{ $rule.threshold }}
+          for: {{ $rule.for }}
+          labels:
+            severity: {{ $rule.severity }}
+            {{- with $.Values.prometheusRule.labels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: {{ printf "More than %v refusals for %s in %s" $rule.threshold (index $alert 1) $rule.interval | quote }}
+            description: {{ index $alert 2 | quote }}
+        {{- end }}
+        {{- end }}
+{{- end }}

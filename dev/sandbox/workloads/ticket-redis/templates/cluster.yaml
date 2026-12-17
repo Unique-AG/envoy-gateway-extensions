@@ -1,0 +1,97 @@
+{{- $store := include "ticket-redis.store" . | fromJson }}
+{{- if eq $store.topology "cluster" }}
+{{- $headless := printf "%s-headless" $store.clusterName }}
+{{- $node := dict "root" . "store" $store "component" "cluster-node" "args" (list
+  "--cluster-enabled" "yes" "--cluster-config-file" "/data/nodes.conf" "--masterauth" "$(REDIS_PASSWORD)"
+  "--cluster-announce-hostname" (printf "$(POD_NAME).%s.%s.svc.cluster.local" $headless $store.namespace)
+  "--cluster-preferred-endpoint-type" "hostname") }}
+# Each node announces its stable pod name, so CLUSTER SLOTS hands clients names they resolve after a pod restart too.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $headless }}
+  namespace: {{ $store.namespace }}
+  labels:
+    {{- include "ticket-redis.labels" $node | nindent 4 }}
+spec:
+  clusterIP: None
+  # The nodes must resolve before they are ready: the cluster is created from their names.
+  publishNotReadyAddresses: true
+  selector:
+    {{- include "ticket-redis.labels" $node | nindent 4 }}
+  ports:
+    - name: redis
+      port: {{ $store.port }}
+      targetPort: redis
+    - name: cluster-bus
+      port: {{ add 10000 $store.port }}
+      targetPort: cluster-bus
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $store.clusterName }}
+  namespace: {{ $store.namespace }}
+  labels:
+    {{- include "ticket-redis.labels" $node | nindent 4 }}
+  annotations:
+    ignore-check.kube-linter.io/no-anti-affinity: "The sandbox pins the store to one node: the cluster proves slot sharding and redirects, not node loss"
+spec:
+  serviceName: {{ $headless }}
+  replicas: {{ len $store.nodes }}
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      {{- include "ticket-redis.labels" $node | nindent 6 }}
+  template:
+    {{- include "ticket-redis.pod" $node | nindent 4 }}
+---
+# Runs after the nodes are ready (Helm waits for it): joins them into one cluster of primaries unless the check finds
+# every slot covered already, then fails unless the check passes.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $store.clusterName }}-create
+  namespace: {{ $store.namespace }}
+  labels:
+    {{- include "ticket-redis.labels" (dict "root" . "store" $store "component" "cluster-create") | nindent 4 }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 6
+  # Helm deletes a succeeded Job; the TTL removes a failed one after it can be read.
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        {{- include "ticket-redis.labels" (dict "root" . "store" $store "component" "cluster-create") | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      nodeSelector:
+        sandbox.unique.test/ingress: "true"
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: create
+          image: {{ .Values.image }}
+          command:
+            - sh
+            - -c
+            - redis-cli --cluster check {{ first $store.nodes }} >/dev/null || redis-cli --cluster create {{ join " " $store.nodes }} --cluster-yes && redis-cli --cluster check {{ first $store.nodes }}
+          env:
+            - name: REDISCLI_AUTH
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.passwordSecret }}
+                  key: password
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+{{- end }}

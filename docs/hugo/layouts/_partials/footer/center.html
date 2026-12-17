@@ -1,0 +1,7 @@
+{{- /* Replaces the theme's centre of the footer: the license, the early status and the repository, with no link to another site's scripts or fonts. */ -}}
+{{- $repo := .Site.Params.github_repo -}}
+<span class="td-footer__copyright">Licensed under the <a href="{{ $repo }}/blob/{{ .Site.Params.github_branch }}/LICENSE" target="_blank" rel="noopener">Apache License 2.0</a></span>
+<span class="ms-2"><a href="{{ $repo }}" target="_blank" rel="noopener">Source on GitHub</a></span>
+<p class="td-footer__about mt-2 mb-0">
+  Early development:{{ with .Site.GetPage "/reference/versioning" }} <a href="{{ .RelPermalink }}">a breaking change raises the minor version</a> until 1.0.{{ else }} interfaces change before the first release.{{ end }}
+</p>

@@ -1,0 +1,5 @@
+# The one-hour read timeout of the stream tests. Kong's controller reads it from the Service: the same annotation on the
+# HTTPRoute has no effect, the 60 s default stays.
+service:
+  annotations:
+    konghq.com/read-timeout: "3600000"

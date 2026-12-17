@@ -1,0 +1,10 @@
+# The Helm 4 postrenderer plugin of route-parents: make sandbox/route-parents builds the program next to a copy of this
+# file in the plugin folder under HELM_PLUGINS, where helm finds it by name (--post-renderer sandbox-route-parents).
+apiVersion: v1
+type: postrenderer/v1
+name: sandbox-route-parents
+version: 0.1.0
+runtime: subprocess
+runtimeConfig:
+  platformCommand:
+    - command: ${HELM_PLUGIN_DIR}/route-parents

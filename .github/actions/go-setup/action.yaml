@@ -1,0 +1,62 @@
+name: Go setup
+description: >-
+  Sets up Go and restores the Go module and build caches, the golangci-lint cache and the sandbox CLIs from the entry
+  of the default branch. Only a push to main saves an entry, so pull request, fork and merge queue runs only read.
+
+inputs:
+  go-version-file:
+    description: The go.mod whose Go version to set up.
+    required: true
+  purpose:
+    description: >-
+      A short name for what the job builds; jobs that build different things take different names, so they never
+      share an entry.
+    required: true
+  cache-dependency-path:
+    description: The go.sum files that make up the cache key, one per line; the sandbox tool pins are always part of it.
+    required: false
+    default: dev/tools/go.sum
+  cache:
+    description: "false for a job that writes to the registry: it neither restores nor saves, so it builds from scratch."
+    required: false
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Go
+      id: go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: ${{ inputs.go-version-file }}
+        cache: false
+
+    # A composite action has no post step of its own: on main the full cache action restores now and saves when the
+    # job has succeeded; every other run uses the restore-only action.
+    - name: Restore and save the Go caches
+      if: ${{ inputs.cache == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/go/pkg/mod
+          ~/.cache/go-build
+          ~/.cache/golangci-lint
+          .tools/bin
+        key: >-
+          go-${{ runner.os }}-${{ runner.arch }}-${{ inputs.purpose }}-${{ steps.go.outputs.go-version }}-${{
+          hashFiles(inputs.cache-dependency-path, 'dev/sandbox/config/tools.env') }}
+        restore-keys: go-${{ runner.os }}-${{ runner.arch }}-${{ inputs.purpose }}-${{ steps.go.outputs.go-version }}-
+
+    - name: Restore the Go caches
+      if: ${{ inputs.cache == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/go/pkg/mod
+          ~/.cache/go-build
+          ~/.cache/golangci-lint
+          .tools/bin
+        key: >-
+          go-${{ runner.os }}-${{ runner.arch }}-${{ inputs.purpose }}-${{ steps.go.outputs.go-version }}-${{
+          hashFiles(inputs.cache-dependency-path, 'dev/sandbox/config/tools.env') }}
+        restore-keys: go-${{ runner.os }}-${{ runner.arch }}-${{ inputs.purpose }}-${{ steps.go.outputs.go-version }}-

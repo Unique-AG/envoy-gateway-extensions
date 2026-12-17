@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 540" width="640" height="540" role="img">
+  <title>Sandbox architecture: who starts what, and the modules in the cluster</title>
+  <desc>A developer or CI runs make sandbox/up or start, which starts Tilt, and make test/e2e, which runs go test. Tilt installs the modules into a kind cluster on its own Docker network with helm upgrade --install, in the order CNI module, gateway module, identity provider module, workloads, and its last stage, the E2E stage, runs the suite. The suite, started by Tilt's E2E stage or by go test directly, sends requests to the gateway module. make sandbox/cluster creates the cluster.</desc>
+  <style>
+    text { font-family: system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; fill: #1f2937; font-size: 13px; }
+    .bg { fill: #ffffff; stroke: #d0d7de; }
+    .client { fill: #dbeafe; stroke: #1d4ed8; }
+    .proxy { fill: #ede9fe; stroke: #6d28d9; }
+    .service { fill: #d1fae5; stroke: #047857; }
+    .store { fill: #fef3c7; stroke: #b45309; }
+    .upstream { fill: #e5e7eb; stroke: #374151; }
+    .plane { fill: #f6f8fa; stroke: #6b7280; stroke-dasharray: 5 4; }
+    .zone { fill: none; stroke: #6b7280; stroke-width: 1.4; stroke-dasharray: 9 5; }
+    .box { stroke-width: 1.6; }
+    .req { stroke: #1f2937; stroke-width: 1.6; fill: none; }
+    .resp { stroke: #1f2937; stroke-width: 1.6; fill: none; stroke-dasharray: 6 4; }
+    .h { font-weight: 600; }
+    .s { font-size: 11.5px; fill: #374151; }
+    .x { font-size: 12px; fill: #4b5563; font-style: italic; }
+    .l { paint-order: stroke; stroke: #ffffff; stroke-width: 4px; stroke-linejoin: round; }
+    .mono { font-family: ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size: 11.5px; }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#1f2937"/>
+    </marker>
+  </defs>
+  <rect class="bg" x="0.5" y="0.5" width="639" height="539" rx="8"/>
+  <rect class="client box" x="230" y="20" width="180" height="42" rx="6"/>
+  <text x="320" y="46" class="h" text-anchor="middle">Developer or CI</text>
+  <rect class="plane box" x="30" y="120" width="180" height="46" rx="6"/>
+  <text x="120" y="140" class="h" text-anchor="middle">Tilt</text>
+  <text x="120" y="156" class="s" text-anchor="middle">installs the stages</text>
+  <rect class="plane box" x="430" y="120" width="180" height="46" rx="6"/>
+  <text x="520" y="140" class="h" text-anchor="middle">go test</text>
+  <text x="520" y="156" class="s" text-anchor="middle">the black-box suite</text>
+  <rect class="plane box" x="30" y="210" width="180" height="42" rx="6"/>
+  <text x="120" y="236" class="h" text-anchor="middle">E2E stage</text>
+  <rect class="zone" x="16" y="330" width="608" height="194" rx="10"/>
+  <rect class="upstream box" x="36" y="392" width="128" height="60" rx="6"/>
+  <text x="100" y="426" class="h" text-anchor="middle">CNI module</text>
+  <rect class="proxy box" x="186" y="392" width="128" height="60" rx="6"/>
+  <text x="250" y="426" class="h" text-anchor="middle">Gateway module</text>
+  <rect class="store box" x="336" y="392" width="128" height="60" rx="6"/>
+  <text x="400" y="426" class="h" text-anchor="middle">IdP module</text>
+  <rect class="service box" x="486" y="392" width="128" height="60" rx="6"/>
+  <text x="550" y="420" class="h" text-anchor="middle">Workloads</text>
+  <text x="550" y="437" class="s" text-anchor="middle">mock services, apps</text>
+  <line class="req" x1="164" y1="422" x2="184" y2="422" marker-end="url(#a)"/>
+  <line class="req" x1="314" y1="422" x2="334" y2="422" marker-end="url(#a)"/>
+  <line class="req" x1="464" y1="422" x2="484" y2="422" marker-end="url(#a)"/>
+  <text x="32" y="486" class="s h">kind cluster on its own Docker network, created by make sandbox/cluster</text>
+  <text x="32" y="506" class="x">Tilt installs the modules in this order.</text>
+  <line class="req" x1="275" y1="62" x2="120" y2="118" marker-end="url(#a)"/>
+  <text x="190" y="88" class="s l" text-anchor="end">make sandbox/up or start</text>
+  <line class="req" x1="365" y1="62" x2="520" y2="118" marker-end="url(#a)"/>
+  <text x="446" y="88" class="s l">make test/e2e</text>
+  <line class="req" x1="120" y1="166" x2="120" y2="208" marker-end="url(#a)"/>
+  <text x="128" y="192" class="s">last stage</text>
+  <path class="req" d="M210 143 H250 V328" marker-end="url(#a)"/>
+  <text x="258" y="290" class="s">helm upgrade --install</text>
+  <path class="req" d="M120 252 V304 H226 V390" marker-end="url(#a)"/>
+  <text x="128" y="284" class="s">requests</text>
+  <path class="req" d="M520 166 V304 H274 V390" marker-end="url(#a)"/>
+  <text x="528" y="240" class="s">requests</text>
+</svg>

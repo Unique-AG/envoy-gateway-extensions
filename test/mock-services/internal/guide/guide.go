@@ -181,7 +181,7 @@ func (v *view) components(cfg Config) {
 		{"CNI", cfg.CNI + ", which also announces the load balancer address of the gateway"},
 		{"Gateway", cfg.Gateway + ": the gateway under test, with the plugins of a production deployment"},
 		{"Identity provider", idp},
-		{"Mock services", "the backends behind the gateway (echo, stream, web app), the app repository and the ticket store, plus this page"},
+		{"Mock services", "the backends behind the gateway (echo, stream, web app), the API key validator and the ticket store, plus this page"},
 		{"Forwarder", forwarder},
 	}
 }

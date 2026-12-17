@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 910 700" width="910" height="700" role="img">
+  <title>Public and blocked routes</title>
+  <desc>Two sequences. On a route annotated public, the proxy removes the spoofable headers, applies CORS and sends a Check with the route's metadata; the service finds public and allows the request without an identity, removing x-user-id, x-company-id and every other identity header a client sent, and the proxy forwards it to the backend. On a route annotated blocked, the proxy sends the same Check and the service refuses it with 403 and {"message":"Forbidden"}; the backend is not reached.</desc>
+  <style>
+    text { font-family: system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; fill: #1f2937; font-size: 13px; }
+    .bg { fill: #ffffff; stroke: #d0d7de; }
+    .client { fill: #dbeafe; stroke: #1d4ed8; }
+    .proxy { fill: #ede9fe; stroke: #6d28d9; }
+    .service { fill: #d1fae5; stroke: #047857; }
+    .store { fill: #fef3c7; stroke: #b45309; }
+    .upstream { fill: #e5e7eb; stroke: #374151; }
+    .plane { fill: #f6f8fa; stroke: #6b7280; stroke-dasharray: 5 4; }
+    .zone { fill: none; stroke: #6b7280; stroke-width: 1.4; stroke-dasharray: 9 5; }
+    .box { stroke-width: 1.6; }
+    .req { stroke: #1f2937; stroke-width: 1.6; fill: none; }
+    .resp { stroke: #1f2937; stroke-width: 1.6; fill: none; stroke-dasharray: 6 4; }
+    .deny { stroke: #c62828; stroke-width: 1.8; fill: none; stroke-dasharray: 6 4; }
+    .life { stroke: #9ca3af; stroke-width: 1.2; stroke-dasharray: 3 4; }
+    .frame { fill: none; stroke: #9ca3af; stroke-width: 1; }
+    .num { fill: #1f2937; }
+    .numt { fill: #ffffff; font-size: 11px; font-weight: 600; }
+    .dnum { fill: #c62828; }
+    .h { font-weight: 600; }
+    .s { font-size: 11.5px; fill: #374151; }
+    .x { font-size: 12px; fill: #4b5563; font-style: italic; }
+    .red { fill: #c62828; }
+    .l { paint-order: stroke; stroke: #ffffff; stroke-width: 4px; stroke-linejoin: round; }
+    .mono { font-family: ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size: 11.5px; }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#1f2937"/>
+    </marker>
+    <marker id="d" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="10" markerHeight="10" orient="auto-start-reverse">
+      <path d="M1 1 L11 11 M11 1 L1 11" stroke="#c62828" stroke-width="2.4"/>
+    </marker>
+  </defs>
+  <rect class="bg" x="0.5" y="0.5" width="909" height="699" rx="8"/>
+  <line class="life" x1="110" y1="66" x2="110" y2="682"/>
+  <rect class="client box" x="26.0" y="20" width="168" height="46" rx="6"/>
+  <text x="110" y="40" class="h" text-anchor="middle">Client</text>
+  <text x="110" y="57" class="s" text-anchor="middle">any credentials</text>
+  <line class="life" x1="340" y1="66" x2="340" y2="682"/>
+  <rect class="proxy box" x="256.0" y="20" width="168" height="46" rx="6"/>
+  <text x="340" y="40" class="h" text-anchor="middle">Envoy proxy</text>
+  <text x="340" y="57" class="s" text-anchor="middle">Envoy Gateway</text>
+  <line class="life" x1="570" y1="66" x2="570" y2="682"/>
+  <rect class="service box" x="486.0" y="20" width="168" height="46" rx="6"/>
+  <text x="570" y="40" class="h" text-anchor="middle">ext-authz</text>
+  <text x="570" y="57" class="s" text-anchor="middle">reads the route's mode</text>
+  <line class="life" x1="800" y1="66" x2="800" y2="682"/>
+  <rect class="upstream box" x="716.0" y="20" width="168" height="46" rx="6"/>
+  <text x="800" y="40" class="h" text-anchor="middle">Backend</text>
+  <text x="800" y="57" class="s" text-anchor="middle">upstream</text>
+  <line class="frame" x1="30.0" y1="108" x2="880.0" y2="108"/>
+  <rect x="30.0" y="97" width="400" height="20" rx="3" fill="#f3f4f6" stroke="#9ca3af"/>
+  <text x="38.0" y="112" class="h s">Route annotated gateway.envoyproxy.io/unique-auth: public</text>
+  <line class="req" x1="122" y1="166" x2="338" y2="166" marker-end="url(#a)"/>
+  <circle class="num" cx="110" cy="166" r="9"/><text class="numt" x="110" y="170" text-anchor="middle">1</text>
+  <text x="128" y="140" class="l">GET /route,</text>
+  <text x="128" y="156" class="s l">with or without a token</text>
+  <line class="req" x1="352" y1="210" x2="568" y2="210" marker-end="url(#a)"/>
+  <circle class="num" cx="340" cy="210" r="9"/><text class="numt" x="340" y="214" text-anchor="middle">2</text>
+  <text x="358" y="184" class="s l">early removal and CORS, then</text>
+  <text x="358" y="200" class="s l">Check with the route's metadata</text>
+  <path class="req" d="M570 240 h26 v40 h-24" marker-end="url(#a)"/>
+  <circle class="num" cx="556" cy="240" r="9"/><text class="numt" x="556" y="244" text-anchor="middle">3</text>
+  <text x="604" y="244" class="s l">public: allow with no identity,</text>
+  <text x="604" y="260" class="s l">remove x-user-id, x-company-id and</text>
+  <text x="604" y="276" class="s l">every other identity header</text>
+  <line class="resp" x1="558" y1="316" x2="342" y2="316" marker-end="url(#a)"/>
+  <circle class="num" cx="570" cy="316" r="9"/><text class="numt" x="570" y="320" text-anchor="middle">3</text>
+  <text x="358" y="306" class="s l">OK, headers to remove</text>
+  <line class="req" x1="352" y1="364" x2="798" y2="364" marker-end="url(#a)"/>
+  <circle class="num" cx="340" cy="364" r="9"/><text class="numt" x="340" y="368" text-anchor="middle">4</text>
+  <text x="358" y="338" class="l">request without client identity headers;</text>
+  <text x="358" y="354" class="s l">a token, if sent, arrives unverified</text>
+  <line class="resp" x1="788" y1="400" x2="342" y2="400" marker-end="url(#a)"/>
+  <circle class="num" cx="800" cy="400" r="9"/><text class="numt" x="800" y="404" text-anchor="middle">5</text>
+  <text x="600" y="390" class="l">answer</text>
+  <line class="resp" x1="328" y1="430" x2="112" y2="430" marker-end="url(#a)"/>
+  <circle class="num" cx="340" cy="430" r="9"/><text class="numt" x="340" y="434" text-anchor="middle">5</text>
+  <text x="128" y="420" class="l">answer</text>
+  <line class="frame" x1="30.0" y1="468" x2="880.0" y2="468"/>
+  <rect x="30.0" y="457" width="408" height="20" rx="3" fill="#f3f4f6" stroke="#9ca3af"/>
+  <text x="38.0" y="472" class="h s">Route annotated gateway.envoyproxy.io/unique-auth: blocked</text>
+  <line class="req" x1="122" y1="522" x2="338" y2="522" marker-end="url(#a)"/>
+  <circle class="num" cx="110" cy="522" r="9"/><text class="numt" x="110" y="526" text-anchor="middle">6</text>
+  <text x="128" y="496" class="l">GET /route,</text>
+  <text x="128" y="512" class="s l">with or without a credential</text>
+  <line class="req" x1="352" y1="560" x2="568" y2="560" marker-end="url(#a)"/>
+  <circle class="num" cx="340" cy="560" r="9"/><text class="numt" x="340" y="564" text-anchor="middle">7</text>
+  <text x="358" y="550" class="s l">Check with the route's metadata</text>
+  <line class="deny" x1="558" y1="600" x2="112" y2="600" marker-end="url(#d)"/>
+  <circle class="dnum" cx="570" cy="600" r="9"/><text class="numt" x="570" y="604" text-anchor="middle">8</text>
+  <text x="128" y="590" class="red l">403 {"message":"Forbidden"}, reason route_blocked</text>
+  <rect x="492.0" y="624" width="386.0" height="42" rx="4" fill="#fffbea" stroke="#d4a72c"/>
+  <text x="502.0" y="640" class="s">Both routes send a Check; a blocked route</text>
+  <text x="502.0" y="658" class="s">never reaches the backend.</text>
+</svg>

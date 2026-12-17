@@ -1,0 +1,5 @@
+apiVersion: v2
+name: sandbox-envoy-gateway
+description: The Gateway, listeners, docs redirect and kind additions of the sandbox Envoy Gateway configuration
+type: application
+version: 0.1.0

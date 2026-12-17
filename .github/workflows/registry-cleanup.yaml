@@ -1,0 +1,58 @@
+name: "Registry cleanup"
+
+# Retention of the snapshot and staging packages; a release version is never deleted.
+
+on:
+  schedule:
+    # Weekly is enough: snapshots expire slowly, and every publish run also prunes stale staging.
+    - cron: "30 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: "Only list what would be deleted"
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    name: Prune snapshots and staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write # delete package versions
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      DRY_RUN: ${{ inputs.dry-run && 'true' || 'false' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: ./.github/actions/go-setup
+        with:
+          go-version-file: dev/tools/go.mod
+          purpose: registry-cleanup
+          cache: false
+
+      # The pruning reads which platform manifests each remaining index references.
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Delete old snapshot versions
+        run: make publish/prune-snapshots
+
+      - name: Delete stale staging versions
+        run: make publish/prune-staging

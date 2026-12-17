@@ -1,0 +1,31 @@
+# Run with --skip-schema-validation: both charts' schemas refuse these durations first, so only here does the template's
+# own check of what the service can read get exercised.
+suite: durations the service cannot read
+templates:
+  - securitypolicies.yaml
+values: [../../ci/values-lint.yaml]
+tests:
+  - it: refuses a unit the service does not know
+    set:
+      extAuthz.config.timeouts.dependency: 2d
+    asserts:
+      - failedTemplate:
+          errorPattern: "^extAuthz.config.timeouts.dependency \"2d\" is not a duration the service accepts"
+  - it: refuses a negative duration
+    set:
+      extAuthz.config.timeouts.dependency: -1s
+    asserts:
+      - failedTemplate:
+          errorPattern: "^extAuthz.config.timeouts.dependency \"-1s\" is not a duration the service accepts"
+  - it: refuses a spelled-out unit
+    set:
+      extAuthz.config.apiKey.timeout: 2sec
+    asserts:
+      - failedTemplate:
+          errorPattern: "^extAuthz.config.apiKey.timeout \"2sec\" is not a duration the service accepts"
+  - it: refuses a proxy timeout without a unit
+    set:
+      extAuth.timeout: "3"
+    asserts:
+      - failedTemplate:
+          errorPattern: "^extAuth.timeout \"3\" is not a duration the service accepts"

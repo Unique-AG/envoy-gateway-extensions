@@ -7,6 +7,10 @@ kind: HTTPRoute
 metadata:
   name: {{ .name }}
   namespace: {{ .namespace }}
+  # Every mock service answers without credentials; the annotation is the auth mode Envoy Gateway's service reads, and
+  # other gateways ignore it.
+  annotations:
+    gateway.envoyproxy.io/unique-auth: public
 spec:
   parentRefs:
     - name: {{ $gateway.name }}

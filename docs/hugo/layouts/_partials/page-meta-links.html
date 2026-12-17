@@ -1,0 +1,17 @@
+{{/* Replaces the theme's partial: the page links to the repository file it was staged from, which the content path
+  does not say. A page without a source (a folder index) gets no links. */ -}}
+{{ with .Params.source -}}
+{{ $repo := $.Param "github_repo" -}}
+{{ $branch := $.Param "github_branch" | default "main" -}}
+<div class="td-page-meta ms-2 pb-1 pt-2 mb-0">
+{{ with $.AlternativeOutputFormats.Get "markdown" -}}
+<a href="{{ .RelPermalink }}" class="td-page-meta__markdown"> {{/**/ -}}
+  <i class="fa-brands fa-markdown"></i> {{ T "post_view_markdown" -}}
+</a>
+{{ end -}}
+{{ with $repo -}}
+<a href="{{ . }}/edit/{{ $branch }}/{{ $.Params.source }}" class="td-page-meta__edit" target="_blank" rel="noopener"><i class="fa-solid fa-pen-to-square"></i> {{ T "post_edit_this" }}</a>
+<a href="{{ . }}/issues/new?title={{ $.Title | safeURL }}" class="td-page-meta__issue" target="_blank" rel="noopener"><i class="fa-solid fa-list-check"></i> {{ T "post_create_issue" }}</a>
+{{ end -}}
+</div>
+{{ end -}}

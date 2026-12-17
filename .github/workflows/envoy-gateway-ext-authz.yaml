@@ -1,0 +1,194 @@
+name: "Envoy Gateway ext authz"
+
+# The external authorization service and its charts, checked on every change; publishing has workflows of its own.
+# dev/tools/** and dev/sandbox/config/** are in the paths because they pin the linters and the tools and Kubernetes
+# version of the chart checks.
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - services/envoy-gateway-ext-authz/**
+      - charts/**
+      - .hadolint.yaml
+      - .kube-linter.yaml
+      - Makefile
+      - make/**
+      - go.work
+      - .golangci.yml
+      - dev/tools/**
+      - dev/sandbox/config/**
+      - .github/workflows/envoy-gateway-ext-authz.yaml
+      - .github/actions/go-module/**
+      - .github/actions/go-setup/**
+      - .github/actions/sandbox-tools/**
+  merge_group:
+    types: [checks_requested]
+    branches:
+      - main
+  push:
+    branches:
+      - main
+    paths:
+      - services/envoy-gateway-ext-authz/**
+      - charts/**
+      - .hadolint.yaml
+      - .kube-linter.yaml
+      - Makefile
+      - make/**
+      - go.work
+      - .golangci.yml
+      - dev/tools/**
+      - dev/sandbox/config/**
+      - .github/workflows/envoy-gateway-ext-authz.yaml
+      - .github/actions/go-module/**
+      - .github/actions/go-setup/**
+      - .github/actions/sandbox-tools/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.event.merge_group.head_sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+# The module the image targets of make work on.
+env:
+  IMAGE_MODULE: services/envoy-gateway-ext-authz
+
+jobs:
+  go:
+    name: Go (envoy-gateway-ext-authz)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Go checks
+        uses: ./.github/actions/go-module
+        with:
+          module: services/envoy-gateway-ext-authz
+
+      # Shared runners are too noisy for a threshold; one iteration each proves the benchmarks still compile and run.
+      - name: Benchmarks (one iteration each)
+        env:
+          GO_MODULES: services/envoy-gateway-ext-authz
+        run: make test/bench BENCH_TIME=1x
+
+  envoy:
+    name: Envoy in the loop (envoy-gateway-ext-authz)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: ./.github/actions/go-setup
+        with:
+          go-version-file: services/envoy-gateway-ext-authz/go.mod
+          purpose: envoy-envoy-gateway-ext-authz
+          cache-dependency-path: services/envoy-gateway-ext-authz/go.sum
+
+      # The unit tests leave these out because they need Docker, which the runner has.
+      - name: Run the service behind the pinned Envoy
+        run: make test/envoy
+
+  fuzz:
+    name: Fuzz (envoy-gateway-ext-authz)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: ./.github/actions/go-setup
+        with:
+          go-version-file: services/envoy-gateway-ext-authz/go.mod
+          purpose: fuzz-envoy-gateway-ext-authz
+          cache-dependency-path: services/envoy-gateway-ext-authz/go.sum
+
+      - name: Fuzz credential, key set and ticket parsing (30 s per target)
+        env:
+          GO_MODULES: services/envoy-gateway-ext-authz
+        run: make test/fuzz FUZZTIME=30s
+
+      - name: Upload failing inputs
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-failures
+          path: services/envoy-gateway-ext-authz/internal/*/testdata/fuzz/
+          retention-days: 14
+
+  build:
+    name: Build, lint and scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      IMAGE: envoy-gateway-ext-authz:ci
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint the Dockerfile
+        run: make image/lint
+
+      - name: Image metadata
+        id: image
+        run: make -s --no-print-directory image/meta >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # No push: the scan reads each platform from the build cache.
+      - name: Build the image for every platform (no push)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: services/envoy-gateway-ext-authz
+          file: services/envoy-gateway-ext-authz/Dockerfile
+          platforms: ${{ steps.image.outputs.platforms }}
+          push: false
+
+      - name: Scan every platform for HIGH and CRITICAL vulnerabilities
+        run: make image/scan-platforms
+
+  charts:
+    name: Charts
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: ./.github/actions/go-setup
+        with:
+          go-version-file: dev/tools/go.mod
+          purpose: charts
+          cache-dependency-path: |
+            dev/tools/go.sum
+            services/envoy-gateway-ext-authz/go.sum
+
+      - name: Install the sandbox CLIs
+        uses: ./.github/actions/sandbox-tools
+
+      - name: Chart checks
+        run: make charts/check

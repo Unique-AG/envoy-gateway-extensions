@@ -253,20 +253,90 @@ func TestCiliumL2SkipMessages(t *testing.T) {
 	}
 }
 
-func TestL2LeaseHolder(t *testing.T) {
-	t.Parallel()
-	holder := "gateway-sandbox-worker2"
-	lease := &coordinationv1.Lease{
-		ObjectMeta: metav1.ObjectMeta{Namespace: "kube-system", Name: "cilium-l2announce-system-kong-gateway-proxy"},
+func lbService(name string, selector map[string]string) *corev1.Service {
+	return &corev1.Service{
+		ObjectMeta: metav1.ObjectMeta{Namespace: gwNamespace, Name: name},
+		Spec:       corev1.ServiceSpec{Type: corev1.ServiceTypeLoadBalancer, Selector: selector},
+	}
+}
+
+func l2Lease(service, holder string) *coordinationv1.Lease {
+	return &coordinationv1.Lease{
+		ObjectMeta: metav1.ObjectMeta{Namespace: "kube-system", Name: "cilium-l2announce-" + gwNamespace + "-" + service},
 		Spec:       coordinationv1.LeaseSpec{HolderIdentity: &holder},
 	}
-	other := &coordinationv1.Lease{ObjectMeta: metav1.ObjectMeta{Namespace: "kube-system", Name: "cilium-operator-resource-lock"}}
-	got, err := L2LeaseHolder(context.Background(), fake.NewClientset(lease, other), gwNamespace)
-	if err != nil || got != holder {
-		t.Fatalf("got %q %v", got, err)
+}
+
+func l2LeaseDotted(service, holder string) *coordinationv1.Lease {
+	l := l2Lease(service, holder)
+	l.Name = "cilium-l2announce-" + gwNamespace + "." + service
+	return l
+}
+
+func TestL2LeaseHolder(t *testing.T) {
+	t.Parallel()
+	kong := map[string]string{"app.kubernetes.io/name": "gateway"}
+	envoy := map[string]string{"app.kubernetes.io/name": "envoy"}
+	gw := *pod(gwNamespace, "kong-gateway-1", "gateway-sandbox-worker2", "10.244.2.10", map[string]string{"app.kubernetes.io/name": "gateway", "pod-template-hash": "x"})
+	lock := &coordinationv1.Lease{ObjectMeta: metav1.ObjectMeta{Namespace: "kube-system", Name: "cilium-operator-resource-lock"}}
+	clusterIP := &corev1.Service{
+		ObjectMeta: metav1.ObjectMeta{Namespace: gwNamespace, Name: "kong-admin"},
+		Spec:       corev1.ServiceSpec{Type: corev1.ServiceTypeClusterIP, Selector: kong},
 	}
-	if _, err := L2LeaseHolder(context.Background(), fake.NewClientset(other), gwNamespace); err == nil {
-		t.Fatal("want an error without an L2 lease")
+	tests := []struct {
+		name    string
+		objs    []runtime.Object
+		want    string
+		wantErr string
+	}{
+		{
+			name: "one gateway",
+			objs: []runtime.Object{lbService("kong-gateway-proxy", kong), clusterIP, l2Lease("kong-gateway-proxy", "gateway-sandbox-worker2"), lock},
+			want: "gateway-sandbox-worker2",
+		},
+		{
+			name: "lease named by the dotted form of Cilium 1.20",
+			objs: []runtime.Object{lbService("kong-gateway-proxy", kong), l2LeaseDotted("kong-gateway-proxy", "gateway-sandbox-worker2")},
+			want: "gateway-sandbox-worker2",
+		},
+		{
+			name: "two gateways side by side",
+			objs: []runtime.Object{
+				lbService("kong-gateway-proxy", kong), l2Lease("kong-gateway-proxy", "gateway-sandbox-worker2"),
+				lbService("envoy-gateway-proxy", envoy), l2Lease("envoy-gateway-proxy", "gateway-sandbox-worker"),
+			},
+			want: "gateway-sandbox-worker2",
+		},
+		{
+			name:    "no lease",
+			objs:    []runtime.Object{lbService("kong-gateway-proxy", kong), lock},
+			wantErr: "reading lease",
+		},
+		{
+			name:    "no LoadBalancer Service",
+			objs:    []runtime.Object{clusterIP},
+			wantErr: "want one LoadBalancer Service",
+		},
+		{
+			name:    "two LoadBalancer Services select the pod",
+			objs:    []runtime.Object{lbService("a", kong), lbService("b", kong)},
+			wantErr: "want one LoadBalancer Service",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := L2LeaseHolder(context.Background(), fake.NewClientset(tt.objs...), gw)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want one containing %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil || got != tt.want {
+				t.Fatalf("got %q %v, want %q", got, err, tt.want)
+			}
+		})
 	}
 }
 
@@ -510,5 +580,126 @@ func TestDenyIngressSelectsTheDeploymentPodsAndAllowIngressRemovesIt(t *testing.
 	}
 	if policies, _ := cs.NetworkingV1().NetworkPolicies("apps").List(ctx, metav1.ListOptions{}); len(policies.Items) != 0 {
 		t.Fatalf("%d policies left", len(policies.Items))
+	}
+}
+
+func TestConnectionsReadEachContainersExitCode(t *testing.T) {
+	t.Parallel()
+	terminated := func(name string, code int32) corev1.ContainerStatus {
+		return corev1.ContainerStatus{Name: name, State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: code}}}
+	}
+	targets := []string{"10.96.0.1:443", "10.96.0.20:9001"}
+	logs := map[string]string{"connect-0": "10.96.0.1 (10.96.0.1:443) open\n", "connect-1": "nc: 10.96.0.20 (10.96.0.20:9001): Connection timed out\n"}
+	cases := []struct {
+		name     string
+		statuses []corev1.ContainerStatus
+		want     []Connection
+		wantErr  string
+	}{
+		{
+			name:     "one open, one dropped",
+			statuses: []corev1.ContainerStatus{terminated("connect-1", 1), terminated("connect-0", 0)},
+			want: []Connection{
+				{Target: targets[0], Open: true, Output: "10.96.0.1 (10.96.0.1:443) open"},
+				{Target: targets[1], Open: false, Output: "nc: 10.96.0.20 (10.96.0.20:9001): Connection timed out"},
+			},
+		},
+		{
+			name:     "a container that never ran is an error, not a refusal",
+			statuses: []corev1.ContainerStatus{terminated("connect-0", 0), {Name: "connect-1"}},
+			wantErr:  "container connect-1 for 10.96.0.20:9001 has not terminated",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			done := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "suite-probe-x"}, Status: corev1.PodStatus{ContainerStatuses: c.statuses}}
+			got, err := connections(done, targets, logs)
+			if c.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+					t.Fatalf("err %v, want %q", err, c.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if fmt.Sprint(got) != fmt.Sprint(c.want) {
+				t.Fatalf("got %+v, want %+v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestRunConnectProbeRefusesBadTargetsBeforeCreatingAPod(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		targets []string
+		wantErr string
+	}{
+		{"no targets", nil, "without targets"},
+		{"target without port", []string{"10.96.0.1"}, `target "10.96.0.1"`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			cs := fake.NewClientset()
+			_, err := RunConnectProbe(context.Background(), cs, ConnectProbe{Namespace: "system", Targets: c.targets})
+			if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+				t.Fatalf("err %v, want %q", err, c.wantErr)
+			}
+			if pods, _ := cs.CoreV1().Pods("system").List(context.Background(), metav1.ListOptions{}); len(pods.Items) != 0 {
+				t.Fatalf("%d pods created", len(pods.Items))
+			}
+		})
+	}
+}
+
+func TestServicesSelectingNamesOnlyMatchingSelectors(t *testing.T) {
+	t.Parallel()
+	svc := func(name string, selector map[string]string) *corev1.Service {
+		return &corev1.Service{ObjectMeta: metav1.ObjectMeta{Namespace: "system", Name: name}, Spec: corev1.ServiceSpec{Selector: selector}}
+	}
+	cs := fake.NewClientset(
+		svc("proxy", map[string]string{"component": "proxy", "name": "envoy"}),
+		svc("proxy-metrics", map[string]string{"component": "proxy"}),
+		svc("headless-without-selector", nil),
+		&corev1.Service{ObjectMeta: metav1.ObjectMeta{Namespace: "apps", Name: "other-namespace"}, Spec: corev1.ServiceSpec{Selector: map[string]string{"component": "proxy"}}},
+	)
+	got, err := ServicesSelecting(context.Background(), cs, "system", map[string]string{"component": "proxy", "managed-by": "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(got) != "[proxy-metrics]" {
+		t.Fatalf("got %v, want [proxy-metrics]", got)
+	}
+}
+
+func TestWaitReadyPodsCountsOnlyReadyPodsNotBeingDeleted(t *testing.T) {
+	t.Parallel()
+	sel := map[string]string{"app": "authz"}
+	deleting := pod("system", "authz-old", "w1", "10.0.0.3", sel)
+	deleting.DeletionTimestamp = &metav1.Time{Time: time.Now()}
+	pending := pod("system", "authz-new", "w2", "", sel)
+	pending.Status.Phase = corev1.PodPending
+	cases := []struct {
+		name    string
+		pods    []runtime.Object
+		wantErr bool
+	}{
+		{"two Ready", []runtime.Object{pod("system", "authz-a", "w1", "10.0.0.1", sel), pod("system", "authz-b", "w2", "10.0.0.2", sel)}, false},
+		{"one Ready, one being deleted", []runtime.Object{pod("system", "authz-a", "w1", "10.0.0.1", sel), deleting}, true},
+		{"one Ready, one Pending", []runtime.Object{pod("system", "authz-a", "w1", "10.0.0.1", sel), pending}, true},
+		{"two Ready and one being deleted", []runtime.Object{pod("system", "authz-a", "w1", "10.0.0.1", sel), pod("system", "authz-b", "w2", "10.0.0.2", sel), deleting}, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			err := WaitReadyPods(context.Background(), fake.NewClientset(c.pods...), "system", "app=authz", 2, 1500*time.Millisecond)
+			if (err != nil) != c.wantErr {
+				t.Fatalf("err %v, want error %t", err, c.wantErr)
+			}
+		})
 	}
 }

@@ -23,8 +23,9 @@ import (
 var (
 	// name[:tag]@digest on one line: Dockerfile, settings.env, make/*.mk, manifests and Go constants.
 	inlineRef = regexp.MustCompile(`[a-z0-9][a-z0-9._-]*(?::[0-9]+)?(?:/[a-z0-9._-]+)*(?::[A-Za-z0-9._-]+)?@sha256:[a-f0-9]{64}`)
-	// Helm values: the repository on one line and tag@digest on a following one (comment lines may sit between).
-	splitRef = regexp.MustCompile(`repository: (\S+)\n(?:[ \t]*#.*\n)*[ \t]*tag: ([^@\s]+@sha256:[a-f0-9]{64})`)
+	// Helm values: the repository on one line, after an optional registry line, and tag@digest on a following one
+	// (comment lines may sit between).
+	splitRef = regexp.MustCompile(`(?:registry: (\S+)\n[ \t]*)?repository: (\S+)\n(?:[ \t]*#.*\n)*[ \t]*tag: ([^@\s]+@sha256:[a-f0-9]{64})`)
 )
 
 // pin is an image reference pinned by digest and where it was found.
@@ -34,15 +35,18 @@ type pin struct {
 }
 
 // findPins returns the digest-pinned image references of one file. A tag@digest that belongs to a repository line
-// is reported once, joined with that repository.
+// is reported once, joined with that repository and the registry line above it, if any.
 func findPins(name string, data []byte) []pin {
 	var pins []pin
 	split := splitRef.FindAllSubmatchIndex(data, -1)
 	covered := make([][2]int, 0, len(split))
 	for _, m := range split {
-		ref := string(data[m[2]:m[3]]) + ":" + string(data[m[4]:m[5]])
-		pins = append(pins, pin{ref: ref, where: location(name, data, m[4])})
-		covered = append(covered, [2]int{m[4], m[5]})
+		ref := string(data[m[4]:m[5]]) + ":" + string(data[m[6]:m[7]])
+		if m[2] >= 0 {
+			ref = string(data[m[2]:m[3]]) + "/" + ref
+		}
+		pins = append(pins, pin{ref: ref, where: location(name, data, m[6])})
+		covered = append(covered, [2]int{m[6], m[7]})
 	}
 	for _, m := range inlineRef.FindAllIndex(data, -1) {
 		if inside(m[0], covered) {

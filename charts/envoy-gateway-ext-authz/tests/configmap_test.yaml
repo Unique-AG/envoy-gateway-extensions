@@ -1,0 +1,146 @@
+suite: configmap
+templates:
+  - configmap.yaml
+values: [../ci/values-lint.yaml]
+tests:
+  - it: writes the configuration as it is given
+    set:
+      config.timeouts.dependency: 1500ms
+    asserts:
+      - isKind: {of: ConfigMap}
+      - equal:
+          path: data["config.yaml"]
+          decodeBase64: false
+          value: |
+            apiKey:
+              validatorUrl: https://api-key-validator.apps.svc.cluster.local:8443
+            jwt:
+              issuer: https://idp.example.com
+              jwksUrl: https://idp.example.com/oauth/v2/keys
+            ticket:
+              redisAddr: ""
+            timeouts:
+              dependency: 1500ms
+  - it: writes apiKey.stripQueryKey true as given
+    set:
+      config.apiKey.stripQueryKey: true
+    asserts:
+      - equal:
+          path: data["config.yaml"]
+          decodeBase64: false
+          value: |
+            apiKey:
+              stripQueryKey: true
+              validatorUrl: https://api-key-validator.apps.svc.cluster.local:8443
+            jwt:
+              issuer: https://idp.example.com
+              jwksUrl: https://idp.example.com/oauth/v2/keys
+            ticket:
+              redisAddr: ""
+  - it: writes apiKey.stripQueryKey false as given, which keeps the key in the query as Kong does
+    set:
+      config.apiKey.stripQueryKey: false
+    asserts:
+      - equal:
+          path: data["config.yaml"]
+          decodeBase64: false
+          value: |
+            apiKey:
+              stripQueryKey: false
+              validatorUrl: https://api-key-validator.apps.svc.cluster.local:8443
+            jwt:
+              issuer: https://idp.example.com
+              jwksUrl: https://idp.example.com/oauth/v2/keys
+            ticket:
+              redisAddr: ""
+  - it: leaves apiKey.stripQueryKey out unless it is set, so the service removes the key from the query
+    asserts:
+      - notMatchRegex:
+          path: data["config.yaml"]
+          decodeBase64: false
+          pattern: stripQueryKey
+  - it: leaves jwt.algorithms out unless it is set, so the service keeps its default
+    asserts:
+      - notMatchRegex:
+          path: data["config.yaml"]
+          decodeBase64: false
+          pattern: algorithms
+  - it: writes jwt.algorithms as listed
+    set:
+      config.jwt.algorithms: [RS256, ES256]
+    asserts:
+      - equal:
+          path: data["config.yaml"]
+          decodeBase64: false
+          value: |
+            apiKey:
+              validatorUrl: https://api-key-validator.apps.svc.cluster.local:8443
+            jwt:
+              algorithms:
+              - RS256
+              - ES256
+              issuer: https://idp.example.com
+              jwksUrl: https://idp.example.com/oauth/v2/keys
+            ticket:
+              redisAddr: ""
+  - it: leaves jwt.claims out unless it is set, so the service reads Zitadel's claims
+    asserts:
+      - notMatchRegex:
+          path: data["config.yaml"]
+          decodeBase64: false
+          pattern: claims
+  - it: writes jwt.claims as given
+    set:
+      config.jwt.projectId: "000000000000000001"
+      config.jwt.claims:
+        userId: uid
+        companyId: tenant_id
+        companyName: tenant_name
+        companyDomain: tenant_domain
+        roles: "https://idp.example.com/{projectId}/roles"
+    asserts:
+      - equal:
+          path: data["config.yaml"]
+          decodeBase64: false
+          value: |
+            apiKey:
+              validatorUrl: https://api-key-validator.apps.svc.cluster.local:8443
+            jwt:
+              claims:
+                companyDomain: tenant_domain
+                companyId: tenant_id
+                companyName: tenant_name
+                roles: https://idp.example.com/{projectId}/roles
+                userId: uid
+              issuer: https://idp.example.com
+              jwksUrl: https://idp.example.com/oauth/v2/keys
+              projectId: "000000000000000001"
+            ticket:
+              redisAddr: ""
+  - it: writes a Redis Cluster as given
+    set:
+      config.ticket.redisClusterNodes: [redis-0.redis:6379, redis-1.redis:6379]
+      config.ticket.redisUsername: tickets
+      config.ticket.mintPathSuffixes: [/auth/ticket]
+      config.ticket.redeemPaths: [/ws]
+      secrets.ticketRecordSecret.name: ticket-record
+    asserts:
+      - equal:
+          path: data["config.yaml"]
+          decodeBase64: false
+          value: |
+            apiKey:
+              validatorUrl: https://api-key-validator.apps.svc.cluster.local:8443
+            jwt:
+              issuer: https://idp.example.com
+              jwksUrl: https://idp.example.com/oauth/v2/keys
+            ticket:
+              mintPathSuffixes:
+              - /auth/ticket
+              redeemPaths:
+              - /ws
+              redisAddr: ""
+              redisClusterNodes:
+              - redis-0.redis:6379
+              - redis-1.redis:6379
+              redisUsername: tickets

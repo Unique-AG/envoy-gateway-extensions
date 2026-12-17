@@ -1,7 +1,7 @@
 name: "Gatekeeper"
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.event.merge_group.head_sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions: {}
@@ -17,20 +17,40 @@ on:
       - main
 
 jobs:
-  conventional-pr-title:
+  pr-title:
+    # A stable name that reports on both events, so it can be a required check.
+    name: Pull request title
     runs-on: ubuntu-latest
-    name: Validate PR title against conventional commit format
-    # A merge group has no pull request title to validate.
-    if: ${{ github.event_name == 'pull_request' }}
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
-      pull-requests: read
+      contents: read
     steps:
-      - uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          requireScope: true
+          persist-credentials: false
+          # The merge group's commits since its base are needed; a string, because 0 is falsy in an expression.
+          fetch-depth: ${{ github.event_name == 'merge_group' && '0' || '1' }}
+
+      # The entry of Repository · Policy, which builds from the same module; this workflow never runs on main.
+      - name: Set up Go
+        uses: ./.github/actions/go-setup
+        with:
+          go-version-file: dev/tools/go.mod
+          purpose: policy
+
+      - name: Check the title
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: make policy/pr-title
+
+      # The squash commits the queue adds to main are what release-please reads.
+      - name: Check the commit subjects of the merge group
+        if: github.event_name == 'merge_group'
+        env:
+          PR_RANGE: ${{ github.event.merge_group.base_sha }}..${{ github.event.merge_group.head_sha }}
+        run: make policy/pr-title
 
   gatekeeper:
     runs-on: ubuntu-latest
@@ -49,8 +69,10 @@ jobs:
           # The action reads the pull request head by default, which a merge group does not have.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           timeout: 1200
-          # Sandbox · E2E reports its own required check (Sandbox e2e), and a label change cancels its legs on the
+          # Sandbox · E2E reports its own required check (Sandbox e2e), and a label change cancels its scenarios on the
           # same commit, which this action would count as failed. Keep this list equal to the job names of
           # sandbox-e2e.yaml.
           ignored: "Sandbox e2e plan,Sandbox e2e,\
-            Sandbox e2e · mock,Sandbox e2e · zitadel"
+            Sandbox e2e · mock,Sandbox e2e · zitadel,\
+            Sandbox e2e · envoy-gateway,Sandbox e2e · envoy-gateway-replication,\
+            Sandbox e2e · envoy-gateway-cluster,Sandbox e2e · combined"

@@ -1,0 +1,10 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: a
+spec:
+  groups:
+    - name: refusals
+      rules:
+        - alert: Many
+          expr: sum(x) > 1

@@ -2,13 +2,15 @@ package main
 
 import (
 	"encoding/json"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
 
 // Flow-style entries keep the YAML free of indentation that the tab rule of editorconfig would reject in a raw string.
 const rolesYAML = "roles:\n" +
-	"- {name: node-app-repository, namespace: apps, port: 8088, endpoint: apprepo}\n" +
+	"- {name: api-key-validator, namespace: apps, port: 8088, endpoint: apiKeyValidator}\n" +
 	"- {name: redis-replication-master, namespace: cache, port: 6379, endpoint: ticketRedis}\n" +
 	"- {name: other, namespace: apps, port: 1}\n"
 
@@ -24,7 +26,10 @@ const chartYAML = "gateway:\n" +
 
 // testEnv is the host settings of settings.env, except for the overrides.
 func testEnv(overrides map[string]string) func(string) string {
-	env := map[string]string{"SANDBOX_DOMAIN": "example.test", "SANDBOX_HOST_SERVICES": "api", "SANDBOX_HOST_WEB": "app", "SANDBOX_HOST_IDP": "id", "SANDBOX_HOST_DOCS": "docs"}
+	env := map[string]string{
+		"SANDBOX_DOMAIN": "example.test", "SANDBOX_HOST_SERVICES": "api", "SANDBOX_HOST_WEB": "app", "SANDBOX_HOST_IDP": "id", "SANDBOX_HOST_DOCS": "docs",
+		"SANDBOX_HOST_GRAFANA": "grafana", "LB_IP": "172.30.255.200", "LB_IP_ALT": "172.30.255.201", "TICKET_REDIS": "single",
+	}
 	for k, v := range overrides {
 		env[k] = v
 	}
@@ -47,14 +52,42 @@ func TestBuild(t *testing.T) {
 	}
 	want := `{"gateway":{"name":"main-gateway","namespace":"system"},` +
 		`"ca":{"namespace":"cert-manager","secretName":"sandbox-ca"},` +
-		`"hosts":{"services":"api","web":"web1","idp":"id","docs":"docs"},` +
+		`"hosts":{"services":"api","web":"web1","idp":"id","docs":"docs","grafana":"grafana"},` +
 		`"idp":{"name":"zitadel","namespace":"system","port":8080,"projectID":"000000000000000001","issuer":"https://id.example.test"},` +
-		`"apprepo":{"name":"node-app-repository","namespace":"apps","port":8088},` +
-		`"ticketRedis":{"name":"redis-replication-master","namespace":"cache","port":6379},` +
+		`"apiKeyValidator":{"name":"api-key-validator","namespace":"apps","port":8088},` +
+		`"ticketRedis":{"name":"redis-replication-master","namespace":"cache","port":6379,"topology":"single"},` +
 		`"browserOrigins":[],` +
-		`"listeners":[{"host":"web1","secretName":"web-gateway-tls"},{"host":"","secretName":"root-gateway-tls"}]}`
+		`"listeners":[{"host":"web1","secretName":"web-gateway-tls"},{"host":"","secretName":"root-gateway-tls"}],` +
+		`"loadBalancerIPs":["172.30.255.200","172.30.255.201"]}`
 	if string(out) != want {
 		t.Fatalf("build:\n got %s\nwant %s", out, want)
+	}
+}
+
+// A cluster's nodes are the pod names its StatefulSet announces behind the headless Service; the other topologies name
+// the primary-following Service only.
+func TestBuildTicketStore(t *testing.T) {
+	t.Parallel()
+	in := testFiles()
+	in.roles = [][]byte{[]byte(strings.Replace(rolesYAML, "endpoint: ticketRedis}", "endpoint: ticketRedis, clusterName: redis-cluster, clusterSize: 3}", 1))}
+	for _, topology := range []string{"single", "replication", "cluster"} {
+		t.Run(topology, func(t *testing.T) {
+			t.Parallel()
+			v, err := build("system/g", "cert-manager/ca", testEnv(map[string]string{"TICKET_REDIS": topology}), in, 443)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := v.TicketRedis
+			var want []string
+			if topology == "cluster" {
+				for i := range 3 {
+					want = append(want, "redis-cluster-"+strconv.Itoa(i)+".redis-cluster-headless.cache.svc.cluster.local:6379")
+				}
+			}
+			if r.Topology != topology || r.Name != "redis-replication-master" || r.ClusterName != "redis-cluster" || !slices.Equal(r.Nodes, want) {
+				t.Errorf("ticketRedis %+v, want topology %s and nodes %v", r, topology, want)
+			}
+		})
 	}
 }
 
@@ -116,13 +149,13 @@ func TestBuildErrors(t *testing.T) {
 		{name: "unknown endpoint", roles: "roles: [{name: x, namespace: a, port: 1, endpoint: nope}]", want: `endpoint "nope"`},
 		{
 			name:  "duplicate endpoint",
-			roles: "roles: [{name: x, namespace: a, port: 1, endpoint: apprepo}, {name: y, namespace: a, port: 1, endpoint: apprepo}]",
+			roles: "roles: [{name: x, namespace: a, port: 1, endpoint: apiKeyValidator}, {name: y, namespace: a, port: 1, endpoint: apiKeyValidator}]",
 			want:  "more than one entry",
 		},
 		{name: "endpoint in two files", roles: "roles: [{name: x, namespace: a, port: 1, endpoint: idp, projectID: p}]", want: "more than one entry"},
-		{name: "missing endpoint", roles: "roles: [{name: x, namespace: a, port: 1, endpoint: apprepo}]", want: "no entry has endpoint ticketRedis"},
+		{name: "missing endpoint", roles: "roles: [{name: x, namespace: a, port: 1, endpoint: apiKeyValidator}]", want: "no entry has endpoint ticketRedis"},
 		{name: "no idp endpoint", idp: "browserSignIn: false", want: "no entry has endpoint idp"},
-		{name: "endpoint without port", roles: "roles: [{name: x, namespace: a, endpoint: apprepo}]", want: "port from 1 to 65535"},
+		{name: "endpoint without port", roles: "roles: [{name: x, namespace: a, endpoint: apiKeyValidator}]", want: "port from 1 to 65535"},
 		{name: "idp without project", idp: "roles: [{name: x, namespace: a, port: 1, endpoint: idp}]", want: "needs projectID"},
 		{name: "idp not a mapping", idp: "- a", want: "parse idp"},
 		{name: "no listeners", chart: "gateway: {}", want: "gateway.listeners is empty"},
@@ -132,8 +165,14 @@ func TestBuildErrors(t *testing.T) {
 		{name: "host not a label", env: map[string]string{"SANDBOX_HOST_IDP": "a.b"}, want: "SANDBOX_HOST_IDP"},
 		{name: "host unset", env: map[string]string{"SANDBOX_HOST_DOCS": ""}, want: "SANDBOX_HOST_DOCS"},
 		{name: "hosts equal", env: map[string]string{"SANDBOX_HOST_WEB": "api"}, want: "own label"},
+		{name: "grafana host unset", env: map[string]string{"SANDBOX_HOST_GRAFANA": ""}, want: "SANDBOX_HOST_GRAFANA"},
 		{name: "domain unset", env: map[string]string{"SANDBOX_DOMAIN": ""}, want: "SANDBOX_DOMAIN"},
+		{name: "unknown ticket store topology", env: map[string]string{"TICKET_REDIS": "sentinel"}, want: `TICKET_REDIS "sentinel" is none of single, replication, cluster`},
+		{name: "cluster without its name", env: map[string]string{"TICKET_REDIS": "cluster"}, want: "needs clusterName and clusterSize"},
 		{name: "port unset", port: -1, want: "browser port"},
+		{name: "address unset", env: map[string]string{"LB_IP_ALT": ""}, want: "LB_IP_ALT"},
+		{name: "address no IP", env: map[string]string{"LB_IP": "172.30.255"}, want: "LB_IP"},
+		{name: "addresses equal", env: map[string]string{"LB_IP_ALT": "172.30.255.200"}, want: "its own address"},
 		{
 			name:  "repeated secret",
 			chart: "gateway: {listeners: [{host: a, secretName: s}, {host: b, secretName: s}]}",
@@ -167,7 +206,7 @@ func TestBuildErrors(t *testing.T) {
 func TestRepositoryFiles(t *testing.T) {
 	t.Parallel()
 	out, err := run("system/main-gateway", "cert-manager/sandbox-ca", testEnv(nil),
-		[]string{"../../sandbox/workloads/mock-services/values.yaml"}, "../../sandbox/idps/mock/values.yaml",
+		[]string{"../../sandbox/workloads/mock-services/values.yaml", "../../sandbox/workloads/ticket-redis/values.yaml"}, "../../sandbox/idps/mock/values.yaml",
 		"../../sandbox/gateways/kong/chart/values.yaml", 8443, false)
 	if err != nil {
 		t.Fatal(err)
@@ -185,7 +224,7 @@ func TestRepositoryFiles(t *testing.T) {
 func TestRepositoryFilesBrowserSignIn(t *testing.T) {
 	t.Parallel()
 	out, err := run("system/main-gateway", "cert-manager/sandbox-ca", testEnv(nil),
-		[]string{"../../sandbox/workloads/mock-services/values.yaml"}, "../../sandbox/idps/zitadel/values.yaml",
+		[]string{"../../sandbox/workloads/mock-services/values.yaml", "../../sandbox/workloads/ticket-redis/values.yaml"}, "../../sandbox/idps/zitadel/values.yaml",
 		"../../sandbox/gateways/kong/chart/values.yaml", 8443, true)
 	if err != nil {
 		t.Fatal(err)

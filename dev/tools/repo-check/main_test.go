@@ -13,7 +13,8 @@ const goToolsWorkflow = "name: \"Go · tools\"\non:\n  pull_request:\n  merge_gr
 	"      - uses: actions/checkout@0000000000000000000000000000000000000000\n        with:\n          persist-credentials: false\n" +
 	"      - uses: ./.github/actions/go-module\n        with:\n          module: dev/tools\n"
 
-// e2eWorkflowYAML has a plain job and a matrix job whose name and legs come from JSON literals, as sandbox-e2e.yaml.
+// e2eWorkflowYAML has a plain job and a matrix job whose name and scenarios come from JSON literals, as
+// sandbox-e2e.yaml.
 const e2eWorkflowYAML = "name: \"Sandbox · E2E\"\n" +
 	"on:\n" +
 	"  pull_request:\n" +
@@ -109,9 +110,14 @@ func validRepo() map[string]string {
 		".github/workflows/gatekeeper.yaml":  gatekeeperYAML,
 		".github/actions/setup/action.yaml": "runs:\n  using: composite\n  steps:\n" +
 			"    - uses: actions/checkout@0000000000000000000000000000000000000000\n      with:\n        persist-credentials: \"false\"\n",
-		"dev/tools/run": "#!/usr/bin/env python3\n",
+		"dev/tools/run":     "#!/usr/bin/env python3\n",
+		"docs/img/flow.svg": validSVG,
 	}
 }
+
+// validSVG passes R16: a viewBox, a title and a desc, and references inside the file only.
+const validSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><title>Flow</title><desc>A box.</desc>` +
+	`<style>rect { fill: #fff; }</style><defs><marker id="a"/></defs><rect width="10" height="10" marker-end="url(#a)"/></svg>` + "\n"
 
 // chartSettings pins one chart of each source kind, every Renovate comment naming the source of its key.
 const chartSettings = "# renovate: datasource=docker depName=kindest/node\nKIND_NODE_IMAGE=kindest/node:v1.37.0\n" +
@@ -170,6 +176,19 @@ func TestValidRepoPasses(t *testing.T) {
 	}
 	if len(found) > 0 {
 		t.Fatalf("findings on the valid repository: %v", found)
+	}
+}
+
+func TestChangelogIsNotChecked(t *testing.T) {
+	t.Parallel()
+	files := validRepo()
+	files[changelog] = "# Changelog\n\n## 0.1.0\n\n* **charts:** move `dev/tools/gone.go`, see [x](nothing.md) and `make nope`\n"
+	found, err := runChecks(fixture(t, withPins(t, files)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found) > 0 {
+		t.Fatalf("findings on the changelog: %v", found)
 	}
 }
 
@@ -381,7 +400,7 @@ func TestEveryRuleFails(t *testing.T) {
 			".github/workflows/go-tools.yaml", "R9", "not on merge_group",
 		},
 		{
-			"e2e leg missing from the ignored list",
+			"e2e scenario missing from the ignored list",
 			map[string]string{".github/workflows/gatekeeper.yaml": strings.Replace(gatekeeperYAML, ",Sandbox e2e · a · workers 2", "", 1)},
 			".github/workflows/gatekeeper.yaml", "R9", `ignored lacks "Sandbox e2e · a · workers 2"`,
 		},
@@ -456,6 +475,46 @@ func TestEveryRuleFails(t *testing.T) {
 			"docs/README.md", "R15", "company domain",
 		},
 		{
+			"diagram that is not well-formed",
+			map[string]string{"docs/img/flow.svg": "<svg viewBox=\"0 0 1 1\"><title>t</title>\n"},
+			"docs/img/flow.svg", "R16", "not well-formed XML",
+		},
+		{
+			"diagram without a viewBox",
+			map[string]string{"docs/img/flow.svg": strings.Replace(validSVG, ` viewBox="0 0 10 10"`, "", 1)},
+			"docs/img/flow.svg", "R16", "no viewBox",
+		},
+		{
+			"diagram without a desc",
+			map[string]string{"docs/img/flow.svg": strings.Replace(validSVG, "<desc>A box.</desc>", "", 1)},
+			"docs/img/flow.svg", "R16", "no <desc> under <svg>",
+		},
+		{
+			"diagram with a script",
+			map[string]string{"docs/img/flow.svg": strings.Replace(validSVG, "</svg>", "<script>alert(1)</script></svg>", 1)},
+			"docs/img/flow.svg", "R16", "<script> is not allowed",
+		},
+		{
+			"diagram with an event handler",
+			map[string]string{"docs/img/flow.svg": strings.Replace(validSVG, "<rect ", `<rect onclick="x()" `, 1)},
+			"docs/img/flow.svg", "R16", "event handler onclick",
+		},
+		{
+			"diagram with an external link",
+			map[string]string{"docs/img/flow.svg": strings.Replace(validSVG, "</svg>", `<a href="https://example.test/">x</a></svg>`, 1)},
+			"docs/img/flow.svg", "R16", "points outside the file",
+		},
+		{
+			"diagram with an external font",
+			map[string]string{"docs/img/flow.svg": strings.Replace(validSVG, "rect { fill: #fff; }", "@import url(https://fonts.example.test/a.css);", 1)},
+			"docs/img/flow.svg", "R16", "a style refers to a resource outside the file",
+		},
+		{
+			"diagram with an external fill",
+			map[string]string{"docs/img/flow.svg": strings.Replace(validSVG, `marker-end="url(#a)"`, `fill="url('https://example.test/p.svg#g')"`, 1)},
+			"docs/img/flow.svg", "R16", "attribute fill refers to a resource outside the file",
+		},
+		{
 			"workflow of a module that does not exist",
 			map[string]string{".github/workflows/go-gone.yaml": strings.ReplaceAll(goToolsWorkflow, "tools", "gone")},
 			".github/workflows/go-gone.yaml", "R11", `module "dev/gone" of ./.github/actions/go-module is not a Go module`,
@@ -482,32 +541,6 @@ func TestEveryRuleFails(t *testing.T) {
 				t.Fatalf("no %s finding for %s containing %q; got %v", tt.rule, tt.file, tt.msg, found)
 			}
 		})
-	}
-}
-
-func TestSlug(t *testing.T) {
-	t.Parallel()
-	tests := map[string]string{
-		"Go · tools":                          "go--tools",
-		"Running the `sandbox`":               "running-the-sandbox",
-		"See [the docs](x.md) now!":           "see-the-docs-now",
-		"Where the catalogue and T-02 differ": "where-the-catalogue-and-t-02-differ",
-		"CI 🚀":                                "ci-",
-	}
-	for in, want := range tests {
-		if got := slug(in); got != want {
-			t.Errorf("slug(%q) = %q, want %q", in, got, want)
-		}
-	}
-	d := parseMarkdown([]byte("# A\n\n## A\n\n```md\n# Not a heading\n```\n<a id=\"custom\"></a>\n"))
-	got := d.slugs()
-	for _, want := range []string{"a", "a-1", "custom"} {
-		if !got[want] {
-			t.Errorf("slugs() lacks %q: %v", want, got)
-		}
-	}
-	if got["not-a-heading"] {
-		t.Errorf("a heading inside a code block got an anchor")
 	}
 }
 

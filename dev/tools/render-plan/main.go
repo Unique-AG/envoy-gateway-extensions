@@ -1,7 +1,8 @@
 // Command render-plan renders every Helm release the sandbox Tiltfile installs, with the values Tilt passes, into one
 // YAML file per release. It evaluates the Tiltfile offline (tilt alpha tiltfile-result in render-plan mode, where
 // release() writes its releases to a plan file) for every combination of CNI module, gateway module and identity
-// provider module, so the static checks cover what the sandbox installs and no second list of releases exists. The plan is checked
+// provider module, with the optional monitoring stage on (it only adds releases and scrape objects), so the static
+// checks cover what the sandbox installs and no second list of releases exists. The plan is checked
 // against the releases Tilt itself reports: a release that Tilt installs and the plan lacks fails the run.
 // Usage: go run ./render-plan -tilt <tilt> -helm <helm> -tiltfile <Tiltfile> -out <dir> -cni <a,b> -gateway <a,b>
 // -idp <a,b> [-api-versions <a,b>]; the paths are absolute or relative to the working directory.
@@ -137,7 +138,7 @@ func planFor(ctx context.Context, cfg config, c combo, dir string) ([]release, e
 	planFile := filepath.Join(dir, fmt.Sprintf("%s-%s-%s.json", c.cni, c.gateway, c.idp))
 	//nolint:gosec // G204: the tool paths and flags are the arguments of this program, no shell runs.
 	cmd := exec.CommandContext(ctx, cfg.tilt, "alpha", "tiltfile-result", "--file", cfg.tiltfile, "--",
-		"--cni="+c.cni, "--gateway="+c.gateway, "--idp="+c.idp, "--depth=off", "--render-plan="+planFile)
+		"--cni="+c.cni, "--gateway="+c.gateway, "--idp="+c.idp, "--depth=off", "--monitoring=on", "--render-plan="+planFile)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {

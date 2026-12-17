@@ -1,0 +1,117 @@
+# One SecurityPolicy on the Gateway sends every Check with its route's metadata to the service's one gRPC port; the
+# service reads the mode from the route's annotation.
+suite: securitypolicies
+templates:
+  - securitypolicies.yaml
+values: [../ci/values-lint.yaml]
+release:
+  name: egx
+  namespace: gateway-system
+tests:
+  - it: renders one policy, on the Gateway
+    asserts:
+      - hasDocuments: {count: 1}
+      - equal: {path: metadata.name, value: egx-envoy-gateway-extensions-gateway}
+      - equal: {path: metadata.namespace, value: gateway-system}
+      - equal:
+          path: spec.targetRefs
+          value: [{group: gateway.networking.k8s.io, kind: Gateway, name: edge}]
+  - it: sends the route metadata to the service's gRPC port and never fails open
+    asserts:
+      - equal: {path: spec.extAuth.includeRouteMetadata, value: true}
+      - equal:
+          path: spec.extAuth.grpc.backendRefs
+          value: [{group: "", kind: Service, name: egx-envoy-gateway-ext-authz, namespace: gateway-system, port: 9001}]
+      - equal: {path: spec.extAuth.failOpen, value: false}
+      - equal: {path: spec.extAuth.statusOnError, value: 503}
+  - it: follows the service port and name of the service chart
+    set:
+      extAuthz.service.grpcPort: 7001
+      extAuthz.fullnameOverride: authz
+    asserts:
+      - equal:
+          path: spec.extAuth.grpc.backendRefs[0]
+          value: {group: "", kind: Service, name: authz, namespace: gateway-system, port: 7001}
+  - it: creates the policy in the Gateway's namespace, pointing at the Service in the release namespace
+    set:
+      gateway.namespace: edge
+    asserts:
+      - equal: {path: metadata.namespace, value: edge}
+      - equal: {path: "spec.extAuth.grpc.backendRefs[0].namespace", value: gateway-system}
+  - it: retries only failures before a Check reached the service, and health-checks the service
+    asserts:
+      - equal:
+          path: spec.extAuth.grpc.backendSettings.retry
+          value:
+            numRetries: 1
+            retryOn: {triggers: [connect-failure, refused-stream, reset-before-request]}
+      - equal:
+          path: spec.extAuth.grpc.backendSettings.healthCheck
+          value:
+            active: {type: GRPC, interval: 2s, timeout: 1s, unhealthyThreshold: 1, healthyThreshold: 1}
+            passive:
+              {splitExternalLocalOriginErrors: true, consecutiveLocalOriginFailures: 2, baseEjectionTime: 10s, maxEjectionPercent: 50}
+  - it: merges an override into the backend settings and drops a key set to null
+    set:
+      extAuth.backendSettings.retry: null
+      extAuth.backendSettings.healthCheck.active.interval: 5s
+      extAuth.backendSettings.loadBalancer: {zoneAware: {preferLocal: {minEndpointsThreshold: 2}}}
+    asserts:
+      - notExists: {path: spec.extAuth.grpc.backendSettings.retry}
+      - equal: {path: spec.extAuth.grpc.backendSettings.healthCheck.active.interval, value: 5s}
+      - equal: {path: spec.extAuth.grpc.backendSettings.healthCheck.active.type, value: GRPC}
+      - equal:
+          path: spec.extAuth.grpc.backendSettings.loadBalancer
+          value: {zoneAware: {preferLocal: {minEndpointsThreshold: 2}}}
+  - it: renders no backend settings when switched off
+    set:
+      extAuth.backendSettings: null
+    asserts:
+      - notExists: {path: spec.extAuth.grpc.backendSettings}
+      - exists: {path: spec.extAuth.grpc.backendRefs}
+  - it: refuses a backend settings key that is not lowerCamelCase
+    set:
+      extAuth.backendSettings.health_check: {}
+    asserts:
+      - failedTemplate:
+          errorPattern: "'health_check' does not match pattern"
+  - it: writes one CORS block, which the proxy answers for routes of every mode
+    asserts:
+      - equal:
+          path: spec.cors
+          value:
+            allowOrigins: [https://app.example.com, "https://*.apps.example.com"]
+            allowMethods: [GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS]
+            allowHeaders: ["*", Authorization]
+            exposeHeaders: [X-Request-Id]
+            allowCredentials: false
+            maxAge: 1h
+  - it: adds no CORS block without origins
+    set:
+      extAuth.cors.allowOrigins: []
+    asserts:
+      - notExists: {path: spec.cors}
+  - it: refuses the removed list of API-key routes
+    set:
+      extAuth.apiKeyRoutes: [{name: public-api, routes: [public-api-v1]}]
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/extAuth': additional properties 'apiKeyRoutes' not allowed"
+  - it: refuses the removed list of routes without authentication
+    set:
+      extAuth.noAuthRoutes: []
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/extAuth': additional properties 'noAuthRoutes' not allowed"
+  - it: refuses the removed list of blocked routes
+    set:
+      extAuth.blockedRoutes: []
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/extAuth': additional properties 'blockedRoutes' not allowed"
+  - it: refuses the removed label selectors
+    set:
+      extAuth.selectors.namespaces: [apps]
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/extAuth': additional properties 'selectors' not allowed"

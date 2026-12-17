@@ -1,3 +1,10 @@
+{{- /* The kubelet of a node reads registry logins from this path, so registryAuthFile is mounted there. */ -}}
+{{- define "kind.registryAuth" -}}
+extraMounts:
+  - hostPath: {{ . | quote }}
+    containerPath: /var/lib/kubelet/config.json
+    readOnly: true
+{{- end -}}
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 name: {{ required "clusterName is required" .Values.clusterName }}
@@ -10,6 +17,7 @@ nodes:
     labels:
       sandbox.unique.test/cni: {{ required "cni is required" .Values.cni | quote }}
       sandbox.unique.test/idp: {{ required "idp is required" .Values.idp | quote }}
+    {{- with .Values.registryAuthFile }}{{ include "kind.registryAuth" . | nindent 4 }}{{ end }}
   # Worker 1 hosts the gateway pool and the ingress side (the controllers, the metrics host port); worker 2 the apps.
   - role: worker
     labels:
@@ -17,6 +25,7 @@ nodes:
       sandbox.unique.test/idp: {{ .Values.idp | quote }}
       sandbox.unique.test/pool: gateway
       sandbox.unique.test/ingress: "true"
+    {{- with .Values.registryAuthFile }}{{ include "kind.registryAuth" . | nindent 4 }}{{ end }}
     # The host port reaches worker 1 only: the node-level tests never disturb it.
     extraPortMappings:
       - containerPort: {{ required "metricsNodePort is required" .Values.metricsNodePort }}
@@ -28,3 +37,4 @@ nodes:
       sandbox.unique.test/cni: {{ .Values.cni | quote }}
       sandbox.unique.test/idp: {{ .Values.idp | quote }}
       sandbox.unique.test/pool: apps
+    {{- with .Values.registryAuthFile }}{{ include "kind.registryAuth" . | nindent 4 }}{{ end }}

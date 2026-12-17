@@ -1,0 +1,55 @@
+# The proxies' access log carries the service's reason for a refusal next to Envoy Gateway's default fields.
+suite: accesslog
+templates:
+  - envoyproxy.yaml
+values: [../ci/values-lint.yaml]
+release:
+  name: egx
+  namespace: gateway-system
+tests:
+  - it: writes one JSON line per request on stdout with the refusal reason and the client address
+    asserts:
+      - equal:
+          path: spec.telemetry.accessLog.settings[0].sinks
+          value: [{type: File, file: {path: /dev/stdout}}]
+      - equal:
+          path: spec.telemetry.accessLog.settings[0].format.type
+          value: JSON
+      - equal:
+          path: spec.telemetry.accessLog.settings[0].format.json.authz_reason
+          value: "%DYNAMIC_METADATA(envoy.filters.http.ext_authz:reason)%"
+      - equal:
+          path: spec.telemetry.accessLog.settings[0].format.json.downstream_remote_address
+          value: "%DOWNSTREAM_REMOTE_ADDRESS%"
+      - equal:
+          path: spec.telemetry.accessLog.settings[0].format.json["x-forwarded-for"]
+          value: "%REQ(X-FORWARDED-FOR)%"
+  - it: drops a field set to null and adds a field of the values
+    set:
+      envoyProxy.accessLog.json.user-agent: null
+      envoyProxy.accessLog.json.traceparent: "%REQ(TRACEPARENT)%"
+    asserts:
+      - notExists:
+          path: spec.telemetry.accessLog.settings[0].format.json["user-agent"]
+      - equal:
+          path: spec.telemetry.accessLog.settings[0].format.json.traceparent
+          value: "%REQ(TRACEPARENT)%"
+  - it: keeps Envoy Gateway's default log without fields
+    set:
+      envoyProxy.accessLog.json: null
+    asserts:
+      - notExists:
+          path: spec.telemetry
+  - it: disables the access log without settings when switched off
+    set:
+      envoyProxy.accessLog.enabled: false
+    asserts:
+      - equal:
+          path: spec.telemetry
+          value: {accessLog: {disable: true}}
+  - it: leaves the access log on by default, without a disable
+    asserts:
+      - notExists:
+          path: spec.telemetry.accessLog.disable
+      - exists:
+          path: spec.telemetry.accessLog.settings

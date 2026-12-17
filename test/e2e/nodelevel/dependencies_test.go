@@ -80,7 +80,7 @@ func refusedOf(env *sandbox.Env, r *sandbox.Recorder, token string) string {
 	return ""
 }
 
-// T-28: with the identity provider's key set or the app repository unreachable, stopped or black-holed, the gateway
+// T-28: with the identity provider's key set or the API key validator unreachable, stopped or black-holed, the gateway
 // refuses within 10 s. A request held longer is the only outcome that may be a known finding; one that reaches the
 // backend never is. The key-set outages need a key the gateway never fetched, which only the mock gets by a restart.
 func TestT28FailClosed(t *testing.T) {
@@ -96,7 +96,7 @@ func TestT28FailClosed(t *testing.T) {
 			idp = disruptable(env, r, env.Cfg.IdP.Service, env.Cfg.IdP.HealthPath)
 			idp.idp = true
 		}
-		repo := disruptable(env, r, sandbox.AppRepoService, sandbox.MockHealthPath)
+		validator := disruptable(env, r, sandbox.APIKeyValidatorService, sandbox.MockHealthPath)
 		// No pods: connections are refused at once.
 		outages := []outage{{"stopped", (*dependency).stop, (*dependency).start}}
 		if env.Cfg.HasCapability(networkPolicyCapability) {
@@ -113,17 +113,17 @@ func TestT28FailClosed(t *testing.T) {
 				outage.cut(idp, r)
 				expectRefusedInTime(env, r, "key set "+outage.name, sandbox.Request{
 					Host: env.Cfg.Hosts.Services, Path: sandbox.EchoPath + "/t28", Header: sandbox.Bearer(token),
-				}, token)
+				}, token, http.StatusForbidden)
 				outage.end(idp, r)
 			}
 
-			// A key never validated before, so no cached answer of the app repository can decide it.
+			// A key never validated before, so no cached answer of the API key validator can decide it.
 			key := fmt.Sprintf("sandbox-outage-%d", time.Now().UnixNano())
-			outage.cut(repo, r)
-			expectRefusedInTime(env, r, "app repository "+outage.name, sandbox.Request{
+			outage.cut(validator, r)
+			expectRefusedInTime(env, r, "API key validator "+outage.name, sandbox.Request{
 				Host: env.Cfg.Hosts.Services, Path: sandbox.VersionedEchoPath + "/t28", Header: sandbox.APIKeyHeader(key),
-			}, key)
-			outage.end(repo, r)
+			}, key, http.StatusUnauthorized)
+			outage.end(validator, r)
 		}
 	})
 }
@@ -137,8 +137,9 @@ type outage struct {
 // networkPolicyCapability says the CNI enforces network policies, which the black-holed cases rely on.
 const networkPolicyCapability = "cilium-network-policy"
 
-// expectRefusedInTime sends req with the refuseWithin deadline and requires a generic refusal at the gateway.
-func expectRefusedInTime(env *sandbox.Env, r *sandbox.Recorder, what string, req sandbox.Request, credential string) {
+// expectRefusedInTime sends req with the refuseWithin deadline and requires a generic refusal with status at the
+// gateway: 403 for an unreachable key set, 401 for an unreachable API key validator.
+func expectRefusedInTime(env *sandbox.Env, r *sandbox.Recorder, what string, req sandbox.Request, credential string, status int) {
 	r.Helper()
 	req.Timeout, req.Client = refuseWithin, env.FreshClient()
 	start := time.Now()
@@ -151,7 +152,7 @@ func expectRefusedInTime(env *sandbox.Env, r *sandbox.Recorder, what string, req
 		r.Errorf("%s: %v", what, err)
 	default:
 		r.Logf("%s: answered after %s", what, time.Since(start).Round(time.Millisecond))
-		sandbox.ExpectRejected(r, what, resp, credential)
+		sandbox.ExpectRejected(r, what, resp, credential, status)
 	}
 }
 

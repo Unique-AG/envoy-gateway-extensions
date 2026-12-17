@@ -1,18 +1,20 @@
 # mock-services
 
-One Go binary, `mock-services`, that stands in for the backends, the identity provider and the app repository
-in gateway tests, and provisions a real identity provider for the sandbox; the dev sandbox deploys it. The role is
-chosen by `MOCK_ROLE`; the image is built from `Dockerfile` with this directory as the build context, as a
-multi-platform image (the binary is cross-compiled on the build platform, the base images are pinned to multi-platform
-index digests).
+One Go binary, `mock-services`, that stands in for the backends, the identity provider and the API key validator
+in gateway tests. It also provisions a real identity provider for the sandbox. The dev sandbox deploys it.
 
-Every setting that depends on the deployment comes from a `MOCK_` variable; the binary checks them at start and
-exits with a message naming the variable that is missing or malformed. The sandbox chart sets them.
+- `MOCK_ROLE` chooses the role.
+- The image is built from `Dockerfile`, with this directory as the build context.
+- It is a multi-platform image. The binary is cross-compiled on the build platform, and the base images are pinned to
+  multi-platform index digests.
+
+Every setting that depends on the deployment comes from a `MOCK_` variable. The binary checks them at start. It exits
+with a message that names a missing or malformed variable. The sandbox chart sets them.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `MOCK_ROLE` | none, required | `backend`, `idp`, `apprepo`, `webclient`, `guide`, `hostproxy` or `idp-setup` |
-| `MOCK_PORT` | 8080 (backend, idp), 8088 (apprepo) | listen port |
+| `MOCK_ROLE` | none, required | `backend`, `idp`, `api-key-validator`, `webclient`, `guide`, `hostproxy` or `idp-setup` |
+| `MOCK_PORT` | 8080 (backend, idp), 8088 (api-key-validator) | listen port |
 | `MOCK_INSTANCE` | hostname | name reported by the backend in its answers (use the pod name) |
 | `MOCK_UPLOAD_LIMIT` | 536870912 | largest `PUT /upload` body in bytes (backend) |
 | `MOCK_IDLE_TIMEOUT` | `0s` (none) | keep-alive of the backend, a Go duration such as `75s`: a request on a connection idle for longer gets a TCP reset and is not handled; the connection is not closed before, so a client cannot see the expiry coming |
@@ -26,7 +28,22 @@ exits with a message naming the variable that is missing or malformed. The sandb
 | `MOCK_WEB_PATH` | `/sandbox-client` | route prefix the page is served under, no trailing slash |
 | `MOCK_SETUP_CONFIG` | none, required (idp-setup) | path of the JSON file that says what to provision and where to publish it ([idp-setup](#idp-setup)) |
 
-Every serving role also answers `GET /healthz`. After SIGTERM the server keeps answering for 3 s before it closes its listener, so a gateway that has not yet dropped the pod from its targets does not hit a refused connection when a drain or a deploy stops it; it then exits only after the requests in flight finished (at most 5 s more).
+Every serving role also answers `GET /healthz`. After SIGTERM the server keeps answering for 3 s before it closes its listener. So a gateway that still has the pod in
+its targets does not hit a refused connection during a drain or a deploy. It then exits once the requests in flight
+have finished, after at most 5 s more.
+
+## Image
+
+Publishing the image to `ghcr.io/unique-ag/mock-services` is off: the job in `.github/workflows/mock-services.yaml` is
+disabled in the file itself, and enabling it takes a commit. Once enabled, it runs on pushes to `main`:
+
+- It pushes one multi-platform image; the Go binary is cross-compiled without emulation.
+- It tags the image with a timestamp and the commit.
+- It attaches provenance and an SPDX SBOM as signed attestations to the digest of the multi-platform index.
+
+`make image/meta`
+prints the image name, platforms and registry the workflow uses (`IMAGE_REGISTRY`, `MOCK_SERVICES_IMAGE` and
+`IMAGE_PLATFORMS`).
 
 ## backend
 
@@ -44,6 +61,7 @@ Header names are Go's canonical form (`X-User-Id`), `Host` included.
 | `PUT /upload` | 200 `{"bytes":N}`; 413 above `MOCK_UPLOAD_LIMIT` (the body is read to the end either way) |
 | `GET /metrics` | 200 `sandbox-backend-metrics-reached`: reaching it means the gateway's block route failed |
 | `GET /probe` | 200 |
+| gRPC `grpc.health.v1.Health/Check` | `SERVING`, over HTTP/2 without TLS on the same port; each `x-` header of the call comes back as the response header `echo-<name>`, so a test sees the identity the gateway added |
 
 ## idp
 
@@ -58,28 +76,44 @@ Like a Zitadel instance chosen by host, the key set answers only requests for th
 | `POST /sandbox/token` | body `{variant, sub, companyId, companyName, companyDomain, roles, exp}`, all optional; answer `{"token": "<jwt>"}` |
 | `POST /sandbox/rotate-key` | signs with a new key from then on and keeps the replaced one published until the next rotation; answer `{"kid": "<new kid>"}` |
 
-Variants: `valid` (default), `expired`, `not-yet-valid`, `hs256-public-key` (HS256, the PEM
-public key as secret), `unknown-key` (RS256 by an unpublished key), `unknown-issuer`
-(correct signature, the sibling issuer described under `MOCK_IDP_ISSUER`). `exp` is an absolute unix time replacing the one-hour
-lifetime; `expired` and `not-yet-valid` ignore it. Claims: `iss`, `sub`, `aud`, `iat`,
-`nbf`, `exp`, `jti`, `urn:zitadel:iam:user:resourceowner:id|name|primary_domain` and, when
-`roles` is not empty, `urn:zitadel:iam:org:project:<project>:roles` as
-`{"<role>": {"<companyId>": "<companyDomain>"}}`.
+Variants:
 
-## apprepo
+- `valid` (default)
+- `expired`
+- `not-yet-valid`
+- `hs256-public-key` (HS256, the PEM public key as secret)
+- `unknown-key` (RS256 by an unpublished key)
+- `unknown-issuer` (correct signature, the sibling issuer described under `MOCK_IDP_ISSUER`)
+- `no-company` (valid, without the three `urn:zitadel:iam:user:resourceowner:*` claims, like a machine user's token)
+
+`exp` is an absolute unix time replacing the one-hour lifetime; `expired` and `not-yet-valid` ignore it. The claims are:
+
+- `iss`
+- `sub`
+- `aud`
+- `iat`
+- `nbf`
+- `exp`
+- `jti`
+- `urn:zitadel:iam:user:resourceowner:id|name|primary_domain`, except in `no-company`
+- when `roles` is not empty, `urn:zitadel:iam:org:project:<project>:roles` as `{"<role>": {"<companyId>": "<companyDomain>"}}`
+
+## api-key-validator
 
 `GET /api-keys/validate?company-id=&app-id=[&user-id=]&api-key=` answers 200 with the key's `roles` as
-the fixture has them (left out when it has none), or 401. The keys are the committed fixture `internal/apprepo/keys.json`:
+the fixture has them (left out when it has none). Like the real validator it never answers 401 or 403: a refused key
+gets 422, and the app `sandbox-app-without-key` gets 404 for any key. The keys are the committed fixture
+`internal/apikeyvalidator/keys.json`:
 
 | Key | Company | Result |
 | --- | --- | --- |
 | `sandbox-valid-key` | `sandbox-company` | 200, roles `api.read`, `api.write` |
-| `sandbox-revoked-key` | `sandbox-company` | 401 |
-| `sandbox-other-company-key` | `sandbox-other-company` | 401 for any other company |
+| `sandbox-revoked-key` | `sandbox-company` | 422 |
+| `sandbox-other-company-key` | `sandbox-other-company` | 422 for any other company |
 | `sandbox-no-roles-key` | `sandbox-company` | 200 `{}` |
 | `sandbox-unusable-roles-key` | `sandbox-company` | 200, `roles` an object instead of a list |
 
-Any other key gives 401; a missing parameter gives 400.
+Any other key gives 422; a missing parameter gives 400.
 
 ## webclient
 
@@ -98,9 +132,14 @@ security policy that allows only its own script and the two hosts it talks to.
 ## guide
 
 The sandbox guide: one static page, rendered once at start from `MOCK_GUIDE_CONFIG`, so every link carries the host and
-port the sandbox resolved. It lists the components, every endpoint as a link, the dummy test credentials (labelled as
-such) and the short flows to try, for the identity provider named in the config: the mock has no login, so its page
-shows the token endpoint instead of the sign-in page. It has no script at all and its content security policy allows
+port the sandbox resolved. It lists, for the identity provider named in the config:
+
+- the components
+- every endpoint, as a link
+- the dummy test credentials, labelled as such
+- the short flows to try
+
+The mock has no login, so its page shows the token endpoint instead of the sign-in page. It has no script at all and its content security policy allows
 only its own style sheet. The sandbox serves it under `/sandbox-guide/` on the web host.
 
 | Endpoint | Behaviour |
@@ -122,12 +161,16 @@ they match the config, non-zero otherwise. The fields of the config file are doc
 `internal/idpsetup/config.go`; the Zitadel module renders the file from its values
 ([module README](../../dev/sandbox/idps/zitadel/README.md)).
 
-Every object has a fixed ID or name, so the run finds or creates each one and corrects what drifted (role grants,
-redirect URIs); a second run against the same instance writes nothing. It calls Zitadel with the official Go client
-([`zitadel-go`](https://github.com/zitadel/zitadel-go)) over gRPC without TLS at the in-cluster address, presents the
-instance host as the authority and as the instance host header of every call, and authenticates with the token of the
-instance's first machine user, read from a file. A missing object (NotFound) is created, an existing one
-(AlreadyExists) is left alone. It then publishes, through the Kubernetes API of its own namespace, a
-ConfigMap with the issuer, project ID, client ID and scope, and a Secret with the client credentials of the machine
-users (a secret is created only once and kept afterwards). Last, it checks through the sandbox Gateway that discovery
+Every object has a fixed ID or name. So the run finds or creates each one, and corrects what drifted, such as role
+grants and redirect URIs. A second run against the same instance writes nothing.
+
+It calls Zitadel with the official Go client ([`zitadel-go`](https://github.com/zitadel/zitadel-go)) over gRPC, without
+TLS, at the in-cluster address. Every call presents the instance host as the authority and as the instance host header.
+It authenticates with the token of the instance's first machine user, read from a file. A missing object (NotFound) is created, an existing one
+(AlreadyExists) is left alone. It then publishes, through the Kubernetes API of its own namespace:
+
+- a ConfigMap with the issuer, project ID, client ID and scope
+- a Secret with the client credentials of the machine users (a secret is created only once and kept afterwards)
+
+ Last, it checks through the sandbox Gateway that discovery
 names the configured issuer and that a client-credentials token carries it. A SIGTERM ends the run early with an error.

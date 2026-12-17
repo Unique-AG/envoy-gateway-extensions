@@ -1,0 +1,23 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  annotations:
+    example.com/auth: public
+  name: t1
+  namespace: apps
+spec:
+  hostnames:
+    - t1.wild.example.test
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: gw
+      namespace: system
+  rules:
+    - backendRefs:
+        - name: echo
+          port: 80
+      matches:
+        - path:
+            type: PathPrefix
+            value: /

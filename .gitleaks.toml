@@ -19,3 +19,7 @@ regexes = ['''(?m)^[A-Z0-9_]+_SHA256=[a-f0-9]{64}$''']
 [[allowlists]]
 description = "The sample Sec-WebSocket-Key nonce of RFC 6455, section 1.3, used by the WebSocket tests"
 regexes = ['''^dGhlIHNhbXBsZSBub25jZQ==$''']
+
+[[allowlists]]
+description = "The UIDs of the control plane and proxy dashboards of Envoy Gateway's public add-ons chart, which the sandbox's monitoring check expects; dashboard identifiers, not keys"
+regexes = ['''^bdn8lriao7myoa$''', '''^heHhNSFf6Na8vIZWRs8H$''']

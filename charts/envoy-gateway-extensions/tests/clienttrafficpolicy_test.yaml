@@ -1,0 +1,35 @@
+# The proxy removes the identity headers only the service may set before routing; x-user-id and x-company-id stay,
+# because the API-key mode reads them and the service replaces or removes them on every request it decides.
+suite: clienttrafficpolicy
+templates:
+  - clienttrafficpolicy.yaml
+values: [../ci/values-lint.yaml]
+tests:
+  - it: removes the identity headers only the service sets, and the forwarding headers without trusted hops
+    set:
+      clientTraffic.trustedHops: 0
+    asserts:
+      - equal:
+          path: spec.headers.earlyRequestHeaders.remove
+          value: [x-company-name, x-company-domain, x-user-roles, x-service-id, x-forwarded-for, x-real-ip]
+      - notContains: {path: spec.headers.earlyRequestHeaders.remove, content: x-user-id}
+      - notContains: {path: spec.headers.earlyRequestHeaders.remove, content: x-company-id}
+  - it: keeps the forwarding headers behind trusted hops
+    set:
+      clientTraffic.trustedHops: 1
+    asserts:
+      - equal:
+          path: spec.headers.earlyRequestHeaders.remove
+          value: [x-company-name, x-company-domain, x-user-roles, x-service-id]
+      - equal: {path: spec.clientIPDetection.xForwardedFor.numTrustedHops, value: 1}
+  - it: sets Strict-Transport-Security on every answer
+    asserts:
+      - equal:
+          path: spec.headers.lateResponseHeaders
+          value:
+            set: [{name: Strict-Transport-Security, value: "max-age=31536000; includeSubDomains"}]
+  - it: sets no Strict-Transport-Security when the value is empty
+    set:
+      clientTraffic.strictTransportSecurity: ""
+    asserts:
+      - notExists: {path: spec.headers.lateResponseHeaders}

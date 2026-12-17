@@ -1,0 +1,97 @@
+# extAuth.timeout must exceed the longest time the service may take for a Check, read from its configuration in every
+# unit the service accepts, with the service's defaults for a zero or missing timeout.
+suite: timeouts
+templates:
+  - securitypolicies.yaml
+values: [../ci/values-lint.yaml]
+tests:
+  - it: renders the default timeout above the default dependency timeout
+    asserts:
+      - equal: {path: spec.extAuth.timeout, value: 3s}
+        documentIndex: 0
+  - it: reads microseconds
+    set:
+      extAuthz.config.timeouts.dependency: 1500000us
+      extAuth.timeout: 2s
+    asserts:
+      - equal: {path: spec.extAuth.timeout, value: 2s}
+        documentIndex: 0
+  - it: reads microseconds written with the micro sign
+    set:
+      extAuthz.config.timeouts.dependency: 1500000µs
+      extAuth.timeout: 1501ms
+    asserts:
+      - equal: {path: spec.extAuth.timeout, value: 1501ms}
+        documentIndex: 0
+  - it: reads microseconds written with the Greek mu
+    set:
+      extAuthz.config.timeouts.dependency: 1500000μs
+      extAuth.timeout: 1501ms
+    asserts:
+      - equal: {path: spec.extAuth.timeout, value: 1501ms}
+        documentIndex: 0
+  - it: reads minutes and seconds together
+    set:
+      extAuthz.config.timeouts.dependency: 1m30s
+      extAuth.timeout: 91s
+    asserts:
+      - equal: {path: spec.extAuth.timeout, value: 91s}
+        documentIndex: 0
+  - it: reads fractions of hours
+    set:
+      extAuthz.config.timeouts.dependency: .001h
+      extAuth.timeout: 3601ms
+    asserts:
+      - equal: {path: spec.extAuth.timeout, value: 3601ms}
+        documentIndex: 0
+  - it: refuses a timeout equal to the default dependency timeout
+    set:
+      extAuth.timeout: 2s
+    asserts:
+      - failedTemplate:
+          errorMessage: >-
+            extAuth.timeout 2s must be above the longest dependency timeout of the service (2000ms):
+            timeouts.dependency and apiKey.timeout of extAuthz.config
+  - it: refuses a timeout below a dependency timeout in nanoseconds
+    set:
+      extAuthz.config.timeouts.dependency: 2000000000ns
+      extAuth.timeout: 1s
+    asserts:
+      - failedTemplate:
+          errorPattern: "^extAuth.timeout 1s must be above the longest dependency timeout of the service \\(2000ms\\)"
+  - it: refuses a timeout below a dependency timeout in minutes and seconds
+    set:
+      extAuthz.config.timeouts.dependency: 1m30s
+      extAuth.timeout: 1m
+    asserts:
+      - failedTemplate:
+          errorPattern: "^extAuth.timeout 1m must be above the longest dependency timeout of the service \\(90000ms\\)"
+  - it: refuses a timeout not above the dependency default when only the API-key timeout is set below it
+    set:
+      extAuthz.config.apiKey.timeout: 500000000ns
+      extAuth.timeout: 500ms
+    asserts:
+      - failedTemplate:
+          errorPattern: "^extAuth.timeout 500ms must be above the longest dependency timeout of the service \\(2000ms\\)"
+  - it: takes the service's 2s default for a zero dependency timeout
+    set:
+      extAuthz.config.timeouts.dependency: 0s
+      extAuth.timeout: 1s
+    asserts:
+      - failedTemplate:
+          errorPattern: "^extAuth.timeout 1s must be above the longest dependency timeout of the service \\(2000ms\\)"
+  - it: lets a zero API-key timeout fall back to the dependency timeout
+    set:
+      extAuthz.config.apiKey.timeout: 0s
+      extAuth.timeout: 2s
+    asserts:
+      - failedTemplate:
+          errorPattern: "^extAuth.timeout 2s must be above the longest dependency timeout of the service \\(2000ms\\)"
+  - it: counts an API-key timeout above the dependency timeout
+    set:
+      extAuthz.config.timeouts.dependency: 1s
+      extAuthz.config.apiKey.timeout: 4s
+      extAuth.timeout: 3s
+    asserts:
+      - failedTemplate:
+          errorPattern: "^extAuth.timeout 3s must be above the longest dependency timeout of the service \\(4000ms\\)"

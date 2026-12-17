@@ -1,5 +1,5 @@
 // Package nodelevel tests behaviour across nodes and while the gateway, the backends or the services the gateway calls
-// are disrupted or rotate keys (T-27, T-28, T-34 to T-38). The tests run serially, never delete a pod on or drain
+// are disrupted or rotate keys (T-27, T-28, T-34 to T-38, T-47). The tests run serially, never delete a pod on or drain
 // worker 1, and restore the cluster in t.Cleanup or on SIGINT/SIGTERM.
 package nodelevel
 
@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
+	"strconv"
 	"sync"
 	"syscall"
 	"testing"
@@ -66,14 +68,12 @@ var repair struct {
 	err error // of VerifySandbox; nil means the cluster is the kind sandbox and was repaired
 }
 
-// setup skips when a node-level precondition is missing and fails a disruptive test outside the kind sandbox; the
-// first call repairs what a killed run left behind (cordoned workers, unfinished rollouts, backends on one worker).
-func setup(env *sandbox.Env, r *sandbox.Recorder, disruptive bool) nodeEnv {
+// prepare returns the kube client and the backends' namespace (that of sandbox-echo). The first call repairs what a
+// killed run left behind (cordoned workers, unfinished rollouts, backends on one worker); a disruptive test fails
+// outside the kind sandbox.
+func prepare(env *sandbox.Env, r *sandbox.Recorder, disruptive bool) (kubernetes.Interface, string) {
 	r.Helper()
 	cs := env.Kube(r)
-	if env.Cfg.Workload == "" || env.Cfg.PodSelector == "" {
-		r.Skipf("GATEWAY_WORKLOAD and GATEWAY_POD_SELECTOR are not set: the gateway module's e2e.env names them")
-	}
 	echo, _, err := cluster.ServicePods(r.Context(), cs, sandbox.EchoApp)
 	if err != nil {
 		r.Fatalf("%v", err)
@@ -105,6 +105,17 @@ func setup(env *sandbox.Env, r *sandbox.Recorder, disruptive bool) nodeEnv {
 		}
 		r.Logf("not the kind sandbox, nothing repaired: %v", repair.err)
 	}
+	return cs, backends
+}
+
+// setup skips when a node-level precondition is missing; prepare repairs the cluster and checks that it is the sandbox.
+func setup(env *sandbox.Env, r *sandbox.Recorder, disruptive bool) nodeEnv {
+	r.Helper()
+	env.Kube(r)
+	if env.Cfg.Workload == "" || env.Cfg.PodSelector == "" {
+		r.Skipf("GATEWAY_WORKLOAD and GATEWAY_POD_SELECTOR are not set: the gateway module's e2e.env names them")
+	}
+	cs, backends := prepare(env, r, disruptive)
 	ns, name, _ := sandbox.SplitNamespaced(env.Cfg.Workload)
 	topo, err := cluster.Discover(r.Context(), cs, ns, env.Cfg.PodSelector)
 	if err != nil {
@@ -203,20 +214,48 @@ func targetPort(svc corev1.Service, pod corev1.Pod) int32 {
 	return port.Port
 }
 
-// steadyLoad sends GET requests at a fixed rate, each on a new connection,
-// and counts failures (transport errors and non-200 answers).
+// steadyLoad sends requests at a fixed rate and records every answer: transport errors and non-200 answers are
+// failures.
 type steadyLoad struct {
-	cancel context.CancelFunc
-	wg     sync.WaitGroup
-	mu     sync.Mutex
-	total  int
-	failed []string
+	cancel  context.CancelFunc
+	wg      sync.WaitGroup
+	started time.Time
+	mu      sync.Mutex
+	stopped time.Time
+	results []loadResult
 }
 
+// loadRequest is one kind of request of a load; every tick sends one of each kind.
+type loadRequest struct {
+	name string // "" for a load of one kind
+	req  sandbox.Request
+}
+
+type loadResult struct {
+	name   string
+	at     time.Time // when the answer or the error came
+	status int
+	err    error
+}
+
+// loadSummary is what one kind of request of a load measured.
+type loadSummary struct {
+	name       string
+	total      int
+	failed     []string       // one line per failure, in the order they came
+	byStatus   map[string]int // the failures by status, "transport error" for those without one
+	longestGap time.Duration  // the longest time without a successful answer, the load's start and end included
+}
+
+// startLoad sends an unauthenticated GET of path at perSecond, each on a new connection.
 func startLoad(ctx context.Context, env *sandbox.Env, perSecond int, path string) *steadyLoad {
+	return startRequests(ctx, env, perSecond, env.FreshClient(), loadRequest{req: sandbox.Request{Host: env.Cfg.Hosts.Services, Path: path}})
+}
+
+// startRequests sends one request of each kind per tick, perSecond ticks a second, through client.
+func startRequests(ctx context.Context, env *sandbox.Env, perSecond int, client *http.Client, kinds ...loadRequest) *steadyLoad {
 	ctx, cancel := context.WithCancel(ctx)
-	l := &steadyLoad{cancel: cancel}
-	client := env.FreshClient()
+	l := &steadyLoad{cancel: cancel, started: time.Now()}
 	ticker := time.NewTicker(time.Second / time.Duration(perSecond))
 	l.wg.Go(func() {
 		defer ticker.Stop()
@@ -224,34 +263,105 @@ func startLoad(ctx context.Context, env *sandbox.Env, perSecond int, path string
 			select {
 			case <-ctx.Done():
 				return
-			case at := <-ticker.C:
-				l.wg.Go(func() {
-					resp, err := env.Do(context.WithoutCancel(ctx), sandbox.Request{
-						Host: env.Cfg.Hosts.Services, Path: path, Client: client, Timeout: 15 * time.Second,
+			case <-ticker.C:
+				for _, kind := range kinds {
+					l.wg.Go(func() {
+						req := kind.req
+						req.Client, req.Timeout = client, 15*time.Second
+						resp, err := env.Do(context.WithoutCancel(ctx), req)
+						l.mu.Lock()
+						defer l.mu.Unlock()
+						l.results = append(l.results, loadResult{name: kind.name, at: time.Now(), status: resp.Status, err: err})
 					})
-					l.mu.Lock()
-					defer l.mu.Unlock()
-					l.total++
-					switch {
-					case err != nil:
-						l.failed = append(l.failed, fmt.Sprintf("%s: %v", at.Format(time.TimeOnly), err))
-					case resp.Status != http.StatusOK:
-						l.failed = append(l.failed, fmt.Sprintf("%s: status %d", at.Format(time.TimeOnly), resp.Status))
-					}
-				})
+				}
 			}
 		}
 	})
 	return l
 }
 
-// stop ends the load, waits for requests in flight and returns the counts.
+// waitAnswered polls until the load has n answers or errors, so a disruption starts on a load that runs.
+func (l *steadyLoad) waitAnswered(ctx context.Context, n int, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	for {
+		l.mu.Lock()
+		got := len(l.results)
+		l.mu.Unlock()
+		if got >= n {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("load: %d of %d answers after %s", got, n, timeout)
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
+// answered is the number of answers and errors so far.
+func (l *steadyLoad) answered() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return len(l.results)
+}
+
+// stop ends the load, waits for requests in flight and returns the counts over every kind.
 func (l *steadyLoad) stop() (int, []string) {
+	var failed []string
+	total := 0
+	for _, s := range l.summaries() {
+		total += s.total
+		failed = append(failed, s.failed...)
+	}
+	return total, failed
+}
+
+// summaries stops the load like stop and returns what each kind of request measured, in the order of the kinds' first
+// answers.
+func (l *steadyLoad) summaries() []loadSummary {
 	l.cancel()
 	l.wg.Wait()
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.total, l.failed
+	if l.stopped.IsZero() {
+		l.stopped = time.Now()
+	}
+	results := slices.Clone(l.results)
+	slices.SortStableFunc(results, func(a, b loadResult) int { return a.at.Compare(b.at) })
+	var out []loadSummary
+	index := map[string]int{}
+	lastOK := map[string]time.Time{}
+	for _, res := range results {
+		i, ok := index[res.name]
+		if !ok {
+			i = len(out)
+			index[res.name] = i
+			out = append(out, loadSummary{name: res.name, byStatus: map[string]int{}})
+			lastOK[res.name] = l.started
+		}
+		s := &out[i]
+		s.total++
+		prefix := res.at.Format("15:04:05.000")
+		if res.name != "" {
+			prefix += " " + res.name
+		}
+		switch {
+		case res.err != nil:
+			s.byStatus["transport error"]++
+			s.failed = append(s.failed, fmt.Sprintf("%s: %v", prefix, res.err))
+		case res.status != http.StatusOK:
+			s.byStatus[strconv.Itoa(res.status)]++
+			s.failed = append(s.failed, fmt.Sprintf("%s: status %d", prefix, res.status))
+		default:
+			s.longestGap = max(s.longestGap, res.at.Sub(lastOK[res.name]))
+			lastOK[res.name] = res.at
+		}
+	}
+	for i := range out {
+		out[i].longestGap = max(out[i].longestGap, l.stopped.Sub(lastOK[out[i].name]))
+	}
+	return out
 }
 
 // deploymentReplicas reads spec.replicas of namespace/name.

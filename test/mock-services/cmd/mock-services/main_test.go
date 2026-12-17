@@ -18,7 +18,7 @@ func mapEnv(vars map[string]string) env {
 func TestNewHandlerPicksRoleAndPort(t *testing.T) {
 	t.Parallel()
 	vars := mapEnv(map[string]string{"MOCK_IDP_ISSUER": "https://id.mock.test", "MOCK_IDP_PROJECT_ID": "1"})
-	for role, port := range map[string]string{"backend": "8080", "idp": "8080", "apprepo": "8088"} {
+	for role, port := range map[string]string{"backend": "8080", "idp": "8080", "api-key-validator": "8088"} {
 		handler, got, err := newHandler(role, vars)
 		if err != nil || handler == nil || got != port {
 			t.Errorf("role %s: handler %v port %q err %v, want port %s", role, handler, got, err, port)
@@ -70,7 +70,7 @@ func TestNewHandlerFailsOnBadSettings(t *testing.T) {
 		vars map[string]string
 		want string
 	}{
-		"port not a number":      {"apprepo", map[string]string{"MOCK_PORT": "http"}, "MOCK_PORT"},
+		"port not a number":      {"api-key-validator", map[string]string{"MOCK_PORT": "http"}, "MOCK_PORT"},
 		"port out of range":      {"backend", map[string]string{"MOCK_PORT": "65536"}, "MOCK_PORT"},
 		"upload limit malformed": {"backend", map[string]string{"MOCK_UPLOAD_LIMIT": "lots"}, "MOCK_UPLOAD_LIMIT"},
 		"webclient without dir":  {"webclient", map[string]string{"MOCK_WEB_SERVICES_ORIGIN": "https://g.mock.test"}, "MOCK_WEB_CONFIG_DIR is required"},

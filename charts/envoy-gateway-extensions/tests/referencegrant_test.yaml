@@ -1,0 +1,29 @@
+# The ReferenceGrant admits the Gateway's SecurityPolicy to the service only when the Gateway lives outside the release
+# namespace.
+suite: referencegrant
+templates:
+  - referencegrant.yaml
+values: [../ci/values-lint.yaml]
+release:
+  name: egx
+  namespace: gateway-system
+tests:
+  - it: renders nothing when the Gateway lives in the release namespace
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: renders nothing when the Gateway's namespace is set to the release namespace
+    set:
+      gateway.namespace: gateway-system
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: admits the Gateway's namespace when it is not the release namespace
+    set:
+      gateway.namespace: edge
+    asserts:
+      - equal:
+          path: spec.from
+          value: [{group: gateway.envoyproxy.io, kind: SecurityPolicy, namespace: edge}]
+      - equal:
+          path: spec.to
+          value: [{group: "", kind: Service, name: egx-envoy-gateway-ext-authz}]
+      - equal: {path: metadata.namespace, value: gateway-system}

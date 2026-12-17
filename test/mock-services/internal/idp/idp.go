@@ -82,9 +82,6 @@ func New(cfg Config) (*Server, error) {
 	return &Server{cfg: cfg, host: strings.ToLower(issuer.Hostname()), otherKey: other, current: current}, nil
 }
 
-// PublicKeyPEM returns the current signing key's public half in PEM form.
-func (s *Server) PublicKeyPEM() []byte { return s.signing().pubPEM }
-
 func (s *Server) signing() signingKey {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

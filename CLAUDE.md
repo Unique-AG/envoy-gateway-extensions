@@ -1,12 +1,13 @@
 # envoy-gateway-extensions
 
-Extensions for Envoy Gateway, starting with an external authorization service in Go (no service code yet). Today the
-repository holds a kind sandbox with pluggable CNI and gateway modules, the mock services it runs and the e2e suite,
-black-box tests of the gateway's behaviour.
+Extensions for Envoy Gateway: an external authorization service in Go with its Helm charts, a kind sandbox with
+pluggable CNI and gateway modules, the mock services it runs and the e2e
+suite, black-box tests of the gateway's behaviour.
 
 ## Layout
 
-Deliverables first: `services/` and `charts/` (planned, not created yet). Then `test/` (the e2e suite and the mock
+Deliverables first: `services/` (the external authorization service) and `charts/` (its chart and the umbrella chart
+around it). Then `test/` (the e2e suite and the mock
 services), `dev/sandbox/` (kind sandbox, entry point `dev/sandbox/Tiltfile`), `dev/tools/` (pinned Go tools and
 repository programs, outside `go.work`) and `docs/`. A Go module is named by its path in every target
 (`make go/lint/test/e2e`, `GO_MODULES=test/e2e`).
@@ -50,7 +51,9 @@ Everything runs through make; nothing is installed globally. The sandbox CLIs co
 ## Conventions
 
 - The pull request title is a Conventional Commit with a scope (checked); the squash merge makes it the commit on main.
-- Comments are one or two lines and give only the non-obvious why; detail belongs in the README or docs.
+- Comments are one or two lines and give only the non-obvious why; detail belongs in the README or docs. A comment
+  never explains what another file, make target, action or tool does and never repeats a value set elsewhere (a
+  timeout, a path, a list): name it in inline code and let the file or `make help` say what it does.
 - References go stale: in comments, headers, help texts, READMEs and docs, write no names, lists, counts or locations
   of other parts of the repository (targets, workflows, jobs, modules, tools, files, rule numbers, test IDs, versions,
   line numbers) unless the reader needs them or a check validates them; describe the purpose instead. A needed
@@ -58,10 +61,13 @@ Everything runs through make; nothing is installed globally. The sandbox CLIs co
   `make policy/repo` checks it. go.mod headers, Makefile help texts and comment headers never enumerate the modules,
   tools or targets they contain.
 - Area rules load on their own from `.claude/rules/` when you touch matching files.
+- Published pages follow the plain-language style of `.claude/rules/docs-style.md`.
 
 ## Docs map
 
-- [docs/README.md](docs/README.md): index of all documentation and the component READMEs, by audience and kind.
-- [CONTRIBUTING.md](CONTRIBUTING.md): pull requests, labels, workflow requirements, repository settings.
+- [docs/README.md](docs/README.md): where to start in the documentation, by section of the site; [docs/INDEX.md](docs/INDEX.md) lists every page by audience and kind.
+- [CONTRIBUTING.md](CONTRIBUTING.md): pull requests, labels, workflow requirements, documentation.
+- [.github/REPOSITORY_SETTINGS.md](.github/REPOSITORY_SETTINGS.md): the repository settings that are not files, for maintainers.
+- [.github/PUBLISHING.md](.github/PUBLISHING.md): how the publishing pipeline works and what to do when it fails, for maintainers.
 - [dev/sandbox/README.md](dev/sandbox/README.md): module contract, settings, ingress, CI runs.
 - [test/e2e/README.md](test/e2e/README.md): test IDs, environment, known findings, node-level tests.

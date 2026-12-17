@@ -1,0 +1,20 @@
+# Set by the function library: the sandbox domain (unused here) and the sandbox object, whose ticketRedis entry is the
+# store this chart renders: its topology (TICKET_REDIS), the Service of the single endpoint, namespace and port, and for
+# a cluster its name and seed nodes (no default, the chart fails without it).
+domain: ""
+sandbox: {}
+
+# The endpoint of the ticket store, read by make sandbox/values like a role of the mock services; the chart takes it back
+# from the sandbox object. name is the Service that follows the primary (single and replication), clusterName the
+# StatefulSet and, with -headless, the Service whose pod names a cluster announces, clusterSize its primaries.
+roles:
+  - name: redis-replication-master
+    namespace: cache
+    port: 6379
+    endpoint: ticketRedis
+    clusterName: redis-cluster
+    clusterSize: 3
+
+image: redis:8.0-alpine@sha256:5f61955be8ab2ccee9372b84ae4d4da2e2b156f87281e3f218544055e7ee04d4
+# The Secret of the password in the store's namespace, which the gateway's copy in system matches.
+passwordSecret: redis-replication-auth

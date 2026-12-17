@@ -12,7 +12,9 @@ import (
 
 	coordinationv1 "k8s.io/api/coordination/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/client-go/kubernetes"
 )
 
@@ -206,22 +208,39 @@ func CiliumL2Skip(check string) string {
 }
 
 // L2LeaseHolder returns the node holding the Cilium L2 announcement lease of
-// the gateway Service in namespace (the only one when the name is ambiguous).
-func L2LeaseHolder(ctx context.Context, cs kubernetes.Interface, namespace string) (string, error) {
-	leases, err := cs.CoordinationV1().Leases(l2LeaseNamespace).List(ctx, metav1.ListOptions{})
+// the LoadBalancer Service that selects the gateway pod gw.
+func L2LeaseHolder(ctx context.Context, cs kubernetes.Interface, gw corev1.Pod) (string, error) {
+	svcs, err := cs.CoreV1().Services(gw.Namespace).List(ctx, metav1.ListOptions{})
 	if err != nil {
-		return "", fmt.Errorf("listing leases: %w", err)
+		return "", fmt.Errorf("listing Services in %s: %w", gw.Namespace, err)
 	}
-	var matches []coordinationv1.Lease
-	for _, l := range leases.Items {
-		if strings.HasPrefix(l.Name, l2LeasePrefix+namespace+"-") {
-			matches = append(matches, l)
+	var names []string
+	for _, svc := range svcs.Items {
+		if svc.Spec.Type == corev1.ServiceTypeLoadBalancer && len(svc.Spec.Selector) > 0 &&
+			labels.SelectorFromSet(svc.Spec.Selector).Matches(labels.Set(gw.Labels)) {
+			names = append(names, svc.Name)
 		}
 	}
-	if len(matches) != 1 || matches[0].Spec.HolderIdentity == nil {
-		return "", fmt.Errorf("want one held %s%s-* lease in %s, found %d", l2LeasePrefix, namespace, l2LeaseNamespace, len(matches))
+	if len(names) != 1 {
+		return "", fmt.Errorf("want one LoadBalancer Service in %s selecting pod %s, found %v", gw.Namespace, gw.Name, names)
 	}
-	return *matches[0].Spec.HolderIdentity, nil
+	// Cilium 1.20 names the lease <namespace>.<service>, older releases <namespace>-<service>.
+	var lease *coordinationv1.Lease
+	var name string
+	for _, sep := range []string{".", "-"} {
+		name = l2LeasePrefix + gw.Namespace + sep + names[0]
+		lease, err = cs.CoordinationV1().Leases(l2LeaseNamespace).Get(ctx, name, metav1.GetOptions{})
+		if !apierrors.IsNotFound(err) {
+			break
+		}
+	}
+	if err != nil {
+		return "", fmt.Errorf("reading lease %s/%s: %w", l2LeaseNamespace, name, err)
+	}
+	if lease.Spec.HolderIdentity == nil || *lease.Spec.HolderIdentity == "" {
+		return "", fmt.Errorf("lease %s/%s has no holder", l2LeaseNamespace, name)
+	}
+	return *lease.Spec.HolderIdentity, nil
 }
 
 // PodReady reports the Ready condition of a running pod.
@@ -278,6 +297,23 @@ func ServicePods(ctx context.Context, cs kubernetes.Interface, name string) (cor
 		}
 	}
 	return svc, ready, nil
+}
+
+// ServicesSelecting names the Services in namespace whose selector matches a pod with podLabels, so a probe pod that
+// borrows a workload's labels can be checked to receive none of its traffic.
+func ServicesSelecting(ctx context.Context, cs kubernetes.Interface, namespace string, podLabels map[string]string) ([]string, error) {
+	svcs, err := cs.CoreV1().Services(namespace).List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("listing Services in %s: %w", namespace, err)
+	}
+	var names []string
+	for _, svc := range svcs.Items {
+		if len(svc.Spec.Selector) > 0 && labels.SelectorFromSet(svc.Spec.Selector).Matches(labels.Set(podLabels)) {
+			names = append(names, svc.Name)
+		}
+	}
+	slices.Sort(names)
+	return names, nil
 }
 
 // poll calls check every pollInterval until it returns true, an error, or timeout.

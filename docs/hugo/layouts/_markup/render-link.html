@@ -1,0 +1,7 @@
+{{- /* A link to a file on GitHub gets a marker: the file is not a page of this site, so the reader leaves it. */ -}}
+{{- $onGitHub := strings.HasPrefix .Destination "https://github.com/" -}}
+{{- $title := .Title -}}
+{{- if and $onGitHub (not $title) }}{{ $title = "On GitHub" }}{{ end -}}
+<a href="{{ .Destination | safeURL }}"
+  {{- with $title }} title="{{ . }}"{{ end }}
+  {{- if $onGitHub }} class="on-github"{{ end }}>{{ .Text | safeHTML }}</a>{{- /* the file ends with a newline, which would be a space after every link */ -}}

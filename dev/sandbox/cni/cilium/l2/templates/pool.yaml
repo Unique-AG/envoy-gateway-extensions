@@ -1,7 +1,11 @@
+{{- $ips := list (required "lbIP is required" .Values.lbIP) }}
+{{- range ((.Values.sandbox).loadBalancerIPs) }}{{ $ips = append $ips . }}{{ end }}
 apiVersion: cilium.io/v2
 kind: CiliumLoadBalancerIPPool
 metadata:
   name: sandbox-pool
 spec:
   blocks:
-    - cidr: {{ required "lbIP is required" .Values.lbIP }}/32
+  {{- range uniq $ips }}
+    - cidr: {{ . }}/32
+  {{- end }}

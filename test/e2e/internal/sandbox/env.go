@@ -16,7 +16,9 @@ import (
 	"testing"
 	"time"
 
+	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
 )
 
 const maxBody = 4 << 20
@@ -31,6 +33,7 @@ type Env struct {
 
 	kubeOnce sync.Once
 	kube     kubernetes.Interface
+	kubeREST *rest.Config
 	kubeErr  error
 
 	clientsOnce sync.Once
@@ -109,8 +112,20 @@ func (e *Env) Kube(r *Recorder) kubernetes.Interface {
 	return cs
 }
 
+// Dynamic returns a client for any resource of E2E_KUBE_CONTEXT, such as the routes a test creates, or skips the test
+// naming the context.
+func (e *Env) Dynamic(r *Recorder) dynamic.Interface {
+	r.Helper()
+	e.Kube(r)
+	client, err := dynamic.NewForConfig(e.kubeREST)
+	if err != nil {
+		r.Fatalf("dynamic kube client: %v", err)
+	}
+	return client
+}
+
 func (e *Env) kubeClient() (kubernetes.Interface, error) {
-	e.kubeOnce.Do(func() { e.kube, e.kubeErr = KubeClient(e.Cfg.KubeContext) })
+	e.kubeOnce.Do(func() { e.kube, e.kubeREST, e.kubeErr = kubeClientConfig(e.Cfg.KubeContext) })
 	return e.kube, e.kubeErr
 }
 
@@ -222,13 +237,13 @@ func APIKeyHeader(key string) http.Header {
 	return h
 }
 
-// ExpectRejected checks that the gateway refused a request on its own: 401 or 403, a short generic body without the
-// credential, and no backend answer. The status is logged so the gateway's real behaviour stays visible.
-func ExpectRejected(r *Recorder, what string, resp Response, credential string) {
+// ExpectRejected checks that the gateway refused a request on its own with status, 401 or 403 as the contract states
+// for the case, with a short generic body without the credential, and no backend answer.
+func ExpectRejected(r *Recorder, what string, resp Response, credential string, status int) {
 	r.Helper()
 	r.Logf("%s: gateway answered %d %s", what, resp.Status, Snippet(resp.Body))
-	if resp.Status != http.StatusUnauthorized && resp.Status != http.StatusForbidden {
-		r.Errorf("%s: want 401 or 403, got %d", what, resp.Status)
+	if resp.Status != status {
+		r.Errorf("%s: want %d, got %d", what, status, resp.Status)
 	}
 	if _, ok := resp.Echo(); ok {
 		r.Errorf("%s: the backend answered, the request was not stopped at the gateway", what)

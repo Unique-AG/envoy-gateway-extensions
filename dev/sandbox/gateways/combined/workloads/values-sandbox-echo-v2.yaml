@@ -1,0 +1,13 @@
+# Kong attaches its plugins to a route by annotation, as in the Kong module: the header route takes the API-key mode of
+# the versioned route; Envoy Gateway's service reads it from its own annotation, as the probe route's.
+routes:
+  paths:
+    probe:
+      extraAnnotations:
+        gateway.envoyproxy.io/unique-auth: public
+
+extraRoutes:
+  versioned-2026-03-01:
+    annotations:
+      konghq.com/plugins: "unique-app-repo-auth,unique-route-metrics"
+      gateway.envoyproxy.io/unique-auth: api-key

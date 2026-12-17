@@ -1,0 +1,20 @@
+{{- /* The SecurityPolicy lives with the Gateway; in another namespace its reference to the Service needs this grant. */}}
+{{- $gatewayNamespace := include "egx.gatewayNamespace" . }}
+{{- if ne $gatewayNamespace .Release.Namespace }}
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: {{ include "egx.fullname" . }}-envoy-gateway-ext-authz
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "egx.labels" . | nindent 4 }}
+spec:
+  from:
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
+      namespace: {{ $gatewayNamespace }}
+  to:
+    - group: ""
+      kind: Service
+      name: {{ include "egx.authzService" . }}
+{{- end }}

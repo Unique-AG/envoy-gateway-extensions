@@ -1,0 +1,62 @@
+suite: networkpolicy
+templates:
+  - networkpolicy.yaml
+values: [../ci/values-lint.yaml]
+release:
+  namespace: authz
+tests:
+  - it: admits the proxies of the controller's namespace by default
+    asserts:
+      - isKind: {of: NetworkPolicy}
+      - equal:
+          path: spec.ingress[0].from[0].namespaceSelector.matchLabels
+          value: {kubernetes.io/metadata.name: envoy-gateway-system}
+      - equal:
+          path: spec.ingress[0].from[0].podSelector.matchLabels
+          value: {app.kubernetes.io/component: proxy, app.kubernetes.io/managed-by: envoy-gateway}
+  - it: admits the proxies of a named namespace
+    set:
+      networkPolicy.proxy.namespace: edge
+    asserts:
+      - equal:
+          path: spec.ingress[0].from[0].namespaceSelector.matchLabels
+          value: {kubernetes.io/metadata.name: edge}
+  - it: admits the proxies of the release namespace when the namespace is empty
+    set:
+      networkPolicy.proxy.namespace: ""
+    asserts:
+      - equal:
+          path: spec.ingress[0].from[0].namespaceSelector.matchLabels
+          value: {kubernetes.io/metadata.name: authz}
+  - it: opens the gRPC port of the service values to the proxies
+    set:
+      service.grpcPort: 7001
+    asserts:
+      - equal:
+          path: spec.ingress[0].ports
+          value: [{port: 7001, protocol: TCP}]
+  - it: selects the release namespace in the cilium flavour when the namespace is empty
+    set:
+      networkPolicy.flavor: cilium
+      networkPolicy.proxy.namespace: ""
+    asserts:
+      - isKind: {of: CiliumNetworkPolicy}
+      - equal:
+          path: spec.ingress[0].fromEndpoints[0].matchLabels
+          value:
+            k8s:io.kubernetes.pod.namespace: authz
+            k8s:app.kubernetes.io/component: proxy
+            k8s:app.kubernetes.io/managed-by: envoy-gateway
+  - it: selects a named proxy namespace in the cilium flavour
+    set:
+      networkPolicy.flavor: cilium
+      networkPolicy.proxy.namespace: edge
+    asserts:
+      - equal:
+          path: spec.ingress[0].fromEndpoints[0].matchLabels["k8s:io.kubernetes.pod.namespace"]
+          value: edge
+  - it: renders nothing when it is off
+    set:
+      networkPolicy.enabled: false
+    asserts:
+      - hasDocuments: {count: 0}

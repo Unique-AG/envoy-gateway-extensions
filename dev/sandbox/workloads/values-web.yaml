@@ -1,5 +1,5 @@
-# sandbox-web: a web-app release on the web host, no auth. The Upgrade header is stripped as on the
-# Next.js frontend routes of the Kong configuration, and the root redirects to the app.
+# sandbox-web: a web-app release on the web host, no auth. Each gateway module strips the Upgrade header of its route
+# its own way, and the root redirects to the app.
 env:
   MOCK_ROLE: backend
   MOCK_PORT: "3000"
@@ -15,8 +15,6 @@ routes:
       enabled: true
       blockList:
         - /metrics
-      extraAnnotations:
-        konghq.com/plugins: unique-route-metrics,unique-strip-upgrade
     root:
       enabled: true
       redirectPath: /sandbox-web

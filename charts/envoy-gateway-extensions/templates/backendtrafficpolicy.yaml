@@ -1,0 +1,19 @@
+{{- $b := .Values.backendTraffic }}
+{{- if $b.enabled }}
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: {{ include "egx.fullname" . }}
+  namespace: {{ include "egx.gatewayNamespace" . }}
+  labels:
+    {{- include "egx.labels" . | nindent 4 }}
+spec:
+  {{- include "egx.gatewayTarget" . | nindent 2 }}
+  timeout:
+    http:
+      requestTimeout: {{ $b.requestTimeout }}
+      streamIdleTimeout: {{ $b.streamIdleTimeout }}
+      connectionIdleTimeout: {{ $b.upstreamIdleTimeout }}
+    tcp:
+      connectTimeout: {{ $b.connectTimeout }}
+{{- end }}
