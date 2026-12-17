@@ -195,6 +195,10 @@ diagnostics artifact of the failed scenario, fix the cause and queue the pull re
 The `Sandbox e2e` check is the one end-to-end check that always reports, also when no cluster was needed. Every workflow
 that runs on `pull_request` also runs on `merge_group`.
 
+### Review
+
+CodeRabbit reviews every pull request. It approves one whose merge risk is minimal and that has no open major or critical finding, never one that changes `.github/`, `.coderabbit.yaml` or the check configuration. A member of the Platform team can merge on that approval alone; everyone else still needs a code owner. The configuration is [.coderabbit.yaml](./.coderabbit.yaml).
+
 ### Checklist
 
 Complete the checklist in the [pull request template](./.github/pull_request_template.md) before you request a review.

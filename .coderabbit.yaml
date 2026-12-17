@@ -1,0 +1,210 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+inheritance: true
+
+enable_free_tier: false
+
+language: en-US
+
+# Max 250 characters.
+tone_instructions: >-
+  Be direct and concise: state the issue, impact, and fix with no preamble, praise,
+  or repetition. Never reply with agreement alone or restate the author's explanation.
+  When a repository rule backs a finding, name the file and the rule.
+
+reviews:
+  profile: chill
+
+  auto_approvals:
+    enabled: true
+    min_blocking_severity: major
+    allow_author_approval: false
+    max_merge_risk: minimal
+    overrides:
+      - paths:
+          - ".github/**"
+          - ".coderabbit.yaml"
+          - "release-please-config.json"
+          - ".golangci.yml"
+          - ".gitleaks.toml"
+          - ".hadolint.yaml"
+          - ".kube-linter.yaml"
+          - ".markdownlint-cli2.yaml"
+          - ".yamllint.yaml"
+          - ".editorconfig"
+          # The recipes and programs that implement the required checks.
+          - "Makefile"
+          - "make/**"
+          - "**/module.mk"
+          - "dev/tools/**"
+        enabled: false
+
+  review_progress: false
+  # The merge gatekeeper waits on the commit status, so merging waits for the review.
+  commit_status: true
+  fail_commit_status: false
+  review_status: false
+  review_details: false
+
+  # The PR body follows .github/pull_request_template.md and must not be edited.
+  high_level_summary: true
+  high_level_summary_in_walkthrough: true
+
+  collapse_walkthrough: true
+  changed_files_summary: true
+  sequence_diagrams: false
+  estimate_code_review_effort: false
+  poem: false
+  in_progress_fortune: false
+  slop_detection:
+    enabled: true
+  enable_prompt_for_ai_agents: true
+  abort_on_close: true
+
+  assess_linked_issues: true
+  related_issues: true
+  related_prs: true
+
+  suggested_reviewers: true
+  auto_assign_reviewers: false
+  suggested_reviewers_instructions: []
+
+  suggested_labels: false
+  auto_apply_labels: false
+  mutually_exclusive_groups: {}
+
+  auto_title_placeholder: "[cr]"
+  auto_title_instructions: >-
+    Follow https://www.conventionalcommits.org/en/v1.0.0/ with a required scope. The
+    subject starts with a lowercase letter or digit and has no brackets.
+
+  auto_review:
+    enabled: true
+    auto_incremental_review: true
+    drafts: true
+    # The default (default branch only) skips stacked PRs.
+    base_branches:
+      - ".*"
+    ignore_title_keywords:
+      - WIP
+      - DO NOT MERGE
+    ignore_usernames:
+      - "renovate[bot]"
+
+  path_filters:
+    - "!**/go.sum"
+    - "!**/CHANGELOG.md"
+    - "!**/.release-please-manifest.json"
+    - "!docs/reference/pins.md"
+
+  path_instructions:
+    - path: "**/*"
+      instructions: >-
+        Do not comment on formatting that the linters or the editorconfig already enforce
+        (whitespace, end of file). Surface only issues tied to changed code and name the
+        repository rule or the concrete bug.
+    - path: "**/*.go"
+      instructions: >-
+        Flag swallowed errors, missing context propagation, unbounded reads and goroutines
+        without a stop condition. Flag any change that can let a request pass an
+        authentication or authorization decision it should not.
+
+  tools:
+    gitleaks:
+      enabled: true
+    semgrep:
+      enabled: true
+    osvScanner:
+      enabled: true
+    hadolint:
+      enabled: true
+    checkov:
+      enabled: true
+    actionlint:
+      enabled: true
+    golangci-lint:
+      enabled: true
+    github-checks:
+      enabled: true
+    # The repository has no shell scripts; actionlint checks the shell in workflow steps.
+    shellcheck:
+      enabled: false
+    tflint:
+      enabled: false
+    eslint:
+      enabled: false
+    biome:
+      enabled: false
+    oxc:
+      enabled: false
+    ruff:
+      enabled: false
+    pylint:
+      enabled: false
+    flake8:
+      enabled: false
+    # CI runs these with the repository configuration.
+    markdownlint:
+      enabled: false
+    languagetool:
+      enabled: false
+    yamllint:
+      enabled: false
+
+  # Organization UI custom checks are added on top of this list, not replaced by it.
+  pre_merge_checks:
+    override_requested_reviewers_only: false
+    custom_checks: []
+    title:
+      mode: "off"
+    description:
+      mode: "off"
+    issue_assessment:
+      mode: "off"
+    docstrings:
+      mode: "off"
+
+  # CodeRabbit's coding agent must not commit to this repository.
+  post_merge_actions: []
+  finishing_touches:
+    docstrings:
+      enabled: false
+    unit_tests:
+      enabled: false
+    autofix:
+      enabled: false
+    fix_ci:
+      enabled: false
+    resolve_merge_conflict:
+      enabled: false
+    simplify:
+      enabled: false
+    custom: []
+
+chat:
+  auto_reply: true
+  art: false
+
+issue_enrichment:
+  auto_enrich:
+    enabled: false
+
+knowledge_base:
+  opt_out: false
+  automatic_linking_mode: enabled
+  jira:
+    usage: disabled
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - files: "CLAUDE.md"
+        applyTo: "**/*"
+      - files: ".claude/rules/dependencies.md"
+        applyTo: "**/go.mod,dev/sandbox/config/*.env,Makefile,make/*.mk,.github/renovate.json5,**/Dockerfile"
+      - files: ".claude/rules/e2e.md"
+        applyTo: "test/e2e/**"
+      - files: ".claude/rules/go.md"
+        applyTo: "**/*.go,**/go.mod,**/module.mk"
+      - files: ".claude/rules/sandbox-modules.md"
+        applyTo: "dev/sandbox/**"
+      - files: ".claude/rules/workflows.md"
+        applyTo: ".github/workflows/**,.github/actions/**"
