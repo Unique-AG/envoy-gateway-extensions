@@ -244,6 +244,10 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "enabled": {
+              "description": "Write the access log. Off sets `disable` on the EnvoyProxy, and `json` is then ignored.",
+              "type": "boolean"
+            },
             "json": {
               "description": "Fields of the JSON access log line and their Envoy command operators. A field set to null is dropped; null keeps Envoy Gateway's default log.",
               "type": [
@@ -476,88 +480,6 @@
         "upstreamIdleTimeout": {
           "description": "How long an idle connection to a backend stays open. Keep it shorter than the backend's keep-alive.",
           "$ref": "#/definitions/duration"
-        },
-        "routes": {
-          "description": "Routes that need other timeouts, each with a name, an optional namespace, the names of its routes, an optional `sectionName` of one rule in them and an optional `requestTimeout` and `streamIdleTimeout`.",
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": [
-              "name",
-              "routes"
-            ],
-            "additionalProperties": false,
-            "properties": {
-              "name": {
-                "type": "string",
-                "minLength": 1
-              },
-              "namespace": {
-                "type": "string"
-              },
-              "sectionName": {
-                "type": "string",
-                "minLength": 1
-              },
-              "routes": {
-                "type": "array",
-                "minItems": 1,
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              },
-              "requestTimeout": {
-                "$ref": "#/definitions/duration"
-              },
-              "streamIdleTimeout": {
-                "$ref": "#/definitions/duration"
-              }
-            }
-          }
-        },
-        "frontendRoutes": {
-          "description": "Routes of browser front ends, each like an entry of `routes`: a WebSocket upgrade to them is refused unless `blockFrontendUpgrade` is false.",
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": [
-              "name",
-              "routes"
-            ],
-            "additionalProperties": false,
-            "properties": {
-              "name": {
-                "type": "string",
-                "minLength": 1
-              },
-              "namespace": {
-                "type": "string"
-              },
-              "sectionName": {
-                "type": "string",
-                "minLength": 1
-              },
-              "routes": {
-                "type": "array",
-                "minItems": 1,
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              },
-              "requestTimeout": {
-                "$ref": "#/definitions/duration"
-              },
-              "streamIdleTimeout": {
-                "$ref": "#/definitions/duration"
-              }
-            }
-          }
-        },
-        "blockFrontendUpgrade": {
-          "description": "Refuse a WebSocket upgrade to the routes of `frontendRoutes` with 403.",
-          "type": "boolean"
         }
       }
     },

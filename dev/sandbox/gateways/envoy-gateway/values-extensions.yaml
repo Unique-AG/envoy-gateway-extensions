@@ -1,6 +1,6 @@
-# Values of the umbrella chart (charts/envoy-gateway-extensions) for the sandbox: the secrets the service reads and the
-# timeouts of the routes that need other ones. What the sandbox object decides (endpoints, hosts, origins, the
-# Gateway) the Tiltfile adds, and values-extensions-kind.yaml holds the kind changes.
+# Values of the umbrella chart (charts/envoy-gateway-extensions) for the sandbox: the secrets the service reads. What the
+# sandbox object decides (endpoints, hosts, origins, the Gateway) the Tiltfile adds, and values-extensions-kind.yaml
+# holds the kind changes.
 
 extAuthz:
   secrets:
@@ -14,24 +14,3 @@ extAuthz:
       key: secret
   networkPolicy:
     flavor: cilium
-
-# The echo WebSocket path has a route of its own, so its sockets stay open without traffic beyond 15 minutes while a 75 s
-# silence on the rest of the echo route still ends at the Gateway's 60 s; the stream route takes hour-long silences.
-backendTraffic:
-  routes:
-    - name: sandbox-echo-ws
-      namespace: apps
-      routes:
-        - sandbox-echo-ws
-      streamIdleTimeout: 20m
-    - name: sandbox-stream
-      namespace: apps
-      routes:
-        - sandbox-stream-default
-      streamIdleTimeout: 3600s
-  # The web app refuses WebSocket upgrades at the gateway.
-  frontendRoutes:
-    - name: sandbox-web
-      namespace: apps
-      routes:
-        - sandbox-web-default

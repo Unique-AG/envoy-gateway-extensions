@@ -97,13 +97,11 @@ tests:
     asserts:
       - hasDocuments: {count: 0}
         template: clienttrafficpolicy.yaml
-  - it: leaves the Gateway's BackendTrafficPolicy to the platform when switched off and keeps the route entries
+  - it: leaves the Gateway's BackendTrafficPolicy to the platform when switched off
     set:
       backendTraffic.enabled: false
     asserts:
-      - hasDocuments: {count: 5}
-        template: backendtrafficpolicy.yaml
-      - matchRegex: {path: metadata.name, pattern: ^(timeouts|frontend)-}
+      - hasDocuments: {count: 0}
         template: backendtrafficpolicy.yaml
   - it: refuses an envoyProxy.create that is no boolean
     set:

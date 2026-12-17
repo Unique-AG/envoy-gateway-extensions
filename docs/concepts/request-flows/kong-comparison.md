@@ -111,7 +111,7 @@ in the repository's e2e findings.
 | T-24 client address | pass: the client's `X-Forwarded-For` and `X-Real-IP` are removed |
 | T-28 dependency black-holed | pass: refused after the service's 2 s dependency timeout, 401 for the API key validator and 403 for the key set |
 | T-43 header and path tricks | known finding: 2 forms of the blocked path served with a valid token; no header spelling reaches the backend |
-| T-22 `Upgrade` on a frontend route | refused with 403 by the front-end policy, before any filter; not measured on this branch yet |
+| T-22 `Upgrade` on a frontend route | refused with 403 by the route's BackendTrafficPolicy, before any filter; not measured on this branch yet |
 
 ## Where this lives
 

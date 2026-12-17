@@ -40,3 +40,16 @@ tests:
     asserts:
       - notExists:
           path: spec.telemetry
+  - it: disables the access log without settings when switched off
+    set:
+      envoyProxy.accessLog.enabled: false
+    asserts:
+      - equal:
+          path: spec.telemetry
+          value: {accessLog: {disable: true}}
+  - it: leaves the access log on by default, without a disable
+    asserts:
+      - notExists:
+          path: spec.telemetry.accessLog.disable
+      - exists:
+          path: spec.telemetry.accessLog.settings

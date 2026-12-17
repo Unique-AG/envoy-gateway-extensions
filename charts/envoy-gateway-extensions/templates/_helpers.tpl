@@ -87,20 +87,6 @@ service's default as it does: 2s for the dependencies, the dependency timeout fo
 {{- end }}
 {{- end }}
 
-{{/* The targetRefs of a policy for the HTTPRoutes of a list entry, or for one named rule of each. */}}
-{{- define "egx.routeTargets" -}}
-{{- $section := .sectionName }}
-targetRefs:
-  {{- range required "every route list entry needs routes" .routes }}
-  - group: gateway.networking.k8s.io
-    kind: HTTPRoute
-    name: {{ . }}
-    {{- with $section }}
-    sectionName: {{ . }}
-    {{- end }}
-  {{- end }}
-{{- end }}
-
 {{/* The targetRefs of a policy for the Gateway. */}}
 {{- define "egx.gatewayTarget" -}}
 targetRefs:

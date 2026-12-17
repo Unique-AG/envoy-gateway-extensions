@@ -52,7 +52,7 @@ blocked route is a `Check` it refuses with the fixed 403.
   chart or a restart of the service.
 - A blocked route is refused by the service, so a path the route does not match is not blocked. Paths with matrix
   parameters or percent-encoded characters can fall to the JWT catch-all route, where a valid token passes.
-- The timeouts per route stay a list in the umbrella chart: the annotations reach only the `Check`, not a
-  BackendTrafficPolicy.
+- The timeouts per route are not an annotation: the annotations reach only the `Check`, not a BackendTrafficPolicy, so
+  a route that needs other timeouts ships its own.
 - The metadata comes from the proxy's configuration, not the request, but the service parses it as untrusted input
   and fuzzes the parser.

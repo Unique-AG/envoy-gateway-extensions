@@ -40,7 +40,7 @@ What each part of the version means is in [Versioning](../../docs/reference/vers
 | Gateway (optional) | created with `gateway.create`; otherwise `gateway.name` names an existing Gateway |
 | SecurityPolicy on the Gateway | the only SecurityPolicy: sends every request to the service, which decides by the route's mode ([Annotate your HTTPRoute](#annotate-your-httproute)), and the CORS settings |
 | ClientTrafficPolicy (switchable) | removes headers a client could fake, handles the client address, limits header size |
-| BackendTrafficPolicy | default timeouts on the Gateway (switchable), and other timeouts per route |
+| BackendTrafficPolicy | default timeouts on the Gateway (switchable) |
 | ReferenceGrant | only for a Gateway in another namespace: lets its policy refer to the service |
 | Dashboard ConfigMap (optional) | a Grafana dashboard for the service and the proxy, with `grafana.dashboard.enabled` |
 | PodMonitor (optional) | scrapes the proxies of the Gateway, with `podMonitor.enabled` |
@@ -63,7 +63,7 @@ object, its switch leaves it to them.
 | Service, its Deployment and the objects around it | gateway team | created | the service chart's own values |
 
 Only one policy of a kind takes effect on a target. A platform that already has a ClientTrafficPolicy or a
-BackendTrafficPolicy on the Gateway switches the chart's off. The per-route BackendTrafficPolicies stay.
+BackendTrafficPolicy on the Gateway switches the chart's off.
 
 <details><summary>Details: how the controller finds the EnvoyProxy</summary>
 
@@ -106,8 +106,6 @@ BackendTrafficPolicy on the Gateway switches the chart's off. The per-route Back
   - Outlier detection ejects a pod after two refused or reset connections.
 
   Override any key, set one to `null` to drop it, or set `extAuth.backendSettings: null` for none.
-- The per-route BackendTrafficPolicy repeats the Gateway's connection timeouts, because a route policy replaces the
-  Gateway's.
 - `clientTraffic.removeRequestHeaders` defaults to the identity headers the service sets, minus `x-user-id` and
   `x-company-id`, plus `x-service-id`. API-key mode reads those two from the client. The service README's
   [decisions](../../docs/reference/authorization-service-behaviour.md#decisions) are the single source of the header list.
@@ -165,8 +163,8 @@ are the ones to look at first:
 | `gateway` | `create` and `listeners`, or the name and namespace of the Gateway the policies attach to |
 | `extAuth` | timeout, the backend settings of the connection to the service and the CORS settings |
 | `clientTraffic` | `enabled`, headers to remove, trusted proxy hops, header size limit, underscore action |
-| `backendTraffic` | `enabled` for the Gateway's policy, default request, connect and upstream idle timeouts, and the route list with other timeouts |
-| `envoyProxy.accessLog.json` | the fields of the proxies' JSON access log; see [Access log](#access-log) |
+| `backendTraffic` | `enabled` for the Gateway's policy, and its request, stream idle, connect and upstream idle timeouts |
+| `envoyProxy.accessLog` | `enabled` to switch the proxies' access log off, `json` for its fields; see [Access log](#access-log) |
 | `podMonitor` | off by default; `namespace` is where the proxies run, the Gateway's by default, and `labels` what the Prometheus installation selects on |
 | `grafana.dashboard` | off by default; `labels` is what the sidecar of the Grafana installation selects on, `namespace` and `annotations` place it |
 
@@ -183,6 +181,9 @@ through has no reason in `authz_reason`.
 Set a field of `envoyProxy.accessLog.json` to `null` to drop it, or add one. The fields apply only to the EnvoyProxy
 the chart creates; an EnvoyProxy of the platform needs the `authz_reason` field added there.
 
+`envoyProxy.accessLog.enabled: false` turns the access log off: the EnvoyProxy gets `telemetry.accessLog.disable: true`
+and no `json` fields. The default is `true`.
+
 ## Dashboard
 
 The dashboard shows the service's decisions, denials, check latency and dependency errors. For the proxy, it shows the
@@ -195,7 +196,7 @@ request rate, status codes and latency. Prometheus must scrape both the service 
 
 The sandbox shows both scrapes and the dashboard in its [monitoring stage](../../dev/sandbox/README.md#monitoring).
 
-## Timeouts per route
+## Timeouts
 
 By default a request has no total time limit, and 60 s without a byte in either direction end it:
 
@@ -204,11 +205,39 @@ By default a request has no total time limit, and 60 s without a byte in either 
 - A client that stops its upload for 60 s gets a 408.
 - A stream that keeps sending is never cut, however long it runs.
 
-A route that needs other times gets an entry in `backendTraffic.routes`:
+The chart creates one BackendTrafficPolicy, on the Gateway, with `requestTimeout`, `streamIdleTimeout`,
+`connectTimeout` and `upstreamIdleTimeout` of `backendTraffic`. A team's HTTPRoute `timeouts.request` wins over
+`requestTimeout`; the idle time still applies.
 
-- `requestTimeout`: the time for the whole answer; `0s` for none. Unset, the Gateway's.
-- `streamIdleTimeout`: the time without a byte in either direction. Unset, the Gateway's.
-- `sectionName`: optional, the name of one rule in each of the entry's routes, for a WebSocket path that shares a route.
+Route policies belong to the applications. A route that needs other timeouts than the Gateway's, or that must refuse a
+WebSocket upgrade, ships its own BackendTrafficPolicy. A route policy replaces the Gateway's, so every timeout must be
+written again: a missing `requestTimeout` is Envoy's 15 s, and a missing `streamIdleTimeout` with a `requestTimeout` of
+`0s` is no limit at all. `httpUpgrade` with any protocol but websocket makes the route answer a websocket upgrade with
+403 and serve every other request:
+
+```yaml
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: my-route
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: my-route
+      # Optional: one named rule of the route, for a WebSocket path that shares it.
+      sectionName: websocket
+  timeout:
+    http:
+      requestTimeout: 0s
+      streamIdleTimeout: 20m
+      connectionIdleTimeout: 60s
+    tcp:
+      connectTimeout: 10s
+  # Refuses a websocket upgrade with 403, for a browser front end.
+  httpUpgrade:
+    - type: spdy/3.1
+```
 
 What fits each kind of traffic:
 
@@ -218,18 +247,7 @@ What fits each kind of traffic:
 | streams that stay silent for minutes | the default | longer than the longest silence |
 | WebSockets that stay open without traffic | the default | longer than the idle time to support |
 
-A team's HTTPRoute `timeouts.request` wins over `requestTimeout`; the idle time still applies.
-
-## Front ends
-
-A browser front end never needs a WebSocket upgrade, and its server may serve one unchecked. List its routes in
-`backendTraffic.frontendRoutes`, like the entries of `backendTraffic.routes`:
-
-- A WebSocket upgrade to such a route gets 403 from the proxy. Every other request is served as before.
-- `backendTraffic.blockFrontendUpgrade: false` lets the upgrades through again.
-- A route is either a front end or a timeout entry, never both; the chart refuses one listed twice.
-
-`ci/values-lint.yaml` has an example of each.
+The sandbox's [Envoy Gateway module](../../dev/sandbox/gateways/envoy-gateway/README.md) applies such route policies.
 
 ## Prerequisite and what stays outside
 

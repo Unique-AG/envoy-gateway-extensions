@@ -34,7 +34,7 @@ extraRoutes:
           path:
             type: ReplacePrefixMatch
             replacePrefixMatch: /
-  # The WebSocket path as a route of its own, which a timeout policy can target alone. A named rule of the default route
+  # The WebSocket path as a route of its own, which a route policy of the module chart targets alone. A named rule of the default route
   # would do the same, but the chart's extra rules cannot write the Service port as a number.
   ws:
     enabled: true

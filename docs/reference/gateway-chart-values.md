@@ -58,6 +58,7 @@ The proxy fleet the controller runs for every Gateway of the class.
 | `envoyProxy.shutdown.drainTimeout` | string | `"60s"` | How long a stopping proxy finishes the requests in flight. |
 | `envoyProxy.shutdown.minDrainDuration` | string | `"10s"` | How long a stopping proxy stays out of the load balancer's health check. Keep it shorter than `drainTimeout`. |
 | `envoyProxy.logLevel` | string | `"warn"` | Log level of the proxies. One of `trace`, `debug`, `info`, `warn` or `error`. |
+| `envoyProxy.accessLog.enabled` | boolean | `true` | Write the access log. Off sets `disable` on the EnvoyProxy, and `json` is then ignored. |
 | `envoyProxy.accessLog.json` | object or null | long, see the [chart defaults](../../charts/envoy-gateway-extensions/values.yaml) | Fields of the JSON access log line and their Envoy command operators. A field set to null is dropped; null keeps Envoy Gateway's default log. |
 
 ## gateway
@@ -113,9 +114,6 @@ The BackendTrafficPolicy: timeouts towards the backends.
 | `backendTraffic.streamIdleTimeout` | string | `"60s"` | Time a request may go without a byte in either direction. |
 | `backendTraffic.connectTimeout` | string | `"10s"` | Time to open a connection to a backend. |
 | `backendTraffic.upstreamIdleTimeout` | string | `"60s"` | How long an idle connection to a backend stays open. Keep it shorter than the backend's keep-alive. |
-| `backendTraffic.routes` | array of objects | `[]` | Routes that need other timeouts, each with a name, an optional namespace, the names of its routes, an optional `sectionName` of one rule in them and an optional `requestTimeout` and `streamIdleTimeout`. |
-| `backendTraffic.frontendRoutes` | array of objects | `[]` | Routes of browser front ends, each like an entry of `routes`: a WebSocket upgrade to them is refused unless `blockFrontendUpgrade` is false. |
-| `backendTraffic.blockFrontendUpgrade` | boolean | `true` | Refuse a WebSocket upgrade to the routes of `frontendRoutes` with 403. |
 
 ## podMonitor
 

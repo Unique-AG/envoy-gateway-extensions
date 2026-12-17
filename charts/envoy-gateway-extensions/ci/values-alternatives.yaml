@@ -1,6 +1,7 @@
 # The switches values-lint.yaml leaves at their defaults: the Cilium flavour of the network policy, autoscaling,
 # monitoring, a ClusterIP proxy Service, a GatewayClass the chart does not own, so the Gateway refers to the
-# EnvoyProxy, a Gateway in another namespace than the release, and a Redis Cluster as the ticket store.
+# EnvoyProxy, a Gateway in another namespace than the release, the proxies' access log off, and a Redis Cluster as the
+# ticket store.
 extAuthz:
   config:
     ticket:
@@ -37,6 +38,8 @@ gatewayClass:
 
 envoyProxy:
   create: true
+  accessLog:
+    enabled: false
   autoscaling:
     enabled: true
   podDisruptionBudget:

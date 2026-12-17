@@ -23,11 +23,11 @@ gateway.
 | `e2e.env` | the e2e keys of this gateway and its known findings, each with its reason |
 | `values-envoy-gateway.yaml` | values of the controller chart: images, no CRDs, one proxy fleet in the Gateway's namespace |
 | `values-envoy-gateway-kind.yaml` | the kind changes of the controller release |
-| `values-extensions.yaml` | values of the umbrella chart: secrets, the route timeouts |
+| `values-extensions.yaml` | values of the umbrella chart: the secrets |
 | `values-extensions-kind.yaml` | the kind changes of the umbrella release |
 | `values-gateway-addons.yaml` | with `MONITORING=on`: values of Envoy Gateway's add-ons chart that keep only its Grafana dashboards |
 | `workloads/` | values the workloads stage adds to a release for this gateway ([Workloads](#workloads)) |
-| `chart/` | local chart: the Gateway, the docs redirect, in `kind` the metrics NodePort, and with `MONITORING=on` the PodMonitors of the proxies and the controller |
+| `chart/` | local chart: the Gateway, the docs redirect, the route BackendTrafficPolicies of the workloads (`routePolicies`), in `kind` the metrics NodePort, and with `MONITORING=on` the PodMonitors of the proxies and the controller |
 | `BASELINE.md` | the measured result of every e2e test |
 
 The files carry no install order: the `Tiltfile` sets it, in the order of the table below.
@@ -39,7 +39,7 @@ The files carry no install order: the `Tiltfile` sets it, in the order of the ta
 | `envoy-gateway-crds` | the CRDs of Envoy Gateway only (the Gateway API CRDs are the platform's): the chart `gateway-crds-helm` rendered and applied server-side, see [CRD install](#crd-install) |
 | `envoy-gateway` | chart `gateway-helm` (`ENVOY_GATEWAY_CHART_VERSION`), release in the controller namespace, values `values-envoy-gateway.yaml`, `values-envoy-gateway-kind.yaml` |
 | `envoy-gateway-extensions` | release of the umbrella chart with `envoy-gateway-ext-authz`: GatewayClass, EnvoyProxy, the policies and the service, with the image built from `services/envoy-gateway-ext-authz` by Tilt; values `values-extensions.yaml`, `values-extensions-kind.yaml` |
-| `envoy-gateway-config` | release of `chart/` with `parts={config}`: the Gateway named by `GATEWAY_REF`, the docs redirect and the metrics NodePort; with `MONITORING=on` also `monitoring`, the PodMonitors |
+| `envoy-gateway-config` | release of `chart/` with `parts={config}`: the Gateway named by `GATEWAY_REF`, the docs redirect, the route BackendTrafficPolicies and the metrics NodePort; with `MONITORING=on` also `monitoring`, the PodMonitors |
 | `envoy-gateway-dashboards` | with `MONITORING=on`: chart `gateway-addons-helm` (`ENVOY_GATEWAY_ADDONS_CHART_VERSION`) with every add-on off, which leaves its ConfigMap of Grafana dashboards, next to the controller |
 | `envoy-gateway-ready` | curl with retries until the docs host answers 301 through the host port: Gateway Programmed, listener, route, policy and proxies work |
 | `gateway-dns`, `gateway-dns-check` | from `gateway_module()`: pods resolve the sandbox names to the proxy Service (TLS on 443), and a Job checks the docs host from a pod ([in-cluster names](../../platform/README.md#hostnames)) |
@@ -89,8 +89,8 @@ The application charts render their routes with annotations for prefix stripping
 | Release | What the file changes | Why |
 | --- | --- | --- |
 | `sandbox-echo`, `sandbox-stream` | the default route and the block route become `extraRoutes` with the same names; the default route strips its prefix with a `URLRewrite` filter | Envoy Gateway applies no annotation; without the filter the backend receives `/sandbox-echo/echo/...` and answers 404 |
-| `sandbox-echo` | the WebSocket path gets an `extraRoute` of its own | its idle sockets get a longer idle timeout than the rest of the echo route, which a policy can target only on a route or a named rule |
-| `sandbox-web` | the default route becomes an `extraRoute` that removes the `Upgrade` header with a filter, and carries the root redirect as a rule of its own | the chart's route relies on an annotation to strip the `Upgrade` header; the filter covers a request that is no upgrade, and the umbrella chart's front-end entry refuses a real upgrade with 403 before any filter runs. The chart's root route takes no annotation, and an extra route cannot redirect without a rule of its own |
+| `sandbox-echo` | the WebSocket path gets an `extraRoute` of its own | its idle sockets get a longer idle timeout than the rest of the echo route, which a policy can target only on a route or a named rule; the module chart's `routePolicies` hold that route's BackendTrafficPolicy |
+| `sandbox-web` | the default route becomes an `extraRoute` that removes the `Upgrade` header with a filter, and carries the root redirect as a rule of its own | the chart's route relies on an annotation to strip the `Upgrade` header; the filter covers a request that is no upgrade, and the route's BackendTrafficPolicy in the module chart's `routePolicies` refuses a real upgrade with 403 before any filter runs. The chart's root route takes no annotation, and an extra route cannot redirect without a rule of its own |
 | all four, `sandbox-echo-v2` included | every route outside the JWT mode carries the annotation `gateway.envoyproxy.io/unique-auth` (`api-key`, `public` or `blocked`): an extra route in `annotations`, a route of the chart in `extraAnnotations` | the application chooses the mode, as the umbrella chart's [Annotate your HTTPRoute](../../../../charts/envoy-gateway-extensions/README.md#annotate-your-httproute) describes; a route without it stays JWT |
 
 The routes of the other namespaces carry the annotation where they are rendered: the mock services' routes, Zitadel's,
@@ -108,7 +108,7 @@ The backends admit this module's proxies by two labels the controller sets on th
 | Base source | Base setting | Changed for kind and why |
 | --- | --- | --- |
 | `values-envoy-gateway.yaml` (chart `gateway-helm`) | public images, each pinned to its upstream multi-arch index digest; no pull secret; `crds.enabled: false`; one proxy fleet per Gateway in the Gateway's namespace | `values-envoy-gateway-kind.yaml`: one controller on worker 1 (see [Placement and ingress](#placement-and-ingress)); everything else unchanged |
-| `values-extensions.yaml` (umbrella chart) | timeouts of the routes that need other ones, the secrets the service reads | `values-extensions-kind.yaml`: placement and update strategy of the proxies, small resource requests |
+| `values-extensions.yaml` (umbrella chart) | the secrets the service reads | `values-extensions-kind.yaml`: placement and update strategy of the proxies, small resource requests |
 | Secret `ws-ticket-record-secret` | read by the service | From `dummySecrets` of `dev/sandbox/platform/base/values.yaml`: namespace `system`, key `secret`, dummy value, the platform stage's Secret shared by every gateway module, so a ticket record stays valid on any gateway |
 | Secret `redis-replication-auth` | read by the service | From `dummySecrets`, the platform stage's Secret shared by every gateway module |
 | listener Secrets `*-gateway-tls` | referenced by the Gateway listeners | `listeners` of `dev/sandbox/platform/base/values.yaml`: one Certificate per listener from the sandbox CA |
@@ -140,7 +140,7 @@ What the sandbox has in common with a deployment of the charts and what it does 
 | --- | --- |
 | Images and charts | the controller, CRD, umbrella and service charts as released; only values change |
 | Gateway API objects | GatewayClass with `EnvoyProxy` parameters, HTTPS listeners that terminate TLS, one Secret each |
-| Policies | the one SecurityPolicy on the Gateway, the ClientTrafficPolicy and the BackendTrafficPolicies of the chart |
+| Policies | the one SecurityPolicy on the Gateway, the ClientTrafficPolicy and the BackendTrafficPolicy on the Gateway of the chart; the routes' own BackendTrafficPolicies come from the module chart (`routePolicies`), as the applications would ship them |
 | Service | `LoadBalancer` with `externalTrafficPolicy: Local` |
 
 ### Intentional differences

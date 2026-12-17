@@ -12,6 +12,11 @@ spec:
   logging:
     level:
       default: {{ $p.logLevel }}
+  {{- if not $p.accessLog.enabled }}
+  telemetry:
+    accessLog:
+      disable: true
+  {{- else }}
   {{- with $p.accessLog.json }}
   telemetry:
     accessLog:
@@ -28,6 +33,7 @@ spec:
             - type: File
               file:
                 path: /dev/stdout
+  {{- end }}
   {{- end }}
   shutdown:
     {{- toYaml $p.shutdown | nindent 4 }}

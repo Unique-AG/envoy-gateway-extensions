@@ -78,8 +78,10 @@ envoyProxy:
     minDrainDuration: 10s
   logLevel: warn
   # The proxies' access log, one JSON line per request on stdout: Envoy Gateway's default fields and authz_reason, the
-  # service's reason for a refusal. Set a field to null to drop it; json: null keeps Envoy Gateway's default log.
+  # service's reason for a refusal. Set a field to null to drop it; json: null keeps Envoy Gateway's default log. enabled
+  # false turns the access log off, and json is then ignored.
   accessLog:
+    enabled: true
     json:
       start_time: "%START_TIME%"
       method: "%REQ(:METHOD)%"
@@ -203,11 +205,10 @@ clientTraffic:
   # empty sets none.
   strictTransportSecurity: "max-age=31536000; includeSubDomains"
 
-# Timeouts towards the backends. A route that needs other times is listed as {name, namespace, routes, sectionName,
-# requestTimeout, streamIdleTimeout}; sectionName limits the entry to the rule of that name in each route. A team's
-# HTTPRoute timeouts.request still wins over requestTimeout, but not over streamIdleTimeout.
+# Timeouts towards the backends, on the Gateway. A route that needs other times ships its own BackendTrafficPolicy; see
+# the chart README.
 backendTraffic:
-  # The BackendTrafficPolicy on the Gateway, off for the same reason as clientTraffic.enabled; the route entries stay.
+  # The BackendTrafficPolicy on the Gateway, off for the same reason as clientTraffic.enabled.
   enabled: true
   # Time for the whole answer; 0s is none, so a stream that keeps sending is never cut.
   requestTimeout: 0s
@@ -218,11 +219,6 @@ backendTraffic:
   # Shorter than the idle timeout of the backends' keep-alive, so the proxy never reuses a connection a backend has
   # closed.
   upstreamIdleTimeout: 60s
-  routes: []
-  # The routes of browser front ends, listed like routes: a WebSocket upgrade to them is refused with 403, as a front end
-  # never needs one and its server may serve it unchecked. blockFrontendUpgrade false lets the upgrades through.
-  frontendRoutes: []
-  blockFrontendUpgrade: true
 
 # Scrapes the proxies' statistics, among them the requests, status codes and latency of every route. Off by default,
 # because it needs the Prometheus Operator CRDs.

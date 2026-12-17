@@ -44,6 +44,29 @@ gateway:
       host: "*.wild"
       secretName: wildcard-gateway-tls
 
+# The BackendTrafficPolicies of the workloads' routes, which the applications own in a real deployment. A route policy
+# replaces the Gateway's, so each one repeats every timeout; what an entry leaves out is the default below, the times of
+# the umbrella chart's Gateway policy. The echo WebSocket path gets longer idle sockets than the rest of the echo route,
+# the stream route takes hour-long silences, and the web app refuses WebSocket upgrades.
+routePolicyDefaults:
+  requestTimeout: 0s
+  streamIdleTimeout: 60s
+  connectTimeout: 10s
+  upstreamIdleTimeout: 60s
+routePolicies:
+  - name: timeouts-sandbox-echo-ws
+    namespace: apps
+    route: sandbox-echo-ws
+    streamIdleTimeout: 20m
+  - name: timeouts-sandbox-stream
+    namespace: apps
+    route: sandbox-stream-default
+    streamIdleTimeout: 3600s
+  - name: frontend-sandbox-web
+    namespace: apps
+    route: sandbox-web-default
+    refuseUpgrade: true
+
 # The docs redirect: a gateway-level route without a backend, a 301 to an external documentation site. The readiness
 # checks call it. host or hostFrom as in the listeners.
 docsRedirect:

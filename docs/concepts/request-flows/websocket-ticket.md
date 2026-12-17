@@ -65,7 +65,7 @@ before the store is asked, for example for a wrong path, leaves the ticket usabl
 - A `GET` on the ticket path is an ordinary JWT request that goes to the backend.
 - The ticket's lifetime is 20 s by default, whole seconds from 5 s to 60 s.
 - The store holds a hash of the ticket, never the ticket itself.
-- How long an idle WebSocket stays open is set per route in the gateway chart. The ticket's lifetime and the token's
+- How long an idle WebSocket stays open is set per route, in the route's BackendTrafficPolicy. The ticket's lifetime and the token's
   expiry do not end it.
 - A Socket.IO polling start carries the ticket without an upgrade. It gets 401, and the same ticket still opens the
   upgrade afterwards.

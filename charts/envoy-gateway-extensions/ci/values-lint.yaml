@@ -107,41 +107,6 @@ extAuth:
 clientTraffic:
   trustedHops: 1
 
-backendTraffic:
-  routes:
-    # Long model calls and event streams.
-    - name: stream
-      namespace: apps
-      routes:
-        - stream
-      requestTimeout: 0s
-      streamIdleTimeout: 3600s
-    # Answers that take up to 90 s.
-    - name: slow-answers
-      namespace: apps
-      routes:
-        - slow-answers
-      requestTimeout: 90s
-    # Streams that stay silent for up to 120 s.
-    - name: silent-streams
-      namespace: apps
-      routes:
-        - silent-streams
-      requestTimeout: 0s
-      streamIdleTimeout: 120s
-    # WebSockets that stay open beyond 15 minutes without traffic.
-    - name: websocket
-      namespace: apps
-      routes:
-        - websocket
-      requestTimeout: 0s
-      streamIdleTimeout: 20m
-  # A browser front end, which never needs a WebSocket upgrade.
-  frontendRoutes:
-    - name: web-app
-      namespace: apps
-      routes:
-        - web-app
 podMonitor:
   enabled: true
   interval: 30s
