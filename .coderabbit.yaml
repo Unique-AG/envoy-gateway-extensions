@@ -26,6 +26,10 @@ reviews:
           - "release-please-config.json"
           - ".golangci.yml"
           - ".gitleaks.toml"
+          # The recipes and programs that implement the required checks.
+          - "Makefile"
+          - "make/**"
+          - "dev/tools/**"
         enabled: false
 
   review_progress: false
