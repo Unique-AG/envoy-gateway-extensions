@@ -84,9 +84,9 @@ The `Release please` workflow runs on every push to `main`:
 
 - It raises the version in `.release-please-manifest.json` and in both `Chart.yaml` files.
 - It writes the release notes into `CHANGELOG.md`.
-- It opens the pull request with the release GitHub App, because checks on a pull request opened by `GITHUB_TOKEN`
-  wait for approval.
-- Until the repository is configured, it fails with a message that says so.
+- It opens the pull request with `GITHUB_TOKEN`. GitHub does not start the checks of a pull request that
+  `GITHUB_TOKEN` opened or updated, so after each update a maintainer approves or re-runs the workflow runs on it
+  (the required `gatekeeper` check does not report before).
 
 When the release pull request merges, the `Release` plan checks three things: the commit changed the manifest, its
 subject is the release title, and `vX.Y.Z` does not exist yet. The job `Tag and GitHub release` then creates the tag on

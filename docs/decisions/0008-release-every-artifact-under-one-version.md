@@ -76,9 +76,9 @@ it is visible, and can be relaxed by removing the reviewers. A disabled workflow
 - Every published version comes from a commit that passed the merge queue, recorded in the run's summary. While the
   queue's end-to-end run is not a required check, a commit can land before or despite it. Such a commit then waits for
   or fails publishing, instead of being blocked from merging.
-- A release needs a person to merge the release pull request. Its checks run only when release-please opens it with a
-  GitHub App token. So the release pull request workflow fails until the App is configured. The tag and the GitHub
-  release need no App, because nothing runs on tags or releases.
+- A release needs a person to merge the release pull request. release-please opens it with `GITHUB_TOKEN`, so its
+  checks do not start by themselves: a maintainer approves or re-runs the workflow runs on it after each update. The
+  tag and the GitHub release need no extra credential, because nothing runs on tags or releases.
 - While the environment has reviewers, every publication waits for an approval. A release asks twice: promotion and
   tag. A staged image is scanned again before promotion, so a vulnerability found after the merge stops it too.
 - The committed charts show the last released version. Snapshots and releases stamp version, digest and dependency into
